@@ -15,7 +15,14 @@
  * 0030 itself, not to the newest migration, so a later migration cannot change
  * what this suite pins.
  */
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -50,7 +57,10 @@ interface JournalEntry {
  */
 function migrationsFolderBefore(idx: number): string {
   const journal = JSON.parse(
-    readFileSync(path.join(QAUTH_MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8')
+    readFileSync(
+      path.join(QAUTH_MIGRATIONS_FOLDER, 'meta/_journal.json'),
+      'utf8'
+    )
   ) as { entries: JournalEntry[] };
   const entries = journal.entries.filter((e) => e.idx < idx);
 
@@ -114,7 +124,10 @@ describe('migration 0030 — browser sessions (seed-then-migrate)', () => {
     await applyQauthMigrations(container.connectionString, through0030);
   }
 
-  async function one(statement: string, params: unknown[] = []): Promise<string> {
+  async function one(
+    statement: string,
+    params: unknown[] = []
+  ): Promise<string> {
     const { rows } = await db().query(statement, params);
     return rows[0].id as string;
   }
@@ -131,7 +144,9 @@ describe('migration 0030 — browser sessions (seed-then-migrate)', () => {
    * two realms, and two old-shape session rows: one live, one revoked.
    */
   async function seedEveryTable(): Promise<Seeded> {
-    const realmId = await one(`INSERT INTO realms (name) VALUES ('m0030') RETURNING id`);
+    const realmId = await one(
+      `INSERT INTO realms (name) VALUES ('m0030') RETURNING id`
+    );
     const otherRealmId = await one(
       `INSERT INTO realms (name, enabled) VALUES ('m0030-other', false) RETURNING id`
     );
@@ -139,7 +154,10 @@ describe('migration 0030 — browser sessions (seed-then-migrate)', () => {
       `INSERT INTO realm_hosts (host, realm_id, kind) VALUES ('auth.example.com', $1, 'primary')`,
       [realmId]
     );
-    const userId = await one(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [realmId]);
+    const userId = await one(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [realmId]
+    );
     const credentialId = await one(
       `INSERT INTO user_credentials (user_id, realm_id, provider_type, external_sub, credential_data)
        VALUES ($1, $2, 'password', 'user@example.com', '{"password_hash":"h","email_verified":true}')
@@ -197,7 +215,10 @@ describe('migration 0030 — browser sessions (seed-then-migrate)', () => {
       `INSERT INTO roles (realm_id, name) VALUES ($1, 'm0030') RETURNING id`,
       [realmId]
     );
-    await db().query(`INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`, [userId, roleId]);
+    await db().query(
+      `INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`,
+      [userId, roleId]
+    );
     await db().query(
       `INSERT INTO realm_keys
          (realm_id, purpose, algorithm, kid, status, ciphertext, iv, wrapped_dek, kek_ref,
@@ -240,7 +261,9 @@ describe('migration 0030 — browser sessions (seed-then-migrate)', () => {
   }
 
   /** Row count and a digest of every row, per table. */
-  async function contents(tables: readonly string[]): Promise<Record<string, unknown>> {
+  async function contents(
+    tables: readonly string[]
+  ): Promise<Record<string, unknown>> {
     const result: Record<string, unknown> = {};
     for (const table of tables) {
       const { rows } = await db().query(
@@ -292,9 +315,13 @@ describe('migration 0030 — browser sessions (seed-then-migrate)', () => {
     // Every table but the admin audit ones holds a row, so "unchanged" below
     // is checked against real data, not empty tables.
     for (const table of kept.filter((t) => !UNSEEDED.includes(t))) {
-      expect((before[table] as { rows: number }).rows, table).toBeGreaterThan(0);
+      expect((before[table] as { rows: number }).rows, table).toBeGreaterThan(
+        0
+      );
     }
-    expect(await contents(['sessions'])).toMatchObject({ sessions: { rows: 2 } });
+    expect(await contents(['sessions'])).toMatchObject({
+      sessions: { rows: 2 },
+    });
 
     await upgrade();
 
@@ -302,9 +329,13 @@ describe('migration 0030 — browser sessions (seed-then-migrate)', () => {
       `SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations`
     );
     expect(applied[0].n).toBe(MIGRATION_IDX + 1);
-    expect(await publicTables()).toEqual([...tablesBefore, 'session_clients'].sort());
+    expect(await publicTables()).toEqual(
+      [...tablesBefore, 'session_clients'].sort()
+    );
     expect(await contents(kept)).toEqual(before);
-    expect(await contents(['sessions'])).toMatchObject({ sessions: { rows: 0 } });
+    expect(await contents(['sessions'])).toMatchObject({
+      sessions: { rows: 0 },
+    });
   });
 
   it('gives sessions the browser-session shape and adds session_clients', async () => {
@@ -361,16 +392,19 @@ describe('migration 0030 — browser sessions (seed-then-migrate)', () => {
        VALUES ($1, $2, $3, '["pwd"]', $4) RETURNING id`,
       [realmId, userId, Date.now(), Date.now() + 60_000]
     );
-    await db().query(`INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)`, [
-      sessionId,
-      clientId,
-    ]);
+    await db().query(
+      `INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)`,
+      [sessionId, clientId]
+    );
 
     await expect(
       db().query(
         `INSERT INTO sessions (realm_id, user_id, auth_time, expires_at) VALUES ($1, $2, 1, 2)`,
         [otherRealmId, userId]
       )
-    ).rejects.toMatchObject({ code: '23503', constraint: 'sessions_user_realm_fk' });
+    ).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'sessions_user_realm_fk',
+    });
   });
 });

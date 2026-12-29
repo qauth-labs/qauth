@@ -37,7 +37,11 @@ import { currentRequest } from './request-context';
  */
 
 /** The operations of the roles screens: whether each is a security operation is the admin API document's word. */
-export const ROLES_OPERATIONS = ['roles.create', 'roles.update', 'roles.delete'] as const;
+export const ROLES_OPERATIONS = [
+  'roles.create',
+  'roles.update',
+  'roles.delete',
+] as const;
 
 /** The operations of the groups screens. */
 export const GROUPS_OPERATIONS = [
@@ -61,7 +65,8 @@ export const ACCESS_OPERATIONS = [
 ] as const;
 
 /** A UUID, as the admin API names a role, a group and an account. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A client_id as the role list's filter takes it: one line of at most 255 characters. */
 // oxlint-disable-next-line no-control-regex -- the control characters are what it refuses
@@ -91,7 +96,11 @@ export type GroupsDone =
   /** An action required of every member: a job started, or the one running answered (#700). */
   | 'job-started';
 
-const ROLES_DONE: ReadonlySet<string> = new Set<RolesDone>(['created', 'updated', 'deleted']);
+const ROLES_DONE: ReadonlySet<string> = new Set<RolesDone>([
+  'created',
+  'updated',
+  'deleted',
+]);
 const GROUPS_DONE: ReadonlySet<string> = new Set<GroupsDone>([
   'created',
   'updated',
@@ -178,7 +187,10 @@ export interface MemberSearch {
  * page load; a link reads it again.
  */
 export type RequiredActionJobView =
-  | { readonly kind: 'shown'; readonly job: AdminSchemas.AdminRequiredActionJob }
+  | {
+      readonly kind: 'shown';
+      readonly job: AdminSchemas.AdminRequiredActionJob;
+    }
   /** The group has no such job: unknown, another group's, or another realm's. */
   | { readonly kind: 'not-found' }
   | ListFailure;
@@ -228,19 +240,29 @@ type Admin = Awaited<ReturnType<typeof requireSignedIn>>['admin'];
 
 /** A cursor as the admin API takes one, or `undefined`. */
 function cursorOf(value: string | null | undefined): string | undefined {
-  return value !== null && value !== undefined && /^[\x21-\x7e]{1,512}$/.test(value)
+  return value !== null &&
+    value !== undefined &&
+    /^[\x21-\x7e]{1,512}$/.test(value)
     ? value
     : undefined;
 }
 
 /** What `?done=` says, among `values`, or `null`. */
-function doneOf<T extends string>(url: URL | undefined, values: ReadonlySet<string>): T | null {
+function doneOf<T extends string>(
+  url: URL | undefined,
+  values: ReadonlySet<string>
+): T | null {
   const done = url?.searchParams.get('done');
-  return done !== null && done !== undefined && values.has(done) ? (done as T) : null;
+  return done !== null && done !== undefined && values.has(done)
+    ? (done as T)
+    : null;
 }
 
 /** `read()`, or `null` when the admin API refuses it or fails: the page shows the rest. */
-async function optional<T>(read: () => Promise<T>, what: string): Promise<T | null> {
+async function optional<T>(
+  read: () => Promise<T>,
+  what: string
+): Promise<T | null> {
   try {
     return await read();
   } catch (error) {
@@ -255,7 +277,10 @@ export function offeredRoles(
   admin: Admin,
   realmId: string
 ): Promise<readonly AdminSchemas.AdminRealmRole[] | null> {
-  return optional(() => allRoles(admin, realmId), 'the console could not read the roles');
+  return optional(
+    () => allRoles(admin, realmId),
+    'the console could not read the roles'
+  );
 }
 
 /** Every role of the realm, page by page, up to {@link OPTION_PAGES} pages. */
@@ -361,7 +386,8 @@ export async function loadRole(roleId: string): Promise<RoleView> {
     };
   } catch (error) {
     // The realm selector offers only realms the admin reaches: a 404 here is the role's.
-    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    if (error instanceof AdminApiError && error.status === 404)
+      return { kind: 'not-found' };
     return failureOf(error, 'the console could not read the role');
   }
 }
@@ -383,7 +409,8 @@ export async function loadGroups(): Promise<GroupsView> {
       groups: page.data.items,
       nextCursor: page.data.nextCursor,
       firstPage: cursor === undefined,
-      done: doneOf<GroupsDone>(url, GROUPS_DONE) === 'deleted' ? 'deleted' : null,
+      done:
+        doneOf<GroupsDone>(url, GROUPS_DONE) === 'deleted' ? 'deleted' : null,
       security: securityOf(GROUPS_OPERATIONS),
     };
   } catch (error) {
@@ -397,7 +424,10 @@ async function membersOf(
   realmId: string,
   groupId: string,
   cursor: string | undefined
-): Promise<{ readonly rows: readonly MemberRow[]; readonly next: string | null }> {
+): Promise<{
+  readonly rows: readonly MemberRow[];
+  readonly next: string | null;
+}> {
   const page = await admin.groups.members.list({
     path: { realmId, groupId },
     query: { limit: MEMBER_PAGE, ...(cursor === undefined ? {} : { cursor }) },
@@ -406,10 +436,13 @@ async function membersOf(
     page.data.items.map(async (member) => {
       let account: AdminSchemas.AdminUserDetail | null = null;
       try {
-        account = (await admin.users.get({ path: { realmId, userId: member.userId } })).data;
+        account = (
+          await admin.users.get({ path: { realmId, userId: member.userId } })
+        ).data;
       } catch (error) {
         if (isSignedOut(error)) throw error;
-        if (!isRealmRefused(error)) logged(error, 'the console could not read a member');
+        if (!isRealmRefused(error))
+          logged(error, 'the console could not read a member');
       }
       return { userId: member.userId, addedAt: member.addedAt, account };
     })
@@ -437,11 +470,14 @@ async function searchMembers(
     found.map(async (account) => {
       let member: boolean | null = null;
       try {
-        const access = await admin.users.roles.list({ path: { realmId, userId: account.id } });
+        const access = await admin.users.roles.list({
+          path: { realmId, userId: account.id },
+        });
         member = access.data.groups.some((group) => group.id === groupId);
       } catch (error) {
         if (isSignedOut(error)) throw error;
-        if (!isRealmRefused(error)) logged(error, 'the console could not read an account’s groups');
+        if (!isRealmRefused(error))
+          logged(error, 'the console could not read an account’s groups');
       }
       return { account, member };
     })
@@ -449,7 +485,8 @@ async function searchMembers(
   return {
     q,
     results,
-    more: page.data.items.length > PICKER_LIMIT || page.data.nextCursor !== null,
+    more:
+      page.data.items.length > PICKER_LIMIT || page.data.nextCursor !== null,
     failed: false,
   };
 }
@@ -457,7 +494,9 @@ async function searchMembers(
 /** The required-action job `?job=` names: a UUID, lowercased, or `null`. */
 export function jobIdOf(params: URLSearchParams): string | null {
   const value = params.get('job');
-  return value !== null && UUID_PATTERN.test(value) ? value.toLowerCase() : null;
+  return value !== null && UUID_PATTERN.test(value)
+    ? value.toLowerCase()
+    : null;
 }
 
 /**
@@ -478,8 +517,12 @@ async function requiredActionJob(
     return { kind: 'shown', job: answer.data };
   } catch (error) {
     // The group was read already: a 404 here is the job's.
-    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
-    return failureOf(error, 'the console could not read the required-action job');
+    if (error instanceof AdminApiError && error.status === 404)
+      return { kind: 'not-found' };
+    return failureOf(
+      error,
+      'the console could not read the required-action job'
+    );
   }
 }
 
@@ -514,7 +557,9 @@ export async function loadGroup(groupId: string): Promise<GroupView> {
             () => searchMembers(admin, realmId, id, q),
             'the console could not search the accounts'
           ),
-      jobId === null ? Promise.resolve(null) : requiredActionJob(admin, realmId, id, jobId),
+      jobId === null
+        ? Promise.resolve(null)
+        : requiredActionJob(admin, realmId, id, jobId),
     ]);
     const done = doneOf<GroupsDone>(url, GROUPS_DONE);
     return {
@@ -526,14 +571,18 @@ export async function loadGroup(groupId: string): Promise<GroupView> {
       membersNext: members?.next ?? null,
       membersFirstPage: cursor === undefined,
       roles,
-      search: q === null ? null : (search ?? { q, results: [], more: false, failed: true }),
+      search:
+        q === null
+          ? null
+          : (search ?? { q, results: [], more: false, failed: true }),
       jobId,
       job,
       done: done === 'deleted' ? null : done,
       security: securityOf(GROUPS_OPERATIONS),
     };
   } catch (error) {
-    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    if (error instanceof AdminApiError && error.status === 404)
+      return { kind: 'not-found' };
     return failureOf(error, 'the console could not read the group');
   }
 }
@@ -554,11 +603,17 @@ export async function loadAccess(
       admin.users.roles.list({ path: { realmId, userId } }),
       tab === 'roles' ? offeredRoles(admin, realmId) : Promise.resolve(null),
       tab === 'groups'
-        ? optional(() => allGroups(admin, realmId), 'the console could not read the groups')
+        ? optional(
+            () => allGroups(admin, realmId),
+            'the console could not read the groups'
+          )
         : Promise.resolve(null),
     ]);
     return { kind: 'shown', access: access.data, roles, groups };
   } catch (error) {
-    return failureOf(error, 'the console could not read what the account holds');
+    return failureOf(
+      error,
+      'the console could not read what the account holds'
+    );
   }
 }

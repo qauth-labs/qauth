@@ -1,7 +1,10 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import { InvalidRequestError, JWTInvalidError } from '@qauth-labs/shared-errors';
+import {
+  InvalidRequestError,
+  JWTInvalidError,
+} from '@qauth-labs/shared-errors';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -107,9 +110,13 @@ describe('the inactive-subject refusal (#513)', () => {
     app.get('/api/clients', async () => {
       throw inactiveSubjectError();
     });
-    app.get('/oauth/userinfo', { config: { errorFormat: 'oauth' } }, async () => {
-      throw inactiveSubjectError();
-    });
+    app.get(
+      '/oauth/userinfo',
+      { config: { errorFormat: 'oauth' } },
+      async () => {
+        throw inactiveSubjectError();
+      }
+    );
     app.post('/oauth/token', { config: { errorFormat: 'oauth' } }, async () => {
       throw inactiveSubjectTokenError();
     });
@@ -117,16 +124,29 @@ describe('the inactive-subject refusal (#513)', () => {
     // The refusal is of a token that was presented: its challenge names
     // `invalid_token` (RFC 6750 §3.1).
     const presented = { authorization: 'Bearer a.b.c' };
-    const problem = await app.inject({ method: 'GET', url: '/api/clients', headers: presented });
-    const oauth = await app.inject({ method: 'GET', url: '/oauth/userinfo', headers: presented });
+    const problem = await app.inject({
+      method: 'GET',
+      url: '/api/clients',
+      headers: presented,
+    });
+    const oauth = await app.inject({
+      method: 'GET',
+      url: '/oauth/userinfo',
+      headers: presented,
+    });
     const exchange = await app.inject({ method: 'POST', url: '/oauth/token' });
     await app.close();
 
     expect(problem.statusCode).toBe(401);
-    expect(problem.json()).toMatchObject({ status: 401, code: 'invalid_access_token' });
+    expect(problem.json()).toMatchObject({
+      status: 401,
+      code: 'invalid_access_token',
+    });
     expect(oauth.statusCode).toBe(401);
     expect(oauth.json()).toMatchObject({ error: 'invalid_token' });
-    expect(oauth.headers['www-authenticate']).toContain('error="invalid_token"');
+    expect(oauth.headers['www-authenticate']).toContain(
+      'error="invalid_token"'
+    );
     expect(exchange.statusCode).toBe(400);
     expect(exchange.json()).toMatchObject({ error: 'invalid_request' });
   });
@@ -134,26 +154,42 @@ describe('the inactive-subject refusal (#513)', () => {
   it.each([
     ['a subject that is not a UUID', 'reporting-service', undefined],
     ['a subject that names no user', USER_ID, null],
-    ['a disabled user', USER_ID, { id: USER_ID, enabled: false, realmId: REALM.id }],
-  ])('is what the management token check raises for %s', async (_label, sub, user) => {
-    users.findById.mockResolvedValue(user);
+    [
+      'a disabled user',
+      USER_ID,
+      { id: USER_ID, enabled: false, realmId: REALM.id },
+    ],
+  ])(
+    'is what the management token check raises for %s',
+    async (_label, sub, user) => {
+      users.findById.mockResolvedValue(user);
 
-    const refused = await assertManagementToken(fastify, REALM, portalClaims({ sub })).catch(
-      (error: unknown) => error
-    );
+      const refused = await assertManagementToken(
+        fastify,
+        REALM,
+        portalClaims({ sub })
+      ).catch((error: unknown) => error);
 
-    expect(inactiveSubjectError).toHaveBeenCalledTimes(1);
-    expect(refused).toBe(vi.mocked(inactiveSubjectError).mock.results[0]?.value);
-  });
+      expect(inactiveSubjectError).toHaveBeenCalledTimes(1);
+      expect(refused).toBe(
+        vi.mocked(inactiveSubjectError).mock.results[0]?.value
+      );
+    }
+  );
 
-  it.each(Object.entries(REFUSING_MODULES))('%s raises the refusal through %s', (path, helper) => {
-    const source = readFileSync(join(APP_DIR, path), 'utf8');
+  it.each(Object.entries(REFUSING_MODULES))(
+    '%s raises the refusal through %s',
+    (path, helper) => {
+      const source = readFileSync(join(APP_DIR, path), 'utf8');
 
-    expect(source).toMatch(
-      new RegExp(`import \\{[^}]*\\b${helper}\\b[^}]*\\} from '[./]+(?:helpers/)?token-subject'`)
-    );
-    expect(source).toMatch(new RegExp(`\\b${helper}\\(\\)`));
-  });
+      expect(source).toMatch(
+        new RegExp(
+          `import \\{[^}]*\\b${helper}\\b[^}]*\\} from '[./]+(?:helpers/)?token-subject'`
+        )
+      );
+      expect(source).toMatch(new RegExp(`\\b${helper}\\(\\)`));
+    }
+  );
 
   it('is worded nowhere else: no module builds its own refusal of a token subject', () => {
     // A JWTInvalidError, InvalidRequestError or BadRequestError whose message

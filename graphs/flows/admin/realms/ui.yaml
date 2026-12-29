@@ -337,7 +337,16 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [Realms.closed, Realms.refusedChange, Realms.signInAgain, Realms.signedOut] }
+    text:
+      {
+        oneOf:
+          [
+            Realms.closed,
+            Realms.refusedChange,
+            Realms.signInAgain,
+            Realms.signedOut,
+          ],
+      }
     in: [notCreated]
     source: apps/admin-console/src/components/administration.tsx:161
 

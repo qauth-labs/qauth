@@ -23,7 +23,9 @@ const isoTime = z.iso.datetime();
 /** The scope representation. */
 export const adminScopeSchema = z
   .object({
-    id: z.uuid().meta({ description: 'The id the admin API names the scope by.' }),
+    id: z
+      .uuid()
+      .meta({ description: 'The id the admin API names the scope by.' }),
     scope: z.string().meta({
       description:
         'The scope value a client asks for, matched exactly: there are no parameterized scopes. It never changes: another value is another scope.',
@@ -57,7 +59,9 @@ export type AdminScope = z.infer<typeof adminScopeSchema>;
 
 /** One `realm_scopes` row, as the repository returns it. */
 export type RealmScopeRecord = NonNullable<
-  Awaited<ReturnType<FastifyInstance['repositories']['realmScopes']['findById']>>
+  Awaited<
+    ReturnType<FastifyInstance['repositories']['realmScopes']['findById']>
+  >
 >;
 
 /** The representation of a stored scope: plain copies, never the row's own objects. */

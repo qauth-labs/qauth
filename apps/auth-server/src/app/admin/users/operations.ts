@@ -119,7 +119,9 @@ export interface AccountVerificationState {
 
 /** A credential, as `user_credential_proofs` returns it: nothing secret. */
 type CredentialRow = Awaited<
-  ReturnType<FastifyInstance['repositories']['userCredentials']['findProofsByUserId']>
+  ReturnType<
+    FastifyInstance['repositories']['userCredentials']['findProofsByUserId']
+  >
 >[number];
 
 /**
@@ -139,9 +141,13 @@ function proofOf(credential: CredentialRow): CredentialProof {
   });
   switch (kind) {
     case 'password':
-      return credential.proofData.email_verified === true ? 'proved' : 'not_proved';
+      return credential.proofData.email_verified === true
+        ? 'proved'
+        : 'not_proved';
     case 'passkey':
-      return credential.proofData.user_verified !== false ? 'proved' : 'not_proved';
+      return credential.proofData.user_verified !== false
+        ? 'proved'
+        : 'not_proved';
     case 'wallet':
       return 'proved';
     case 'upstream':
@@ -158,13 +164,18 @@ function credentialStateOf(credential: CredentialRow): AccountCredentialState {
     primary: credential.isPrimary,
     disabled: credential.disabledAt !== null,
     proof: proofOf(credential),
-    identifier: credential.providerType === PASSWORD_PROVIDER_TYPE ? credential.identifier : null,
+    identifier:
+      credential.providerType === PASSWORD_PROVIDER_TYPE
+        ? credential.identifier
+        : null,
   };
 }
 
 /** The repositories the state reads, with the transaction they read in. */
 type StateServer = Pick<FastifyInstance, 'repositories'>;
-type Transaction = Parameters<FastifyInstance['repositories']['users']['findById']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['users']['findById']
+>[2];
 
 /**
  * The account `userId` of the realm as `users.verify` meets it, read in `tx`
@@ -183,10 +194,15 @@ export async function readAccountVerificationState(
   const user = await server.repositories.users.findById(realmId, userId, tx);
   if (user === undefined) throw new NotFoundError('User', userId);
   if (!user.enabled) throw new AccountVerificationConflictError('disabled');
-  if (isOperatorVerified(user)) throw new AccountVerificationConflictError('already_verified');
+  if (isOperatorVerified(user))
+    throw new AccountVerificationConflictError('already_verified');
   // The realm's credentials of the account, through the function the admin
   // role may execute: it reads nothing secret of them.
-  const rows = await server.repositories.userCredentials.findProofsByUserId(realmId, user.id, tx);
+  const rows = await server.repositories.userCredentials.findProofsByUserId(
+    realmId,
+    user.id,
+    tx
+  );
   const credentials = rows
     .map(credentialStateOf)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -197,8 +213,12 @@ export async function readAccountVerificationState(
  * The version of a state: the SHA-256 digest, base64url, of its canonical
  * JSON. An entity-tag's opaque value, which the approval binds.
  */
-export function accountVerificationStateVersion(state: AccountVerificationState): string {
-  return createHash('sha256').update(canonicalizeJson(state), 'utf8').digest('base64url');
+export function accountVerificationStateVersion(
+  state: AccountVerificationState
+): string {
+  return createHash('sha256')
+    .update(canonicalizeJson(state), 'utf8')
+    .digest('base64url');
 }
 
 /**
@@ -215,10 +235,13 @@ async function loadAccountVerificationState(
   // imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error('users.verify reads its account only behind the admin pipeline');
+    throw new Error(
+      'users.verify reads its account only behind the admin pipeline'
+    );
   }
   const { userId } = (input.params ?? {}) as { userId?: unknown };
-  if (typeof userId !== 'string') throw new NotFoundError('User', String(userId));
+  if (typeof userId !== 'string')
+    throw new NotFoundError('User', String(userId));
   return readAccountVerificationState(
     request.server,
     caller.targetRealm.id,
@@ -233,7 +256,8 @@ const MAX_RENDERED_CREDENTIALS = 40;
 const PROOF_TEXT: Readonly<Record<CredentialProof, string>> = Object.freeze({
   proved: 'proved',
   not_proved: 'not proved',
-  provider: "proved by its provider's sign-in while the realm's provider vouches for its accounts",
+  provider:
+    "proved by its provider's sign-in while the realm's provider vouches for its accounts",
   none: 'proves no identity',
 });
 
@@ -273,7 +297,9 @@ function standingOf(state: AccountVerificationState): string {
 function renderVerification(input: RenderInput): RenderedOperation {
   const state = input.state as AccountVerificationState | undefined;
   if (state === undefined) {
-    throw new Error('A verification is shown against the account it was filed against');
+    throw new Error(
+      'A verification is shown against the account it was filed against'
+    );
   }
   const shown = state.credentials.slice(0, MAX_RENDERED_CREDENTIALS);
   const fields: RenderedField[] = [
@@ -306,7 +332,10 @@ function renderVerification(input: RenderInput): RenderedOperation {
  * One credential of an account `users.delete` deletes, as its approver is
  * shown it: its identifier masked.
  */
-export interface DeletableCredentialState extends Omit<AccountCredentialState, 'identifier'> {
+export interface DeletableCredentialState extends Omit<
+  AccountCredentialState,
+  'identifier'
+> {
   /**
    * The identifier the credential answers to, masked (`maskIdentifier`);
    * `null` for a credential whose identifier the admin role does not read.
@@ -336,12 +365,19 @@ export function maskIdentifier(identifier: string): string {
   const points = Array.from(identifier);
   if (points.length === 0) return MASK;
   const first = points[0];
-  return points.length < 5 ? `${first}${MASK}` : `${first}${MASK}${points[points.length - 1]}`;
+  return points.length < 5
+    ? `${first}${MASK}`
+    : `${first}${MASK}${points[points.length - 1]}`;
 }
 
-function deletableCredentialOf(credential: AccountCredentialState): DeletableCredentialState {
+function deletableCredentialOf(
+  credential: AccountCredentialState
+): DeletableCredentialState {
   const { identifier, ...rest } = credential;
-  return { ...rest, maskedIdentifier: identifier === null ? null : maskIdentifier(identifier) };
+  return {
+    ...rest,
+    maskedIdentifier: identifier === null ? null : maskIdentifier(identifier),
+  };
 }
 
 /**
@@ -355,7 +391,11 @@ export async function readMaskedCredentials(
   userId: string,
   tx?: Transaction
 ): Promise<DeletableCredentialState[]> {
-  const rows = await server.repositories.userCredentials.findProofsByUserId(realmId, userId, tx);
+  const rows = await server.repositories.userCredentials.findProofsByUserId(
+    realmId,
+    userId,
+    tx
+  );
   return rows
     .map((row) => deletableCredentialOf(credentialStateOf(row)))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -389,9 +429,17 @@ async function refuseUndeletableAccount(
 ): Promise<void> {
   const boundAccount =
     user.isServiceAccount === true ||
-    (await server.repositories.serviceAccounts.findByUser(realmId, user.id, tx)) !== undefined;
+    (await server.repositories.serviceAccounts.findByUser(
+      realmId,
+      user.id,
+      tx
+    )) !== undefined;
   if (boundAccount) throw new AccountDeletionConflictError('service_account');
-  const grants = await server.repositories.adminGrants.listByUser(realmId, user.id, tx);
+  const grants = await server.repositories.adminGrants.listByUser(
+    realmId,
+    user.id,
+    tx
+  );
   if (grants.some((grant) => grant.revokedAt === null)) {
     throw new AccountDeletionConflictError('administrator');
   }
@@ -412,7 +460,8 @@ export async function readAccountDeletionState(
 ): Promise<AccountDeletionState> {
   const user = await server.repositories.users.findById(realmId, userId, tx);
   // The stored form of an id is lower case; the path's may not be.
-  if (user === undefined) return { userId: userId.toLowerCase(), account: null };
+  if (user === undefined)
+    return { userId: userId.toLowerCase(), account: null };
   await refuseUndeletableAccount(server, realmId, user, tx);
   // Masked before the state is versioned: the approval binds, and keeps the
   // digest of, what its approver is shown, never a whole identifier.
@@ -424,8 +473,12 @@ export async function readAccountDeletionState(
 }
 
 /** The version of a deletion's state, as {@link accountVerificationStateVersion} takes one. */
-export function accountDeletionStateVersion(state: AccountDeletionState): string {
-  return createHash('sha256').update(canonicalizeJson(state), 'utf8').digest('base64url');
+export function accountDeletionStateVersion(
+  state: AccountDeletionState
+): string {
+  return createHash('sha256')
+    .update(canonicalizeJson(state), 'utf8')
+    .digest('base64url');
 }
 
 /**
@@ -438,11 +491,14 @@ async function loadAccountDeletionState(
 ): Promise<AccountDeletionState> {
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error('users.delete reads its account only behind the admin pipeline');
+    throw new Error(
+      'users.delete reads its account only behind the admin pipeline'
+    );
   }
   const { userId } = (input.params ?? {}) as { userId?: unknown };
   // The route's schema holds the path to a UUID; anything else names nothing.
-  if (typeof userId !== 'string') throw new NotFoundError('User', String(userId));
+  if (typeof userId !== 'string')
+    throw new NotFoundError('User', String(userId));
   return readAccountDeletionState(
     request.server,
     caller.targetRealm.id,
@@ -473,7 +529,9 @@ function deletableCredentialText(credential: DeletableCredentialState): string {
 function renderDeletion(input: RenderInput): RenderedOperation {
   const state = input.state as AccountDeletionState | undefined;
   if (state === undefined) {
-    throw new Error('A deletion is shown against the account it was filed against');
+    throw new Error(
+      'A deletion is shown against the account it was filed against'
+    );
   }
   const title = 'Delete an account';
   const { account } = state;
@@ -519,31 +577,33 @@ function renderDeletion(input: RenderInput): RenderedOperation {
 }
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const USER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: USER_OPERATION_IDS.verify,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['users.security'],
-    description:
-      'Verify an account as the operator: it counts as verified beside its primary identity, for sign-in and for owning an agent, and an unclaimed account is claimed; email_verified is not changed. The approval binds the account and its credentials as they stood when it was filed; a disabled account, and one an operator already verified, are refused.',
-    loadState: loadAccountVerificationState,
-    stateVersion: (state: unknown) =>
-      accountVerificationStateVersion(state as AccountVerificationState),
-    render: renderVerification,
-  } as AdminOperationDefinition,
-  {
-    id: USER_OPERATION_IDS.delete,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['users.delete'],
-    description:
-      "Delete an account of the realm at once, with its credentials, recovery codes, consents and everything else it holds; every session it holds ends first, and each client a session signed in to with a back-channel logout URI is sent a logout token. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's, answers as a deletion does, changes nothing and records no event. The approval binds the account as it stood when it was filed; a service account's account and one that holds an admin grant are refused.",
-    // Its approver sees each identifier masked, so a role of `users.delete`
-    // alone may file it.
-    masksState: true,
-    loadState: loadAccountDeletionState,
-    stateVersion: (state: unknown) => accountDeletionStateVersion(state as AccountDeletionState),
-    render: renderDeletion,
-  } as AdminOperationDefinition,
-]);
+export const USER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: USER_OPERATION_IDS.verify,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['users.security'],
+      description:
+        'Verify an account as the operator: it counts as verified beside its primary identity, for sign-in and for owning an agent, and an unclaimed account is claimed; email_verified is not changed. The approval binds the account and its credentials as they stood when it was filed; a disabled account, and one an operator already verified, are refused.',
+      loadState: loadAccountVerificationState,
+      stateVersion: (state: unknown) =>
+        accountVerificationStateVersion(state as AccountVerificationState),
+      render: renderVerification,
+    } as AdminOperationDefinition,
+    {
+      id: USER_OPERATION_IDS.delete,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['users.delete'],
+      description:
+        "Delete an account of the realm at once, with its credentials, recovery codes, consents and everything else it holds; every session it holds ends first, and each client a session signed in to with a back-channel logout URI is sent a logout token. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's, answers as a deletion does, changes nothing and records no event. The approval binds the account as it stood when it was filed; a service account's account and one that holds an admin grant are refused.",
+      // Its approver sees each identifier masked, so a role of `users.delete`
+      // alone may file it.
+      masksState: true,
+      loadState: loadAccountDeletionState,
+      stateVersion: (state: unknown) =>
+        accountDeletionStateVersion(state as AccountDeletionState),
+      render: renderDeletion,
+    } as AdminOperationDefinition,
+  ]);

@@ -127,7 +127,9 @@ export interface CredentialClaimAdapter {
    * issuer this realm trusts (#236). Both gates run BEFORE this.
    * @returns the normalized claims, in a deterministic order.
    */
-  normalizeClaims(claimSet: CredentialClaimSet): readonly NormalizedCredentialClaim[];
+  normalizeClaims(
+    claimSet: CredentialClaimSet
+  ): readonly NormalizedCredentialClaim[];
 }
 
 /**

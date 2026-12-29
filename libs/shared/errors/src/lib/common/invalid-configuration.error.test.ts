@@ -25,7 +25,10 @@ describe('InvalidConfigurationError', () => {
     });
 
     expect(err.message).not.toContain('internal.example');
-    expect(err.details).toEqual({ setting: 'X', value: 'https://internal.example?token=abc' });
+    expect(err.details).toEqual({
+      setting: 'X',
+      value: 'https://internal.example?token=abc',
+    });
   });
 
   it('omits details when none were supplied', () => {

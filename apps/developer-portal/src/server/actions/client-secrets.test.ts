@@ -53,31 +53,59 @@ describe('client secret handlers (#606)', () => {
       data: { secrets: [] },
     });
     await listClientSecretsHandler({ data: { clientId: 'row-1' } });
-    expect(authServerClient.listClientSecrets).toHaveBeenCalledWith('dev-token', 'row-1');
-    expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(authServerClient.listClientSecrets).toHaveBeenCalledWith(
+      'dev-token',
+      'row-1'
+    );
+    expect(mockSetResponseHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'no-store'
+    );
   });
 
   it('adds with the session token and marks the one-time value non-cacheable', async () => {
     vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.addClientSecret).mockResolvedValue({
       ok: true,
-      data: { id: 's', label: 'l', createdAt: 1, lastUsedAt: null, clientSecret: 'v' },
+      data: {
+        id: 's',
+        label: 'l',
+        createdAt: 1,
+        lastUsedAt: null,
+        clientSecret: 'v',
+      },
     });
     const result = await addClientSecretHandler({
       data: { clientId: 'row-1', input: { label: 'Rotation' } },
     });
     expect(result.ok).toBe(true);
-    expect(authServerClient.addClientSecret).toHaveBeenCalledWith('dev-token', 'row-1', {
-      label: 'Rotation',
-    });
-    expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(authServerClient.addClientSecret).toHaveBeenCalledWith(
+      'dev-token',
+      'row-1',
+      {
+        label: 'Rotation',
+      }
+    );
+    expect(mockSetResponseHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'no-store'
+    );
   });
 
   it('retires with the session token', async () => {
     vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
-    vi.mocked(authServerClient.retireClientSecret).mockResolvedValue({ ok: true, data: null });
-    await retireClientSecretHandler({ data: { clientId: 'row-1', secretId: 's-1' } });
-    expect(authServerClient.retireClientSecret).toHaveBeenCalledWith('dev-token', 'row-1', 's-1');
+    vi.mocked(authServerClient.retireClientSecret).mockResolvedValue({
+      ok: true,
+      data: null,
+    });
+    await retireClientSecretHandler({
+      data: { clientId: 'row-1', secretId: 's-1' },
+    });
+    expect(authServerClient.retireClientSecret).toHaveBeenCalledWith(
+      'dev-token',
+      'row-1',
+      's-1'
+    );
   });
 
   it('answers UNAUTHENTICATED with no network call when the session has ended', async () => {
@@ -85,7 +113,9 @@ describe('client secret handlers (#606)', () => {
     const results = [
       await listClientSecretsHandler({ data: { clientId: 'row-1' } }),
       await addClientSecretHandler({ data: { clientId: 'row-1', input: {} } }),
-      await retireClientSecretHandler({ data: { clientId: 'row-1', secretId: 's-1' } }),
+      await retireClientSecretHandler({
+        data: { clientId: 'row-1', secretId: 's-1' },
+      }),
     ];
     for (const result of results) {
       expect(!result.ok && result.error.code).toBe('UNAUTHENTICATED');
@@ -98,30 +128,37 @@ describe('client secret handlers (#606)', () => {
 
 describe('normalizeAddClientSecretInput', () => {
   it('trims the label', () => {
-    expect(normalizeAddClientSecretInput({ clientId: 'c', label: '  Rotation  ' })).toEqual({
+    expect(
+      normalizeAddClientSecretInput({ clientId: 'c', label: '  Rotation  ' })
+    ).toEqual({
       clientId: 'c',
       input: { label: 'Rotation' },
     });
   });
 
   it('leaves an absent or blank label to the server', () => {
-    expect(normalizeAddClientSecretInput({ clientId: 'c' })).toEqual({ clientId: 'c', input: {} });
-    expect(normalizeAddClientSecretInput({ clientId: 'c', label: '   ' })).toEqual({
+    expect(normalizeAddClientSecretInput({ clientId: 'c' })).toEqual({
+      clientId: 'c',
+      input: {},
+    });
+    expect(
+      normalizeAddClientSecretInput({ clientId: 'c', label: '   ' })
+    ).toEqual({
       clientId: 'c',
       input: {},
     });
   });
 
   it('refuses a label longer than 64 characters, or holding a control or an invisible formatting character', () => {
-    expect(() => normalizeAddClientSecretInput({ clientId: 'c', label: 'x'.repeat(65) })).toThrow(
-      SecretInputError
-    );
-    expect(() => normalizeAddClientSecretInput({ clientId: 'c', label: 'a\u0007b' })).toThrow(
-      SecretInputError
-    );
-    expect(() => normalizeAddClientSecretInput({ clientId: 'c', label: 'prod\u202Eved' })).toThrow(
-      SecretInputError
-    );
+    expect(() =>
+      normalizeAddClientSecretInput({ clientId: 'c', label: 'x'.repeat(65) })
+    ).toThrow(SecretInputError);
+    expect(() =>
+      normalizeAddClientSecretInput({ clientId: 'c', label: 'a\u0007b' })
+    ).toThrow(SecretInputError);
+    expect(() =>
+      normalizeAddClientSecretInput({ clientId: 'c', label: 'prod\u202Eved' })
+    ).toThrow(SecretInputError);
   });
 
   it('refuses an input with no client id', () => {
@@ -131,7 +168,9 @@ describe('normalizeAddClientSecretInput', () => {
 
 describe('normalizeRetireClientSecretInput', () => {
   it('takes the client and the secret', () => {
-    expect(normalizeRetireClientSecretInput({ clientId: 'c', secretId: 's' })).toEqual({
+    expect(
+      normalizeRetireClientSecretInput({ clientId: 'c', secretId: 's' })
+    ).toEqual({
       clientId: 'c',
       secretId: 's',
     });

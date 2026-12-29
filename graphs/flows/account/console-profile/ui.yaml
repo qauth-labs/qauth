@@ -254,7 +254,14 @@ nodes:
     role: status
     tone: info
     text: { key: Details.unsaved }
-    in: [valuesRefusedHere, valuesRefused, changedMeanwhile, notSaved, leavingAsked]
+    in:
+      [
+        valuesRefusedHere,
+        valuesRefused,
+        changedMeanwhile,
+        notSaved,
+        leavingAsked,
+      ]
     source: apps/account-console/src/components/profile-details.tsx:468
   fixedHeading:
     type: text

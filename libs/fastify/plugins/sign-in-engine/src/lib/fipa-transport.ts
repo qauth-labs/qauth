@@ -38,7 +38,8 @@ export const FIPA_MAPPER: FipaMapper = createFipaMapper(FIPA_SERVES_ALL);
 export const INTERACTION_TYPES_SUPPORTED_MAX_BYTES = 1024;
 
 /** The most entries `interaction_types_supported` may list (ADR-017 Decision 3). */
-export const INTERACTION_TYPES_SUPPORTED_MAX_ENTRIES = MAX_INTERACTION_TYPES_SUPPORTED;
+export const INTERACTION_TYPES_SUPPORTED_MAX_ENTRIES =
+  MAX_INTERACTION_TYPES_SUPPORTED;
 
 /**
  * The step URNs `value` lists, comma-separated, each trimmed, empty entries
@@ -48,7 +49,8 @@ export const INTERACTION_TYPES_SUPPORTED_MAX_ENTRIES = MAX_INTERACTION_TYPES_SUP
  * is kept and ignored: the mapper offers only steps it knows.
  */
 export function readInteractionTypesSupported(value: string): string[] | null {
-  if (Buffer.byteLength(value, 'utf8') > INTERACTION_TYPES_SUPPORTED_MAX_BYTES) return null;
+  if (Buffer.byteLength(value, 'utf8') > INTERACTION_TYPES_SUPPORTED_MAX_BYTES)
+    return null;
   const entries = value
     .split(',')
     .map((entry) => entry.trim())
@@ -74,7 +76,10 @@ export function fipaStepNameOf(stepUrn: string): StepName | undefined {
 }
 
 /** Whether `stepUrn` names a step the endpoint can serve the client of `listing`. */
-export function isFipaServedStep(listing: readonly string[], stepUrn: string): boolean {
+export function isFipaServedStep(
+  listing: readonly string[],
+  stepUrn: string
+): boolean {
   return fipaServedSteps(listing).some((step) => STEP_URNS[step] === stepUrn);
 }
 
@@ -87,7 +92,10 @@ export function isFipaServedStep(listing: readonly string[], stepUrn: string): b
  * @throws StepMappingError for an offer the grammar refuses, or a bot
  *   challenge the client cannot answer (which the engine never offers it)
  */
-export function fipaChallenge(offer: StepOffer, context: FipaRoundContext): FipaChallengeResponse {
+export function fipaChallenge(
+  offer: StepOffer,
+  context: FipaRoundContext
+): FipaChallengeResponse {
   return FIPA_MAPPER.challenge(offer, context);
 }
 
@@ -96,7 +104,10 @@ export function fipaChallenge(offer: StepOffer, context: FipaRoundContext): Fipa
  * `qauth_interaction_types_offered`, by URN: the ones a later round may
  * answer. None when that offer sent the client to a browser.
  */
-export function fipaOfferedSteps(lastOffer: StoredStep, listing: readonly string[]): string[] {
+export function fipaOfferedSteps(
+  lastOffer: StoredStep,
+  listing: readonly string[]
+): string[] {
   const response = FIPA_MAPPER.challenge(offerOfStoredStep(lastOffer), {
     // Only the steps are read; the issuer and the handle are never sent.
     issuer: 'https://issuer.invalid',

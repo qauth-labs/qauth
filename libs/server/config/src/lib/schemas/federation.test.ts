@@ -25,14 +25,17 @@ describe('federationEnvSchema (WALLET_FEDERATION_ENABLED — #232)', () => {
     ['0', false],
   ])('coerces %s to %s', (raw, expected) => {
     expect(
-      federationEnvSchema.parse({ WALLET_FEDERATION_ENABLED: raw }).WALLET_FEDERATION_ENABLED
+      federationEnvSchema.parse({ WALLET_FEDERATION_ENABLED: raw })
+        .WALLET_FEDERATION_ENABLED
     ).toBe(expected);
   });
 
   it.each(['yes', 'TRUE', 'on', ''])(
     'rejects the unrecognized value %o at parse time (never silently truthy)',
     (raw) => {
-      expect(() => federationEnvSchema.parse({ WALLET_FEDERATION_ENABLED: raw })).toThrow();
+      expect(() =>
+        federationEnvSchema.parse({ WALLET_FEDERATION_ENABLED: raw })
+      ).toThrow();
     }
   );
 
@@ -69,7 +72,9 @@ describe('federationEnvSchema (WALLET_FEDERATION_ENABLED — #232)', () => {
 
 describe('federationEnvSchema (OID4VP_EMAIL_VERIFYING_ISSUERS — ANT-2026-BGP7XCR2)', () => {
   it('is undefined when unset: no issuer is trusted to vouch for an email it did not flag', () => {
-    expect(federationEnvSchema.parse({}).OID4VP_EMAIL_VERIFYING_ISSUERS).toBeUndefined();
+    expect(
+      federationEnvSchema.parse({}).OID4VP_EMAIL_VERIFYING_ISSUERS
+    ).toBeUndefined();
     expect(
       federationEnvSchema.parse({ OID4VP_EMAIL_VERIFYING_ISSUERS: '  ' })
         .OID4VP_EMAIL_VERIFYING_ISSUERS
@@ -79,21 +84,27 @@ describe('federationEnvSchema (OID4VP_EMAIL_VERIFYING_ISSUERS — ANT-2026-BGP7X
   it('parses a comma-separated list of issuer identifiers', () => {
     expect(
       federationEnvSchema.parse({
-        OID4VP_EMAIL_VERIFYING_ISSUERS: 'https://pid.example , https://eaa.example,',
+        OID4VP_EMAIL_VERIFYING_ISSUERS:
+          'https://pid.example , https://eaa.example,',
       }).OID4VP_EMAIL_VERIFYING_ISSUERS
     ).toEqual(['https://pid.example', 'https://eaa.example']);
   });
 
   it('rejects a value that lists nothing', () => {
-    expect(() => federationEnvSchema.parse({ OID4VP_EMAIL_VERIFYING_ISSUERS: ',,' })).toThrow();
+    expect(() =>
+      federationEnvSchema.parse({ OID4VP_EMAIL_VERIFYING_ISSUERS: ',,' })
+    ).toThrow();
   });
 });
 
 describe('federationEnvSchema (OID4VP_STATUS_LIST_SIGNERS — ANT-2026-3988N5GJ)', () => {
   it('is undefined when unset: a list must be signed by a certificate naming its host', () => {
-    expect(federationEnvSchema.parse({}).OID4VP_STATUS_LIST_SIGNERS).toBeUndefined();
     expect(
-      federationEnvSchema.parse({ OID4VP_STATUS_LIST_SIGNERS: ' ' }).OID4VP_STATUS_LIST_SIGNERS
+      federationEnvSchema.parse({}).OID4VP_STATUS_LIST_SIGNERS
+    ).toBeUndefined();
+    expect(
+      federationEnvSchema.parse({ OID4VP_STATUS_LIST_SIGNERS: ' ' })
+        .OID4VP_STATUS_LIST_SIGNERS
     ).toBeUndefined();
   });
 
@@ -103,7 +114,9 @@ describe('federationEnvSchema (OID4VP_STATUS_LIST_SIGNERS — ANT-2026-3988N5GJ)
         OID4VP_STATUS_LIST_SIGNERS:
           '{"https://cdn.example/issuer-a":"https://status.issuer-a.example"}',
       }).OID4VP_STATUS_LIST_SIGNERS
-    ).toEqual({ 'https://cdn.example/issuer-a': 'https://status.issuer-a.example' });
+    ).toEqual({
+      'https://cdn.example/issuer-a': 'https://status.issuer-a.example',
+    });
   });
 
   it.each([
@@ -112,20 +125,25 @@ describe('federationEnvSchema (OID4VP_STATUS_LIST_SIGNERS — ANT-2026-3988N5GJ)
     ['a non-string signer', '{"https://cdn.example":42}'],
     ['a prototype key', '{"__proto__":"https://status.example"}'],
   ])('rejects %s', (_label, raw) => {
-    expect(() => federationEnvSchema.parse({ OID4VP_STATUS_LIST_SIGNERS: raw })).toThrow();
+    expect(() =>
+      federationEnvSchema.parse({ OID4VP_STATUS_LIST_SIGNERS: raw })
+    ).toThrow();
   });
 });
 
 describe('federationEnvSchema (OID4VP_RESPONSE_KEY_SECRET — #377 Phase C)', () => {
   it('is undefined when unset — the default posture stores the ephemeral key in the clear', () => {
-    expect(federationEnvSchema.parse({}).OID4VP_RESPONSE_KEY_SECRET).toBeUndefined();
+    expect(
+      federationEnvSchema.parse({}).OID4VP_RESPONSE_KEY_SECRET
+    ).toBeUndefined();
   });
 
   it.each(['', '   '])(
     'treats %o as unset, the way ${VAR:-} materialises an absent variable',
     (raw) => {
       expect(
-        federationEnvSchema.parse({ OID4VP_RESPONSE_KEY_SECRET: raw }).OID4VP_RESPONSE_KEY_SECRET
+        federationEnvSchema.parse({ OID4VP_RESPONSE_KEY_SECRET: raw })
+          .OID4VP_RESPONSE_KEY_SECRET
       ).toBeUndefined();
     }
   );
@@ -136,7 +154,8 @@ describe('federationEnvSchema (OID4VP_RESPONSE_KEY_SECRET — #377 Phase C)', ()
     // uses it; this layer only bounds the size.
     const secret = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
     expect(
-      federationEnvSchema.parse({ OID4VP_RESPONSE_KEY_SECRET: secret }).OID4VP_RESPONSE_KEY_SECRET
+      federationEnvSchema.parse({ OID4VP_RESPONSE_KEY_SECRET: secret })
+        .OID4VP_RESPONSE_KEY_SECRET
     ).toBe(secret);
   });
 
@@ -151,21 +170,29 @@ describe('federationEnvSchema (OID4VP_VERIFIER_PROFILE — #299)', () => {
   it('is undefined when unset — absence means "refuse wallet flows", not a default', () => {
     // Unlike WALLET_FEDERATION_ENABLED, this has NO default. `haip-1.0` is not a
     // stricter `oid4vp-1.0-base`, so neither is safe to assume (#296 LOCKED).
-    expect(federationEnvSchema.parse({}).OID4VP_VERIFIER_PROFILE).toBeUndefined();
+    expect(
+      federationEnvSchema.parse({}).OID4VP_VERIFIER_PROFILE
+    ).toBeUndefined();
   });
 
-  it.each(['oid4vp-1.0-base', 'haip-1.0'])('accepts the shipped profile id %s', (raw) => {
-    expect(
-      federationEnvSchema.parse({ OID4VP_VERIFIER_PROFILE: raw }).OID4VP_VERIFIER_PROFILE
-    ).toBe(raw);
-  });
+  it.each(['oid4vp-1.0-base', 'haip-1.0'])(
+    'accepts the shipped profile id %s',
+    (raw) => {
+      expect(
+        federationEnvSchema.parse({ OID4VP_VERIFIER_PROFILE: raw })
+          .OID4VP_VERIFIER_PROFILE
+      ).toBe(raw);
+    }
+  );
 
   it.each(['oid4vp', 'haip', 'HAIP-1.0', 'oid4vp-1.0', 'haip-1.1'])(
     'rejects %o at parse time so a typo fails the boot',
     (raw) => {
       // The dangerous alternative is a typo parsing to `undefined` and reading as
       // a deliberate opt-out, which would look identical to "not configured".
-      expect(() => federationEnvSchema.parse({ OID4VP_VERIFIER_PROFILE: raw })).toThrow();
+      expect(() =>
+        federationEnvSchema.parse({ OID4VP_VERIFIER_PROFILE: raw })
+      ).toThrow();
     }
   );
 
@@ -182,7 +209,8 @@ describe('federationEnvSchema (OID4VP_VERIFIER_PROFILE — #299)', () => {
     // looks like once compose expands `${OID4VP_VERIFIER_PROFILE:-}`, which is
     // this repo's own default form, so it must land where omission lands.
     expect(
-      federationEnvSchema.parse({ OID4VP_VERIFIER_PROFILE: raw }).OID4VP_VERIFIER_PROFILE
+      federationEnvSchema.parse({ OID4VP_VERIFIER_PROFILE: raw })
+        .OID4VP_VERIFIER_PROFILE
     ).toBeUndefined();
   });
 
@@ -190,7 +218,9 @@ describe('federationEnvSchema (OID4VP_VERIFIER_PROFILE — #299)', () => {
     // Tolerating blanks must not turn into tolerating sloppiness: ' haip-1.0 '
     // is a stated intent that this schema cannot honour verbatim, so it fails
     // loudly instead of being silently normalised into a posture choice.
-    expect(() => federationEnvSchema.parse({ OID4VP_VERIFIER_PROFILE: ' haip-1.0 ' })).toThrow();
+    expect(() =>
+      federationEnvSchema.parse({ OID4VP_VERIFIER_PROFILE: ' haip-1.0 ' })
+    ).toThrow();
   });
 
   it('narrows to the profile id union — the blank-tolerance wrapper must not widen the type', () => {
@@ -203,12 +233,15 @@ describe('federationEnvSchema (OID4VP_VERIFIER_PROFILE — #299)', () => {
     const parsed: FederationEnv = federationEnvSchema.parse({
       OID4VP_VERIFIER_PROFILE: 'haip-1.0',
     });
-    const profileId: 'oid4vp-1.0-base' | 'haip-1.0' | undefined = parsed.OID4VP_VERIFIER_PROFILE;
+    const profileId: 'oid4vp-1.0-base' | 'haip-1.0' | undefined =
+      parsed.OID4VP_VERIFIER_PROFILE;
     expect(profileId).toBe('haip-1.0');
   });
 
   it('stays orthogonal to the enable flag — either may be set without the other', () => {
-    const parsed = federationEnvSchema.parse({ OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base' });
+    const parsed = federationEnvSchema.parse({
+      OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
+    });
     expect(parsed.WALLET_FEDERATION_ENABLED).toBe(false);
     expect(parsed.OID4VP_VERIFIER_PROFILE).toBe('oid4vp-1.0-base');
   });
@@ -222,15 +255,20 @@ describe('federationEnvSchema (OID4VP_REQUESTED_VCT — #239)', () => {
     expect(federationEnvSchema.parse({}).OID4VP_REQUESTED_VCT).toBeUndefined();
   });
 
-  it.each(['', '   '])('reads %o as unset, like the other optional federation values', (raw) => {
-    expect(federationEnvSchema.parse({ OID4VP_REQUESTED_VCT: raw }).OID4VP_REQUESTED_VCT).toBe(
-      undefined
-    );
-  });
+  it.each(['', '   '])(
+    'reads %o as unset, like the other optional federation values',
+    (raw) => {
+      expect(
+        federationEnvSchema.parse({ OID4VP_REQUESTED_VCT: raw })
+          .OID4VP_REQUESTED_VCT
+      ).toBe(undefined);
+    }
+  );
 
   it('splits a comma-separated list and trims each entry', () => {
     const parsed = federationEnvSchema.parse({
-      OID4VP_REQUESTED_VCT: 'urn:eudi:pid:1, https://example.org/vct/employee ,',
+      OID4VP_REQUESTED_VCT:
+        'urn:eudi:pid:1, https://example.org/vct/employee ,',
     });
     expect(parsed.OID4VP_REQUESTED_VCT).toEqual([
       'urn:eudi:pid:1',
@@ -239,24 +277,32 @@ describe('federationEnvSchema (OID4VP_REQUESTED_VCT — #239)', () => {
   });
 
   it('rejects a value that lists no usable entry', () => {
-    expect(() => federationEnvSchema.parse({ OID4VP_REQUESTED_VCT: ',,' })).toThrow();
+    expect(() =>
+      federationEnvSchema.parse({ OID4VP_REQUESTED_VCT: ',,' })
+    ).toThrow();
   });
 
   it('rejects an entry containing whitespace', () => {
-    expect(() => federationEnvSchema.parse({ OID4VP_REQUESTED_VCT: 'urn:pid 1' })).toThrow();
+    expect(() =>
+      federationEnvSchema.parse({ OID4VP_REQUESTED_VCT: 'urn:pid 1' })
+    ).toThrow();
   });
 });
 
 describe('federationEnvSchema (OID4VP_WALLET_INVOCATION_ENDPOINT — #239)', () => {
   it('defaults to the registered custom scheme', () => {
-    expect(federationEnvSchema.parse({}).OID4VP_WALLET_INVOCATION_ENDPOINT).toBe('openid4vp://');
+    expect(
+      federationEnvSchema.parse({}).OID4VP_WALLET_INVOCATION_ENDPOINT
+    ).toBe('openid4vp://');
   });
 
   it('accepts a wallet universal link', () => {
     const parsed = federationEnvSchema.parse({
       OID4VP_WALLET_INVOCATION_ENDPOINT: 'https://wallet.example/authorize',
     });
-    expect(parsed.OID4VP_WALLET_INVOCATION_ENDPOINT).toBe('https://wallet.example/authorize');
+    expect(parsed.OID4VP_WALLET_INVOCATION_ENDPOINT).toBe(
+      'https://wallet.example/authorize'
+    );
   });
 
   it.each([
@@ -275,11 +321,16 @@ describe('federationEnvSchema (OID4VP_WALLET_INVOCATION_ENDPOINT — #239)', () 
   });
 
   it.each([
-    ['no-scheme', 'a relative reference has no Authorization Endpoint to reach'],
+    [
+      'no-scheme',
+      'a relative reference has no Authorization Endpoint to reach',
+    ],
     ['openid4vp://#frag', 'a fragment never reaches the wallet'],
     ['openid4vp:// spaced', 'whitespace cannot appear in a URI'],
   ])('rejects %o (%s)', (raw) => {
-    expect(() => federationEnvSchema.parse({ OID4VP_WALLET_INVOCATION_ENDPOINT: raw })).toThrow();
+    expect(() =>
+      federationEnvSchema.parse({ OID4VP_WALLET_INVOCATION_ENDPOINT: raw })
+    ).toThrow();
   });
 
   /**
@@ -313,7 +364,9 @@ describe('federationEnvSchema (OID4VP_WALLET_INVOCATION_ENDPOINT — #239)', () 
     '&#x6A;avascript:alert(1)',
     'javascript&colon;alert(1)',
   ])('refuses to boot on the script-capable endpoint %j', (raw) => {
-    expect(() => federationEnvSchema.parse({ OID4VP_WALLET_INVOCATION_ENDPOINT: raw })).toThrow();
+    expect(() =>
+      federationEnvSchema.parse({ OID4VP_WALLET_INVOCATION_ENDPOINT: raw })
+    ).toThrow();
   });
 });
 
@@ -336,7 +389,8 @@ function certificateBlock(body: string): string {
 const LEAF = certificateBlock('bGVhZg==');
 const INTERMEDIATE = certificateBlock('aW50ZXJtZWRpYXRl');
 const ANCHOR = certificateBlock('YW5jaG9y');
-const KEY = '-----BEGIN PRIVATE KEY-----\nc2lnbmluZw==\n-----END PRIVATE KEY-----';
+const KEY =
+  '-----BEGIN PRIVATE KEY-----\nc2lnbmluZw==\n-----END PRIVATE KEY-----';
 
 describe('federationEnvSchema (OID4VP_VERIFIER_SIGNING_KEY — #377)', () => {
   it('is undefined when unset — the default posture provisions no verifier identity', () => {
@@ -348,7 +402,8 @@ describe('federationEnvSchema (OID4VP_VERIFIER_SIGNING_KEY — #377)', () => {
 
   it('treats a blank value as unset, the way `${VAR:-}` materialises an absent one', () => {
     expect(
-      federationEnvSchema.parse({ OID4VP_VERIFIER_SIGNING_KEY: '   ' }).OID4VP_VERIFIER_SIGNING_KEY
+      federationEnvSchema.parse({ OID4VP_VERIFIER_SIGNING_KEY: '   ' })
+        .OID4VP_VERIFIER_SIGNING_KEY
     ).toBeUndefined();
   });
 
@@ -363,14 +418,18 @@ describe('federationEnvSchema (OID4VP_VERIFIER_SIGNING_KEY — #377)', () => {
     // The operator stated where the key lives, so "not there" is a
     // misconfiguration and never an empty key.
     expect(() =>
-      federationEnvSchema.parse({ OID4VP_VERIFIER_SIGNING_KEY_PATH: '/nonexistent/verifier.key' })
+      federationEnvSchema.parse({
+        OID4VP_VERIFIER_SIGNING_KEY_PATH: '/nonexistent/verifier.key',
+      })
     ).toThrow(/cannot be read/);
   });
 });
 
 describe('federationEnvSchema (OID4VP_VERIFIER_CERTIFICATE_CHAIN — #377)', () => {
   it('is empty when unset', () => {
-    expect(federationEnvSchema.parse({}).OID4VP_VERIFIER_CERTIFICATE_CHAIN).toEqual([]);
+    expect(
+      federationEnvSchema.parse({}).OID4VP_VERIFIER_CERTIFICATE_CHAIN
+    ).toEqual([]);
   });
 
   it('splits a concatenated bundle into individual certificates, in order', () => {
@@ -386,14 +445,19 @@ describe('federationEnvSchema (OID4VP_VERIFIER_CERTIFICATE_CHAIN — #377)', () 
 
   it('rejects a value that carries no CERTIFICATE block', () => {
     expect(() =>
-      federationEnvSchema.parse({ OID4VP_VERIFIER_CERTIFICATE_CHAIN: 'not a certificate' })
+      federationEnvSchema.parse({
+        OID4VP_VERIFIER_CERTIFICATE_CHAIN: 'not a certificate',
+      })
     ).toThrow(/OID4VP_VERIFIER_CERTIFICATE_CHAIN/);
   });
 
   it('rejects a chain longer than the x5c bound the runtime enforces', () => {
     expect(() =>
       federationEnvSchema.parse({
-        OID4VP_VERIFIER_CERTIFICATE_CHAIN: Array.from({ length: 9 }, () => LEAF).join('\n'),
+        OID4VP_VERIFIER_CERTIFICATE_CHAIN: Array.from(
+          { length: 9 },
+          () => LEAF
+        ).join('\n'),
       })
     ).toThrow(/more than the 8 supported/);
   });
@@ -402,7 +466,10 @@ describe('federationEnvSchema (OID4VP_VERIFIER_CERTIFICATE_CHAIN — #377)', () 
 describe('federationEnvSchema — the _PATH forms read a real file (#377)', () => {
   /** Write a fixture file into the OS temp directory and clean it up after. */
   function withFile<T>(contents: string, run: (path: string) => T): T {
-    const path = join(mkdtempSync(join(tmpdir(), 'qauth-verifier-')), 'material.pem');
+    const path = join(
+      mkdtempSync(join(tmpdir(), 'qauth-verifier-')),
+      'material.pem'
+    );
     writeFileSync(path, contents, 'utf-8');
     try {
       return run(path);
@@ -432,8 +499,9 @@ describe('federationEnvSchema — the _PATH forms read a real file (#377)', () =
   it('reads and splits the chain from the file the _PATH names', () => {
     withFile(`${LEAF}\n${INTERMEDIATE}\n`, (path) => {
       expect(
-        federationEnvSchema.parse({ OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH: path })
-          .OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH
+        federationEnvSchema.parse({
+          OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH: path,
+        }).OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH
       ).toEqual([LEAF, INTERMEDIATE]);
     });
   });
@@ -450,38 +518,48 @@ describe('federationEnvSchema — the _PATH forms read a real file (#377)', () =
   it('fails the boot when a chain file holds no CERTIFICATE block', () => {
     withFile('nothing here\n', (path) => {
       expect(() =>
-        federationEnvSchema.parse({ OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH: path })
+        federationEnvSchema.parse({
+          OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH: path,
+        })
       ).toThrow(/OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH/);
     });
   });
 
-  it.each([['OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH'], ['OID4VP_VERIFIER_TRUST_ANCHORS_PATH']])(
-    'fails the boot when %s names a file that cannot be read',
-    (variable) => {
-      expect(() => federationEnvSchema.parse({ [variable]: '/nonexistent/verifier.pem' })).toThrow(
-        /cannot be read/
-      );
-    }
-  );
+  it.each([
+    ['OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH'],
+    ['OID4VP_VERIFIER_TRUST_ANCHORS_PATH'],
+  ])('fails the boot when %s names a file that cannot be read', (variable) => {
+    expect(() =>
+      federationEnvSchema.parse({ [variable]: '/nonexistent/verifier.pem' })
+    ).toThrow(/cannot be read/);
+  });
 
   it.each([
     ['OID4VP_VERIFIER_SIGNING_KEY_PATH'],
     ['OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH'],
     ['OID4VP_VERIFIER_TRUST_ANCHORS_PATH'],
-  ])('treats a blank %s as unset rather than as an unreadable file', (variable) => {
-    expect(() => federationEnvSchema.parse({ [variable]: '   ' })).not.toThrow();
-  });
+  ])(
+    'treats a blank %s as unset rather than as an unreadable file',
+    (variable) => {
+      expect(() =>
+        federationEnvSchema.parse({ [variable]: '   ' })
+      ).not.toThrow();
+    }
+  );
 });
 
 describe('federationEnvSchema (OID4VP_VERIFIER_TRUST_ANCHORS — #377)', () => {
   it('is empty when unset, which makes any configured chain refuse at boot', () => {
-    expect(federationEnvSchema.parse({}).OID4VP_VERIFIER_TRUST_ANCHORS).toEqual([]);
+    expect(federationEnvSchema.parse({}).OID4VP_VERIFIER_TRUST_ANCHORS).toEqual(
+      []
+    );
   });
 
   it('splits a bundle into individual anchors', () => {
     expect(
-      federationEnvSchema.parse({ OID4VP_VERIFIER_TRUST_ANCHORS: `${ANCHOR}\n${LEAF}` })
-        .OID4VP_VERIFIER_TRUST_ANCHORS
+      federationEnvSchema.parse({
+        OID4VP_VERIFIER_TRUST_ANCHORS: `${ANCHOR}\n${LEAF}`,
+      }).OID4VP_VERIFIER_TRUST_ANCHORS
     ).toEqual([ANCHOR, LEAF]);
   });
 });
@@ -505,9 +583,12 @@ describe('the verifier-identity resolvers (#377)', () => {
   });
 
   it('falls back to the inline key when no path is configured', () => {
-    expect(resolveVerifierSigningKeyPem({ ...parse(), OID4VP_VERIFIER_SIGNING_KEY: KEY })).toBe(
-      KEY
-    );
+    expect(
+      resolveVerifierSigningKeyPem({
+        ...parse(),
+        OID4VP_VERIFIER_SIGNING_KEY: KEY,
+      })
+    ).toBe(KEY);
   });
 
   it('lets the chain _PATH form WIN rather than concatenating the two', () => {
@@ -520,7 +601,10 @@ describe('the verifier-identity resolvers (#377)', () => {
       OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH: [INTERMEDIATE, ANCHOR],
     };
 
-    expect(resolveVerifierCertificateChainPems(env)).toEqual([INTERMEDIATE, ANCHOR]);
+    expect(resolveVerifierCertificateChainPems(env)).toEqual([
+      INTERMEDIATE,
+      ANCHOR,
+    ]);
   });
 
   it('falls back to the inline chain when the path form is empty', () => {

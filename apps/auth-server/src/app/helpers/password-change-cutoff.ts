@@ -35,7 +35,8 @@ export async function recordPasswordChange(
   userId: string,
   at: number
 ): Promise<number | null> {
-  if (!Number.isSafeInteger(at) || at <= 0) throw new Error('not a password change time');
+  if (!Number.isSafeInteger(at) || at <= 0)
+    throw new Error('not a password change time');
   const previous = await fastify.redis.set(
     REDIS_KEYS.PASSWORD_CHANGED(realmId, userId),
     String(at),
@@ -51,10 +52,13 @@ export async function recordPasswordChange(
  * of the round it may overtake (`sign-in-round-start.ts`) are both read from
  * it, so no difference between two nodes' clocks decides which came first.
  */
-export async function redisNow(fastify: Pick<FastifyInstance, 'redis'>): Promise<number> {
+export async function redisNow(
+  fastify: Pick<FastifyInstance, 'redis'>
+): Promise<number> {
   const [seconds, microseconds] = await fastify.redis.time();
   const now = Number(seconds) * 1000 + Math.floor(Number(microseconds) / 1000);
-  if (!Number.isSafeInteger(now) || now <= 0) throw new Error('not a Redis time');
+  if (!Number.isSafeInteger(now) || now <= 0)
+    throw new Error('not a Redis time');
   return now;
 }
 

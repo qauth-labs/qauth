@@ -19,7 +19,16 @@ export const Route = createFileRoute('/_signed-in/sessions')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.realm-sessions.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.realm-sessions.title')
+          ),
+        },
+      ],
+    };
   },
   component: RealmSessionsRoute,
 });

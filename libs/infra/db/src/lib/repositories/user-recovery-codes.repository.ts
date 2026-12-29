@@ -84,7 +84,11 @@ export interface ConfirmRecoveryCodeSetInput {
 /** The recovery-code repository (#649). */
 export interface UserRecoveryCodesRepository {
   /** Whether the account holds a set, how many of its codes are unused, and whether it is confirmed. */
-  status(realmId: string, userId: string, tx?: DbClient): Promise<UserRecoveryCodeStatus>;
+  status(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<UserRecoveryCodeStatus>;
   /**
    * When the account's set was issued and how many of its codes are unused,
    * in one read: what the account API answers of it (#1109). `undefined`
@@ -96,7 +100,11 @@ export interface UserRecoveryCodesRepository {
     tx?: DbClient
   ): Promise<RecoveryCodeSetSummary | undefined>;
   /** The account's unused codes; none when it holds no set. */
-  findUnused(realmId: string, userId: string, tx?: DbClient): Promise<UnusedRecoveryCode[]>;
+  findUnused(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<UnusedRecoveryCode[]>;
   /**
    * Replace the account's set, if any, with `codeHashes`, in one transaction
    * (a savepoint inside `tx`): every code of the old set stops working. Two
@@ -110,7 +118,10 @@ export interface UserRecoveryCodesRepository {
    * @throws NotFoundError when the realm has no such user (another realm's
    *   user included), so no caller can write another realm's user's codes.
    */
-  replaceSet(input: ReplaceRecoveryCodeSetInput, tx?: DbClient): Promise<string | null>;
+  replaceSet(
+    input: ReplaceRecoveryCodeSetInput,
+    tx?: DbClient
+  ): Promise<string | null>;
   /**
    * Mark the code `id` of the account used, only while it is unused, in one
    * statement: `true` when this call took it, `false` when it was used
@@ -127,7 +138,10 @@ export interface UserRecoveryCodesRepository {
    *   before); `false` when another set replaced it, or the account holds
    *   none: the codes shown no longer work.
    */
-  confirmSet(input: ConfirmRecoveryCodeSetInput, tx?: DbClient): Promise<boolean>;
+  confirmSet(
+    input: ConfirmRecoveryCodeSetInput,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * Delete the account's set, if any (#1064): every code of it stops working,
    * and the next sign-in that owes a set shows a new one. Under the same lock
@@ -149,7 +163,11 @@ export interface UserRecoveryCodesRepository {
    * @returns How many codes were deleted: 0 when the account held none, or
    *   the function keeps it.
    */
-  deleteSetAsAdmin(realmId: string, userId: string, tx: DbClient): Promise<number>;
+  deleteSetAsAdmin(
+    realmId: string,
+    userId: string,
+    tx: DbClient
+  ): Promise<number>;
   /**
    * {@link deleteSetAsAdmin} for an admin's account
    * (`admins.credentials.update`), through `admin_recovery_codes_delete`
@@ -176,12 +194,15 @@ export interface UserRecoveryCodesRepository {
 }
 
 /** A set id is a row's id: a UUID. Anything else names no set. */
-const SET_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SET_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A time in epoch ms that a row may hold. */
 function checkedTime(at: number, what: string): number {
   if (!Number.isSafeInteger(at) || at <= 0) {
-    throw new RangeError(`a recovery code's ${what} is a positive time in epoch ms`);
+    throw new RangeError(
+      `a recovery code's ${what} is a positive time in epoch ms`
+    );
   }
   return at;
 }
@@ -195,7 +216,10 @@ export function createUserRecoveryCodesRepository(
   defaultDb: DbClient
 ): UserRecoveryCodesRepository {
   const ofAccount = (realmId: string, userId: string) =>
-    and(eq(userRecoveryCodes.realmId, realmId), eq(userRecoveryCodes.userId, userId));
+    and(
+      eq(userRecoveryCodes.realmId, realmId),
+      eq(userRecoveryCodes.userId, userId)
+    );
   /**
    * Lock the user's row: it holds the user to its realm (an insert's foreign
    * key would refuse another realm's user with an error that aborts the
@@ -203,7 +227,11 @@ export function createUserRecoveryCodesRepository(
    * confirmation of one account. `NO KEY UPDATE` lets every insert that only
    * references the user through. `false` when the realm has no such user.
    */
-  const lockUser = async (inner: DbClient, realmId: string, userId: string): Promise<boolean> => {
+  const lockUser = async (
+    inner: DbClient,
+    realmId: string,
+    userId: string
+  ): Promise<boolean> => {
     const [user] = await inner
       .select({ id: users.id })
       .from(users)
@@ -219,7 +247,9 @@ export function createUserRecoveryCodesRepository(
           total: sql<number>`count(*)::int`,
           unused: sql<number>`count(*) FILTER (WHERE ${userRecoveryCodes.usedAt} IS NULL)::int`,
           // Every row of a set holds the same mark; NULL when there is no row.
-          confirmed: sql<boolean | null>`bool_and(${userRecoveryCodes.confirmedAt} IS NOT NULL)`,
+          confirmed: sql<
+            boolean | null
+          >`bool_and(${userRecoveryCodes.confirmedAt} IS NOT NULL)`,
         })
         .from(userRecoveryCodes)
         .where(ofAccount(realmId, userId));
@@ -237,44 +267,72 @@ export function createUserRecoveryCodesRepository(
           total: sql<number>`count(*)::int`,
           unused: sql<number>`count(*) FILTER (WHERE ${userRecoveryCodes.usedAt} IS NULL)::int`,
           // Every row of a set holds the same time; NULL when there is no row.
-          issuedAt: sql<string | number | null>`min(${userRecoveryCodes.createdAt})`,
+          issuedAt: sql<
+            string | number | null
+          >`min(${userRecoveryCodes.createdAt})`,
         })
         .from(userRecoveryCodes)
         .where(ofAccount(realmId, userId));
-      if (row === undefined || row.total === 0 || row.issuedAt === null) return undefined;
+      if (row === undefined || row.total === 0 || row.issuedAt === null)
+        return undefined;
       return { issuedAt: Number(row.issuedAt), unused: row.unused };
     },
 
     async findUnused(realmId, userId, tx) {
       return (tx ?? defaultDb)
-        .select({ id: userRecoveryCodes.id, codeHash: userRecoveryCodes.codeHash })
+        .select({
+          id: userRecoveryCodes.id,
+          codeHash: userRecoveryCodes.codeHash,
+        })
         .from(userRecoveryCodes)
-        .where(and(ofAccount(realmId, userId), isNull(userRecoveryCodes.usedAt)))
+        .where(
+          and(ofAccount(realmId, userId), isNull(userRecoveryCodes.usedAt))
+        )
         .orderBy(userRecoveryCodes.id);
     },
 
     async replaceSet(
-      { realmId, userId, codeHashes, lookupDigests, createdAt, keepConfirmed = false },
+      {
+        realmId,
+        userId,
+        codeHashes,
+        lookupDigests,
+        createdAt,
+        keepConfirmed = false,
+      },
       tx
     ) {
       checkedTime(createdAt, 'issue time');
-      if (codeHashes.length === 0 || codeHashes.some((hash) => hash.length === 0)) {
-        throw new RangeError('a recovery-code set holds at least one non-empty hash');
+      if (
+        codeHashes.length === 0 ||
+        codeHashes.some((hash) => hash.length === 0)
+      ) {
+        throw new RangeError(
+          'a recovery-code set holds at least one non-empty hash'
+        );
       }
       if (
         lookupDigests !== undefined &&
         (lookupDigests.length !== codeHashes.length ||
           lookupDigests.some((digest) => digest.length === 0))
       ) {
-        throw new RangeError('a recovery-code set holds one non-empty lookup digest per hash');
+        throw new RangeError(
+          'a recovery-code set holds one non-empty lookup digest per hash'
+        );
       }
       return (tx ?? defaultDb).transaction(async (inner) => {
-        if (!(await lockUser(inner, realmId, userId))) throw new NotFoundError('User', userId);
+        if (!(await lockUser(inner, realmId, userId)))
+          throw new NotFoundError('User', userId);
         if (keepConfirmed) {
           const [confirmed] = await inner
             .select({ id: userRecoveryCodes.id })
             .from(userRecoveryCodes)
-            .where(and(ofAccount(realmId, userId), isNotNull(userRecoveryCodes.confirmedAt)))
+            .where(
+              and(
+                ofAccount(realmId, userId),
+                isNotNull(userRecoveryCodes.confirmedAt)
+              )
+            )
             .limit(1);
           if (confirmed !== undefined) return null;
         }
@@ -291,7 +349,8 @@ export function createUserRecoveryCodesRepository(
             }))
           )
           .returning({ id: userRecoveryCodes.id });
-        if (first === undefined) throw new Error('a recovery-code set was not written');
+        if (first === undefined)
+          throw new Error('a recovery-code set was not written');
         return first.id;
       });
     },
@@ -327,7 +386,9 @@ export function createUserRecoveryCodesRepository(
         )
         .limit(2);
       const [owner] = owners;
-      return owners.length === 1 && owner !== undefined ? { userId: owner.userId } : null;
+      return owners.length === 1 && owner !== undefined
+        ? { userId: owner.userId }
+        : null;
     },
 
     async confirmSet({ realmId, userId, setId, confirmedAt }, tx) {
@@ -340,13 +401,20 @@ export function createUserRecoveryCodesRepository(
         const [shown] = await inner
           .select({ id: userRecoveryCodes.id })
           .from(userRecoveryCodes)
-          .where(and(ofAccount(realmId, userId), eq(userRecoveryCodes.id, setId)))
+          .where(
+            and(ofAccount(realmId, userId), eq(userRecoveryCodes.id, setId))
+          )
           .limit(1);
         if (shown === undefined) return false;
         await inner
           .update(userRecoveryCodes)
           .set({ confirmedAt })
-          .where(and(ofAccount(realmId, userId), isNull(userRecoveryCodes.confirmedAt)));
+          .where(
+            and(
+              ofAccount(realmId, userId),
+              isNull(userRecoveryCodes.confirmedAt)
+            )
+          );
         return true;
       });
     },

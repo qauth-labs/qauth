@@ -166,7 +166,8 @@ export function createX509TrustAnchors(
   for (const [index, pem] of pems.entries()) {
     let certificate: X509Certificate | undefined;
     try {
-      certificate = typeof pem === 'string' ? new X509Certificate(pem) : undefined;
+      certificate =
+        typeof pem === 'string' ? new X509Certificate(pem) : undefined;
     } catch {
       certificate = undefined;
     }
@@ -183,12 +184,17 @@ export function createX509TrustAnchors(
 
   if (certificates.length === 0) return NO_X509_TRUST_ANCHORS;
 
-  return Object.freeze({ size: certificates.length, certificates: Object.freeze(certificates) });
+  return Object.freeze({
+    size: certificates.length,
+    certificates: Object.freeze(certificates),
+  });
 }
 
 /** Upper-case the first character of an operator-facing noun phrase. */
 function capitalize(value: string): string {
-  return value.length === 0 ? value : `${value[0]?.toUpperCase() ?? ''}${value.slice(1)}`;
+  return value.length === 0
+    ? value
+    : `${value[0]?.toUpperCase() ?? ''}${value.slice(1)}`;
 }
 
 /** Why a chain was refused. Server-side detail only; never reaches a client. */
@@ -223,7 +229,8 @@ export type ChainResolution =
  */
 function decodeCertificateEntry(entry: unknown): Buffer | undefined {
   if (typeof entry !== 'string') return undefined;
-  if (entry.length === 0 || entry.length > MAX_CERTIFICATE_BASE64_LENGTH) return undefined;
+  if (entry.length === 0 || entry.length > MAX_CERTIFICATE_BASE64_LENGTH)
+    return undefined;
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(entry)) return undefined;
   if (entry.length % 4 !== 0) return undefined;
   return Buffer.from(entry, 'base64');
@@ -231,7 +238,8 @@ function decodeCertificateEntry(entry: unknown): Buffer | undefined {
 
 /** Parse an `x5c` array into certificates, or `undefined` if any entry is bad. */
 function parseChain(x5c: unknown): X509Certificate[] | undefined {
-  if (!Array.isArray(x5c) || x5c.length === 0 || x5c.length > MAX_CHAIN_LENGTH) return undefined;
+  if (!Array.isArray(x5c) || x5c.length === 0 || x5c.length > MAX_CHAIN_LENGTH)
+    return undefined;
 
   const chain: X509Certificate[] = [];
   for (const entry of x5c) {
@@ -343,7 +351,10 @@ interface DerElement {
  * accepting BER constructs is how a parser ends up disagreeing with the parser
  * that validated the signature.
  */
-function readDerElement(buffer: Buffer, offset: number): DerElement | undefined {
+function readDerElement(
+  buffer: Buffer,
+  offset: number
+): DerElement | undefined {
   if (offset < 0 || offset + 2 > buffer.length) return undefined;
 
   const tag = buffer[offset] as number;
@@ -411,7 +422,8 @@ function hasPlainKeyParameters(der: Buffer): boolean {
   if (der.includes(PEM_ARMOUR)) return false;
 
   const certificate = readDerElement(der, 0);
-  if (certificate === undefined || certificate.tag !== DER_TAG.SEQUENCE) return false;
+  if (certificate === undefined || certificate.tag !== DER_TAG.SEQUENCE)
+    return false;
 
   const tbs = readDerElement(der, certificate.contentStart);
   if (tbs === undefined || tbs.tag !== DER_TAG.SEQUENCE) return false;
@@ -429,16 +441,24 @@ function hasPlainKeyParameters(der: Buffer): boolean {
   if (member.contentEnd > tbs.contentEnd) return false;
 
   const algorithm = readDerElement(der, member.contentStart);
-  if (algorithm === undefined || algorithm.tag !== DER_TAG.SEQUENCE) return false;
+  if (algorithm === undefined || algorithm.tag !== DER_TAG.SEQUENCE)
+    return false;
 
   const oid = readDerElement(der, algorithm.contentStart);
   if (oid === undefined || oid.tag !== DER_TAG.OID) return false;
   if (oid.contentEnd === algorithm.contentEnd) return true;
 
   const parameters = readDerElement(der, oid.contentEnd);
-  if (parameters === undefined || parameters.contentEnd !== algorithm.contentEnd) return false;
-  if (parameters.tag === DER_TAG.NULL || parameters.tag === DER_TAG.OID) return true;
-  return der.subarray(algorithm.contentStart, oid.contentEnd).equals(RSASSA_PSS_OID_DER);
+  if (
+    parameters === undefined ||
+    parameters.contentEnd !== algorithm.contentEnd
+  )
+    return false;
+  if (parameters.tag === DER_TAG.NULL || parameters.tag === DER_TAG.OID)
+    return true;
+  return der
+    .subarray(algorithm.contentStart, oid.contentEnd)
+    .equals(RSASSA_PSS_OID_DER);
 }
 
 /** The outcome of looking for a certificate's `keyUsage` bits. */
@@ -450,7 +470,8 @@ type KeyUsageReading =
 /** Locate `tbsCertificate.extensions` within a certificate's DER. */
 function findExtensions(raw: Buffer): DerElement | undefined | 'unreadable' {
   const certificate = readDerElement(raw, 0);
-  if (certificate === undefined || certificate.tag !== DER_TAG.SEQUENCE) return 'unreadable';
+  if (certificate === undefined || certificate.tag !== DER_TAG.SEQUENCE)
+    return 'unreadable';
 
   const tbs = readDerElement(raw, certificate.contentStart);
   if (tbs === undefined || tbs.tag !== DER_TAG.SEQUENCE) return 'unreadable';
@@ -484,22 +505,27 @@ interface CertificateExtension {
  * An extension that appears twice is unreadable too: RFC 5280 §4.2 forbids it,
  * and two readers could each act on a different copy.
  */
-function readExtensions(raw: Buffer): readonly CertificateExtension[] | undefined {
+function readExtensions(
+  raw: Buffer
+): readonly CertificateExtension[] | undefined {
   const extensions = findExtensions(raw);
   if (extensions === 'unreadable') return undefined;
   if (extensions === undefined) return [];
 
   const sequence = readDerElement(raw, extensions.contentStart);
-  if (sequence === undefined || sequence.tag !== DER_TAG.SEQUENCE) return undefined;
+  if (sequence === undefined || sequence.tag !== DER_TAG.SEQUENCE)
+    return undefined;
 
   const found: CertificateExtension[] = [];
   let offset = sequence.contentStart;
   while (offset < sequence.contentEnd) {
     const extension = readDerElement(raw, offset);
-    if (extension === undefined || extension.tag !== DER_TAG.SEQUENCE) return undefined;
+    if (extension === undefined || extension.tag !== DER_TAG.SEQUENCE)
+      return undefined;
 
     const oidElement = readDerElement(raw, extension.contentStart);
-    if (oidElement === undefined || oidElement.tag !== DER_TAG.OID) return undefined;
+    if (oidElement === undefined || oidElement.tag !== DER_TAG.OID)
+      return undefined;
     const oid = raw.subarray(extension.contentStart, oidElement.contentEnd);
 
     // Extension ::= SEQUENCE { extnID, critical BOOLEAN DEFAULT FALSE, extnValue }
@@ -509,7 +535,8 @@ function readExtensions(raw: Buffer): readonly CertificateExtension[] | undefine
       critical = raw[value.contentStart] !== 0x00;
       value = readDerElement(raw, value.contentEnd);
     }
-    if (value === undefined || value.tag !== DER_TAG.OCTET_STRING) return undefined;
+    if (value === undefined || value.tag !== DER_TAG.OCTET_STRING)
+      return undefined;
     if (found.some((earlier) => earlier.oid.equals(oid))) return undefined;
 
     found.push({ oid, critical, value });
@@ -531,7 +558,8 @@ function hasOnlyKnownCriticalExtensions(certificate: X509Certificate): boolean {
   if (extensions === undefined) return false;
   return extensions.every(
     ({ critical, oid }) =>
-      !critical || KNOWN_CRITICAL_EXTENSION_OIDS.some((known) => known.equals(oid))
+      !critical ||
+      KNOWN_CRITICAL_EXTENSION_OIDS.some((known) => known.equals(oid))
   );
 }
 
@@ -542,11 +570,14 @@ function hasOnlyKnownCriticalExtensions(certificate: X509Certificate): boolean {
  */
 function readPathLength(certificate: X509Certificate): number | undefined {
   const { raw } = certificate;
-  const constraints = readExtensions(raw)?.find(({ oid }) => oid.equals(BASIC_CONSTRAINTS_OID_DER));
+  const constraints = readExtensions(raw)?.find(({ oid }) =>
+    oid.equals(BASIC_CONSTRAINTS_OID_DER)
+  );
   if (constraints === undefined) return Infinity;
 
   const sequence = readDerElement(raw, constraints.value.contentStart);
-  if (sequence === undefined || sequence.tag !== DER_TAG.SEQUENCE) return undefined;
+  if (sequence === undefined || sequence.tag !== DER_TAG.SEQUENCE)
+    return undefined;
 
   // BasicConstraints ::= SEQUENCE { cA BOOLEAN DEFAULT FALSE, pathLenConstraint INTEGER OPTIONAL }
   let offset = sequence.contentStart;
@@ -569,10 +600,16 @@ function readPathLength(certificate: X509Certificate): number | undefined {
  * Whether `issuer` may stand above `below`, the issuing certificates between it
  * and the leaf. A self-issued certificate does not count (RFC 5280 §4.2.1.9).
  */
-function allowsPathBelow(issuer: X509Certificate, below: readonly X509Certificate[]): boolean {
+function allowsPathBelow(
+  issuer: X509Certificate,
+  below: readonly X509Certificate[]
+): boolean {
   const limit = readPathLength(issuer);
   if (limit === undefined) return false;
-  return below.filter(({ subject, issuer: name }) => subject !== name).length <= limit;
+  return (
+    below.filter(({ subject, issuer: name }) => subject !== name).length <=
+    limit
+  );
 }
 
 /**
@@ -603,8 +640,12 @@ function readKeyUsageBits(certificate: X509Certificate): KeyUsageReading {
   // BIT STRING carrying no value bytes, which asserts nothing; OpenSSL
   // refuses such a certificate at `checkIssued` before it ever reaches
   // here, so this is a guard rather than a reachable branch.
-  if (bitString.contentEnd - bitString.contentStart < 2) return { outcome: 'present', bits: 0 };
-  return { outcome: 'present', bits: raw[bitString.contentStart + 1] as number };
+  if (bitString.contentEnd - bitString.contentStart < 2)
+    return { outcome: 'present', bits: 0 };
+  return {
+    outcome: 'present',
+    bits: raw[bitString.contentStart + 1] as number,
+  };
 }
 
 /**
@@ -650,18 +691,22 @@ export function resolveAnchoredSigningCertificate(
   now: Date
 ): ChainResolution {
   const chain = parseChain(x5c);
-  if (chain === undefined) return { outcome: 'rejected', reason: 'malformed-x5c' };
+  if (chain === undefined)
+    return { outcome: 'rejected', reason: 'malformed-x5c' };
 
   // `chain[0]` is safe: `parseChain` refuses an empty array.
   const leaf = chain[0] as X509Certificate;
 
-  if (isSelfSigned(leaf)) return { outcome: 'rejected', reason: 'self-signed-leaf' };
+  if (isSelfSigned(leaf))
+    return { outcome: 'rejected', reason: 'self-signed-leaf' };
 
   for (const certificate of chain) {
     if (!isTemporallyValid(certificate, now)) {
       return { outcome: 'rejected', reason: 'certificate-expired' };
     }
-    if (anchors.certificates.some((anchor) => anchor.raw.equals(certificate.raw))) {
+    if (
+      anchors.certificates.some((anchor) => anchor.raw.equals(certificate.raw))
+    ) {
       return { outcome: 'rejected', reason: 'anchor-in-chain' };
     }
     if (!hasOnlyKnownCriticalExtensions(certificate)) {
@@ -675,8 +720,10 @@ export function resolveAnchoredSigningCertificate(
     // An intermediate that is not a CA cannot issue: without this, a leaf
     // certificate legitimately issued under the anchor could be used to mint
     // certificates for any signer.
-    if (parent.ca !== true) return { outcome: 'rejected', reason: 'broken-link' };
-    if (!isIssuedBy(child, parent)) return { outcome: 'rejected', reason: 'broken-link' };
+    if (parent.ca !== true)
+      return { outcome: 'rejected', reason: 'broken-link' };
+    if (!isIssuedBy(child, parent))
+      return { outcome: 'rejected', reason: 'broken-link' };
     if (!allowsPathBelow(parent, chain.slice(1, index + 1))) {
       return { outcome: 'rejected', reason: 'broken-link' };
     }
@@ -693,7 +740,8 @@ export function resolveAnchoredSigningCertificate(
   );
   if (!anchored) return { outcome: 'rejected', reason: 'no-path-to-anchor' };
 
-  if (!hasEs256LeafKey(leaf)) return { outcome: 'rejected', reason: 'unsupported-leaf-key' };
+  if (!hasEs256LeafKey(leaf))
+    return { outcome: 'rejected', reason: 'unsupported-leaf-key' };
 
   // Applied to the LEAF only. The certificates above it are issuing
   // certificates: they correctly assert `keyCertSign` and need not assert
@@ -706,6 +754,8 @@ export function resolveAnchoredSigningCertificate(
   return {
     outcome: 'resolved',
     leaf,
-    publicKeyPem: leaf.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+    publicKeyPem: leaf.publicKey
+      .export({ type: 'spki', format: 'pem' })
+      .toString(),
   };
 }

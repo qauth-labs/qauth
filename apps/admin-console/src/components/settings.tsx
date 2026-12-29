@@ -1,7 +1,13 @@
-import { REALM_POLICY_SETTINGS, type RealmPolicySetting } from '@qauth-labs/shared-admin-settings';
+import {
+  REALM_POLICY_SETTINGS,
+  type RealmPolicySetting,
+} from '@qauth-labs/shared-admin-settings';
 import { type SettingControlProps, SettingRow } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
-import type { DiffBeforeSaveProps, StepUpState } from '@qauth-labs/ui/interactive';
+import type {
+  DiffBeforeSaveProps,
+  StepUpState,
+} from '@qauth-labs/ui/interactive';
 import type { ReactNode } from 'react';
 
 import type { OperationRequestInput, StepUpResult } from '../server/step-up';
@@ -34,7 +40,8 @@ export function realmPolicySetting(path: string): RealmPolicySetting {
 /** {@link realmPolicySetting}, under a name the settings check does not read. */
 function settingAt(path: string): RealmPolicySetting {
   const setting = SETTINGS.get(path);
-  if (setting === undefined) throw new Error(`no realm policy setting ${path} in the metadata`);
+  if (setting === undefined)
+    throw new Error(`no realm policy setting ${path} in the metadata`);
   return setting;
 }
 
@@ -60,7 +67,9 @@ export function RealmSettingRow({ path, ...props }: RealmSettingRowProps) {
  * closes, and the page shows the outcome. A console that stopped answering is a
  * failure, which says the operation may have run.
  */
-export function useStepUpState(state: SecurityOperationState): StepUpState | null {
+export function useStepUpState(
+  state: SecurityOperationState
+): StepUpState | null {
   const { t } = useTranslator();
   switch (state.kind) {
     case 'idle':
@@ -81,7 +90,10 @@ export function useStepUpState(state: SecurityOperationState): StepUpState | nul
     case 'approval':
       return { kind: 'waiting', approvalUrl: result.approval.approvalUrl };
     case 'closed':
-      return { kind: 'failed', message: t('admin.step-up.closed', { reason: result.reason }) };
+      return {
+        kind: 'failed',
+        message: t('admin.step-up.closed', { reason: result.reason }),
+      };
     case 'refused':
       return {
         kind: 'failed',
@@ -105,7 +117,10 @@ export function useSettingsStepUp(
   csrf: string,
   operation: string,
   request: OperationRequestInput
-): { readonly stepUp: DiffBeforeSaveProps['stepUp']; readonly result: StepUpResult | undefined } {
+): {
+  readonly stepUp: DiffBeforeSaveProps['stepUp'];
+  readonly result: StepUpResult | undefined;
+} {
   const { state, run, reset } = useSecurityOperation(csrf);
   const stepUpState = useStepUpState(state);
   return {

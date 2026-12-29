@@ -22,7 +22,10 @@
  */
 
 /** Which rule a finding breaks. */
-export type PayloadRule = 'secret_field' | 'personal_data_field' | 'secret_value';
+export type PayloadRule =
+  | 'secret_field'
+  | 'personal_data_field'
+  | 'secret_value';
 
 /** One place in a payload, or in a schema, that breaks a payload rule. */
 export interface PayloadFinding {
@@ -155,7 +158,10 @@ export const DESCRIPTOR_WORDS: ReadonlySet<string> = new Set([
  * Last words that say a personal-data field is already hidden (rule 3) or is
  * an identifier: `emailHmac`, `ipCount`.
  */
-const HIDDEN_WORDS: ReadonlySet<string> = new Set([...DESCRIPTOR_WORDS, 'hmac']);
+const HIDDEN_WORDS: ReadonlySet<string> = new Set([
+  ...DESCRIPTOR_WORDS,
+  'hmac',
+]);
 
 /** A run of base64url characters and the dots between compact segments. */
 const COMPACT_RUN = /[A-Za-z0-9_.-]+/g;
@@ -216,7 +222,9 @@ export function classifyFieldName(
   const describesSecret = words.length > 1 && DESCRIPTOR_WORDS.has(last);
   const secretWord = words.some((word) => SECRET_WORDS.has(word));
   const secretStem = words.some(
-    (word) => !SECRET_WORDS.has(word) && SECRET_STEMS.some((stem) => word.includes(stem))
+    (word) =>
+      !SECRET_WORDS.has(word) &&
+      SECRET_STEMS.some((stem) => word.includes(stem))
   );
   if ((secretWord || secretStem) && !describesSecret) return 'secret_field';
 
@@ -228,9 +236,14 @@ export function classifyFieldName(
   return null;
 }
 
-const escapePointer = (segment: string) => segment.replace(/~/g, '~0').replace(/\//g, '~1');
+const escapePointer = (segment: string) =>
+  segment.replace(/~/g, '~0').replace(/\//g, '~1');
 
-function fieldFinding(path: string, name: string, rule: Exclude<PayloadRule, 'secret_value'>) {
+function fieldFinding(
+  path: string,
+  name: string,
+  rule: Exclude<PayloadRule, 'secret_value'>
+) {
   return {
     path,
     rule,
@@ -241,7 +254,11 @@ function fieldFinding(path: string, name: string, rule: Exclude<PayloadRule, 'se
   } satisfies PayloadFinding;
 }
 
-function scan(value: unknown, readNames: boolean, options: PayloadScanOptions): PayloadFinding[] {
+function scan(
+  value: unknown,
+  readNames: boolean,
+  options: PayloadScanOptions
+): PayloadFinding[] {
   const findings: PayloadFinding[] = [];
   const valuesOnly = new Set(options.valuesOnly ?? []);
   const visit = (node: unknown, path: string, names: boolean) => {
@@ -250,7 +267,8 @@ function scan(value: unknown, readNames: boolean, options: PayloadScanOptions): 
         findings.push({
           path: path || '/',
           rule: 'secret_value',
-          message: 'the value is shaped like a token, a signed or encrypted object, or a key',
+          message:
+            'the value is shaped like a token, a signed or encrypted object, or a key',
         });
       }
       return;
@@ -278,7 +296,10 @@ function scan(value: unknown, readNames: boolean, options: PayloadScanOptions): 
  *
  * @returns every finding, in document order; empty when the payload is clean
  */
-export function scanPayload(value: unknown, options: PayloadScanOptions = {}): PayloadFinding[] {
+export function scanPayload(
+  value: unknown,
+  options: PayloadScanOptions = {}
+): PayloadFinding[] {
   return scan(value, true, options);
 }
 
@@ -291,9 +312,20 @@ export function scanValues(value: unknown): PayloadFinding[] {
   return scan(value, false, {});
 }
 
-const SUBSCHEMA_KEYS = ['items', 'additionalProperties', 'not', 'if', 'then', 'else'] as const;
+const SUBSCHEMA_KEYS = [
+  'items',
+  'additionalProperties',
+  'not',
+  'if',
+  'then',
+  'else',
+] as const;
 const SUBSCHEMA_LIST_KEYS = ['anyOf', 'oneOf', 'allOf', 'prefixItems'] as const;
-const SUBSCHEMA_MAP_KEYS = ['$defs', 'definitions', 'patternProperties'] as const;
+const SUBSCHEMA_MAP_KEYS = [
+  '$defs',
+  'definitions',
+  'patternProperties',
+] as const;
 
 /**
  * Scan a JSON Schema for declared fields whose names break the payload rules.
@@ -308,17 +340,25 @@ export function scanJsonSchema(
 ): PayloadFinding[] {
   const findings: PayloadFinding[] = [];
   const visit = (node: unknown, path: string) => {
-    if (typeof node !== 'object' || node === null || Array.isArray(node)) return;
+    if (typeof node !== 'object' || node === null || Array.isArray(node))
+      return;
     const record = node as Record<string, unknown>;
     // A record whose keys are a fixed set (`z.record(z.enum([...]), ...)`)
     // declares those keys as field names too.
     const names = record['propertyNames'];
     if (typeof names === 'object' && names !== null) {
       const { enum: values, const: single } = names as Record<string, unknown>;
-      const listed = Array.isArray(values) ? values : single === undefined ? [] : [single];
-      for (const key of listed.filter((value): value is string => typeof value === 'string')) {
+      const listed = Array.isArray(values)
+        ? values
+        : single === undefined
+          ? []
+          : [single];
+      for (const key of listed.filter(
+        (value): value is string => typeof value === 'string'
+      )) {
         const rule = classifyFieldName(key, options);
-        if (rule) findings.push(fieldFinding(`${path}/propertyNames`, key, rule));
+        if (rule)
+          findings.push(fieldFinding(`${path}/propertyNames`, key, rule));
       }
     }
     const properties = record['properties'];
@@ -333,7 +373,8 @@ export function scanJsonSchema(
     for (const key of SUBSCHEMA_KEYS) visit(record[key], `${path}/${key}`);
     for (const key of SUBSCHEMA_LIST_KEYS) {
       const list = record[key];
-      if (Array.isArray(list)) list.forEach((item, i) => visit(item, `${path}/${key}/${i}`));
+      if (Array.isArray(list))
+        list.forEach((item, i) => visit(item, `${path}/${key}/${i}`));
     }
     for (const key of SUBSCHEMA_MAP_KEYS) {
       const map = record[key];

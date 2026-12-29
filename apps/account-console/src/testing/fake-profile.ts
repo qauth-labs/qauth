@@ -18,7 +18,10 @@ export interface FakeProfileField {
   readonly format?: 'email' | 'url';
   readonly min?: string;
   readonly max?: string;
-  readonly options?: readonly { readonly value: string; readonly label: string }[];
+  readonly options?: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
   readonly value: string | null;
 }
 

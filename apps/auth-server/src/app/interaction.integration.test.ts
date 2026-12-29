@@ -1,7 +1,20 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import type { FastifyBaseLogger, FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  FastifyBaseLogger,
+  FastifyInstance,
+  LightMyRequestResponse,
+} from 'fastify';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -21,7 +34,10 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { sessionIdOfCookie } from '../testing/session-cookie-value';
-import type { InteractionDecision, InteractionState } from './helpers/interaction';
+import type {
+  InteractionDecision,
+  InteractionState,
+} from './helpers/interaction';
 import type { InteractionStep } from './helpers/interaction-record';
 
 /**
@@ -83,7 +99,11 @@ const SELECT_ACCOUNT_STEP: InteractionStep = {
   params: {},
   alternatives: [],
 };
-const CONSENT_STEP: InteractionStep = { name: stepUrn('consent'), params: {}, alternatives: [] };
+const CONSENT_STEP: InteractionStep = {
+  name: stepUrn('consent'),
+  params: {},
+  alternatives: [],
+};
 const IDENTIFIER_STEP: InteractionStep = {
   name: stepUrn('identifier'),
   params: {},
@@ -97,7 +117,12 @@ type DecisionSpec =
       /** The identifier the sign-in engine's transaction holds from now on (#964). */
       identifier?: string;
     }
-  | { kind: 'authenticated'; userId: string; amr: string[]; step: InteractionStep }
+  | {
+      kind: 'authenticated';
+      userId: string;
+      amr: string[];
+      step: InteractionStep;
+    }
   | { kind: 'finished' };
 
 /** The states the engine stand-in saw: one per processed answer. */
@@ -111,7 +136,8 @@ async function interactionRoutes(app: FastifyInstance): Promise<void> {
   const browserSessions = await import('./helpers/browser-session');
   const { requestRealm } = await import('./helpers/request-realm');
   const browser = { config: { surface: 'browser' as const } };
-  const idOf = (request: { params: unknown }) => (request.params as { id: string }).id;
+  const idOf = (request: { params: unknown }) =>
+    (request.params as { id: string }).id;
 
   app.post('/test/interactions', browser, async (request, reply) => {
     const body = (request.body ?? {}) as {
@@ -121,12 +147,18 @@ async function interactionRoutes(app: FastifyInstance): Promise<void> {
       carry?: boolean;
     };
     const session =
-      body.carry === true ? await browserSessions.resolveBrowserSession(app, request, reply) : null;
+      body.carry === true
+        ? await browserSessions.resolveBrowserSession(app, request, reply)
+        : null;
     return interaction.startInteraction(request, reply, {
       request: AUTHORIZE_REQUEST,
       step: body.step ?? PASSWORD_STEP,
-      ...(body.personal === undefined ? {} : { personal: body.personal as never }),
-      ...(session === null ? {} : { carriedSession: { userId: session.userId, sid: session.sid } }),
+      ...(body.personal === undefined
+        ? {}
+        : { personal: body.personal as never }),
+      ...(session === null
+        ? {}
+        : { carriedSession: { userId: session.userId, sid: session.sid } }),
     });
   });
   app.get(`${TEST_PREFIX}/:id`, browser, async (request) =>
@@ -147,11 +179,16 @@ async function interactionRoutes(app: FastifyInstance): Promise<void> {
       { id: idOf(request), revision },
       async (state): Promise<InteractionDecision> => {
         decided.push(state);
-        if (delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, delayMs));
+        if (delayMs !== undefined)
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
         if (decision.kind === 'authenticated') {
           return {
             kind: 'authenticated',
-            signIn: { userId: decision.userId, amr: decision.amr, identifier: EMAIL },
+            signIn: {
+              userId: decision.userId,
+              amr: decision.amr,
+              identifier: EMAIL,
+            },
             step: decision.step,
           };
         }
@@ -222,7 +259,12 @@ class Browser {
     return this.request('GET', `${TEST_PREFIX}/${id}/personal`);
   }
 
-  answer(id: string, revision: number, decision: DecisionSpec, delayMs?: number) {
+  answer(
+    id: string,
+    revision: number,
+    decision: DecisionSpec,
+    delayMs?: number
+  ) {
     return this.request('POST', `${TEST_PREFIX}/${id}/answer`, {
       revision,
       decision,
@@ -244,16 +286,18 @@ function comparable(response: LightMyRequestResponse) {
     delete headers[name];
   }
   if (typeof headers['content-security-policy'] === 'string') {
-    headers['content-security-policy'] = headers['content-security-policy'].replace(
-      /'nonce-[^']*'/g,
-      "'nonce-X'"
-    );
+    headers['content-security-policy'] = headers[
+      'content-security-policy'
+    ].replace(/'nonce-[^']*'/g, "'nonce-X'");
   }
   const traceId = (JSON.parse(response.body) as { trace_id?: string }).trace_id;
   return {
     status: response.statusCode,
     headers,
-    body: traceId === undefined ? response.body : response.body.replace(traceId, 'TRACE'),
+    body:
+      traceId === undefined
+        ? response.body
+        : response.body.replace(traceId, 'TRACE'),
   };
 }
 
@@ -288,7 +332,10 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
   async function boot(): Promise<FastifyInstance> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     const server = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), INTERACTION_TTL: String(INTERACTION_TTL_SECONDS) },
+      {
+        ...baseEnvironment(infra, jwt),
+        INTERACTION_TTL: String(INTERACTION_TTL_SECONDS),
+      },
       { routes: interactionRoutes }
     );
     booted.push(server);
@@ -324,7 +371,9 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     expect(read.json()).toMatchObject({ step: IDENTIFIER_STEP, revision: 0 });
     expect(read.body).not.toContain('owner@x');
     expect((await holderOfId.personal(id)).statusCode).toBe(410);
-    expect((await holderOfId.answer(id, 0, { kind: 'finished' })).statusCode).toBe(410);
+    expect(
+      (await holderOfId.answer(id, 0, { kind: 'finished' })).statusCode
+    ).toBe(410);
     expect(decided).toHaveLength(0);
 
     // The owner's cookie opens both, and its interaction was not touched.
@@ -333,7 +382,10 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
       data: { login_hint: 'owner@x' },
       current: IDENTIFIER_STEP,
     });
-    expect((await owner.answer(id, 0, { kind: 'step', step: CONSENT_STEP })).statusCode).toBe(200);
+    expect(
+      (await owner.answer(id, 0, { kind: 'step', step: CONSENT_STEP }))
+        .statusCode
+    ).toBe(200);
     expect(decided).toHaveLength(1);
   });
 
@@ -348,8 +400,13 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     });
 
     expect((await browserA.personal(idB)).statusCode).toBe(410);
-    expect((await browserA.answer(idB, 0, { kind: 'finished' })).statusCode).toBe(410);
-    expect((await browserA.request('POST', `${TEST_PREFIX}/${idB}/cancel`)).statusCode).toBe(410);
+    expect(
+      (await browserA.answer(idB, 0, { kind: 'finished' })).statusCode
+    ).toBe(410);
+    expect(
+      (await browserA.request('POST', `${TEST_PREFIX}/${idB}/cancel`))
+        .statusCode
+    ).toBe(410);
     expect(decided).toHaveLength(0);
     expect((await browserB.personal(idB)).statusCode).toBe(200);
   });
@@ -370,13 +427,18 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     expect(decided).toHaveLength(1);
     expect([first.statusCode, second.statusCode]).toEqual([200, 200]);
     expect(
-      [first.json(), second.json()].map((result) => (result as { kind: string }).kind).sort()
+      [first.json(), second.json()]
+        .map((result) => (result as { kind: string }).kind)
+        .sort()
     ).toEqual(['stale', 'step']);
     // The interaction stayed readable while the engine worked on the answer.
     expect(readMeanwhile.statusCode).toBe(200);
     // The consent offers the account switch beside it (#619).
     expect((await owner.read(id)).json()).toMatchObject({
-      step: { ...CONSENT_STEP, alternatives: [stepUrn('identifier'), stepUrn('add_account')] },
+      step: {
+        ...CONSENT_STEP,
+        alternatives: [stepUrn('identifier'), stepUrn('add_account')],
+      },
       revision: 1,
     });
     const answered = (await interactionEvents(app)).filter(
@@ -425,7 +487,10 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     expect(old.statusCode).toBe(410);
     // The next answer sees the new session in the transaction.
     await owner.answer(id, 1, { kind: 'finished' });
-    expect(decided.at(-1)?.transaction).toMatchObject({ userId, sid: sidOf(sessionAfter) });
+    expect(decided.at(-1)?.transaction).toMatchObject({
+      userId,
+      sid: sidOf(sessionAfter),
+    });
   });
 
   it('refuses an interaction past its expiry, and the sweep audits the expiry once', async () => {
@@ -436,21 +501,36 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     const unknown = await owner.personal('Z'.repeat(43));
     const wrongCookie = await new Browser(app).personal(live);
 
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + INTERACTION_TTL_SECONDS * 1000 + 1 });
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: Date.now() + INTERACTION_TTL_SECONDS * 1000 + 1,
+    });
     const read = await owner.read(id);
     const personal = await owner.personal(id);
     const answer = await owner.answer(id, 0, { kind: 'finished' });
 
-    for (const response of [read, personal, answer]) expect(response.statusCode).toBe(410);
+    for (const response of [read, personal, answer])
+      expect(response.statusCode).toBe(410);
     expect(decided).toHaveLength(0);
     // Expired, unknown and a wrong cookie: the same answer, byte for byte.
     expect(comparable(personal)).toEqual(comparable(unknown));
     expect(comparable(personal)).toEqual(comparable(wrongCookie));
 
-    const { createInteractionExpiryJob } = await import('./jobs/interaction-expiry');
-    const job = createInteractionExpiryJob({ redis: app.redis, events: app.repositories.events });
-    const log = { info: vi.fn(), warn: vi.fn() } as unknown as FastifyBaseLogger;
-    const context = { signal: new AbortController().signal, now: () => Date.now(), log };
+    const { createInteractionExpiryJob } =
+      await import('./jobs/interaction-expiry');
+    const job = createInteractionExpiryJob({
+      redis: app.redis,
+      events: app.repositories.events,
+    });
+    const log = {
+      info: vi.fn(),
+      warn: vi.fn(),
+    } as unknown as FastifyBaseLogger;
+    const context = {
+      signal: new AbortController().signal,
+      now: () => Date.now(),
+      log,
+    };
     await job.run(context);
     await job.run(context);
 
@@ -471,7 +551,12 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     const userId = await registerPasswordAccount(app, EMAIL);
     const owner = new Browser(app);
     const id = await owner.start();
-    await owner.answer(id, 0, { kind: 'authenticated', userId, amr: ['pwd'], step: CONSENT_STEP });
+    await owner.answer(id, 0, {
+      kind: 'authenticated',
+      userId,
+      amr: ['pwd'],
+      step: CONSENT_STEP,
+    });
 
     const switched = await owner.request('POST', `${TEST_PREFIX}/${id}/switch`);
     expect(switched.statusCode).toBe(200);
@@ -501,7 +586,9 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
       replaces: created[0]?.data['interaction'],
     });
     expect(
-      events.find((row) => row.type === 'urn:qauth:event:interaction.cancelled:v1-rc.0')
+      events.find(
+        (row) => row.type === 'urn:qauth:event:interaction.cancelled:v1-rc.0'
+      )
     ).toMatchObject({ data: { reason: 'user_switch' }, subject_id: userId });
   });
 
@@ -526,7 +613,12 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
       enabled: true,
       requirePkce: true,
     });
-    await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, scopes);
+    await app.repositories.oauthConsents.upsertGrant(
+      realm.id,
+      userId,
+      client.id,
+      scopes
+    );
     return (cookie: string | undefined) =>
       app.inject({
         method: 'GET',
@@ -545,7 +637,10 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
 
   /** How the session `sid` stands in Postgres: ended or not, and why. */
   async function sessionEnd(app: FastifyInstance, sid: string) {
-    const { rows } = await app.dbPool.query<{ revoked: boolean; revoked_reason: string | null }>(
+    const { rows } = await app.dbPool.query<{
+      revoked: boolean;
+      revoked_reason: string | null;
+    }>(
       'SELECT revoked_at IS NOT NULL AS revoked, revoked_reason FROM sessions WHERE id = $1',
       [sid]
     );
@@ -559,36 +654,57 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
 
     const owner = new Browser(app);
     const id = await owner.start();
-    await owner.answer(id, 0, { kind: 'authenticated', userId, amr: ['pwd'], step: CONSENT_STEP });
+    await owner.answer(id, 0, {
+      kind: 'authenticated',
+      userId,
+      amr: ['pwd'],
+      step: CONSENT_STEP,
+    });
     const firstCookie = owner.jar.get(SESSION_COOKIE);
-    if (firstCookie === undefined) throw new Error('the authentication set no session cookie');
+    if (firstCookie === undefined)
+      throw new Error('the authentication set no session cookie');
     const sid = sessionIdOfCookie(firstCookie);
     // The session signs the browser in: SSO gives the client a code.
     const before = await authorize(owner.jar.header());
     expect(before.statusCode).toBe(302);
-    expect(new URL(before.headers['location'] as string).searchParams.get('code')).not.toBeNull();
+    expect(
+      new URL(before.headers['location'] as string).searchParams.get('code')
+    ).not.toBeNull();
 
     const switched = await owner.request('POST', `${TEST_PREFIX}/${id}/switch`);
     expect(switched.statusCode).toBe(200);
     expect(switched.json()).toMatchObject({ kind: 'switched' });
 
     // The session is ended for good, and its cookie cleared.
-    const { rows } = await app.dbPool.query<{ revoked: boolean; revoked_reason: string | null }>(
+    const { rows } = await app.dbPool.query<{
+      revoked: boolean;
+      revoked_reason: string | null;
+    }>(
       'SELECT revoked_at IS NOT NULL AS revoked, revoked_reason FROM sessions WHERE id = $1',
       [sid]
     );
     expect(rows).toEqual([{ revoked: true, revoked_reason: 'sign_out' }]);
-    expect(String(switched.headers['set-cookie'])).toContain(`${SESSION_COOKIE}=;`);
+    expect(String(switched.headers['set-cookie'])).toContain(
+      `${SESSION_COOKIE}=;`
+    );
     expect(owner.jar.get(SESSION_COOKIE)).toBeUndefined();
 
     // A client starting authorize afterwards gets the sign-in, not the
     // first user: from the browser as it is now, and from one that kept the
     // old cookie.
-    for (const cookie of [owner.jar.header(), `${SESSION_COOKIE}=${firstCookie}`]) {
+    for (const cookie of [
+      owner.jar.header(),
+      `${SESSION_COOKIE}=${firstCookie}`,
+    ]) {
       const after = await authorize(cookie);
       expect(after.statusCode).toBe(302);
       expect(
-        (await readInteractionStep(app, interactionIdOf(after, 'the authorize request'))).step
+        (
+          await readInteractionStep(
+            app,
+            interactionIdOf(after, 'the authorize request')
+          )
+        ).step
       ).toBe(stepUrn('identifier'));
     }
 
@@ -610,17 +726,27 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     const authorize = await grantedClient(app, userId);
     const owner = new Browser(app, await signInWithPassword(app, EMAIL));
     const cookie = owner.jar.get(SESSION_COOKIE);
-    if (cookie === undefined) throw new Error('the sign-in set no session cookie');
+    if (cookie === undefined)
+      throw new Error('the sign-in set no session cookie');
     const sid = sessionIdOfCookie(cookie);
     const codeOf = (response: LightMyRequestResponse) =>
       new URL(String(response.headers['location'])).searchParams.get('code');
 
     // "Use another account", at the account chooser of an interaction started
     // for this browser: the account it lists stays signed in, and SSO with it.
-    const chooser = await owner.start({ step: SELECT_ACCOUNT_STEP, carry: true });
-    const another = await owner.request('POST', `${TEST_PREFIX}/${chooser}/switch`);
+    const chooser = await owner.start({
+      step: SELECT_ACCOUNT_STEP,
+      carry: true,
+    });
+    const another = await owner.request(
+      'POST',
+      `${TEST_PREFIX}/${chooser}/switch`
+    );
     expect(another.json()).toMatchObject({ kind: 'switched' });
-    expect(await sessionEnd(app, sid)).toEqual({ revoked: false, revoked_reason: null });
+    expect(await sessionEnd(app, sid)).toEqual({
+      revoked: false,
+      revoked_reason: null,
+    });
     expect(owner.jar.get(SESSION_COOKIE)).toBe(cookie);
     expect(codeOf(await authorize(owner.jar.header()))).not.toBeNull();
 
@@ -633,30 +759,50 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
       step: PASSWORD_STEP,
       identifier: 'someone-else@example.com',
     });
-    const notThem = await owner.request('POST', `${TEST_PREFIX}/${other}/switch`);
+    const notThem = await owner.request(
+      'POST',
+      `${TEST_PREFIX}/${other}/switch`
+    );
     expect(notThem.json()).toMatchObject({ kind: 'switched' });
-    expect(await sessionEnd(app, sid)).toEqual({ revoked: false, revoked_reason: null });
+    expect(await sessionEnd(app, sid)).toEqual({
+      revoked: false,
+      revoked_reason: null,
+    });
     expect(owner.jar.get(SESSION_COOKIE)).toBe(cookie);
 
     // "Not you?" next to its own identifier: the browser is signed out, and
     // the client gets the sign-in.
     const id = await owner.start({ step: IDENTIFIER_STEP, carry: true });
-    await owner.answer(id, 0, { kind: 'step', step: PASSWORD_STEP, identifier: EMAIL });
+    await owner.answer(id, 0, {
+      kind: 'step',
+      step: PASSWORD_STEP,
+      identifier: EMAIL,
+    });
     const notYou = await owner.request('POST', `${TEST_PREFIX}/${id}/switch`);
     expect(notYou.json()).toMatchObject({ kind: 'switched' });
-    expect(await sessionEnd(app, sid)).toEqual({ revoked: true, revoked_reason: 'sign_out' });
+    expect(await sessionEnd(app, sid)).toEqual({
+      revoked: true,
+      revoked_reason: 'sign_out',
+    });
     expect(owner.jar.get(SESSION_COOKIE)).toBeUndefined();
     for (const sent of [owner.jar.header(), `${SESSION_COOKIE}=${cookie}`]) {
       const after = await authorize(sent);
       expect(
-        (await readInteractionStep(app, interactionIdOf(after, 'the authorize request'))).step
+        (
+          await readInteractionStep(
+            app,
+            interactionIdOf(after, 'the authorize request')
+          )
+        ).step
       ).toBe(stepUrn('identifier'));
     }
 
     const cancelled = (await interactionEvents(app)).filter(
       (row) => row.type === 'urn:qauth:event:interaction.cancelled:v1-rc.0'
     );
-    expect(cancelled.map((row) => [row.data['sessionEnded'], row.subject_id])).toEqual([
+    expect(
+      cancelled.map((row) => [row.data['sessionEnded'], row.subject_id])
+    ).toEqual([
       [undefined, null],
       [undefined, null],
       [true, userId],
@@ -670,9 +816,15 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     if (!realm) throw new Error('default realm missing');
     const owner = new Browser(app);
     const id = await owner.start();
-    await owner.answer(id, 0, { kind: 'authenticated', userId, amr: ['pwd'], step: CONSENT_STEP });
+    await owner.answer(id, 0, {
+      kind: 'authenticated',
+      userId,
+      amr: ['pwd'],
+      step: CONSENT_STEP,
+    });
     const cookie = owner.jar.get(SESSION_COOKIE);
-    if (cookie === undefined) throw new Error('the authentication set no session cookie');
+    if (cookie === undefined)
+      throw new Error('the authentication set no session cookie');
     const sid = sessionIdOfCookie(cookie);
     // Another request ends the session the sign-in started: a sign-out in
     // another tab.
@@ -693,11 +845,16 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     expect(refused.json()).toMatchObject({ code: 'interaction_expired' });
     expect(
       (await interactionEvents(app))
-        .filter((row) => row.type === 'urn:qauth:event:interaction.answered:v1-rc.0')
+        .filter(
+          (row) => row.type === 'urn:qauth:event:interaction.answered:v1-rc.0'
+        )
         .map((row) => row.data['outcome'])
     ).toEqual(['authenticated']);
     // The session keeps its revocation.
-    const { rows } = await app.dbPool.query<{ revoked: boolean; revoked_reason: string | null }>(
+    const { rows } = await app.dbPool.query<{
+      revoked: boolean;
+      revoked_reason: string | null;
+    }>(
       'SELECT revoked_at IS NOT NULL AS revoked, revoked_reason FROM sessions WHERE id = $1',
       [sid]
     );

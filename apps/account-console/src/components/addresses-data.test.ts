@@ -22,8 +22,16 @@ describe('what the address page reads (#690)', () => {
   it('reads the addresses as the account contract states them, nothing else', () => {
     expect(addressesOf({ ...PASSWORD, extra: 1 })).toEqual(PASSWORD);
     expect(
-      addressesOf({ signInAddress: null, contactAddress: null, signInAddressChange: 'blocked' })
-    ).toEqual({ signInAddress: null, contactAddress: null, signInAddressChange: 'blocked' });
+      addressesOf({
+        signInAddress: null,
+        contactAddress: null,
+        signInAddressChange: 'blocked',
+      })
+    ).toEqual({
+      signInAddress: null,
+      contactAddress: null,
+      signInAddressChange: 'blocked',
+    });
     for (const bad of [
       { ...PASSWORD, signInAddressChange: 'maybe' },
       { ...PASSWORD, signInAddress: undefined },
@@ -40,12 +48,22 @@ describe('what the address page reads (#690)', () => {
   it('changes the sign-in address of an account that has one, else the contact address', () => {
     expect(addressUseOf(PASSWORD)).toBe('sign_in');
     expect(
-      addressUseOf({ signInAddress: null, contactAddress: null, signInAddressChange: 'allowed' })
+      addressUseOf({
+        signInAddress: null,
+        contactAddress: null,
+        signInAddressChange: 'allowed',
+      })
     ).toBe('contact');
-    expect(changeBlocked({ ...PASSWORD, signInAddressChange: 'blocked' })).toBe(true);
+    expect(changeBlocked({ ...PASSWORD, signInAddressChange: 'blocked' })).toBe(
+      true
+    );
     // A contact address is never blocked.
     expect(
-      changeBlocked({ signInAddress: null, contactAddress: null, signInAddressChange: 'blocked' })
+      changeBlocked({
+        signInAddress: null,
+        contactAddress: null,
+        signInAddressChange: 'blocked',
+      })
     ).toBe(false);
   });
 
@@ -55,9 +73,13 @@ describe('what the address page reads (#690)', () => {
       address: 'new@example.com',
       expiresAt: '2026-12-21T09:40:00Z',
     };
-    expect(addressChangeStartedOf({ ...started, code: '12345678' })).toEqual(started);
+    expect(addressChangeStartedOf({ ...started, code: '12345678' })).toEqual(
+      started
+    );
     expect(addressChangeStartedOf({ ...started, use: 'both' })).toBeUndefined();
-    expect(addressChangeStartedOf({ ...started, expiresAt: 'soon' })).toBeUndefined();
+    expect(
+      addressChangeStartedOf({ ...started, expiresAt: 'soon' })
+    ).toBeUndefined();
     expect(signInAddressChanged(PASSWORD)).toBe(true);
     expect(
       signInAddressChanged({
@@ -73,7 +95,15 @@ describe('what the address page reads (#690)', () => {
 describe('what the address page sends (#690)', () => {
   it('takes a typed address with its surrounding spaces out, and refuses what is none', () => {
     expect(emailAddressOf('  new@example.com ')).toBe('new@example.com');
-    for (const bad of ['', 'new', 'new@', '@example.com', 'a b@example.com', 'a@b@c', 7]) {
+    for (const bad of [
+      '',
+      'new',
+      'new@',
+      '@example.com',
+      'a b@example.com',
+      'a@b@c',
+      7,
+    ]) {
       expect(emailAddressOf(bad), String(bad)).toBeUndefined();
     }
   });
@@ -99,8 +129,14 @@ describe('what the address page sends (#690)', () => {
     for (const bad of ['4071826', '407182634', '4071826a', 40718263]) {
       expect(addressCodeOf(bad), String(bad)).toBeUndefined();
     }
-    expect(addressConfirmInputOf({ code: '40718263' })).toEqual({ code: '40718263' });
-    for (const bad of [{ code: '4071 8263' }, { code: '40718263', address: 'a@b' }, {}]) {
+    expect(addressConfirmInputOf({ code: '40718263' })).toEqual({
+      code: '40718263',
+    });
+    for (const bad of [
+      { code: '4071 8263' },
+      { code: '40718263', address: 'a@b' },
+      {},
+    ]) {
       expect(addressConfirmInputOf(bad), JSON.stringify(bad)).toBeUndefined();
     }
   });

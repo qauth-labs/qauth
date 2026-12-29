@@ -2,7 +2,10 @@ import type { EmailProvider } from '../types';
 import { MockEmailProvider } from './providers/mock.provider';
 import { ResendEmailProvider } from './providers/resend.provider';
 import { SmtpEmailProvider } from './providers/smtp.provider';
-import { type SmtpConnectionPolicy, STRICT_SMTP_CONNECTION_POLICY } from './smtp-destination';
+import {
+  type SmtpConnectionPolicy,
+  STRICT_SMTP_CONNECTION_POLICY,
+} from './smtp-destination';
 
 /**
  * A mail transport with everything it sends with (#529): what a realm's
@@ -66,7 +69,8 @@ const isControl = (character: string) => {
 };
 
 /** A display name that is a phrase of RFC 5322 atoms, written as it is. */
-const ATOM_PHRASE = /^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+( [A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+)*$/;
+const ATOM_PHRASE =
+  /^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+( [A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+)*$/;
 
 /**
  * The `From` mailbox of `address` with the display name `name`
@@ -75,7 +79,10 @@ const ATOM_PHRASE = /^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+( [A-Za-z0-9!#$%&'*+\-/=?^
  * quotes and backslashes escaped and any control character a space, so a
  * name can neither add an address nor a header.
  */
-export function formatMailbox(name: string | null | undefined, address: string): string {
+export function formatMailbox(
+  name: string | null | undefined,
+  address: string
+): string {
   const cleaned = Array.from(name ?? '')
     .map((character) => (isControl(character) ? ' ' : character))
     .join('')

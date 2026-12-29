@@ -66,7 +66,11 @@ export const ACT_CHAIN_TOKEN_CLAIMS: readonly string[] = Object.freeze([
 ]);
 
 /** The members of an act-chain token's `act`: the admin. */
-const ACTOR_MEMBERS: readonly string[] = Object.freeze(['sub', 'iss', 'client_id']);
+const ACTOR_MEMBERS: readonly string[] = Object.freeze([
+  'sub',
+  'iss',
+  'client_id',
+]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -77,11 +81,16 @@ function isNonEmptyString(value: unknown): value is string {
 }
 
 /** Whether `value` holds exactly the members `names`, each a non-empty string. */
-function holdsStringsExactly(value: Record<string, unknown>, names: readonly string[]): boolean {
+function holdsStringsExactly(
+  value: Record<string, unknown>,
+  names: readonly string[]
+): boolean {
   const keys = Object.keys(value);
   return (
     keys.length === names.length &&
-    names.every((name) => Object.hasOwn(value, name) && isNonEmptyString(value[name]))
+    names.every(
+      (name) => Object.hasOwn(value, name) && isNonEmptyString(value[name])
+    )
   );
 }
 
@@ -102,12 +111,14 @@ export function actChainTokenClaimsProblem(
     }
   }
   for (const claim of ['sub', 'jti', 'client_id']) {
-    if (!isNonEmptyString(claims[claim])) return `An act-chain token carries a '${claim}'`;
+    if (!isNonEmptyString(claims[claim]))
+      return `An act-chain token carries a '${claim}'`;
   }
   if (claims['aud'] !== ACT_CHAIN_TOKEN_AUDIENCE) {
     return "An act-chain token's 'aud' is the account API's audience alone";
   }
-  if (claims['token_use'] !== 'access') return "An act-chain token's 'token_use' is 'access'";
+  if (claims['token_use'] !== 'access')
+    return "An act-chain token's 'token_use' is 'access'";
 
   const act = claims['act'];
   if (!isPlainObject(act) || !holdsStringsExactly(act, ACTOR_MEMBERS)) {
@@ -141,7 +152,10 @@ export function actChainTokenClaimsProblem(
   if (Math.abs(issued - nowSeconds) > ACT_CHAIN_TOKEN_CLOCK_SKEW_SECONDS) {
     return "An act-chain token's 'iat' is the signer's time";
   }
-  if (expires <= issued || expires - issued > ACT_CHAIN_TOKEN_MAX_LIFETIME_SECONDS) {
+  if (
+    expires <= issued ||
+    expires - issued > ACT_CHAIN_TOKEN_MAX_LIFETIME_SECONDS
+  ) {
     return `An act-chain token lives at most ${ACT_CHAIN_TOKEN_MAX_LIFETIME_SECONDS} seconds`;
   }
   return undefined;

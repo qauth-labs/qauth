@@ -91,7 +91,15 @@ failures:
     failed: [server_error, network, timeout, undeclared_answer]
   previewing:
     from: stepUpFunction
-    refused: [forbidden, not_found, bad_request, server_error, bad_response, admin_api_unavailable]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        server_error,
+        bad_response,
+        admin_api_unavailable,
+      ]
     session: [session_ended]
     freshSignIn: [insufficient_user_authentication]
     unanswered: [network, timeout]
@@ -299,7 +307,10 @@ states:
     description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
     source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:140
     response:
-      body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
+      body:
+        {
+          outcome: 'not previewed: the browser goes to the sign-in, and nothing changed',
+        }
 
   # The loader's answers.
 

@@ -2,7 +2,10 @@ import { randomBytes } from 'node:crypto';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { approvalChallengeOf, ApprovalFactorError } from '../app/admin/approvals/factor';
+import {
+  approvalChallengeOf,
+  ApprovalFactorError,
+} from '../app/admin/approvals/factor';
 import { createTestApprovalFactor } from './approval-factor';
 
 /**
@@ -12,8 +15,18 @@ import { createTestApprovalFactor } from './approval-factor';
  */
 
 const expiresAt = Date.now() + 600_000;
-const approvalA = { id: 'approval-a', realmId: 'realm', opHash: randomBytes(32), expiresAt };
-const approvalB = { id: 'approval-b', realmId: 'realm', opHash: randomBytes(32), expiresAt };
+const approvalA = {
+  id: 'approval-a',
+  realmId: 'realm',
+  opHash: randomBytes(32),
+  expiresAt,
+};
+const approvalB = {
+  id: 'approval-b',
+  realmId: 'realm',
+  opHash: randomBytes(32),
+  expiresAt,
+};
 const alice = { realmId: 'realm', accountId: 'alice' };
 const bob = { realmId: 'realm', accountId: 'bob' };
 
@@ -26,9 +39,9 @@ describe('the test approval factor (#512)', () => {
     const { factor, answer, credentialOf } = createTestApprovalFactor();
     const challenge = await factor.createChallenge(approvalA, alice);
     const response = answer(challenge, alice);
-    await expect(factor.verify({ approval: approvalA, approver: alice, response })).resolves.toBe(
-      credentialOf(alice)
-    );
+    await expect(
+      factor.verify({ approval: approvalA, approver: alice, response })
+    ).resolves.toBe(credentialOf(alice));
     await expect(
       factor.verify({ approval: approvalA, approver: alice, response })
     ).rejects.toBeInstanceOf(ApprovalFactorError);
@@ -42,13 +55,16 @@ describe('the test approval factor (#512)', () => {
       response: { signature: string };
     };
     expect(response.type).toBe('public-key');
-    const forged = { ...response, response: { ...response.response, signature: 'forged' } };
+    const forged = {
+      ...response,
+      response: { ...response.response, signature: 'forged' },
+    };
     await expect(
       factor.verify({ approval: approvalA, approver: alice, response: forged })
     ).rejects.toBeInstanceOf(ApprovalFactorError);
-    await expect(factor.verify({ approval: approvalA, approver: alice, response })).resolves.toBe(
-      credentialOf(alice)
-    );
+    await expect(
+      factor.verify({ approval: approvalA, approver: alice, response })
+    ).resolves.toBe(credentialOf(alice));
     await expect(
       factor.verify({ approval: approvalA, approver: alice, response })
     ).rejects.toBeInstanceOf(ApprovalFactorError);
@@ -90,7 +106,8 @@ describe('the test approval factor (#512)', () => {
   // #521: one passkey can be registered to two accounts, and the two-admin
   // rule refuses an approval given with one the requester holds.
   it('answers with a credential registered to the approver too, and says whose it is', async () => {
-    const { factor, answer, credentialOf, register } = createTestApprovalFactor();
+    const { factor, answer, credentialOf, register } =
+      createTestApprovalFactor();
     const shared = credentialOf(alice);
     const challenge = await factor.createChallenge(approvalA, bob);
     // Not bob's until it is registered to bob.
@@ -104,14 +121,21 @@ describe('the test approval factor (#512)', () => {
     register(bob, shared);
     const again = await factor.createChallenge(approvalA, bob);
     await expect(
-      factor.verify({ approval: approvalA, approver: bob, response: answer(again, bob, shared) })
+      factor.verify({
+        approval: approvalA,
+        approver: bob,
+        response: answer(again, bob, shared),
+      })
     ).resolves.toBe(shared);
     expect(await factor.isRegisteredTo(shared, alice)).toBe(true);
     expect(await factor.isRegisteredTo(shared, bob)).toBe(true);
     expect(await factor.isRegisteredTo(credentialOf(bob), alice)).toBe(false);
     // What each could answer with (#1321): its own, and one registered to it too.
     expect(await factor.credentialsOf(alice)).toEqual([credentialOf(alice)]);
-    expect(await factor.credentialsOf(bob)).toEqual([credentialOf(bob), shared]);
+    expect(await factor.credentialsOf(bob)).toEqual([
+      credentialOf(bob),
+      shared,
+    ]);
   });
 
   it('derives each challenge afresh, and refuses a forged signature', async () => {
@@ -121,7 +145,11 @@ describe('the test approval factor (#512)', () => {
     expect(first.challenge).not.toBe(second.challenge);
     // The first challenge was replaced by the second.
     await expect(
-      factor.verify({ approval: approvalA, approver: alice, response: answer(first, alice) })
+      factor.verify({
+        approval: approvalA,
+        approver: alice,
+        response: answer(first, alice),
+      })
     ).rejects.toBeInstanceOf(ApprovalFactorError);
     const forged = { ...answer(second, alice), signature: 'forged' };
     await expect(
@@ -131,14 +159,18 @@ describe('the test approval factor (#512)', () => {
 
   it('is never built in production', () => {
     vi.stubEnv('NODE_ENV', 'production');
-    expect(() => createTestApprovalFactor()).toThrow(/never built in production/);
+    expect(() => createTestApprovalFactor()).toThrow(
+      /never built in production/
+    );
   });
 
   it('is built only in a test run', () => {
     vi.stubEnv('VITEST', undefined);
     for (const mode of ['development', '', undefined]) {
       vi.stubEnv('NODE_ENV', mode);
-      expect(() => createTestApprovalFactor()).toThrow(/built only in a test run/);
+      expect(() => createTestApprovalFactor()).toThrow(
+        /built only in a test run/
+      );
     }
     vi.stubEnv('NODE_ENV', 'test');
     expect(() => createTestApprovalFactor()).not.toThrow();

@@ -4,7 +4,16 @@ import type { DeliveryRoute } from '@qauth-labs/fastify-plugin-event-delivery';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -43,7 +52,10 @@ async function series(app: FastifyInstance, line: RegExp): Promise<number> {
 const pending = (app: FastifyInstance) =>
   series(app, /^qauth_events_pending\{kind="test",app="auth-server"\} (\S+)$/m);
 const lag = (app: FastifyInstance) =>
-  series(app, /^qauth_events_delivery_lag_seconds\{app="auth-server"\} (\S+)$/m);
+  series(
+    app,
+    /^qauth_events_delivery_lag_seconds\{app="auth-server"\} (\S+)$/m
+  );
 const retries = (app: FastifyInstance) =>
   series(
     app,
@@ -77,20 +89,24 @@ describe('the delivery role in the auth server (real containers)', () => {
   });
 
   it('publishes the pending deliveries and the lag on /metrics, and both grow while a route fails', async () => {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     // The destination lives in the default realm, whose id is known once the
     // state is reset; until then the route lists nothing.
     const realm: { id?: string } = {};
     const delivered: string[] = [];
     const down: DeliveryRoute = {
       kind: 'test',
-      destinations: async () => (realm.id === undefined ? [] : [{ id: 'down', realmId: realm.id }]),
+      destinations: async () =>
+        realm.id === undefined ? [] : [{ id: 'down', realmId: realm.id }],
       async deliver(delivery) {
         delivered.push(delivery.eventId);
         return { ok: false, statusCode: 503, errorClass: 'http_status' };
       },
     };
-    booted = await bootAuthServer(baseEnvironment(infra, jwt), { eventDeliveryRoutes: [down] });
+    booted = await bootAuthServer(baseEnvironment(infra, jwt), {
+      eventDeliveryRoutes: [down],
+    });
     const { app } = booted;
     await resetE2eState(app);
     const { rows } = await app.dbPool.query<{ id: string }>(

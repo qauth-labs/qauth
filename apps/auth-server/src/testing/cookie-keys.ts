@@ -1,6 +1,9 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
-import { cookieMacInput, deriveCookieKey } from '@qauth-labs/fastify-plugin-signer';
+import {
+  cookieMacInput,
+  deriveCookieKey,
+} from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyInstance } from 'fastify';
 import { type Mock, vi } from 'vitest';
 
@@ -33,7 +36,9 @@ export interface FakeCookieSigner {
 }
 
 function fakeKey(realmId: string, generation: number) {
-  const digest = createHash('sha256').update(`fake-cookie-key\u0000${realmId}\u0000${generation}`);
+  const digest = createHash('sha256').update(
+    `fake-cookie-key\u0000${realmId}\u0000${generation}`
+  );
   const secret = digest.digest();
   return {
     kid: `test-${generation}-${secret.subarray(0, 6).toString('hex')}`,
@@ -51,22 +56,32 @@ export function createFakeCookieSigner(): FakeCookieSigner {
     // Fresh buffers each call: the caller zeroes the ones it is handed.
     const current = fakeKey(realmId, generation);
     const previous =
-      generation > 0 && retained.get(realmId) !== false ? fakeKey(realmId, generation - 1) : null;
+      generation > 0 && retained.get(realmId) !== false
+        ? fakeKey(realmId, generation - 1)
+        : null;
     return Object.freeze({ current, previous });
   }
 
-  const getCookieSecrets = vi.fn<GetCookieSecrets>(async (_caller, realmId) => keysOf(realmId));
+  const getCookieSecrets = vi.fn<GetCookieSecrets>(async (_caller, realmId) =>
+    keysOf(realmId)
+  );
 
-  const getCookieDerivedKey = vi.fn<GetCookieDerivedKey>(async (_caller, { realmId, label }) => {
-    const { current } = keysOf(realmId);
-    return { kid: current.kid, key: deriveCookieKey(current.secret, label) };
-  });
+  const getCookieDerivedKey = vi.fn<GetCookieDerivedKey>(
+    async (_caller, { realmId, label }) => {
+      const { current } = keysOf(realmId);
+      return { kid: current.kid, key: deriveCookieKey(current.secret, label) };
+    }
+  );
 
   const verifyCookieMac = vi.fn<VerifyCookieMac>(async (_caller, request) => {
     const { current, previous } = keysOf(request.realmId);
-    const key = [current, previous].find((candidate) => candidate?.kid === request.kid);
+    const key = [current, previous].find(
+      (candidate) => candidate?.kid === request.kid
+    );
     if (key === undefined || key === null) return false;
-    const expected = createHmac('sha256', key.secret).update(cookieMacInput(request)).digest();
+    const expected = createHmac('sha256', key.secret)
+      .update(cookieMacInput(request))
+      .digest();
     const presented = Buffer.from(request.mac, 'base64url');
     return (
       presented.toString('base64url') === request.mac &&

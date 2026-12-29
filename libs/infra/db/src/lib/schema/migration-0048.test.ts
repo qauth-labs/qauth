@@ -44,9 +44,13 @@ describe('migration 0048 (oauth_clients first-party profile)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0047', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0047_oauth_client_verified_domain');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0047_oauth_client_verified_domain'
+    );
   });
 
   it('creates the enum from the shared profile list', () => {
@@ -77,7 +81,9 @@ describe('migration 0048 (oauth_clients first-party profile)', () => {
       `ADD CONSTRAINT "oauth_clients_first_party_reason" CHECK (("oauth_clients"."first_party_profile" IS NULL) = ("oauth_clients"."first_party_reason" IS NULL) AND ("oauth_clients"."first_party_reason" IS NULL OR (char_length("oauth_clients"."first_party_reason") <= 1000 AND "oauth_clients"."first_party_reason" ~ '\\S')))`,
       `ADD CONSTRAINT "oauth_clients_first_party_policy_object" CHECK ("oauth_clients"."first_party_policy" IS NULL OR jsonb_typeof("oauth_clients"."first_party_policy") = 'object')`,
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/
+    );
     for (const clause of clauses.filter((c) => c.startsWith('ADD COLUMN'))) {
       expect(clause).not.toMatch(/\bNOT NULL\b/);
     }

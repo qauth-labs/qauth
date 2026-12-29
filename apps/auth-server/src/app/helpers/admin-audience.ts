@@ -43,6 +43,7 @@ export function isSelfRegisteredClient(client: {
   return (
     registrationType === 'cimd' ||
     registrationType === 'dynamic' ||
-    (client.dynamicRegisteredAt !== undefined && client.dynamicRegisteredAt !== null)
+    (client.dynamicRegisteredAt !== undefined &&
+      client.dynamicRegisteredAt !== null)
   );
 }

@@ -114,7 +114,9 @@ export const realmKeys = pgTable(
     kekRef: text('kek_ref').notNull(),
     /** Version of the associated-data layout the envelope bound in. */
     aadVersion: smallint('aad_version').notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     publishAt: bigint('publish_at', { mode: 'number' }),
     activateAt: bigint('activate_at', { mode: 'number' }),
     retireAt: bigint('retire_at', { mode: 'number' }),
@@ -235,7 +237,10 @@ export const realmPublicKeys = pgTable(
     })
       .onDelete('cascade')
       .onUpdate('cascade'),
-    check('realm_public_keys_public_jwk_object', sql`jsonb_typeof(${t.publicJwk}) = 'object'`),
+    check(
+      'realm_public_keys_public_jwk_object',
+      sql`jsonb_typeof(${t.publicJwk}) = 'object'`
+    ),
     // A JWK must name its key type (RFC 7517 §4.1), and `oct` is a symmetric
     // key, whose only value is the secret itself (RFC 7518 §6.4).
     check(
@@ -289,9 +294,13 @@ export const realmKeyDenylist = pgTable(
     /** The key's algorithm, e.g. `EdDSA` or `ML-DSA-65`. */
     algorithm: varchar('algorithm', { length: 32 }).notNull(),
     /** When the key was retired, in epoch ms: its `compromised_at`. */
-    deniedAt: bigint('denied_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    deniedAt: bigint('denied_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
-  (t) => [primaryKey({ columns: [t.realmId, t.kid], name: 'realm_key_denylist_pk' })]
+  (t) => [
+    primaryKey({ columns: [t.realmId, t.kid], name: 'realm_key_denylist_pk' }),
+  ]
 );
 
 export const realmKeysRelations = relations(realmKeys, ({ one }) => ({
@@ -301,21 +310,24 @@ export const realmKeysRelations = relations(realmKeys, ({ one }) => ({
   }),
 }));
 
-export const realmPublicKeysRelations = relations(realmPublicKeys, ({ one }) => ({
-  key: one(realmKeys, {
-    fields: [
-      realmPublicKeys.realmId,
-      realmPublicKeys.kid,
-      realmPublicKeys.purpose,
-      realmPublicKeys.algorithm,
-      realmPublicKeys.status,
-    ],
-    references: [
-      realmKeys.realmId,
-      realmKeys.kid,
-      realmKeys.purpose,
-      realmKeys.algorithm,
-      realmKeys.status,
-    ],
-  }),
-}));
+export const realmPublicKeysRelations = relations(
+  realmPublicKeys,
+  ({ one }) => ({
+    key: one(realmKeys, {
+      fields: [
+        realmPublicKeys.realmId,
+        realmPublicKeys.kid,
+        realmPublicKeys.purpose,
+        realmPublicKeys.algorithm,
+        realmPublicKeys.status,
+      ],
+      references: [
+        realmKeys.realmId,
+        realmKeys.kid,
+        realmKeys.purpose,
+        realmKeys.algorithm,
+        realmKeys.status,
+      ],
+    }),
+  })
+);

@@ -20,10 +20,13 @@ export type Transport = 'interaction' | 'fipa';
  * deployment's transport actually serves is that transport's configuration,
  * not the grammar's.
  */
-export type StepTransports = readonly ['interaction', 'fipa'] | readonly ['interaction'];
+export type StepTransports =
+  | readonly ['interaction', 'fipa']
+  | readonly ['interaction'];
 
 /** `urn:qauth:ia:<name>:v1-rc.0`. */
-export type StepUrnOf<N extends string> = `urn:qauth:ia:${N}:${typeof INTERACTION_API_VERSION}`;
+export type StepUrnOf<N extends string> =
+  `urn:qauth:ia:${N}:${typeof INTERACTION_API_VERSION}`;
 
 /** One step of the grammar. */
 export interface GrammarStep<
@@ -101,12 +104,15 @@ export function defineStep<
   A extends z.ZodType,
   const E extends readonly string[],
   const M extends readonly string[],
->(step: Omit<GrammarStep<N, T, P, D, A, E, M>, 'urn'>): GrammarStep<N, T, P, D, A, E, M> {
+>(
+  step: Omit<GrammarStep<N, T, P, D, A, E, M>, 'urn'>
+): GrammarStep<N, T, P, D, A, E, M> {
   if (new Set(step.errors).size !== step.errors.length) {
     throw new Error(`${step.name}: an error is listed twice`);
   }
   for (const value of step.amr) {
-    if (!AMR_VALUES.has(value)) throw new Error(`${step.name}: ${value} is not an amr value here`);
+    if (!AMR_VALUES.has(value))
+      throw new Error(`${step.name}: ${value} is not an amr value here`);
   }
   return Object.freeze({
     ...step,

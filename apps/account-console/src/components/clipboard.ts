@@ -6,7 +6,9 @@ const COPIED_FOR_MS = 2000;
 /** Whether this browser lets the page write to the clipboard: a secure context with the Clipboard API. */
 export function canCopy(): boolean {
   return (
-    typeof window !== 'undefined' && window.isSecureContext && navigator.clipboard !== undefined
+    typeof window !== 'undefined' &&
+    window.isSecureContext &&
+    navigator.clipboard !== undefined
   );
 }
 
@@ -16,7 +18,10 @@ export function canCopy(): boolean {
  * value on the page, to copy by hand; offer the button only where
  * {@link canCopy}, once the page runs.
  */
-export function useCopy(): { readonly copied: boolean; readonly copy: (text: string) => void } {
+export function useCopy(): {
+  readonly copied: boolean;
+  readonly copy: (text: string) => void;
+} {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 

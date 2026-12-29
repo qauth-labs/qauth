@@ -77,7 +77,10 @@ await closeRedis(redis); // graceful shutdown
 ### Session Management
 
 ```typescript
-import { createRedisConnection, createSessionUtils } from '@qauth-labs/infra-cache';
+import {
+  createRedisConnection,
+  createSessionUtils,
+} from '@qauth-labs/infra-cache';
 
 const redis = createRedisConnection({ url: 'redis://localhost:6379' });
 const SessionUtils = createSessionUtils(redis);
@@ -118,13 +121,21 @@ when its value does not parse or fails the schema, which then reads as a miss.
 import { takeValue } from '@qauth-labs/infra-cache';
 
 const state = await SessionUtils.takeSession('pending:abc', stateSchema); // null for the loser
-const raw = await takeValue(redis, 'interaction:realm:hash', console, recordSchema);
+const raw = await takeValue(
+  redis,
+  'interaction:realm:hash',
+  console,
+  recordSchema
+);
 ```
 
 ### Rate Limiting
 
 ```typescript
-import { createRedisConnection, createRateLimitUtils } from '@qauth-labs/infra-cache';
+import {
+  createRedisConnection,
+  createRateLimitUtils,
+} from '@qauth-labs/infra-cache';
 
 const redis = createRedisConnection({ url: 'redis://localhost:6379' });
 const RateLimitUtils = createRateLimitUtils(redis);
@@ -137,7 +148,9 @@ if (!result.allowed) {
 
 // Get rate limit status
 const status = await RateLimitUtils.getRateLimitStatus('user123', 10);
-console.log(`Remaining: ${status.remaining}, Reset: ${new Date(status.resetTime)}`);
+console.log(
+  `Remaining: ${status.remaining}, Reset: ${new Date(status.resetTime)}`
+);
 
 // Reset rate limit
 await RateLimitUtils.resetRateLimit('user123');
@@ -146,7 +159,10 @@ await RateLimitUtils.resetRateLimit('user123');
 ### Caching
 
 ```typescript
-import { createRedisConnection, createCacheUtils } from '@qauth-labs/infra-cache';
+import {
+  createRedisConnection,
+  createCacheUtils,
+} from '@qauth-labs/infra-cache';
 
 const redis = createRedisConnection({ url: 'redis://localhost:6379' });
 const CacheUtils = createCacheUtils(redis);
@@ -184,7 +200,10 @@ await CacheUtils.deleteCache('user:profile:123');
 ### User Data
 
 ```typescript
-import { createRedisConnection, createUserUtils } from '@qauth-labs/infra-cache';
+import {
+  createRedisConnection,
+  createUserUtils,
+} from '@qauth-labs/infra-cache';
 
 const redis = createRedisConnection({ url: 'redis://localhost:6379' });
 const UserUtils = createUserUtils(redis);
@@ -209,7 +228,10 @@ await UserUtils.deleteUserData('user123');
 ### Token Management
 
 ```typescript
-import { createRedisConnection, createTokenUtils } from '@qauth-labs/infra-cache';
+import {
+  createRedisConnection,
+  createTokenUtils,
+} from '@qauth-labs/infra-cache';
 
 const redis = createRedisConnection({ url: 'redis://localhost:6379' });
 const TokenUtils = createTokenUtils(redis);

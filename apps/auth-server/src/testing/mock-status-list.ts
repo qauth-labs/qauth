@@ -82,7 +82,9 @@ function b64url(input: Buffer | string): string {
  */
 function encodeStatusList(entries: readonly number[], bits: 2): string {
   const entriesPerByte = 8 / bits;
-  const bytes = Buffer.alloc(Math.max(1, Math.ceil(entries.length / entriesPerByte)));
+  const bytes = Buffer.alloc(
+    Math.max(1, Math.ceil(entries.length / entriesPerByte))
+  );
 
   entries.forEach((value, index) => {
     const byteIndex = Math.floor(index / entriesPerByte);
@@ -168,13 +170,19 @@ export interface CreateMockStatusListOptions {
  * `status-list-chain.ts` requires, without which any holder of an anchored
  * certificate could publish status on behalf of any other issuer.
  */
-export function createMockStatusList(options: CreateMockStatusListOptions = {}): MockStatusList {
+export function createMockStatusList(
+  options: CreateMockStatusListOptions = {}
+): MockStatusList {
   const host = options.host ?? 'status.issuer.example';
   const issuer = `https://${host}`;
   const uri = `${issuer}/lists/1`;
 
   const root = createTestCertificate({ subject: `${host} Root CA`, ca: true });
-  const signer = createTestCertificate({ subject: host, issuer: root, dnsNames: [host] });
+  const signer = createTestCertificate({
+    subject: host,
+    issuer: root,
+    dnsNames: [host],
+  });
 
   const entries = new Array<number>(options.size ?? 64).fill(MOCK_STATUS.VALID);
   let behaviour: MockStatusEndpointBehaviour = { kind: 'ok' };
@@ -237,7 +245,10 @@ export function createMockStatusList(options: CreateMockStatusListOptions = {}):
         case 'http-error':
           return new Response('upstream error', { status: behaviour.status });
         case 'wrong-media-type':
-          return new Response(token(), { status: 200, headers: { 'content-type': 'text/html' } });
+          return new Response(token(), {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          });
         case 'ok':
         default:
           return new Response(token(), {

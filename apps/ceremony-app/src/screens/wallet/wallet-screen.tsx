@@ -42,7 +42,10 @@ export function WalletScreen({ interactionId, interaction }: ScreenProps) {
         interaction={interaction}
         className="flex flex-col gap-4"
       >
-        <FormField label={t('ceremony.wallet.account.label')} htmlFor="wallet-account">
+        <FormField
+          label={t('ceremony.wallet.account.label')}
+          htmlFor="wallet-account"
+        >
           <Input
             id="wallet-account"
             name="login_hint"
@@ -69,7 +72,11 @@ export function WalletScreen({ interactionId, interaction }: ScreenProps) {
         </Text>
       </StepForm>
       {offers(interaction.alternatives, SIGN_IN_STEP) ? (
-        <PathForm interactionId={interactionId} interaction={interaction} step={SIGN_IN_STEP}>
+        <PathForm
+          interactionId={interactionId}
+          interaction={interaction}
+          step={SIGN_IN_STEP}
+        >
           {t('ceremony.wallet.another-way')}
         </PathForm>
       ) : null}

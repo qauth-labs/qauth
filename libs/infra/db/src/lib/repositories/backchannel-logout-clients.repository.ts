@@ -7,7 +7,8 @@ import type {
 } from '../../types';
 import { oauthClients, realms } from '../schema/core';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Whether a client receives back-channel logout: the predicate of
@@ -50,7 +51,9 @@ export function createBackchannelLogoutClientsRepository(
       return rows.map((row) => row.id);
     },
 
-    async findForDelivery(id): Promise<BackchannelLogoutClientForDelivery | undefined> {
+    async findForDelivery(
+      id
+    ): Promise<BackchannelLogoutClientForDelivery | undefined> {
       // Refuse an id that is not a UUID before it reaches Postgres (22P02).
       if (typeof id !== 'string' || !UUID_PATTERN.test(id)) return undefined;
       const [row] = await db

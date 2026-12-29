@@ -42,7 +42,10 @@ describe('stepsOf', () => {
     expect(steps).toEqual([
       {
         title: '1. First',
-        commands: ['cat >> .env <<EOF\n# a comment, no heading\n\nA=1\nEOF', 'second'],
+        commands: [
+          'cat >> .env <<EOF\n# a comment, no heading\n\nA=1\nEOF',
+          'second',
+        ],
       },
       { title: '2. No command', commands: [] },
     ]);
@@ -50,16 +53,33 @@ describe('stepsOf', () => {
 
   it.each([
     ['no such section', ['## Other'], /no section "S"/],
-    ['a block it would not run', ['## S', '### 1', '```sh', 'x', '```'], /marked "sh", not bash/],
-    ['a block outside the steps', ['## S', '```bash', 'x', '```'], /before its steps/],
-    ['a block that stays open', ['## S', '### 1', '```bash', 'x'], /not closed/],
+    [
+      'a block it would not run',
+      ['## S', '### 1', '```sh', 'x', '```'],
+      /marked "sh", not bash/,
+    ],
+    [
+      'a block outside the steps',
+      ['## S', '```bash', 'x', '```'],
+      /before its steps/,
+    ],
+    [
+      'a block that stays open',
+      ['## S', '### 1', '```bash', 'x'],
+      /not closed/,
+    ],
   ])('refuses %s', (_name, lines, message) => {
     expect(() => stepsOf(page(...lines), 'S')).toThrow(message);
   });
 
   it('finds the six steps of the consoles page, the first five with commands', () => {
-    const steps = stepsOf(readFileSync(join(WORKSPACE_ROOT, CONSOLES_PAGE), 'utf8'), WALKTHROUGH);
-    expect(steps.map(({ title, commands }) => [title, commands.length])).toEqual([
+    const steps = stepsOf(
+      readFileSync(join(WORKSPACE_ROOT, CONSOLES_PAGE), 'utf8'),
+      WALKTHROUGH
+    );
+    expect(
+      steps.map(({ title, commands }) => [title, commands.length])
+    ).toEqual([
       ['1. Write the settings', 2],
       ['2. Start the stack', 1],
       ['3. Register the consoles', 1],

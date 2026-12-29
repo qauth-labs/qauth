@@ -22,7 +22,12 @@
  * (`requireDockerOrSkip`).
  */
 import { randomUUID } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { Registry } from '@prometheus-io/client';
@@ -52,7 +57,16 @@ import {
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { eventDeliveryPlugin } from './fastify-plugin-event-delivery';
 
@@ -61,7 +75,9 @@ const KIND = 'test';
 const T0 = 1_800_000_000_000;
 const LEASE = 60_000;
 
-function signedIn(realm: string): EmitEvent<'urn:qauth:event:user.signed_in:v1-rc.0'> {
+function signedIn(
+  realm: string
+): EmitEvent<'urn:qauth:event:user.signed_in:v1-rc.0'> {
   const userId = randomUUID();
   return {
     type: SIGNED_IN,
@@ -113,25 +129,29 @@ async function startReceiver(): Promise<Receiver> {
     answer: () => 'ok',
     close: async () => undefined,
   };
-  const server: Server = createServer((request: IncomingMessage, response: ServerResponse) => {
-    const chunks: Buffer[] = [];
-    request.on('data', (chunk: Buffer) => chunks.push(chunk));
-    request.on('end', () => {
-      const destination = (request.url ?? '/').slice(1);
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { id: string };
-      received.push({
-        destination,
-        webhookId: String(request.headers['webhook-id']),
-        eventId: body.id,
-        at: Date.now(),
+  const server: Server = createServer(
+    (request: IncomingMessage, response: ServerResponse) => {
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
+      request.on('end', () => {
+        const destination = (request.url ?? '/').slice(1);
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+          id: string;
+        };
+        received.push({
+          destination,
+          webhookId: String(request.headers['webhook-id']),
+          eventId: body.id,
+          at: Date.now(),
+        });
+        const call = (counts.get(destination) ?? 0) + 1;
+        counts.set(destination, call);
+        const answer = receiver.answer(destination, call);
+        if (answer === 'hang') return;
+        response.writeHead(answer === 'ok' ? 204 : 503).end();
       });
-      const call = (counts.get(destination) ?? 0) + 1;
-      counts.set(destination, call);
-      const answer = receiver.answer(destination, call);
-      if (answer === 'hang') return;
-      response.writeHead(answer === 'ok' ? 204 : 503).end();
-    });
-  });
+    }
+  );
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   return Object.assign(receiver, {
@@ -158,12 +178,18 @@ function httpRoute(
     kind: KIND,
     destinations: async () => destinations,
     async deliver(delivery, event, { signal }) {
-      const response = await fetch(`${receiver.url}/${delivery.destinationId}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'webhook-id': event.id },
-        body: JSON.stringify(event),
-        signal,
-      });
+      const response = await fetch(
+        `${receiver.url}/${delivery.destinationId}`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'webhook-id': event.id,
+          },
+          body: JSON.stringify(event),
+          signal,
+        }
+      );
       await after();
       return response.ok
         ? { ok: true, statusCode: response.status }
@@ -252,7 +278,12 @@ describe('the delivery role on a real Postgres', () => {
   }
 
   async function deliveryRows(): Promise<
-    Array<{ destination_id: string; event_id: string; status: string; attempt_count: number }>
+    Array<{
+      destination_id: string;
+      event_id: string;
+      status: string;
+      attempt_count: number;
+    }>
   > {
     const { rows } = await database().pool.query(
       `SELECT destination_id, event_id::text, status, attempt_count
@@ -279,13 +310,23 @@ describe('the delivery role on a real Postgres', () => {
   it('delivers an event again, with the same id, after the worker that claimed it died', async () => {
     const realm = randomUUID();
     const destinations = [{ id: 'receiver', realmId: realm }];
-    const settings = { leaseMs: LEASE, attemptTimeoutMs: 30_000, pollIntervalMs: 1_000 };
+    const settings = {
+      leaseMs: LEASE,
+      attemptTimeoutMs: 30_000,
+      pollIntervalMs: 1_000,
+    };
 
     // Worker A posts the event, and dies before it records the success: its
     // route never returns, its clock never moves again, its pool is closed.
     const clockA = createManualClock(T0);
     const a = startWorker(
-      [httpRoute(receiver, destinations, () => new Promise<void>(() => undefined))],
+      [
+        httpRoute(
+          receiver,
+          destinations,
+          () => new Promise<void>(() => undefined)
+        ),
+      ],
       settings,
       clockA
     );
@@ -293,15 +334,26 @@ describe('the delivery role on a real Postgres', () => {
     await positioned(realm);
     const eventId = await events().emitInOwnTransaction(signedIn(realm));
     await clockA.advanceBy(1_000);
-    await vi.waitFor(() => expect(receiver.received).toHaveLength(1), { timeout: 10_000 });
+    await vi.waitFor(() => expect(receiver.received).toHaveLength(1), {
+      timeout: 10_000,
+    });
     await a.db.close();
     expect(await deliveryRows()).toEqual([
-      { destination_id: 'receiver', event_id: eventId, status: 'pending', attempt_count: 1 },
+      {
+        destination_id: 'receiver',
+        event_id: eventId,
+        status: 'pending',
+        attempt_count: 1,
+      },
     ]);
 
     // Worker B: the row comes due when A's lease runs out.
     const clockB = createManualClock(T0 + 1_000);
-    const b = startWorker([httpRoute(receiver, destinations)], settings, clockB);
+    const b = startWorker(
+      [httpRoute(receiver, destinations)],
+      settings,
+      clockB
+    );
     cleanups.push(async () => {
       await b.role.stop();
       await b.db.close();
@@ -316,20 +368,37 @@ describe('the delivery role on a real Postgres', () => {
       async () => defined((await deliveryRows())[0]).status === 'delivered'
     );
     expect(clockB.now()).toBeGreaterThanOrEqual(T0 + 1_000 + LEASE);
-    expect(receiver.received.map(({ webhookId, eventId: id }) => [webhookId, id])).toEqual([
+    expect(
+      receiver.received.map(({ webhookId, eventId: id }) => [webhookId, id])
+    ).toEqual([
       [eventId, eventId],
       [eventId, eventId],
     ]);
     expect(await deliveryRows()).toEqual([
-      { destination_id: 'receiver', event_id: eventId, status: 'delivered', attempt_count: 2 },
+      {
+        destination_id: 'receiver',
+        event_id: eventId,
+        status: 'delivered',
+        attempt_count: 2,
+      },
     ]);
   });
 
   it('two workers on one database deliver each event to each destination once', async () => {
     const realm = randomUUID();
-    const destinations = ['d1', 'd2', 'd3'].map((id) => ({ id, realmId: realm }));
-    const settings = { pollIntervalMs: 20, concurrency: 3, maxInFlightPerDestination: 2 };
-    for (const route of [httpRoute(receiver, destinations), httpRoute(receiver, destinations)]) {
+    const destinations = ['d1', 'd2', 'd3'].map((id) => ({
+      id,
+      realmId: realm,
+    }));
+    const settings = {
+      pollIntervalMs: 20,
+      concurrency: 3,
+      maxInFlightPerDestination: 2,
+    };
+    for (const route of [
+      httpRoute(receiver, destinations),
+      httpRoute(receiver, destinations),
+    ]) {
       const worker = startWorker([route], settings);
       cleanups.push(async () => {
         await worker.role.stop();
@@ -339,10 +408,12 @@ describe('the delivery role on a real Postgres', () => {
     await positioned(realm);
 
     const ids: string[] = [];
-    for (let i = 0; i < 10; i += 1) ids.push(await events().emitInOwnTransaction(signedIn(realm)));
+    for (let i = 0; i < 10; i += 1)
+      ids.push(await events().emitInOwnTransaction(signedIn(realm)));
     // Some events committed together, in one transaction.
     await database().db.transaction(async (tx) => {
-      for (let i = 0; i < 20; i += 1) ids.push(await events().emit(tx, signedIn(realm)));
+      for (let i = 0; i < 20; i += 1)
+        ids.push(await events().emit(tx, signedIn(realm)));
     });
 
     await vi.waitFor(
@@ -355,14 +426,21 @@ describe('the delivery role on a real Postgres', () => {
     );
     const byPair = new Map<string, number>();
     for (const { destination, eventId } of receiver.received) {
-      byPair.set(`${destination}/${eventId}`, (byPair.get(`${destination}/${eventId}`) ?? 0) + 1);
+      byPair.set(
+        `${destination}/${eventId}`,
+        (byPair.get(`${destination}/${eventId}`) ?? 0) + 1
+      );
     }
     expect(byPair.size).toBe(90);
     for (const destination of ['d1', 'd2', 'd3']) {
       for (const id of ids)
-        expect(byPair.get(`${destination}/${id}`), `${destination}/${id}`).toBe(1);
+        expect(byPair.get(`${destination}/${id}`), `${destination}/${id}`).toBe(
+          1
+        );
     }
-    expect((await deliveryRows()).every((row) => row.attempt_count === 1)).toBe(true);
+    expect((await deliveryRows()).every((row) => row.attempt_count === 1)).toBe(
+      true
+    );
   });
 
   it('on a fake clock, retries with growing delays to delivered, and ends failed after the last attempt', async () => {
@@ -388,7 +466,12 @@ describe('the delivery role on a real Postgres', () => {
       {
         maxAttempts: 5,
         pollIntervalMs: 100,
-        retry: { initialDelayMs: 1_000, maxDelayMs: 60_000, multiplier: 2, jitter: 0.2 },
+        retry: {
+          initialDelayMs: 1_000,
+          maxDelayMs: 60_000,
+          multiplier: 2,
+          jitter: 0.2,
+        },
       },
       clock,
       // Takes off half the jitter share: waits of 900, 1800, 3600, 7200 ms.
@@ -413,7 +496,8 @@ describe('the delivery role on a real Postgres', () => {
       attempts
         .filter((attempt) => attempt.destination === destination)
         .map((attempt) => attempt.at);
-    const gaps = (at: number[]) => at.slice(1).map((time, i) => time - defined(at[i]));
+    const gaps = (at: number[]) =>
+      at.slice(1).map((time, i) => time - defined(at[i]));
     const flaky = gaps(times('flaky'));
     expect(flaky).toHaveLength(3);
     expect(flaky[0]).toBeGreaterThanOrEqual(900);
@@ -421,10 +505,13 @@ describe('the delivery role on a real Postgres', () => {
     expect(flaky[2]).toBeGreaterThan(defined(flaky[1]));
     const down = gaps(times('down'));
     expect(down).toHaveLength(4);
-    for (let i = 1; i < down.length; i += 1) expect(down[i]).toBeGreaterThan(defined(down[i - 1]));
+    for (let i = 1; i < down.length; i += 1)
+      expect(down[i]).toBeGreaterThan(defined(down[i - 1]));
 
     const rows = await queue().listForEvent(eventId);
-    expect(rows.map((row) => [row.destinationId, row.status, row.attemptCount])).toEqual(
+    expect(
+      rows.map((row) => [row.destinationId, row.status, row.attemptCount])
+    ).toEqual(
       expect.arrayContaining([
         ['flaky', 'delivered', 4],
         ['down', 'failed', 5],
@@ -464,12 +551,13 @@ describe('the delivery role on a real Postgres', () => {
     await positioned(realm);
 
     const started = Date.now();
-    for (let i = 0; i < 20; i += 1) await events().emitInOwnTransaction(signedIn(realm));
+    for (let i = 0; i < 20; i += 1)
+      await events().emitInOwnTransaction(signedIn(realm));
     await vi.waitFor(
       () =>
-        expect(receiver.received.filter((request) => request.destination === 'up')).toHaveLength(
-          20
-        ),
+        expect(
+          receiver.received.filter((request) => request.destination === 'up')
+        ).toHaveLength(20),
       { timeout: 10_000, interval: 20 }
     );
     // Every one of them while the down destination's first attempts still hang.
@@ -478,8 +566,12 @@ describe('the delivery role on a real Postgres', () => {
       `SELECT status, count(*)::int AS n, max(attempt_count) AS attempts, max(last_error_class) AS error
          FROM event_deliveries WHERE destination_id = 'down' GROUP BY status`
     );
-    expect(rows).toEqual([{ status: 'pending', n: 20, attempts: 1, error: null }]);
-    expect(receiver.received.filter((request) => request.destination === 'down')).toHaveLength(2);
+    expect(rows).toEqual([
+      { status: 'pending', n: 20, attempts: 1, error: null },
+    ]);
+    expect(
+      receiver.received.filter((request) => request.destination === 'down')
+    ).toHaveLength(2);
   });
 
   describe('the plugin', () => {
@@ -507,21 +599,30 @@ describe('the delivery role on a real Postgres', () => {
         const match = pattern.exec(await registry.metrics());
         return match ? Number(match[1]) : Number.NaN;
       };
-      const pending = () => value(/^qauth_events_pending\{kind="test"\} (\S+)$/m);
+      const pending = () =>
+        value(/^qauth_events_pending\{kind="test"\} (\S+)$/m);
       const lag = () => value(/^qauth_events_delivery_lag_seconds (\S+)$/m);
       const retries = () =>
-        value(/^qauth_events_delivery_attempts_total\{kind="test",result="retry"\} (\S+)$/m);
+        value(
+          /^qauth_events_delivery_attempts_total\{kind="test",result="retry"\} (\S+)$/m
+        );
       expect(await pending()).toBe(0);
       expect(await lag()).toBe(0);
 
-      for (let i = 0; i < 2; i += 1) await events().emitInOwnTransaction(signedIn(realm));
-      await vi.waitFor(async () => expect(await retries()).toBe(2), { timeout: 10_000 });
+      for (let i = 0; i < 2; i += 1)
+        await events().emitInOwnTransaction(signedIn(realm));
+      await vi.waitFor(async () => expect(await retries()).toBe(2), {
+        timeout: 10_000,
+      });
       expect(await pending()).toBe(2);
       const firstLag = await lag();
       expect(firstLag).toBeGreaterThan(0);
 
-      for (let i = 0; i < 3; i += 1) await events().emitInOwnTransaction(signedIn(realm));
-      await vi.waitFor(async () => expect(await retries()).toBe(5), { timeout: 10_000 });
+      for (let i = 0; i < 3; i += 1)
+        await events().emitInOwnTransaction(signedIn(realm));
+      await vi.waitFor(async () => expect(await retries()).toBe(5), {
+        timeout: 10_000,
+      });
       expect(await pending()).toBe(5);
       expect(await lag()).toBeGreaterThan(firstLag);
     });

@@ -30,32 +30,51 @@ function run(args: readonly string[]) {
     encoding: 'utf8',
     env: { ...process.env, NODE_OPTIONS: '' },
   });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
 }
 
 /** Write `files` (name to contents) into a fresh directory and return it. */
 function fixture(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'action-refs-'));
   workspaces.push(dir);
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  for (const [name, text] of Object.entries(files))
+    writeFileSync(join(dir, name), text);
   return dir;
 }
 
-const pinned = ['jobs:', '  build:', '    steps:', '      - uses: actions/checkout@v7.0.1', ''];
+const pinned = [
+  'jobs:',
+  '  build:',
+  '    steps:',
+  '      - uses: actions/checkout@v7.0.1',
+  '',
+];
 
 describe('action-refs on a workflow directory', () => {
   it('passes workflows whose every uses: is pinned', () => {
-    const result = run([fixture({ 'a.yml': pinned.join('\n'), 'b.yaml': pinned.join('\n') })]);
+    const result = run([
+      fixture({ 'a.yml': pinned.join('\n'), 'b.yaml': pinned.join('\n') }),
+    ]);
 
     expect(result.stderr).toBe('');
     expect(result.status).toBe(EXIT_OK);
-    expect(result.stdout).toBe('action-refs: 2 references in 2 workflow files, all pinned\n');
+    expect(result.stdout).toBe(
+      'action-refs: 2 references in 2 workflow files, all pinned\n'
+    );
   });
 
   // The acceptance criterion of #796: a pull request that adds a `uses:` at a
   // branch name fails, with an annotation on the line that added it.
   it('fails a workflow that adds a uses: at a branch, and names its file and line', () => {
-    const text = [...pinned.slice(0, -1), '      - uses: some-org/some-action@main', ''];
+    const text = [
+      ...pinned.slice(0, -1),
+      '      - uses: some-org/some-action@main',
+      '',
+    ];
 
     const result = run([fixture({ 'ci.yml': text.join('\n') })]);
 
@@ -67,7 +86,10 @@ describe('action-refs on a workflow directory', () => {
   });
 
   it('reads only .yml and .yaml files', () => {
-    const dir = fixture({ 'a.yml': pinned.join('\n'), 'notes.txt': '- uses: x@main\n' });
+    const dir = fixture({
+      'a.yml': pinned.join('\n'),
+      'notes.txt': '- uses: x@main\n',
+    });
 
     expect(run([dir]).status).toBe(EXIT_OK);
   });
@@ -78,7 +100,10 @@ describe('action-refs input errors', () => {
     ['no directory', []],
     ['an option', ['--all']],
     ['two directories', ['one', 'two']],
-    ['a directory that does not exist', [join(tmpdir(), 'action-refs-no-such-directory')]],
+    [
+      'a directory that does not exist',
+      [join(tmpdir(), 'action-refs-no-such-directory')],
+    ],
   ])('exits 2 on %s', (_label, args) => {
     expect(run(args).status).toBe(EXIT_INPUT);
   });

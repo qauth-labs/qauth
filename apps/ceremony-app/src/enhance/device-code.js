@@ -9,7 +9,8 @@
   const group = () => {
     const code = letters(field.value).toUpperCase();
     if (!/^[A-Z]*$/.test(code) || code.length > 2 * half) return;
-    const shown = code.length > half ? `${code.slice(0, half)}-${code.slice(half)}` : code;
+    const shown =
+      code.length > half ? `${code.slice(0, half)}-${code.slice(half)}` : code;
     if (shown == field.value) return;
     const before = letters(field.value.slice(0, field.selectionStart)).length;
     field.value = shown;

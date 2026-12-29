@@ -62,15 +62,20 @@ export function importPublicSlhDsaJwk(
   alg: SlhDsaAlgorithm,
   selection: PqcBackendSelection
 ): SlhDsaKey {
-  const backend = getSignatureBackend(alg, selection.enabledSignatureAlgorithms);
+  const backend = getSignatureBackend(
+    alg,
+    selection.enabledSignatureAlgorithms
+  );
   const refuse = (detail: string): never => {
     throw new CryptoVerificationError('invalid', { detail });
   };
   if (jwk['kty'] !== 'AKP') refuse(`an ${alg} key is an AKP JWK`);
   if (jwk['alg'] !== alg) refuse(`the JWK is not an ${alg} key`);
-  if (jwk['use'] !== undefined && jwk['use'] !== 'sig') refuse('the JWK is not a signing key');
+  if (jwk['use'] !== undefined && jwk['use'] !== 'sig')
+    refuse('the JWK is not a signing key');
   for (const member of ['priv', 'oth', ...PRIVATE_JWK_MEMBERS]) {
-    if (jwk[member] !== undefined) refuse(`a public JWK carries no '${member}'`);
+    if (jwk[member] !== undefined)
+      refuse(`a public JWK carries no '${member}'`);
   }
   const pub = jwk['pub'];
   if (typeof pub !== 'string') return refuse("the JWK has no 'pub'");

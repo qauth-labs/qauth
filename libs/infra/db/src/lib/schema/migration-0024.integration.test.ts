@@ -10,7 +10,14 @@
  * Requires Docker; self-skips without it. Each case rebuilds the schema from
  * scratch (DROP SCHEMA CASCADE) inside the suite's one database.
  */
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -38,7 +45,10 @@ interface JournalEntry {
  */
 function migrationsFolderBefore(idx: number): string {
   const journal = JSON.parse(
-    readFileSync(path.join(QAUTH_MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8')
+    readFileSync(
+      path.join(QAUTH_MIGRATIONS_FOLDER, 'meta/_journal.json'),
+      'utf8'
+    )
   ) as { entries: JournalEntry[] };
   const entries = journal.entries.filter((e) => e.idx < idx);
 
@@ -110,15 +120,23 @@ describe('migration 0024 — realm key tables (seed-then-migrate)', () => {
     await applyQauthMigrations(connectionString(), throughFolder);
   }
 
-  async function one(statement: string, params: unknown[] = []): Promise<string> {
+  async function one(
+    statement: string,
+    params: unknown[] = []
+  ): Promise<string> {
     const { rows } = await db().query(statement, params);
     return rows[0].id as string;
   }
 
   /** One row in every table the schema has before 0024. */
   async function seedEveryTable(): Promise<string> {
-    const realmId = await one(`INSERT INTO realms (name) VALUES ('m0024') RETURNING id`);
-    const userId = await one(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [realmId]);
+    const realmId = await one(
+      `INSERT INTO realms (name) VALUES ('m0024') RETURNING id`
+    );
+    const userId = await one(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [realmId]
+    );
     const credentialId = await one(
       `INSERT INTO user_credentials (user_id, realm_id, provider_type, external_sub, credential_data)
        VALUES ($1, $2, 'password', 'user@example.com', '{"password_hash":"h","email_verified":true}')
@@ -176,11 +194,14 @@ describe('migration 0024 — realm key tables (seed-then-migrate)', () => {
       `INSERT INTO roles (realm_id, name) VALUES ($1, 'm0024') RETURNING id`,
       [realmId]
     );
-    await db().query(`INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`, [userId, roleId]);
-    await db().query(`INSERT INTO sessions (user_id, expires_at) VALUES ($1, $2)`, [
-      userId,
-      Date.now() + 60_000,
-    ]);
+    await db().query(
+      `INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`,
+      [userId, roleId]
+    );
+    await db().query(
+      `INSERT INTO sessions (user_id, expires_at) VALUES ($1, $2)`,
+      [userId, Date.now() + 60_000]
+    );
     return realmId;
   }
 
@@ -194,7 +215,9 @@ describe('migration 0024 — realm key tables (seed-then-migrate)', () => {
   }
 
   /** Row count and a digest of every row, per table. */
-  async function contents(tables: readonly string[]): Promise<Record<string, unknown>> {
+  async function contents(
+    tables: readonly string[]
+  ): Promise<Record<string, unknown>> {
     const result: Record<string, unknown> = {};
     for (const table of tables) {
       const { rows } = await db().query(
@@ -214,7 +237,11 @@ describe('migration 0024 — realm key tables (seed-then-migrate)', () => {
     const before = await contents(tablesBefore);
     // Every table that exists before 0024 holds a row, so "unchanged" below
     // is checked against real data, not empty tables.
-    expect(Object.values(before).every((table) => (table as { rows: number }).rows > 0)).toBe(true);
+    expect(
+      Object.values(before).every(
+        (table) => (table as { rows: number }).rows > 0
+      )
+    ).toBe(true);
 
     await upgradeTo0024();
 

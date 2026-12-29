@@ -5,8 +5,15 @@ import { createServerOnlyFn } from '@tanstack/react-start';
 import { useId } from 'react';
 
 import { ListFailureNotice } from '../../components/administration';
-import { searchGroups, tokenInspectorHref } from '../../components/console-search';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  searchGroups,
+  tokenInspectorHref,
+} from '../../components/console-search';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import type { ConsoleView } from '../../server/console-data';
 import { loadSearch, type SearchView } from '../../server/search';
 import { useConsoleView } from '../_signed-in';
@@ -25,7 +32,11 @@ export const Route = createFileRoute('/_signed-in/search')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.search.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.search.title')) },
+      ],
+    };
   },
   component: SearchPage,
 });
@@ -40,7 +51,10 @@ function SearchPage() {
         <Heading level={1} id="search-heading">
           {t('admin.search.heading')}
         </Heading>
-        <SearchForm view={view} query={data.kind === 'shown' ? data.query : ''} />
+        <SearchForm
+          view={view}
+          query={data.kind === 'shown' ? data.query : ''}
+        />
         <SearchBody view={view} data={data} />
       </section>
     </ConsoleShell>
@@ -48,11 +62,22 @@ function SearchPage() {
 }
 
 /** The query's form: a `GET` of this page, so the search works without JavaScript. */
-function SearchForm({ view, query }: { readonly view: ConsoleView; readonly query: string }) {
+function SearchForm({
+  view,
+  query,
+}: {
+  readonly view: ConsoleView;
+  readonly query: string;
+}) {
   const { t } = useTranslator();
   const id = useId();
   return (
-    <form method="get" action="/search" role="search" className="flex flex-wrap items-end gap-2">
+    <form
+      method="get"
+      action="/search"
+      role="search"
+      className="flex flex-wrap items-end gap-2"
+    >
       {view.selected.id === view.realm.id ? null : (
         <input type="hidden" name="realm" value={view.selected.id} />
       )}
@@ -75,7 +100,13 @@ function SearchForm({ view, query }: { readonly view: ConsoleView; readonly quer
   );
 }
 
-function SearchBody({ view, data }: { readonly view: ConsoleView; readonly data: SearchView }) {
+function SearchBody({
+  view,
+  data,
+}: {
+  readonly view: ConsoleView;
+  readonly data: SearchView;
+}) {
   const { t } = useTranslator();
   switch (data.kind) {
     case 'empty':
@@ -85,17 +116,27 @@ function SearchBody({ view, data }: { readonly view: ConsoleView; readonly data:
         <Alert variant="info">
           <p>{t('admin.search.token')}</p>
           <p>
-            <Link href={tokenInspectorHref(view)}>{t('admin.search.open-inspector')}</Link>
+            <Link href={tokenInspectorHref(view)}>
+              {t('admin.search.open-inspector')}
+            </Link>
           </p>
         </Alert>
       );
     case 'refused':
     case 'failed':
-      return <ListFailureNotice failure={data} refused={t('admin.search.refused')} />;
+      return (
+        <ListFailureNotice failure={data} refused={t('admin.search.refused')} />
+      );
     case 'shown': {
-      const groups = searchGroups(t, data.result, view).filter((group) => group.results.length);
+      const groups = searchGroups(t, data.result, view).filter(
+        (group) => group.results.length
+      );
       if (groups.length === 0) {
-        return <Text tone="muted">{t('admin.search.none', { query: data.query })}</Text>;
+        return (
+          <Text tone="muted">
+            {t('admin.search.none', { query: data.query })}
+          </Text>
+        );
       }
       return (
         <div className="flex flex-col gap-6">

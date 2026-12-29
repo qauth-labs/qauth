@@ -51,7 +51,9 @@ describe('realm_secrets integration (real Postgres)', () => {
 
   async function newRealm(): Promise<string> {
     const name = `realm-${Math.random().toString(36).slice(2)}`;
-    const { realm } = await createRealmsRepository(database().db).createWithPrimaryHost(
+    const { realm } = await createRealmsRepository(
+      database().db
+    ).createWithPrimaryHost(
       { name, issuer: `https://${name}.example.com` },
       `${name}.example.com`
     );
@@ -75,13 +77,22 @@ describe('realm_secrets integration (real Postgres)', () => {
     const repository = createRealmSecretsRepository(database().db);
     const realmId = await newRealm();
 
-    expect(await repository.find(realmId, 'mail.smtp.password')).toBeUndefined();
+    expect(
+      await repository.find(realmId, 'mail.smtp.password')
+    ).toBeUndefined();
     await repository.write(realmId, 'mail.smtp.password', CIPHERTEXT);
-    expect(await repository.find(realmId, 'mail.smtp.password')).toMatchObject(CIPHERTEXT);
+    expect(await repository.find(realmId, 'mail.smtp.password')).toMatchObject(
+      CIPHERTEXT
+    );
 
-    const next = { ciphertext: `v1.kid-2.${'C'.repeat(16)}.${'D'.repeat(40)}`, keyId: 'kid-2' };
+    const next = {
+      ciphertext: `v1.kid-2.${'C'.repeat(16)}.${'D'.repeat(40)}`,
+      keyId: 'kid-2',
+    };
     await repository.write(realmId, 'mail.smtp.password', next);
-    expect(await repository.find(realmId, 'mail.smtp.password')).toMatchObject(next);
+    expect(await repository.find(realmId, 'mail.smtp.password')).toMatchObject(
+      next
+    );
 
     await repository.write(realmId, 'mail.smtp.password', null);
     expect(await repository.find(realmId, 'mail.smtp.password')).toMatchObject({
@@ -94,16 +105,26 @@ describe('realm_secrets integration (real Postgres)', () => {
     const repository = createRealmSecretsRepository(database().db);
     const realmId = await newRealm();
 
-    expect(await repository.insertIfAbsent(realmId, 'mail.smtp.password', null)).toBe(true);
+    expect(
+      await repository.insertIfAbsent(realmId, 'mail.smtp.password', null)
+    ).toBe(true);
     // A cleared secret is a row too: the seed never fills it again.
-    expect(await repository.insertIfAbsent(realmId, 'mail.smtp.password', CIPHERTEXT)).toBe(false);
+    expect(
+      await repository.insertIfAbsent(realmId, 'mail.smtp.password', CIPHERTEXT)
+    ).toBe(false);
     expect(await repository.find(realmId, 'mail.smtp.password')).toMatchObject({
       ciphertext: null,
     });
 
-    expect(await repository.insertIfAbsent(realmId, 'mail.resend.apiKey', CIPHERTEXT)).toBe(true);
-    expect(await repository.insertIfAbsent(realmId, 'mail.resend.apiKey', null)).toBe(false);
-    expect(await repository.find(realmId, 'mail.resend.apiKey')).toMatchObject(CIPHERTEXT);
+    expect(
+      await repository.insertIfAbsent(realmId, 'mail.resend.apiKey', CIPHERTEXT)
+    ).toBe(true);
+    expect(
+      await repository.insertIfAbsent(realmId, 'mail.resend.apiKey', null)
+    ).toBe(false);
+    expect(await repository.find(realmId, 'mail.resend.apiKey')).toMatchObject(
+      CIPHERTEXT
+    );
   });
 
   it('refuses a plaintext and any value outside the signer format', async () => {
@@ -121,16 +142,22 @@ describe('realm_secrets integration (real Postgres)', () => {
       [`v2.kid-1.${'A'.repeat(16)}.${'B'.repeat(40)}`, 'kid-1'],
     ] as const;
     for (const [ciphertext, keyId] of refused) {
-      await expect(insertRaw(realmId, 'mail.smtp.password', ciphertext, keyId)).rejects.toThrow(
+      await expect(
+        insertRaw(realmId, 'mail.smtp.password', ciphertext, keyId)
+      ).rejects.toThrow(
         /realm_secrets_(ciphertext_form|value_and_key_together)/
       );
     }
     // Through the repository too.
     await expect(
-      createRealmSecretsRepository(database().db).write(realmId, 'mail.smtp.password', {
-        ciphertext: 'hunter2',
-        keyId: 'hunter2',
-      })
+      createRealmSecretsRepository(database().db).write(
+        realmId,
+        'mail.smtp.password',
+        {
+          ciphertext: 'hunter2',
+          keyId: 'hunter2',
+        }
+      )
     ).rejects.toMatchObject({ cause: { code: '23514' } });
   });
 
@@ -142,17 +169,24 @@ describe('realm_secrets integration (real Postgres)', () => {
       'Mail.smtp.password',
       'mail.smtp.pass word',
     ]) {
-      await expect(insertRaw(realmId, name, null, null)).rejects.toThrow(/realm_secrets_name_form/);
+      await expect(insertRaw(realmId, name, null, null)).rejects.toThrow(
+        /realm_secrets_name_form/
+      );
     }
   });
 
   it('keeps one row per realm and name, and drops a realm with its secrets', async () => {
     const realmId = await newRealm();
     const otherRealmId = await newRealm();
-    await insertRaw(realmId, 'mail.smtp.password', CIPHERTEXT.ciphertext, CIPHERTEXT.keyId);
-    await expect(insertRaw(realmId, 'mail.smtp.password', null, null)).rejects.toThrow(
-      /realm_secrets_pk/
+    await insertRaw(
+      realmId,
+      'mail.smtp.password',
+      CIPHERTEXT.ciphertext,
+      CIPHERTEXT.keyId
     );
+    await expect(
+      insertRaw(realmId, 'mail.smtp.password', null, null)
+    ).rejects.toThrow(/realm_secrets_pk/);
     await insertRaw(otherRealmId, 'mail.smtp.password', null, null);
 
     await database().pool.query('DELETE FROM realms WHERE id = $1', [realmId]);

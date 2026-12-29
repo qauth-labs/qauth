@@ -13,7 +13,11 @@ import {
   signHybridIdToken,
   verifyHybridAccessToken,
 } from './hybrid-jwt-service';
-import { buildAccessTokenClaims, signAccessToken, verifyAccessToken } from './jwt-service';
+import {
+  buildAccessTokenClaims,
+  signAccessToken,
+  verifyAccessToken,
+} from './jwt-service';
 
 const ISSUER = 'https://auth.example.com';
 // Operator-enabled algorithm set (#248 F7/F11) — threaded into every hybrid call.
@@ -25,8 +29,16 @@ async function hybridKeys() {
   const ed = await generateSigningKeyPair('EdDSA', { extractable: true });
   const mlDsa = noble.generateKeyPair({ extractable: true });
   return {
-    signing: { ed: ed.privateKey, mlDsa: mlDsa.privateKey, edKid: 'k1', mlDsaKid: 'k1-mldsa' },
-    verify: { ed: ed.publicKey, mlDsa: mlDsa.publicKey } satisfies HybridVerifyKey,
+    signing: {
+      ed: ed.privateKey,
+      mlDsa: mlDsa.privateKey,
+      edKid: 'k1',
+      mlDsaKid: 'k1-mldsa',
+    },
+    verify: {
+      ed: ed.publicKey,
+      mlDsa: mlDsa.publicKey,
+    } satisfies HybridVerifyKey,
     edPublic: ed.publicKey,
   };
 }
@@ -41,7 +53,9 @@ describe('hybrid jwt-service (#245)', () => {
       900,
       PQC_BACKEND
     );
-    const { payload } = await jwtVerify(hybrid.token, edPublic, { algorithms: ['EdDSA'] });
+    const { payload } = await jwtVerify(hybrid.token, edPublic, {
+      algorithms: ['EdDSA'],
+    });
     expect(payload['sub']).toBe('user-1');
     expect(payload['token_use']).toBe('access');
     expect(payload['scope']).toBe('read');
@@ -49,20 +63,41 @@ describe('hybrid jwt-service (#245)', () => {
     // #275 / #248 F5: the key id is carried ONLY in the signed protected
     // header, never as an unsigned transport field.
     expect(hybrid).not.toHaveProperty('pqcKid');
-    const { protectedHeader } = await jwtVerify(hybrid.token, edPublic, { algorithms: ['EdDSA'] });
+    const { protectedHeader } = await jwtVerify(hybrid.token, edPublic, {
+      algorithms: ['EdDSA'],
+    });
     expect(protectedHeader['pqc_kid']).toBe('k1-mldsa');
   });
 
   it('shapes claims identically to the classical signer (modulo the per-token jti)', async () => {
     const { signing, edPublic } = await hybridKeys();
-    const payload = { sub: 'u', clientId: 'c', email: 'e@x.co', email_verified: true } as const;
+    const payload = {
+      sub: 'u',
+      clientId: 'c',
+      email: 'e@x.co',
+      email_verified: true,
+    } as const;
 
     // Classical claim builder (the shared source) vs the decoded hybrid token.
     const { claims: expected } = buildAccessTokenClaims(payload);
-    const hybrid = await signHybridAccessToken(payload, signing, ISSUER, 900, PQC_BACKEND);
-    const { payload: got } = await jwtVerify(hybrid.token, edPublic, { algorithms: ['EdDSA'] });
+    const hybrid = await signHybridAccessToken(
+      payload,
+      signing,
+      ISSUER,
+      900,
+      PQC_BACKEND
+    );
+    const { payload: got } = await jwtVerify(hybrid.token, edPublic, {
+      algorithms: ['EdDSA'],
+    });
 
-    for (const key of ['sub', 'client_id', 'token_use', 'email', 'email_verified'] as const) {
+    for (const key of [
+      'sub',
+      'client_id',
+      'token_use',
+      'email',
+      'email_verified',
+    ] as const) {
       expect(got[key]).toEqual(expected[key]);
     }
     // jti is per-token (fresh randomUUID each call), so it differs by design.
@@ -89,7 +124,10 @@ describe('hybrid jwt-service (#245)', () => {
   it('verifyHybridAccessToken accepts a v1-rc.1 token with all three signatures (#1248)', async () => {
     const enabled = [...PQC_ENABLED, 'SLH-DSA-SHA2-128f'] as const;
     const { signing, verify } = await hybridKeys();
-    const slh = getSignatureBackend('SLH-DSA-SHA2-128f', enabled).generateKeyPair();
+    const slh = getSignatureBackend(
+      'SLH-DSA-SHA2-128f',
+      enabled
+    ).generateKeyPair();
     const hybrid = await signHybrid(
       { sub: 'user-1' },
       { ...signing, slhDsa: { key: slh.privateKey, kid: 'k1-slh' } },
@@ -101,8 +139,14 @@ describe('hybrid jwt-service (#245)', () => {
         enabledSignatureAlgorithms: enabled,
       }
     );
-    expect(decodeProtectedHeader(hybrid.token)['pqc_ver']).toBe(PQC_PARALLEL_HYBRID_ID);
-    const options = { requirePqc: true, issuer: ISSUER, enabledSignatureAlgorithms: enabled };
+    expect(decodeProtectedHeader(hybrid.token)['pqc_ver']).toBe(
+      PQC_PARALLEL_HYBRID_ID
+    );
+    const options = {
+      requirePqc: true,
+      issuer: ISSUER,
+      enabledSignatureAlgorithms: enabled,
+    };
     const claims = await verifyHybridAccessToken(
       hybrid,
       { ...verify, slhDsa: slh.publicKey },
@@ -114,7 +158,11 @@ describe('hybrid jwt-service (#245)', () => {
     // token is refused, with requirePqcHbs or not.
     const { pqcHbsSignature: _dropped, ...withoutHbs } = hybrid;
     await expect(
-      verifyHybridAccessToken(withoutHbs, { ...verify, slhDsa: slh.publicKey }, options)
+      verifyHybridAccessToken(
+        withoutHbs,
+        { ...verify, slhDsa: slh.publicKey },
+        options
+      )
     ).rejects.toThrow();
   });
 
@@ -136,7 +184,11 @@ describe('hybrid jwt-service (#245)', () => {
       })
     ).rejects.toThrow();
     await expect(
-      verifyHybridAccessToken(hybrid, verify, { requirePqc: true, issuer: ISSUER, ...PQC_BACKEND })
+      verifyHybridAccessToken(hybrid, verify, {
+        requirePqc: true,
+        issuer: ISSUER,
+        ...PQC_BACKEND,
+      })
     ).resolves.toMatchObject({ sub: 'user-1' });
   });
 
@@ -167,7 +219,9 @@ describe('hybrid jwt-service (#245)', () => {
       900,
       PQC_BACKEND
     );
-    const { payload } = await jwtVerify(hybrid.token, edPublic, { algorithms: ['EdDSA'] });
+    const { payload } = await jwtVerify(hybrid.token, edPublic, {
+      algorithms: ['EdDSA'],
+    });
     expect(payload['token_use']).toBe('id');
     expect(payload['nonce']).toBe('n-1');
   });
@@ -185,15 +239,24 @@ describe('hybrid jwt-service (#245)', () => {
       900,
       PQC_BACKEND
     );
-    const claims = await verifyAccessToken(hybrid.token, edPublic, { issuer: ISSUER });
+    const claims = await verifyAccessToken(hybrid.token, edPublic, {
+      issuer: ISSUER,
+    });
     expect(claims.sub).toBe('user-1');
     expect(claims.scope).toBe('read');
   });
 
   it('zero-regression: the classical signAccessToken is unchanged (no pqc header member)', async () => {
     const ed = await generateSigningKeyPair('EdDSA', { extractable: true });
-    const token = await signAccessToken({ sub: 'u', clientId: 'c' }, ed.privateKey, ISSUER, 900);
-    const { protectedHeader } = await jwtVerify(token, ed.publicKey, { algorithms: ['EdDSA'] });
+    const token = await signAccessToken(
+      { sub: 'u', clientId: 'c' },
+      ed.privateKey,
+      ISSUER,
+      900
+    );
+    const { protectedHeader } = await jwtVerify(token, ed.publicKey, {
+      algorithms: ['EdDSA'],
+    });
     // `typ` (RFC 9068 §2.1, #283) is expected on EVERY access token, classical
     // or hybrid. What this test guards is that the classical signer picks up no
     // PQC members: an exact match, so a stray `pqc_alg`/`pqc_kid` fails here.
@@ -213,7 +276,10 @@ describe('hybrid jwt-service — an ES384 classical half (#1245)', () => {
         mlDsaKid: 'ec-1-mldsa',
         classicalAlg: 'ES384' as const,
       },
-      verify: { ed: ec.publicKey, mlDsa: mlDsa.publicKey } satisfies HybridVerifyKey,
+      verify: {
+        ed: ec.publicKey,
+        mlDsa: mlDsa.publicKey,
+      } satisfies HybridVerifyKey,
       ecPublic: ec.publicKey,
     };
   }
@@ -231,7 +297,11 @@ describe('hybrid jwt-service — an ES384 classical half (#1245)', () => {
     const { protectedHeader } = await jwtVerify(hybrid.token, ecPublic, {
       algorithms: ['ES384'],
     });
-    expect(protectedHeader).toMatchObject({ alg: 'ES384', typ: 'at+jwt', pqc_alg: 'ML-DSA-65' });
+    expect(protectedHeader).toMatchObject({
+      alg: 'ES384',
+      typ: 'at+jwt',
+      pqc_alg: 'ML-DSA-65',
+    });
     await expect(
       verifyHybridAccessToken(hybrid, verify, {
         issuer: ISSUER,
@@ -275,7 +345,9 @@ describe('hybrid jwt-service — an ES384 classical half (#1245)', () => {
       )
     ).rejects.toThrow();
     await expect(verifyAccessToken(edToken, p384.ecPublic)).rejects.toThrow();
-    await expect(verifyAccessToken(ecToken.token, ed25519.edPublic)).rejects.toThrow();
+    await expect(
+      verifyAccessToken(ecToken.token, ed25519.edPublic)
+    ).rejects.toThrow();
   });
 });
 
@@ -294,7 +366,9 @@ describe('hybrid jwt-service — RFC 9068 typ (#283 × ADR-005)', () => {
     // All the members must survive together in one Ed25519-signed header: the
     // classical `alg`/`kid`, the #283 `typ`, and the ADR-005 PQC members. A
     // stock jose verifier reads them all, which is the compatibility guarantee.
-    const { protectedHeader } = await jwtVerify(hybrid.token, edPublic, { algorithms: ['EdDSA'] });
+    const { protectedHeader } = await jwtVerify(hybrid.token, edPublic, {
+      algorithms: ['EdDSA'],
+    });
     expect(protectedHeader).toEqual({
       alg: 'EdDSA',
       typ: 'at+jwt',
@@ -316,7 +390,9 @@ describe('hybrid jwt-service — RFC 9068 typ (#283 × ADR-005)', () => {
       PQC_BACKEND
     );
 
-    const { protectedHeader } = await jwtVerify(hybrid.token, edPublic, { algorithms: ['EdDSA'] });
+    const { protectedHeader } = await jwtVerify(hybrid.token, edPublic, {
+      algorithms: ['EdDSA'],
+    });
     expect(protectedHeader['typ']).toBe('JWT');
     expect(protectedHeader['pqc_alg']).toBe('ML-DSA-65');
   });
@@ -336,7 +412,10 @@ describe('hybrid jwt-service — RFC 9068 typ (#283 × ADR-005)', () => {
     );
 
     await expect(
-      verifyHybridAccessToken(hybrid, verify, { requirePqc: true, ...PQC_BACKEND })
+      verifyHybridAccessToken(hybrid, verify, {
+        requirePqc: true,
+        ...PQC_BACKEND,
+      })
     ).resolves.toMatchObject({ sub: 'user-1' });
   });
 
@@ -355,7 +434,10 @@ describe('hybrid jwt-service — RFC 9068 typ (#283 × ADR-005)', () => {
     // operator flips HYBRID_SIGNING_ENABLED: strict `typ` enforcement ON, hybrid
     // issuance ON, classical verify path.
     await expect(
-      verifyAccessToken(hybrid.token, edPublic, { issuer: ISSUER, requireTyp: true })
+      verifyAccessToken(hybrid.token, edPublic, {
+        issuer: ISSUER,
+        requireTyp: true,
+      })
     ).resolves.toMatchObject({ sub: 'user-1' });
   });
 });

@@ -373,13 +373,19 @@ states:
     description: "The page goes to the console's sign-in, which comes back to this page (flows/admin/console-sign-in)."
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:612
     response:
-      body: { outcome: 'not run: the browser goes to the sign-in, and nothing was revoked' }
+      body:
+        {
+          outcome: 'not run: the browser goes to the sign-in, and nothing was revoked',
+        }
 
   left:
     type: final
     title: Leave the tab with nothing changed
     response:
-      body: { outcome: "left: the client's sessions and refresh tokens are as they were" }
+      body:
+        {
+          outcome: "left: the client's sessions and refresh tokens are as they were",
+        }
 
 assertions:
   - id: one-revocation-asks-first

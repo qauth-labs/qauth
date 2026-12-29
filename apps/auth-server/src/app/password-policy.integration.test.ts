@@ -59,14 +59,17 @@ describe('the one password policy (real containers, #634)', () => {
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
     await resetE2eState(booted.app);
     await withoutProfileFields(booted.app);
 
     const { emailService, repositories } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
     emailService.sendEngineMail = async (realm, to, mail, context) => {
-      if ('code' in mail && typeof mail.code === 'string') codes.set(to, mail.code);
+      if ('code' in mail && typeof mail.code === 'string')
+        codes.set(to, mail.code);
       return original(realm, to, mail, context);
     };
     // A client whose sign-in may register an account (#640).
@@ -114,11 +117,12 @@ describe('the one password policy (real containers, #634)', () => {
   async function passwordCredential(email: string) {
     const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      realm.id,
-      'password',
-      email
-    );
+    const credential =
+      await app().repositories.userCredentials.findByRealmProviderSub(
+        realm.id,
+        'password',
+        email
+      );
     if (!credential) throw new Error(`no password credential for ${email}`);
     return credential;
   }
@@ -128,7 +132,10 @@ describe('the one password policy (real containers, #634)', () => {
     const jar = new CookieJar();
     const opened = await app().inject({ method: 'GET', url: '/device' });
     jar.absorb(opened.headers['set-cookie']);
-    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+    const browser = {
+      jar,
+      interactionId: interactionIdOf(opened, 'the device page'),
+    };
     const answer = await answerPasswordSignIn(app(), browser, email, password);
     expect(answer.statusCode, answer.body).toBe(200);
     return { browser, answer };
@@ -162,23 +169,39 @@ describe('the one password policy (real containers, #634)', () => {
       }).toString()}`,
     });
     jar.absorb(authorized.headers['set-cookie']);
-    const browser = { jar, interactionId: interactionIdOf(authorized, 'the registration') };
-    await answerInteractionStep(app(), browser, { type: IDENTIFIER, login_hint: email });
+    const browser = {
+      jar,
+      interactionId: interactionIdOf(authorized, 'the registration'),
+    };
+    await answerInteractionStep(app(), browser, {
+      type: IDENTIFIER,
+      login_hint: email,
+    });
     const coded = await answerInteractionStep(app(), browser, {
       type: EMAIL_CODE,
       otp: await mailedCode(email),
     });
-    expect(coded.json()).toMatchObject({ result: 'step', interaction: { step: NEW_PASSWORD } });
+    expect(coded.json()).toMatchObject({
+      result: 'step',
+      interaction: { step: NEW_PASSWORD },
+    });
     return browser;
   }
 
   /** Replace the credential's data with what a release before #634 stored: no marker, hashed as typed. */
-  async function storeWithoutMarker(email: string, typed: string, emailVerified: boolean) {
+  async function storeWithoutMarker(
+    email: string,
+    typed: string,
+    emailVerified: boolean
+  ) {
     const credential = await passwordCredential(email);
-    await app().repositories.userCredentials.updateCredentialData(credential.id, {
-      password_hash: await app().passwordHasher.hashPassword(typed),
-      email_verified: emailVerified,
-    });
+    await app().repositories.userCredentials.updateCredentialData(
+      credential.id,
+      {
+        password_hash: await app().passwordHasher.hashPassword(typed),
+        email_verified: emailVerified,
+      }
+    );
   }
 
   describe('the hosted registration', () => {
@@ -218,14 +241,20 @@ describe('the one password policy (real containers, #634)', () => {
 
     it('records the NFC marker, and either spelling of the password signs in', async () => {
       const email = address();
-      const registered = await answerInteractionStep(app(), await atNewPassword(email), {
-        type: NEW_PASSWORD,
-        new_password: DECOMPOSED,
-      });
+      const registered = await answerInteractionStep(
+        app(),
+        await atNewPassword(email),
+        {
+          type: NEW_PASSWORD,
+          new_password: DECOMPOSED,
+        }
+      );
       expect(registered.json()).toMatchObject({ result: 'redirect' });
 
       const credential = await passwordCredential(email);
-      expect(credential.credentialData).toMatchObject({ password_normalization: 'nfc' });
+      expect(credential.credentialData).toMatchObject({
+        password_normalization: 'nfc',
+      });
 
       for (const password of [COMPOSED, DECOMPOSED]) {
         const { answer } = await signIn(email, password);
@@ -240,7 +269,9 @@ describe('the one password policy (real containers, #634)', () => {
       await registerPasswordAccount(app(), email);
       await storeWithoutMarker(email, DECOMPOSED, true);
 
-      expect((await signIn(email, DECOMPOSED)).answer.json()).toMatchObject({ result: 'redirect' });
+      expect((await signIn(email, DECOMPOSED)).answer.json()).toMatchObject({
+        result: 'redirect',
+      });
       // Not normalised: the other spelling is another password for it.
       expect((await signIn(email, COMPOSED)).answer.json()).toMatchObject({
         result: 'step',
@@ -250,21 +281,30 @@ describe('the one password policy (real containers, #634)', () => {
 
     it('still verifies its address with the mailed code, and keeps signing in', async () => {
       const email = address();
-      await registerPasswordAccount(app(), email, E2E_PASSWORD, { emailVerified: false });
+      await registerPasswordAccount(app(), email, E2E_PASSWORD, {
+        emailVerified: false,
+      });
       await storeWithoutMarker(email, DECOMPOSED, false);
 
       const { browser, answer } = await signIn(email, DECOMPOSED);
-      expect(answer.json()).toMatchObject({ result: 'step', interaction: { step: EMAIL_CODE } });
+      expect(answer.json()).toMatchObject({
+        result: 'step',
+        interaction: { step: EMAIL_CODE },
+      });
       const verified = await answerInteractionStep(app(), browser, {
         type: EMAIL_CODE,
         otp: await mailedCode(email),
       });
-      expect(verified.json(), verified.body).toMatchObject({ result: 'redirect' });
+      expect(verified.json(), verified.body).toMatchObject({
+        result: 'redirect',
+      });
       const { credentialData } = await passwordCredential(email);
       expect(credentialData).toMatchObject({ email_verified: true });
       expect(credentialData).not.toHaveProperty('password_normalization');
 
-      expect((await signIn(email, DECOMPOSED)).answer.json()).toMatchObject({ result: 'redirect' });
+      expect((await signIn(email, DECOMPOSED)).answer.json()).toMatchObject({
+        result: 'redirect',
+      });
     });
   });
 });

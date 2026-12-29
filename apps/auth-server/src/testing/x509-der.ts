@@ -66,7 +66,11 @@ function derLength(length: number): Buffer {
 
 /** Wrap `content` in a DER TLV with the given tag. */
 function der(tag: number, content: Buffer): Buffer {
-  return Buffer.concat([Buffer.from([tag]), derLength(content.length), content]);
+  return Buffer.concat([
+    Buffer.from([tag]),
+    derLength(content.length),
+    content,
+  ]);
 }
 
 /** A context-specific constructed `[n]` wrapper. */
@@ -113,7 +117,10 @@ function ecdsaWithSha256(): Buffer {
 function commonName(value: string): Buffer {
   const attribute = der(
     TAG.SEQUENCE,
-    Buffer.concat([derOid('2.5.4.3'), der(TAG.UTF8_STRING, Buffer.from(value, 'utf8'))])
+    Buffer.concat([
+      derOid('2.5.4.3'),
+      der(TAG.UTF8_STRING, Buffer.from(value, 'utf8')),
+    ])
   );
   return der(TAG.SEQUENCE, der(TAG.SET, attribute));
 }
@@ -149,7 +156,10 @@ function basicConstraints(isCa: boolean): Buffer {
   return extension(
     '2.5.29.19',
     true,
-    der(TAG.SEQUENCE, isCa ? der(TAG.BOOLEAN, Buffer.from([0xff])) : Buffer.alloc(0))
+    der(
+      TAG.SEQUENCE,
+      isCa ? der(TAG.BOOLEAN, Buffer.from([0xff])) : Buffer.alloc(0)
+    )
   );
 }
 
@@ -173,7 +183,8 @@ function subjectAltName(
         ...dnsNames.map((name) => der(0x80 | 2, Buffer.from(name, 'ascii'))),
         ...uris.map((uri) => der(0x80 | 6, Buffer.from(uri, 'ascii'))),
         ...ipAddresses.map((address) => {
-          if (!isIPv4(address)) throw new Error(`${address} is not an IPv4 address`);
+          if (!isIPv4(address))
+            throw new Error(`${address} is not an IPv4 address`);
           return der(0x80 | 7, Buffer.from(address.split('.').map(Number)));
         }),
       ])
@@ -212,7 +223,8 @@ function keyUsageExtension(usages: readonly TestKeyUsage[]): Buffer {
     byte |= 0x80 >> bit;
     if (bit > highest) highest = bit;
   }
-  const content = highest < 0 ? Buffer.from([0x00]) : Buffer.from([7 - highest, byte]);
+  const content =
+    highest < 0 ? Buffer.from([0x00]) : Buffer.from([7 - highest, byte]);
   return extension('2.5.29.15', true, der(TAG.BIT_STRING, content));
 }
 
@@ -249,7 +261,10 @@ export interface CreateTestCertificateOptions {
   /** IPv4 `iPAddress` SAN entries, after the URIs. */
   readonly ipAddresses?: readonly string[];
   /** The key to certify; a fresh EC P-256 key unless set. */
-  readonly keyPair?: { readonly privateKey: KeyObject; readonly publicKey: KeyObject };
+  readonly keyPair?: {
+    readonly privateKey: KeyObject;
+    readonly publicKey: KeyObject;
+  };
   readonly notBefore?: Date;
   readonly notAfter?: Date;
 }
@@ -262,14 +277,18 @@ let nextSerial = 1;
  * @param options - see {@link CreateTestCertificateOptions}.
  * @returns the certificate plus its DER, PEM, `x5c` form and keys.
  */
-export function createTestCertificate(options: CreateTestCertificateOptions): TestCertificate {
+export function createTestCertificate(
+  options: CreateTestCertificateOptions
+): TestCertificate {
   const { privateKey, publicKey } =
     options.keyPair ?? generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const notBefore = options.notBefore ?? new Date(Date.now() - 3_600_000);
-  const notAfter = options.notAfter ?? new Date(Date.now() + 30 * 24 * 3_600_000);
+  const notAfter =
+    options.notAfter ?? new Date(Date.now() + 30 * 24 * 3_600_000);
 
   const extensions: Buffer[] = [basicConstraints(options.ca === true)];
-  if (options.keyUsage !== undefined) extensions.push(keyUsageExtension(options.keyUsage));
+  if (options.keyUsage !== undefined)
+    extensions.push(keyUsageExtension(options.keyUsage));
   const { dnsNames = [], uris = [], ipAddresses = [] } = options;
   if (dnsNames.length + uris.length + ipAddresses.length > 0) {
     extensions.push(subjectAltName(dnsNames, uris, ipAddresses));
@@ -289,7 +308,11 @@ export function createTestCertificate(options: CreateTestCertificateOptions): Te
     ])
   );
 
-  const signature = signBytes('sha256', tbs, options.issuer?.privateKey ?? privateKey);
+  const signature = signBytes(
+    'sha256',
+    tbs,
+    options.issuer?.privateKey ?? privateKey
+  );
 
   const certificateDer = der(
     TAG.SEQUENCE,

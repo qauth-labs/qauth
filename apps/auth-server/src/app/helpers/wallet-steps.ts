@@ -1,4 +1,7 @@
-import { QR_CODE_LARGEST_SIDE, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  QR_CODE_LARGEST_SIDE,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance } from 'fastify';
 
 import { WALLET_LOGIN_POLL_INTERVAL_MS } from '../constants';
@@ -76,7 +79,9 @@ export function walletLinkStep(): InteractionStep {
  * cannot show is a configuration outcome, never an error: the page says so and
  * offers to start again.
  */
-function presentable(started: Pick<StartedWalletFlow, 'invocationUri' | 'sameDevice'>): boolean {
+function presentable(
+  started: Pick<StartedWalletFlow, 'invocationUri' | 'sameDevice'>
+): boolean {
   return started.sameDevice
     ? started.invocationUri.length <= INVOCATION_URI_MAX_LENGTH &&
         safeCustomSchemeUrl(started.invocationUri) !== undefined
@@ -91,7 +96,9 @@ function presentable(started: Pick<StartedWalletFlow, 'invocationUri' | 'sameDev
  */
 export function walletQrCode(invocationUri: string): QrCode | undefined {
   const code = encodeQrCode(invocationUri);
-  return code === undefined || code.size > QR_CODE_LARGEST_SIDE ? undefined : code;
+  return code === undefined || code.size > QR_CODE_LARGEST_SIDE
+    ? undefined
+    : code;
 }
 
 /** The `wallet_presentation` step of a presentation that just started. */
@@ -108,16 +115,21 @@ export function walletPresentationStep(
       poll_interval: WALLET_LOGIN_POLL_INTERVAL_MS / 1000,
       expires_at: new Date(started.expiresAt).toISOString(),
     },
-    alternatives: purpose === 'sign_in' ? [WALLET_STEP, SIGN_IN_STEP] : [WALLET_LINK_STEP],
+    alternatives:
+      purpose === 'sign_in' ? [WALLET_STEP, SIGN_IN_STEP] : [WALLET_LINK_STEP],
   };
 }
 
 /** The `wallet_result` step. A sign-in that did not complete offers the way back. */
-export function walletResultStep(purpose: WalletPurpose, outcome: WalletResult): InteractionStep {
+export function walletResultStep(
+  purpose: WalletPurpose,
+  outcome: WalletResult
+): InteractionStep {
   return {
     name: WALLET_RESULT_STEP,
     params: { purpose, outcome },
-    alternatives: purpose === 'sign_in' && outcome !== 'signed_in' ? [SIGN_IN_STEP] : [],
+    alternatives:
+      purpose === 'sign_in' && outcome !== 'signed_in' ? [SIGN_IN_STEP] : [],
   };
 }
 
@@ -138,15 +150,25 @@ const UPSTREAM_STEP = stepUrn('upstream');
  */
 export function mayOfferWallet(record: InteractionRecord): boolean {
   if (record.purpose === 'authorization') {
-    if (asksForSetUp(record.request) || record.request.prompt === 'create') return false;
-  } else if (record.purpose !== 'account' || record.request.intent !== 'sign_in') {
+    if (asksForSetUp(record.request) || record.request.prompt === 'create')
+      return false;
+  } else if (
+    record.purpose !== 'account' ||
+    record.request.intent !== 'sign_in'
+  ) {
     return false;
   }
-  if (record.upstreamLink !== undefined || record.transaction.userId !== undefined) return false;
+  if (
+    record.upstreamLink !== undefined ||
+    record.transaction.userId !== undefined
+  )
+    return false;
   const signIn = record.signInTransaction;
   if (
     signIn !== null &&
-    (signIn.flow !== undefined || signIn.identifier !== undefined || signIn.subject !== undefined)
+    (signIn.flow !== undefined ||
+      signIn.identifier !== undefined ||
+      signIn.subject !== undefined)
   ) {
     return false;
   }
@@ -157,7 +179,8 @@ export function mayOfferWallet(record: InteractionRecord): boolean {
     // The engine holds the ceremony of every passkey step. With nobody named
     // in its transaction the step is the sign-in's first, whether or not the
     // realm asks for an address beside it (#1504).
-    (step.name === PASSKEY_STEP && (step.alternatives.includes(IDENTIFIER_STEP) || signIn !== null))
+    (step.name === PASSKEY_STEP &&
+      (step.alternatives.includes(IDENTIFIER_STEP) || signIn !== null))
   );
 }
 
@@ -166,7 +189,10 @@ const MAX_ALTERNATIVES = 15;
 
 /** `step` with the wallet sign-in beside it, once. */
 export function withWallet(step: InteractionStep): InteractionStep {
-  if (step.alternatives.includes(WALLET_STEP) || step.alternatives.length >= MAX_ALTERNATIVES) {
+  if (
+    step.alternatives.includes(WALLET_STEP) ||
+    step.alternatives.length >= MAX_ALTERNATIVES
+  ) {
     return step;
   }
   return { ...step, alternatives: [...step.alternatives, WALLET_STEP] };
@@ -181,9 +207,18 @@ export async function shownWalletFlow(
   fastify: FastifyInstance,
   record: Pick<InteractionRecord, 'step' | 'walletFlow' | 'realmId'>
 ): Promise<WalletLoginFlow | null> {
-  if (record.step.name !== WALLET_PRESENTATION_STEP || record.walletFlow === undefined) return null;
+  if (
+    record.step.name !== WALLET_PRESENTATION_STEP ||
+    record.walletFlow === undefined
+  )
+    return null;
   const flow = await readWalletLoginFlow(fastify, record.walletFlow.handle);
-  if (flow === null || flow.realmId !== record.realmId || flow.expiresAt <= Date.now()) return null;
+  if (
+    flow === null ||
+    flow.realmId !== record.realmId ||
+    flow.expiresAt <= Date.now()
+  )
+    return null;
   return flow;
 }
 

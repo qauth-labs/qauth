@@ -17,7 +17,11 @@ import { assert, beforeAll, describe, expect, it } from 'vitest';
 import { runCli } from '../../cli';
 import { EXIT } from '../../exit-codes';
 import { testRuntime } from '../../testing/fake-server';
-import type { ClientReport, MigrationReport, ReportLine } from './keycloak/report';
+import type {
+  ClientReport,
+  MigrationReport,
+  ReportLine,
+} from './keycloak/report';
 import type { UserRecord } from './keycloak/users';
 
 /**
@@ -39,7 +43,8 @@ const EXPORTS = [
   ['26', 'keycloak-26.json', '26.8.2'],
 ] as const;
 
-const newDirectory = (): string => mkdtempSync(join(tmpdir(), 'qauth-migrate-'));
+const newDirectory = (): string =>
+  mkdtempSync(join(tmpdir(), 'qauth-migrate-'));
 
 /** Run the command. It must call no server, so its `fetch` fails the test. */
 async function migrate(args: readonly string[]) {
@@ -51,7 +56,9 @@ async function migrate(args: readonly string[]) {
 }
 
 interface Output {
-  readonly file: Record<string, unknown> & { clients: Record<string, unknown>[] };
+  readonly file: Record<string, unknown> & {
+    clients: Record<string, unknown>[];
+  };
   readonly report: MigrationReport;
   readonly markdown: string;
   readonly users: readonly UserRecord[];
@@ -64,15 +71,24 @@ const FILES = ['realm.json', 'report.json', 'report.md', 'users.jsonl'];
 
 async function converted(fixture: string, ...flags: string[]): Promise<Output> {
   const out = join(newDirectory(), 'out');
-  const run = await migrate([join(FIXTURES, fixture), '--realm', 'acme', '--out', out, ...flags]);
+  const run = await migrate([
+    join(FIXTURES, fixture),
+    '--realm',
+    'acme',
+    '--out',
+    out,
+    ...flags,
+  ]);
   expect(run.code, run.stderr).toBe(EXIT.ok);
   // A partial export has no people, so no users file.
   const usersPath = join(out, 'users.jsonl');
   const people = fixture !== PARTIAL;
   expect(readdirSync(out).sort()).toEqual(people ? FILES : FILES.slice(0, 3));
-  const [realm, json, markdown] = ['realm.json', 'report.json', 'report.md'].map((name) =>
-    readFileSync(join(out, name), 'utf8')
-  );
+  const [realm, json, markdown] = [
+    'realm.json',
+    'report.json',
+    'report.md',
+  ].map((name) => readFileSync(join(out, name), 'utf8'));
   assert.isDefined(realm);
   assert.isDefined(json);
   assert.isDefined(markdown);
@@ -108,7 +124,9 @@ function secretsOf(value: unknown): string[] {
   if (typeof value !== 'object' || value === null) return [];
   return Object.entries(value).flatMap(([name, member]) =>
     ['secret', 'clientSecret', 'password'].includes(name)
-      ? [member].flat().filter((entry): entry is string => typeof entry === 'string')
+      ? [member]
+          .flat()
+          .filter((entry): entry is string => typeof entry === 'string')
       : secretsOf(member)
   );
 }
@@ -132,7 +150,9 @@ interface Person {
 }
 
 /** The people of the realm `acme` in a fixture, and whether each is one of a user storage provider. */
-function peopleOf(fixture: string): [name: string, person: Person, federated: boolean][] {
+function peopleOf(
+  fixture: string
+): [name: string, person: Person, federated: boolean][] {
   const documents = textsOf(fixture).flatMap(
     (text) => [JSON.parse(text)].flat() as Record<string, unknown>[]
   );
@@ -147,7 +167,11 @@ function peopleOf(fixture: string): [name: string, person: Person, federated: bo
       )
     )
     .filter(({ user }) => user.serviceAccountClientId === undefined)
-    .map(({ user, federated }) => [user.username ?? user.id.replace(/^.*:/, ''), user, federated]);
+    .map(({ user, federated }) => [
+      user.username ?? user.id.replace(/^.*:/, ''),
+      user,
+      federated,
+    ]);
 }
 
 /**
@@ -194,7 +218,12 @@ const HASHES: Readonly<Record<string, readonly string[]>> = {
 async function verifies(hash: string, password: string): Promise<boolean> {
   const pbkdf2 = /^\$pbkdf2-(sha\d+)\$i=(\d+)\$([^$]+)\$([^$]+)$/.exec(hash);
   if (pbkdf2 === null) return verify(hash, password);
-  const [digest, iterations, salt, tag] = pbkdf2.slice(1) as [string, string, string, string];
+  const [digest, iterations, salt, tag] = pbkdf2.slice(1) as [
+    string,
+    string,
+    string,
+    string,
+  ];
   const expected = Buffer.from(tag, 'base64');
   return pbkdf2Sync(
     password,
@@ -218,13 +247,19 @@ describe.each(EXPORTS)(
       const { file } = await converted(fixture);
       const parsed = safeParseRealmFile(file);
       expect(parsed).toMatchObject({ success: true });
-      expect(file).toMatchObject({ format: 'urn:qauth:realm-file:v1-rc.0', realm: 'acme' });
+      expect(file).toMatchObject({
+        format: 'urn:qauth:realm-file:v1-rc.0',
+        realm: 'acme',
+      });
     });
 
     it('maps the realm settings to policies', async () => {
       const { file, report } = await converted(fixture);
       expect(file['policies']).toMatchObject({
-        tokens: { accessTokenLifespanSeconds: 300, refreshTokenLifespanSeconds: 36_000 },
+        tokens: {
+          accessTokenLifespanSeconds: 300,
+          refreshTokenLifespanSeconds: 36_000,
+        },
         accounts: { allowSignUp: true, requireVerifiedAccount: true },
         bruteForce: { maxAttempts: 5, lockoutSeconds: 900 },
         password: { minLength: 16 },
@@ -232,10 +267,17 @@ describe.each(EXPORTS)(
           provider: 'smtp',
           fromAddress: 'no-reply@acme.example',
           fromName: 'Acme',
-          smtp: { host: 'smtp.acme.example', port: 587, secure: false, user: 'acme-mailer' },
+          smtp: {
+            host: 'smtp.acme.example',
+            port: 587,
+            secure: false,
+            user: 'acme-mailer',
+          },
         },
       });
-      const statuses = Object.fromEntries(report.realm.map((line) => [line.element, line.status]));
+      const statuses = Object.fromEntries(
+        report.realm.map((line) => [line.element, line.status])
+      );
       expect(statuses).toMatchObject({
         accessTokenLifespan: 'mapped',
         ssoSessionMaxLifespan: 'changed',
@@ -255,7 +297,9 @@ describe.each(EXPORTS)(
 
     it('maps each client by the rules', async () => {
       const { file } = await converted(fixture);
-      const clients = Object.fromEntries(file.clients.map((entry) => [entry['client_id'], entry]));
+      const clients = Object.fromEntries(
+        file.clients.map((entry) => [entry['client_id'], entry])
+      );
       expect(Object.keys(clients).sort()).toEqual([
         'billing',
         'documents',
@@ -265,7 +309,14 @@ describe.each(EXPORTS)(
         'web-app',
       ]);
 
-      const stock = ['address', 'email', 'offline_access', 'openid', 'phone', 'profile'];
+      const stock = [
+        'address',
+        'email',
+        'offline_access',
+        'openid',
+        'phone',
+        'profile',
+      ];
       const withRead = [...stock, 'orders:read'].sort();
       // Public, with PKCE: the exact and the resolved URIs are kept, the wildcard is not.
       expect(clients['web-app']).toEqual({
@@ -293,7 +344,11 @@ describe.each(EXPORTS)(
         client_id: 'orders',
         name: 'Orders',
         description: 'Back office of the shop.',
-        grant_types: ['authorization_code', 'client_credentials', 'refresh_token'],
+        grant_types: [
+          'authorization_code',
+          'client_credentials',
+          'refresh_token',
+        ],
         response_types: ['code'],
         redirect_uris: ['https://orders.acme.example/oidc/callback'],
         post_logout_redirect_uris: ['https://orders.acme.example/'],
@@ -317,7 +372,12 @@ describe.each(EXPORTS)(
         token_endpoint_auth_method: 'private_key_jwt',
         jwks: {
           keys: [
-            expect.objectContaining({ kty: 'RSA', use: 'sig', kid: expect.any(String), e: 'AQAB' }),
+            expect.objectContaining({
+              kty: 'RSA',
+              use: 'sig',
+              kid: expect.any(String),
+              e: 'AQAB',
+            }),
           ],
         },
       });
@@ -328,9 +388,14 @@ describe.each(EXPORTS)(
         jwks_uri: 'https://billing.acme.example/.well-known/jwks.json',
         scopes: stock,
       });
-      expect(clients['billing']).not.toHaveProperty('id_token_signed_response_alg');
+      expect(clients['billing']).not.toHaveProperty(
+        'id_token_signed_response_alg'
+      );
       expect(clients['kiosk']).toMatchObject({
-        grant_types: ['refresh_token', 'urn:ietf:params:oauth:grant-type:device_code'],
+        grant_types: [
+          'refresh_token',
+          'urn:ietf:params:oauth:grant-type:device_code',
+        ],
         response_types: [],
         token_endpoint_auth_method: 'none',
       });
@@ -344,16 +409,31 @@ describe.each(EXPORTS)(
       const { file, report } = await converted(fixture);
       const people = ['billing', 'documents', 'kiosk', 'orders', 'web-app'];
       expect(file['scopes']).toEqual([
-        { scope: 'address', text: { en: 'View your postal address' }, clients: people },
+        {
+          scope: 'address',
+          text: { en: 'View your postal address' },
+          clients: people,
+        },
         {
           scope: 'orders:read',
           text: { en: 'Read your orders' },
           clients: ['orders', 'reports', 'web-app'],
         },
-        { scope: 'phone', text: { en: 'View your phone number' }, clients: people },
+        {
+          scope: 'phone',
+          text: { en: 'View your phone number' },
+          clients: people,
+        },
       ]);
-      const status = (element: string) => lineOf(report.realm, `clientScopes["${element}"]`).status;
-      for (const name of ['roles', 'web-origins', 'acr', 'microprofile-jwt', 'role_list']) {
+      const status = (element: string) =>
+        lineOf(report.realm, `clientScopes["${element}"]`).status;
+      for (const name of [
+        'roles',
+        'web-origins',
+        'acr',
+        'microprofile-jwt',
+        'role_list',
+      ]) {
         expect(status(name), name).toBe('dropped');
       }
       expect(status('orders:manage')).toBe('needs-operator');
@@ -370,7 +450,8 @@ describe.each(EXPORTS)(
     it('converts the protocol mappers, and says what became of each', async () => {
       const { file, report } = await converted(fixture);
       const mappers = (file['mappers'] as Record<string, unknown>[]).map(
-        ({ client_id, scope, name }) => `${String(client_id ?? scope)}/${String(name)}`
+        ({ client_id, scope, name }) =>
+          `${String(client_id ?? scope)}/${String(name)}`
       );
       expect(mappers.sort()).toEqual([
         'orders/approval limit',
@@ -388,8 +469,8 @@ describe.each(EXPORTS)(
           fields: [
             // Every new realm's own (#1094), which the person edits.
             expect.objectContaining({ name: 'name', editor: 'user' }),
-            ...['department', 'lastName', 'firstName', 'costCenter'].map((name) =>
-              expect.objectContaining({ name, editor: 'admin' })
+            ...['department', 'lastName', 'firstName', 'costCenter'].map(
+              (name) => expect.objectContaining({ name, editor: 'admin' })
             ),
           ],
         },
@@ -397,7 +478,10 @@ describe.each(EXPORTS)(
       const statuses = Object.fromEntries(
         reportOfClient(report, 'orders')
           .lines.filter((line) => line.element.startsWith('protocolMappers'))
-          .map((line) => [line.element.slice('protocolMappers["'.length, -2), line.status])
+          .map((line) => [
+            line.element.slice('protocolMappers["'.length, -2),
+            line.status,
+          ])
       );
       expect(statuses).toEqual({
         department: 'changed',
@@ -418,7 +502,9 @@ describe.each(EXPORTS)(
       const { file, report } = await converted(fixture);
       expect(JSON.stringify(file)).not.toContain('*');
 
-      expect(lineOf(reportOfClient(report, 'web-app').lines, 'redirectUris[3]')).toMatchObject({
+      expect(
+        lineOf(reportOfClient(report, 'web-app').lines, 'redirectUris[3]')
+      ).toMatchObject({
         status: 'needs-operator',
         value: 'https://preview.acme.example/*',
       });
@@ -426,9 +512,15 @@ describe.each(EXPORTS)(
       // The only redirect URI of this one, so the client is left out, and the report says so.
       const spa = reportOfClient(report, 'legacy-spa');
       expect(spa.converted).toBe(false);
-      expect(lineOf(spa.lines, 'redirectUris[0]').status).toBe('needs-operator');
-      expect(lineOf(spa.lines, 'standardFlowEnabled').status).toBe('needs-operator');
-      expect(spa.lines.filter((line) => ['mapped', 'changed'].includes(line.status))).toEqual([]);
+      expect(lineOf(spa.lines, 'redirectUris[0]').status).toBe(
+        'needs-operator'
+      );
+      expect(lineOf(spa.lines, 'standardFlowEnabled').status).toBe(
+        'needs-operator'
+      );
+      expect(
+        spa.lines.filter((line) => ['mapped', 'changed'].includes(line.status))
+      ).toEqual([]);
     });
 
     it('says what became of what has no place in the file', async () => {
@@ -441,20 +533,33 @@ describe.each(EXPORTS)(
       expect(status('orders', 'directAccessGrantsEnabled')).toBe('dropped');
       expect(status('web-app', 'frontchannelLogout')).toBe('dropped');
       // PKCE, which the app must start to send.
-      expect(status('web-app', 'attributes["pkce.code.challenge.method"]')).toBe('mapped');
-      expect(status('orders', 'attributes["pkce.code.challenge.method"]')).toBe('changed');
-      expect(status('billing', 'attributes["pkce.code.challenge.method"]')).toBe('changed');
+      expect(
+        status('web-app', 'attributes["pkce.code.challenge.method"]')
+      ).toBe('mapped');
+      expect(status('orders', 'attributes["pkce.code.challenge.method"]')).toBe(
+        'changed'
+      );
+      expect(
+        status('billing', 'attributes["pkce.code.challenge.method"]')
+      ).toBe('changed');
       // An algorithm QAuth does not sign ID tokens with.
-      expect(status('billing', 'attributes["id.token.signed.response.alg"]')).toBe('changed');
+      expect(
+        status('billing', 'attributes["id.token.signed.response.alg"]')
+      ).toBe('changed');
       // What the report says of a provider, beside its entry in the file.
-      expect(lineOf(report.realm, 'identityProviders["partner"]').status).toBe('changed');
-      expect(lineOf(report.realm, 'identityProviders["partner"].redirectUri')).toMatchObject({
+      expect(lineOf(report.realm, 'identityProviders["partner"]').status).toBe(
+        'changed'
+      );
+      expect(
+        lineOf(report.realm, 'identityProviders["partner"].redirectUri')
+      ).toMatchObject({
         status: 'needs-operator',
         value: 'https://<realm host>/upstream/oidc_partner/callback',
       });
-      expect(lineOf(report.realm, 'identityProviderMappers["partner/department"]').status).toBe(
-        'changed'
-      );
+      expect(
+        lineOf(report.realm, 'identityProviderMappers["partner/department"]')
+          .status
+      ).toBe('changed');
       // What the realm holds for one client is among the client's lines.
       expect(status('orders', 'serviceAccount.roles')).toBe('needs-operator');
       expect(status('web-app', 'clientScopeMappings')).toBe('dropped');
@@ -473,7 +578,9 @@ describe.each(EXPORTS)(
       }
       // Its sign-in for people is converted, its authorization services are not.
       expect(reportOfClient(report, 'documents').converted).toBe(true);
-      expect(status('documents', 'authorizationServicesEnabled')).toBe('unsupported');
+      expect(status('documents', 'authorizationServicesEnabled')).toBe(
+        'unsupported'
+      );
     });
 
     it('converts the roles and the groups, with composites expanded and the tree flat (#1338)', async () => {
@@ -507,7 +614,11 @@ describe.each(EXPORTS)(
         },
         {
           group: 'staff:admins',
-          roles: [{ role: 'manager' }, { role: 'approve', client_id: 'orders' }, { role: 'staff' }],
+          roles: [
+            { role: 'manager' },
+            { role: 'approve', client_id: 'orders' },
+            { role: 'staff' },
+          ],
         },
       ]);
 
@@ -516,7 +627,9 @@ describe.each(EXPORTS)(
         status: 'changed',
         value: 'auditor, manager, orders/approve, staff',
       });
-      expect(lineOf(reportOfClient(report, 'orders').lines, 'roles["manage"]')).toMatchObject({
+      expect(
+        lineOf(reportOfClient(report, 'orders').lines, 'roles["manage"]')
+      ).toMatchObject({
         status: 'changed',
         value: 'orders/approve',
       });
@@ -530,11 +643,14 @@ describe.each(EXPORTS)(
         });
       }
       expect(lineOf(report.realm, 'defaultRole').status).toBe('changed');
-      expect(lineOf(report.realm, 'defaultGroups["/customers"]').status).toBe('mapped');
-      // Its client is an API that only checks tokens, which is no client in QAuth.
-      expect(lineOf(reportOfClient(report, 'stock-api').lines, 'roles["read"]').status).toBe(
-        'needs-operator'
+      expect(lineOf(report.realm, 'defaultGroups["/customers"]').status).toBe(
+        'mapped'
       );
+      // Its client is an API that only checks tokens, which is no client in QAuth.
+      expect(
+        lineOf(reportOfClient(report, 'stock-api').lines, 'roles["read"]')
+          .status
+      ).toBe('needs-operator');
     });
 
     it('leaves each person the roles they have in Keycloak (#1338)', async () => {
@@ -560,9 +676,13 @@ describe.each(EXPORTS)(
     it('writes a record for each person, whose hash verifies their password (#1341)', async () => {
       const { report, users } = await converted(fixture);
       const people = textsOf(fixture)
-        .flatMap((text) => [JSON.parse(text)].flat() as Record<string, unknown>[])
+        .flatMap(
+          (text) => [JSON.parse(text)].flat() as Record<string, unknown>[]
+        )
         .filter((document) => document['realm'] === 'acme')
-        .flatMap((document) => (document['users'] ?? []) as Record<string, unknown>[])
+        .flatMap(
+          (document) => (document['users'] ?? []) as Record<string, unknown>[]
+        )
         .filter((user) => user['serviceAccountClientId'] === undefined);
       expect(users).toEqual(
         people.map((user) => ({
@@ -576,20 +696,31 @@ describe.each(EXPORTS)(
           ...PEOPLE[user['username'] as string],
         }))
       );
-      for (const [index, { username }] of (people as { username: string }[]).entries()) {
+      for (const [index, { username }] of (
+        people as { username: string }[]
+      ).entries()) {
         const hash = users[index]?.password_hash as string;
-        await expect(verifies(hash, `fixture-only-password-${username}`)).resolves.toBe(true);
-        await expect(verifies(hash, 'fixture-only-password')).resolves.toBe(false);
+        await expect(
+          verifies(hash, `fixture-only-password-${username}`)
+        ).resolves.toBe(true);
+        await expect(verifies(hash, 'fixture-only-password')).resolves.toBe(
+          false
+        );
       }
       expect(
-        users.map(({ password_hash }) => /^\$([a-z0-9-]+)\$/.exec(password_hash ?? '')?.[1])
+        users.map(
+          ({ password_hash }) =>
+            /^\$([a-z0-9-]+)\$/.exec(password_hash ?? '')?.[1]
+        )
       ).toEqual(HASHES[fixture]);
       expect(lineOf(report.realm, 'users')).toMatchObject({
         status: 'mapped',
         value: 2,
         target: 'users.jsonl',
       });
-      expect(lineOf(report.realm, 'users.serviceAccountClientId')).toMatchObject({
+      expect(
+        lineOf(report.realm, 'users.serviceAccountClientId')
+      ).toMatchObject({
         status: 'dropped',
         value: 2,
       });
@@ -607,7 +738,9 @@ describe.each(EXPORTS)(
         ...(version.startsWith('26') ? ['admin-permissions'] : []),
       ];
       for (const id of own) {
-        expect(file.clients.map((entry) => entry['client_id'])).not.toContain(id);
+        expect(file.clients.map((entry) => entry['client_id'])).not.toContain(
+          id
+        );
         expect(reportOfClient(report, id)).toMatchObject({
           converted: false,
           lines: [{ element: 'clientId', status: 'dropped' }],
@@ -632,22 +765,33 @@ describe.each(EXPORTS)(
           scopes: ['email', 'openid'],
           fetch_userinfo: true,
           mappers: [
-            { name: 'department', definition: { claim: ['department'], attribute: 'department' } },
+            {
+              name: 'department',
+              definition: { claim: ['department'], attribute: 'department' },
+            },
           ],
         },
       ]);
-      const { userProfile } = file['policies'] as { userProfile: { fields: { name: string }[] } };
-      expect(userProfile.fields.map(({ name }) => name)).toContain('department');
+      const { userProfile } = file['policies'] as {
+        userProfile: { fields: { name: string }[] };
+      };
+      expect(userProfile.fields.map(({ name }) => name)).toContain(
+        'department'
+      );
     });
 
     it('copies no secret, and names each one an app or a server needs', async () => {
       const { everything, report, users } = await converted(fixture);
-      const secrets = textsOf(fixture).flatMap((text) => secretsOf(JSON.parse(text)));
+      const secrets = textsOf(fixture).flatMap((text) =>
+        secretsOf(JSON.parse(text))
+      );
       // Five clients, the SMTP server, the identity provider and a key provider hold one.
       expect(secrets.length).toBeGreaterThanOrEqual(8);
       for (const secret of secrets) expect(everything).not.toContain(secret);
       // Nor any other made-up secret: password hashes, private keys, LDAP and SMS credentials.
-      expect(textsOf(fixture).join('')).toContain('fixture-only-realm-private-key');
+      expect(textsOf(fixture).join('')).toContain(
+        'fixture-only-realm-private-key'
+      );
       expect(everything).not.toContain('fixture-only-');
       // The hashes, and their salts, are in the users file alone.
       const hashed = users.flatMap(({ password_hash }) =>
@@ -660,12 +804,17 @@ describe.each(EXPORTS)(
         ['orders', 'secret'],
         ['documents', 'secret'],
       ] as const) {
-        expect(lineOf(reportOfClient(report, client).lines, element).status).toBe('needs-secret');
+        expect(
+          lineOf(reportOfClient(report, client).lines, element).status
+        ).toBe('needs-secret');
       }
-      expect(lineOf(report.realm, 'smtpServer.password').status).toBe('needs-secret');
-      expect(lineOf(report.realm, 'identityProviders["partner"].config.clientSecret').status).toBe(
+      expect(lineOf(report.realm, 'smtpServer.password').status).toBe(
         'needs-secret'
       );
+      expect(
+        lineOf(report.realm, 'identityProviders["partner"].config.clientSecret')
+          .status
+      ).toBe('needs-secret');
     });
 
     it('names no person', async () => {
@@ -677,29 +826,52 @@ describe.each(EXPORTS)(
 
     it('counts its lines, has no line it cannot explain, and leaves one setting unknown', async () => {
       const { report } = await converted(fixture);
-      expect(report.source).toEqual({ realm: 'acme', keycloakVersion: version, export: 'full' });
-      const lines = [...report.realm, ...report.clients.flatMap((client) => client.lines)];
+      expect(report.source).toEqual({
+        realm: 'acme',
+        keycloakVersion: version,
+        export: 'full',
+      });
+      const lines = [
+        ...report.realm,
+        ...report.clients.flatMap((client) => client.lines),
+      ];
       for (const [status, count] of Object.entries(report.summary)) {
-        expect(lines.filter((line) => line.status === status)).toHaveLength(count);
+        expect(lines.filter((line) => line.status === status)).toHaveLength(
+          count
+        );
       }
       expect(lines.filter((line) => line.detail.trim() === '')).toEqual([]);
-      const unknown = lines.filter((line) => line.detail.includes('does not know this setting'));
-      expect(unknown.map((line) => line.element)).toEqual(['attributes["acme.support.plan"]']);
+      const unknown = lines.filter((line) =>
+        line.detail.includes('does not know this setting')
+      );
+      expect(unknown.map((line) => line.element)).toEqual([
+        'attributes["acme.support.plan"]',
+      ]);
     });
 
     it('writes the same lines as Markdown, by client, what needs a hand first', async () => {
       const { report, markdown } = await converted(fixture);
       const rows = markdown
         .split('\n')
-        .filter((row) => /^\| (needs-|unsupported|changed|mapped|dropped)/.test(row));
-      const count = report.realm.length + report.clients.flatMap((client) => client.lines).length;
+        .filter((row) =>
+          /^\| (needs-|unsupported|changed|mapped|dropped)/.test(row)
+        );
+      const count =
+        report.realm.length +
+        report.clients.flatMap((client) => client.lines).length;
       // One table of the statuses, then every line.
       expect(rows).toHaveLength(Object.keys(report.summary).length + count);
 
-      const orders = markdown.split('### ').find((part) => part.startsWith('`orders`')) ?? '';
+      const orders =
+        markdown.split('### ').find((part) => part.startsWith('`orders`')) ??
+        '';
       expect(orders).toContain('In `realm.json`.');
-      expect(orders.indexOf('| needs-operator |')).toBeLessThan(orders.indexOf('| mapped |'));
-      expect(markdown).toContain('([#409](https://github.com/qauth-labs/qauth/issues/409))');
+      expect(orders.indexOf('| needs-operator |')).toBeLessThan(
+        orders.indexOf('| mapped |')
+      );
+      expect(markdown).toContain(
+        '([#409](https://github.com/qauth-labs/qauth/issues/409))'
+      );
     });
   }
 );
@@ -708,7 +880,9 @@ describe('qauth migrate keycloak, on a partial export of the admin console', () 
   it('reports the missing users and the masked secrets', async () => {
     const { report, markdown, file } = await converted(PARTIAL);
     expect(report.source.export).toBe('partial');
-    expect(lineOf(report.realm, 'users')).toMatchObject({ status: 'needs-operator' });
+    expect(lineOf(report.realm, 'users')).toMatchObject({
+      status: 'needs-operator',
+    });
     expect(lineOf(report.realm, 'users').detail).toContain('kc.sh export');
     for (const line of [
       lineOf(reportOfClient(report, 'orders').lines, 'secret'),
@@ -718,16 +892,26 @@ describe('qauth migrate keycloak, on a partial export of the admin console', () 
       expect(line.status).toBe('needs-secret');
       expect(line.detail).toContain('The export masks it.');
     }
-    expect(markdown).toContain('It holds no users, and its secrets are masked.');
+    expect(markdown).toContain(
+      'It holds no users, and its secrets are masked.'
+    );
     expect(JSON.stringify(file)).not.toContain('**********');
   });
 
   it('says so on the terminal, and converts the same clients as the full export', async () => {
     const out = join(newDirectory(), 'out');
-    const run = await migrate([join(FIXTURES, PARTIAL), '--realm', 'acme', '--out', out]);
+    const run = await migrate([
+      join(FIXTURES, PARTIAL),
+      '--realm',
+      'acme',
+      '--out',
+      out,
+    ]);
     expect(run.stdout).toContain('partial');
     const full = await converted('keycloak-26.json');
-    expect(JSON.parse(readFileSync(join(out, 'realm.json'), 'utf8'))).toEqual(full.file);
+    expect(JSON.parse(readFileSync(join(out, 'realm.json'), 'utf8'))).toEqual(
+      full.file
+    );
   });
 });
 
@@ -736,7 +920,14 @@ describe('qauth migrate keycloak, the command', () => {
 
   it('exits 5 with --strict when something is unsupported or needs the operator, once it wrote the files', async () => {
     const out = newDirectory();
-    const run = await migrate([FULL, '--realm', 'acme', '--out', out, '--strict']);
+    const run = await migrate([
+      FULL,
+      '--realm',
+      'acme',
+      '--out',
+      out,
+      '--strict',
+    ]);
     expect(run.code).toBe(EXIT.incomplete);
     expect(readdirSync(out).sort()).toEqual(FILES);
   });
@@ -758,19 +949,29 @@ describe('qauth migrate keycloak, the command', () => {
       })
     );
     const out = join(newDirectory(), 'out');
-    const run = await migrate([path, '--realm', 'small', '--out', out, '--strict']);
+    const run = await migrate([
+      path,
+      '--realm',
+      'small',
+      '--out',
+      out,
+      '--strict',
+    ]);
     expect(run.code, run.stderr).toBe(EXIT.ok);
   });
 
-  it.each(FILES)('replaces no %s, and writes no file beside it', async (name) => {
-    const out = newDirectory();
-    writeFileSync(join(out, name), 'edited by hand');
-    const run = await migrate([FULL, '--realm', 'acme', '--out', out]);
-    expect(run.code).toBe(EXIT.error);
-    expect(run.stderr).toContain('is there already');
-    expect(readFileSync(join(out, name), 'utf8')).toBe('edited by hand');
-    expect(readdirSync(out)).toEqual([name]);
-  });
+  it.each(FILES)(
+    'replaces no %s, and writes no file beside it',
+    async (name) => {
+      const out = newDirectory();
+      writeFileSync(join(out, name), 'edited by hand');
+      const run = await migrate([FULL, '--realm', 'acme', '--out', out]);
+      expect(run.code).toBe(EXIT.error);
+      expect(run.stderr).toContain('is there already');
+      expect(readFileSync(join(out, name), 'utf8')).toBe('edited by hand');
+      expect(readdirSync(out)).toEqual([name]);
+    }
+  );
 
   it('lets nobody else read the users file, and says that it holds hashes', async () => {
     const out = join(newDirectory(), 'out');
@@ -786,7 +987,11 @@ describe('qauth migrate keycloak, the command', () => {
     const path = join(newDirectory(), 'export.json');
     writeFileSync(
       path,
-      JSON.stringify({ realm: 'small', clients: [], users: [{ username: 'jane' }] })
+      JSON.stringify({
+        realm: 'small',
+        clients: [],
+        users: [{ username: 'jane' }],
+      })
     );
     const out = join(newDirectory(), 'out');
     const run = await migrate([path, '--realm', 'small', '--out', out]);
@@ -798,15 +1003,28 @@ describe('qauth migrate keycloak, the command', () => {
   it('writes no id with --new-ids, and keeps the one in Keycloak as the source subject', async () => {
     const kept = await converted('keycloak-26.json');
     const { users, report } = await converted('keycloak-26.json', '--new-ids');
-    expect(users).toEqual(kept.users.map((user) => ({ ...user, id: undefined })));
+    expect(users).toEqual(
+      kept.users.map((user) => ({ ...user, id: undefined }))
+    );
     expect(users.filter((user) => 'id' in user)).toEqual([]);
-    expect(users.map((user) => user.source_subject)).toEqual(kept.users.map((user) => user.id));
-    expect(lineOf(report.realm, 'users')).toMatchObject({ status: 'changed', value: 2 });
+    expect(users.map((user) => user.source_subject)).toEqual(
+      kept.users.map((user) => user.id)
+    );
+    expect(lineOf(report.realm, 'users')).toMatchObject({
+      status: 'changed',
+      value: 2,
+    });
   });
 
   it('writes the padding of --keycloak-max-padding-length into each PBKDF2 hash', async () => {
-    const { users } = await converted('keycloak-26.json', '--keycloak-max-padding-length', '14');
-    expect(users.map(({ password_hash }) => password_hash?.split('$').slice(1, -2))).toEqual([
+    const { users } = await converted(
+      'keycloak-26.json',
+      '--keycloak-max-padding-length',
+      '14'
+    );
+    expect(
+      users.map(({ password_hash }) => password_hash?.split('$').slice(1, -2))
+    ).toEqual([
       ['argon2id', 'v=19', 'm=7168,t=5,p=1'],
       ['pbkdf2-sha256', 'i=27500,pad=14'],
     ]);
@@ -826,7 +1044,13 @@ describe('qauth migrate keycloak, the command', () => {
 
   it('names the realms of an export that does not hold the one asked for', async () => {
     for (const path of [FULL, join(FIXTURES, 'keycloak-25')]) {
-      const run = await migrate([path, '--realm', 'other', '--out', newDirectory()]);
+      const run = await migrate([
+        path,
+        '--realm',
+        'other',
+        '--out',
+        newDirectory(),
+      ]);
       expect(run.code).toBe(EXIT.error);
       expect(run.stderr).toContain('Its realms: ');
       expect(run.stderr).toContain('acme');
@@ -843,13 +1067,25 @@ describe('qauth migrate keycloak, the command', () => {
     };
     const cases: [path: string, message: string][] = [
       [join(directory, 'missing.json'), 'could not be read'],
-      [at('broken.json', '{"realm":"acme","smtpServer":{"password":"s3cret" x}}'), 'is not JSON'],
+      [
+        at(
+          'broken.json',
+          '{"realm":"acme","smtpServer":{"password":"s3cret" x}}'
+        ),
+        'is not JSON',
+      ],
       [at('other.json', '{"name":"acme"}'), 'holds no realm'],
       [
-        at('typed.json', '{"realm":"acme","clients":[{"clientId":"a","secret":{"s3cret":1}}]}'),
+        at(
+          'typed.json',
+          '{"realm":"acme","clients":[{"clientId":"a","secret":{"s3cret":1}}]}'
+        ),
         'clients.0.secret',
       ],
-      [join(FIXTURES, 'keycloak-25', 'acme-users-0.json'), 'give the directory of the export'],
+      [
+        join(FIXTURES, 'keycloak-25', 'acme-users-0.json'),
+        'give the directory of the export',
+      ],
     ];
     for (const [path, message] of cases) {
       const out = join(newDirectory(), 'out');

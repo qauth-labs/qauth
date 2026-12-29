@@ -1,6 +1,9 @@
 import { isIP } from 'node:net';
 
-import { REPOSITORY_NAMES, type RepositoryName } from '@qauth-labs/fastify-plugin-db';
+import {
+  REPOSITORY_NAMES,
+  type RepositoryName,
+} from '@qauth-labs/fastify-plugin-db';
 import {
   DEFAULT_INTERNAL_HOST,
   DEFAULT_INTERNAL_PORT,
@@ -26,7 +29,11 @@ import {
 } from './internal/route-manifest';
 import type { InternalTlsFiles } from './internal/tls-files';
 import { SERVER_JOBS } from './jobs';
-import { ROLE_PLUGINS, type RolePlugin, routeModulesFor } from './route-manifest';
+import {
+  ROLE_PLUGINS,
+  type RolePlugin,
+  routeModulesFor,
+} from './route-manifest';
 
 /**
  * SERVICE ROLES (ADR-019 Decisions 8 and 9, issue #495).
@@ -83,7 +90,9 @@ export function routeRolesProblem(
   processRoles: readonly ServiceRole[]
 ): string | undefined {
   const roles = route.config?.serviceRoles;
-  const method = Array.isArray(route.method) ? route.method.join(',') : String(route.method);
+  const method = Array.isArray(route.method)
+    ? route.method.join(',')
+    : String(route.method);
   if (
     Array.isArray(roles) &&
     roles.length > 0 &&
@@ -109,7 +118,9 @@ export interface ServiceRoleDefinition {
 }
 
 /** Every role, with what it brings beyond its routes and jobs. */
-export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleDefinition>> = {
+export const SERVICE_ROLE_DEFINITIONS: Readonly<
+  Record<ServiceRole, ServiceRoleDefinition>
+> = {
   web: {
     summary:
       'the browser-session endpoints: authorize, the ceremony pages, consents and wallet linking',
@@ -129,7 +140,11 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // carries the realm's logo (#693). The token endpoint reads the
     // realm-wide sign-outs (#1510) before it collects a device's approval.
     plugins: [],
-    repositories: ['realmSecrets', 'realmBrandLogos', 'realmSessionRevocations'],
+    repositories: [
+      'realmSecrets',
+      'realmBrandLogos',
+      'realmSessionRevocations',
+    ],
   },
   admin: {
     // The admin API's internal listener (#511): its token guard verifies with
@@ -265,19 +280,22 @@ export const CORE_REPOSITORIES: readonly RepositoryName[] = [
  * (`fastify.emailService`, #637), and the breach list's range lookup goes
  * through the egress client (`fastify.egress`, #635).
  */
-const PLUGIN_DEPENDENCIES: Readonly<Partial<Record<RolePlugin, readonly RolePlugin[]>>> = {
+const PLUGIN_DEPENDENCIES: Readonly<
+  Partial<Record<RolePlugin, readonly RolePlugin[]>>
+> = {
   jwt: ['dpop'],
   failureLadder: ['email'],
   breachedPasswords: ['egress'],
 };
 
 /** The repositories a plugin reads through `fastify.repositories`. */
-export const PLUGIN_REPOSITORIES: Readonly<Partial<Record<RolePlugin, readonly RepositoryName[]>>> =
-  {
-    // The session epochs (#642) come with the session service.
-    sessions: ['realms', 'sessions', 'userSessionEpochs'],
-    ssf: ['ssfStreams'],
-  };
+export const PLUGIN_REPOSITORIES: Readonly<
+  Partial<Record<RolePlugin, readonly RepositoryName[]>>
+> = {
+  // The session epochs (#642) come with the session service.
+  sessions: ['realms', 'sessions', 'userSessionEpochs'],
+  ssf: ['ssfStreams'],
+};
 
 /** Whether a process with `roles` holds the signer, and so the keys. */
 export function holdsSigner(roles: readonly ServiceRole[]): boolean {
@@ -368,7 +386,9 @@ export function servesAdminListener(
  * The plugins a process with `roles` registers beyond those every process
  * registers: what its routes call, what its roles bring, and what those need.
  */
-export function pluginsFor(roles: readonly ServiceRole[]): ReadonlySet<RolePlugin> {
+export function pluginsFor(
+  roles: readonly ServiceRole[]
+): ReadonlySet<RolePlugin> {
   const plugins = new Set<RolePlugin>();
   const add = (plugin: RolePlugin): void => {
     if (plugins.has(plugin)) return;
@@ -386,17 +406,23 @@ export function pluginsFor(roles: readonly ServiceRole[]): ReadonlySet<RolePlugi
  * database plugin takes. Any other repository is never built, and a read of
  * it throws.
  */
-export function repositoriesFor(roles: readonly ServiceRole[]): readonly RepositoryName[] {
+export function repositoriesFor(
+  roles: readonly ServiceRole[]
+): readonly RepositoryName[] {
   const used = new Set<RepositoryName>(CORE_REPOSITORIES);
-  for (const entry of routeModulesFor(roles)) entry.repositories.forEach((name) => used.add(name));
+  for (const entry of routeModulesFor(roles))
+    entry.repositories.forEach((name) => used.add(name));
   for (const plugin of pluginsFor(roles)) {
     (PLUGIN_REPOSITORIES[plugin] ?? []).forEach((name) => used.add(name));
   }
   for (const job of SERVER_JOBS) {
-    if (roles.includes(job.role)) job.repositories.forEach((name) => used.add(name));
+    if (roles.includes(job.role))
+      job.repositories.forEach((name) => used.add(name));
   }
   for (const role of roles) {
-    SERVICE_ROLE_DEFINITIONS[role].repositories.forEach((name) => used.add(name));
+    SERVICE_ROLE_DEFINITIONS[role].repositories.forEach((name) =>
+      used.add(name)
+    );
   }
   return REPOSITORY_NAMES.filter((name) => used.has(name));
 }
@@ -483,14 +509,17 @@ export type InternalListenerPlan =
  */
 export function internalListenerPlan(
   settings: ServiceRoleSettings,
-  modules: readonly InternalRouteModule[] = enabledInternalRouteModules(settings)
+  modules: readonly InternalRouteModule[] = enabledInternalRouteModules(
+    settings
+  )
 ): InternalListenerPlan {
   const roles = settings.SERVICE_ROLES;
   if (!servesInternalListener(roles, modules)) return { serves: false };
   const named = `SERVICE_ROLES=${describeServiceRoles(roles)}`;
   const host = settings.INTERNAL_HOST ?? DEFAULT_INTERNAL_HOST;
   const port = settings.INTERNAL_PORT ?? DEFAULT_INTERNAL_PORT;
-  const peerRoles = settings.INTERNAL_PEER_ROLES ?? new Map<string, InternalPeerRole>();
+  const peerRoles =
+    settings.INTERNAL_PEER_ROLES ?? new Map<string, InternalPeerRole>();
   const single = isSingleProcess(roles);
   const problems: ServiceRoleProblem[] = [];
   // A split process with the signer serves it there; any other serves only its metrics.
@@ -506,7 +535,9 @@ export function internalListenerPlan(
     message: `INTERNAL_PEER_ROLES is required: ${serving} over mutual TLS, and refuses every peer whose certificate it does not map to a role; map each peer's SAN to its role, and a metrics scraper's to metrics, such as ${peerRolesExample}${servesSigner ? '' : ', or set METRICS_ENABLED=false where no scraper reads this process'}`,
   });
 
-  const missing = INTERNAL_TLS_SETTINGS.filter((variable) => settings[variable] === undefined);
+  const missing = INTERNAL_TLS_SETTINGS.filter(
+    (variable) => settings[variable] === undefined
+  );
   let plainHttpPeerRole: InternalPeerRole | undefined;
   if (missing.length === 0) {
     if (peerRoles.size === 0) problems.push(peerRolesProblem());
@@ -584,7 +615,8 @@ export function signerServerSan(
   settings: Pick<ServiceRoleSettings, 'SIGNER_URL' | 'SIGNER_SAN'>
 ): string | undefined {
   if (settings.SIGNER_SAN !== undefined) return settings.SIGNER_SAN;
-  if (settings.SIGNER_URL === undefined || !URL.canParse(settings.SIGNER_URL)) return undefined;
+  if (settings.SIGNER_URL === undefined || !URL.canParse(settings.SIGNER_URL))
+    return undefined;
   const host = new URL(settings.SIGNER_URL).hostname;
   return 'san' in parsePeerSan(host) ? host : undefined;
 }
@@ -596,9 +628,16 @@ export function signerServerSan(
  * holds the signer, and on one whose settings {@link checkServiceRoles}
  * refuses for a missing one.
  */
-export function signerClientTlsFiles(settings: ServiceRoleSettings): InternalTlsFiles | undefined {
-  if (holdsSigner(settings.SERVICE_ROLES) || settings.SIGNER_URL === undefined) return undefined;
-  const { INTERNAL_TLS_CERT_PATH, INTERNAL_TLS_KEY_PATH, INTERNAL_TLS_CA_PATH } = settings;
+export function signerClientTlsFiles(
+  settings: ServiceRoleSettings
+): InternalTlsFiles | undefined {
+  if (holdsSigner(settings.SERVICE_ROLES) || settings.SIGNER_URL === undefined)
+    return undefined;
+  const {
+    INTERNAL_TLS_CERT_PATH,
+    INTERNAL_TLS_KEY_PATH,
+    INTERNAL_TLS_CA_PATH,
+  } = settings;
   if (
     INTERNAL_TLS_CERT_PATH === undefined ||
     INTERNAL_TLS_KEY_PATH === undefined ||
@@ -618,7 +657,12 @@ export function signerClientTlsFiles(settings: ServiceRoleSettings): InternalTls
  * signer has grants for. A process calls it as the one role its certificate
  * maps to.
  */
-const SIGNER_PEER_ROLES: readonly ServiceRole[] = ['web', 'api', 'delivery', 'admin'];
+const SIGNER_PEER_ROLES: readonly ServiceRole[] = [
+  'web',
+  'api',
+  'delivery',
+  'admin',
+];
 
 /**
  * Check a process's roles against its environment.

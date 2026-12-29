@@ -13,7 +13,15 @@ import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type { DbClient } from '../db';
 import { realms } from '../schema/core';
@@ -71,7 +79,10 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
   const pool = () => context().database.pool;
 
   async function realm(name: string): Promise<string> {
-    const [row] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    const [row] = await db()
+      .insert(realms)
+      .values({ name })
+      .returning({ id: realms.id });
     assert.isDefined(row);
     return row.id;
   }
@@ -84,13 +95,19 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
       {
         providerType: 'password',
         externalSub: address,
-        credentialData: { password_hash: '$argon2id$hash', email_verified: proved },
+        credentialData: {
+          password_hash: '$argon2id$hash',
+          email_verified: proved,
+        },
       }
     );
     return { id: user.id, address };
   }
 
-  async function client(realmId: string, developerId: string | null): Promise<string> {
+  async function client(
+    realmId: string,
+    developerId: string | null
+  ): Promise<string> {
     const { rows } = await pool().query<{ id: string }>(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris, developer_id)
        VALUES ($1, $2, 'h', 'App', '["https://app.example/cb"]', $3) RETURNING id::text AS id`,
@@ -149,7 +166,11 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
     return { app, owned };
   }
 
-  async function countOf(table: string, column: string, id: string): Promise<number> {
+  async function countOf(
+    table: string,
+    column: string,
+    id: string
+  ): Promise<number> {
     const { rows } = await pool().query<{ count: number }>(
       `SELECT count(*)::int AS count FROM ${table} WHERE ${column} = $1`,
       [id]
@@ -157,12 +178,18 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
     return rows[0]?.count ?? 0;
   }
 
-  async function inTransaction<T>(work: (tx: DbClient) => Promise<T>): Promise<T> {
+  async function inTransaction<T>(
+    work: (tx: DbClient) => Promise<T>
+  ): Promise<T> {
     return db().transaction(async (tx) => work(tx));
   }
 
   /** Lock, then end, in one transaction, as the hosted pages' adapter runs them: whether each did. */
-  async function end(realmId: string, id: string, address: string): Promise<[boolean, boolean]> {
+  async function end(
+    realmId: string,
+    id: string,
+    address: string
+  ): Promise<[boolean, boolean]> {
     const users = createUsersRepository(db());
     return inTransaction(async (tx) => {
       const locked = await users.lockUnclaimed(realmId, id, address, tx);
@@ -185,7 +212,10 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
     const { app, owned } = await holdings(realmId, squatter.id);
     await holdings(realmId, neighbour.id);
 
-    expect(await end(realmId, squatter.id, squatter.address)).toEqual([true, true]);
+    expect(await end(realmId, squatter.id, squatter.address)).toEqual([
+      true,
+      true,
+    ]);
 
     const users = createUsersRepository(db());
     expect(await users.findById(realmId, squatter.id)).toBeUndefined();
@@ -212,10 +242,22 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
     const unclaimed = await passwordAccount(realmId);
     const users = createUsersRepository(db());
 
-    expect(await end(realmId, proved.id, proved.address)).toEqual([false, false]);
-    expect(await end(realmId, unclaimed.id, `x${unclaimed.address}`)).toEqual([false, false]);
-    expect(await end(other, unclaimed.id, unclaimed.address)).toEqual([false, false]);
-    expect(await end(realmId, randomUUID(), unclaimed.address)).toEqual([false, false]);
+    expect(await end(realmId, proved.id, proved.address)).toEqual([
+      false,
+      false,
+    ]);
+    expect(await end(realmId, unclaimed.id, `x${unclaimed.address}`)).toEqual([
+      false,
+      false,
+    ]);
+    expect(await end(other, unclaimed.id, unclaimed.address)).toEqual([
+      false,
+      false,
+    ]);
+    expect(await end(realmId, randomUUID(), unclaimed.address)).toEqual([
+      false,
+      false,
+    ]);
     expect(await users.findById(realmId, proved.id)).toBeDefined();
     expect(await users.findById(realmId, unclaimed.id)).toBeDefined();
   });
@@ -226,7 +268,11 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
     const address = `${randomUUID()}@example.com`;
     const wallet = await users.create(
       { realmId },
-      { providerType: 'wallet', externalSub: `did:jwk:${randomUUID()}`, credentialData: {} }
+      {
+        providerType: 'wallet',
+        externalSub: `did:jwk:${randomUUID()}`,
+        credentialData: {},
+      }
     );
     const walletPassword = await pool().query<{ is_primary: boolean }>(
       `INSERT INTO user_credentials (realm_id, user_id, provider_type, external_sub, credential_data)
@@ -253,9 +299,13 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
       [realmId, defined(invited.rows[0]).id, invitedAddress]
     );
     expect(invitedPassword.rows[0]?.is_primary).toBe(false);
-    expect(await end(realmId, defined(invited.rows[0]).id, invitedAddress)).toEqual([false, false]);
+    expect(
+      await end(realmId, defined(invited.rows[0]).id, invitedAddress)
+    ).toEqual([false, false]);
     expect(await users.findById(realmId, wallet.id)).toBeDefined();
-    expect(await users.findById(realmId, defined(invited.rows[0]).id)).toBeDefined();
+    expect(
+      await users.findById(realmId, defined(invited.rows[0]).id)
+    ).toBeDefined();
   });
 
   it('never ends an account an operator verified, a disabled one, an admin’s, or one owning a service account’s client', async () => {
@@ -268,11 +318,19 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
         WHERE id = $1`,
       [attested.id, Date.now()]
     );
-    expect(await end(realmId, attested.id, attested.address)).toEqual([false, false]);
+    expect(await end(realmId, attested.id, attested.address)).toEqual([
+      false,
+      false,
+    ]);
 
     const disabled = await passwordAccount(realmId);
-    await pool().query('UPDATE users SET enabled = false WHERE id = $1', [disabled.id]);
-    expect(await end(realmId, disabled.id, disabled.address)).toEqual([false, false]);
+    await pool().query('UPDATE users SET enabled = false WHERE id = $1', [
+      disabled.id,
+    ]);
+    expect(await end(realmId, disabled.id, disabled.address)).toEqual([
+      false,
+      false,
+    ]);
 
     const admin = await passwordAccount(realmId);
     await createAdminGrantsRepository(db(), { catalog }).create({
@@ -294,7 +352,10 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
        VALUES ($1, $2, $3, 'machine')`,
       [realmId, defined(machine.rows[0]).id, bound]
     );
-    expect(await end(realmId, developer.id, developer.address)).toEqual([false, false]);
+    expect(await end(realmId, developer.id, developer.address)).toEqual([
+      false,
+      false,
+    ]);
 
     for (const kept of [attested, disabled, admin, developer]) {
       expect(await users.findById(realmId, kept.id)).toBeDefined();
@@ -358,7 +419,9 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
 
       // The credential is gone: the waiting update changes no row.
       await expect(verified).resolves.toMatchObject({ rowCount: 0 });
-      expect(await createUsersRepository(db()).findById(realmId, account.id)).toBeUndefined();
+      expect(
+        await createUsersRepository(db()).findById(realmId, account.id)
+      ).toBeUndefined();
     } finally {
       await locker.query('ROLLBACK').catch(() => undefined);
       locker.release();

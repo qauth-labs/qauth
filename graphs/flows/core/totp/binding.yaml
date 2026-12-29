@@ -100,7 +100,9 @@ states:
   recoveryAnswered: { url: '{client}/**' }
   proved: { url: '{client}/**' }
   owingRecoveryCodes:
-    { url: '{ceremonyApp}/ui/interaction/cmVjb3ZlcnktY29kZXMtbmV3LXNldC1pbnRlcmFjdGk' }
+    {
+      url: '{ceremonyApp}/ui/interaction/cmVjb3ZlcnktY29kZXMtbmV3LXNldC1pbnRlcmFjdGk',
+    }
 
 nodes:
   codePage: { role: main }
@@ -117,4 +119,5 @@ nodes:
       - fill: { role: textbox, name: Code, value: '{otp}' }
   recoveryButton:
     before:
-      - fill: { role: textbox, name: Recovery code, value: 'J8PW 4MTX K3VB S6HC' }
+      - fill:
+          { role: textbox, name: Recovery code, value: 'J8PW 4MTX K3VB S6HC' }

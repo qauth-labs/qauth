@@ -1,4 +1,13 @@
-import { Button, Card, Heading, Input, KeyValueList, Label, Link, Text } from '@qauth-labs/ui';
+import {
+  Button,
+  Card,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
@@ -15,8 +24,17 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
-import { type RoleDraft, RoleForm, rolePath, useRoleKind } from '../../components/roles-groups';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
+import {
+  type RoleDraft,
+  RoleForm,
+  rolePath,
+  useRoleKind,
+} from '../../components/roles-groups';
 import { usersHref } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
 import { loadRoles, type RolesView } from '../../server/roles-groups';
@@ -38,7 +56,11 @@ export const Route = createFileRoute('/_signed-in/roles')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
     return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.realm-roles.title')) }],
+      meta: [
+        {
+          title: pageTitle(translator, translator.t('admin.realm-roles.title')),
+        },
+      ],
     };
   },
   component: RolesPage,
@@ -50,7 +72,10 @@ function RolesPage() {
   const data = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="roles">
-      <section aria-labelledby="realm-roles-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="realm-roles-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="realm-roles-heading"
           heading={t('admin.realm-roles.heading')}
@@ -59,7 +84,10 @@ function RolesPage() {
         {data.kind === 'shown' ? (
           <RolesScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.realm-roles.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.realm-roles.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -70,11 +98,21 @@ type ShownRoles = Extract<RolesView, { readonly kind: 'shown' }>;
 
 type Editing =
   | { readonly kind: 'create'; readonly draft: RoleDraft }
-  | { readonly kind: 'review'; readonly draft: RoleDraft; readonly change: ProposedChange };
+  | {
+      readonly kind: 'review';
+      readonly draft: RoleDraft;
+      readonly change: ProposedChange;
+    };
 
 const NO_ROLE: RoleDraft = { name: '', description: '', clientId: '' };
 
-function RolesScreen({ data, view }: { readonly data: ShownRoles; readonly view: ConsoleView }) {
+function RolesScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownRoles;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const [editing, setEditing] = useState<Editing | null>(null);
   // The review takes the focus when it opens.
@@ -136,7 +174,9 @@ function RolesScreen({ data, view }: { readonly data: ShownRoles; readonly view:
           path: { realmId: data.realm.id },
           body: {
             name: draft.name,
-            ...(draft.description === '' ? {} : { description: draft.description }),
+            ...(draft.description === ''
+              ? {}
+              : { description: draft.description }),
             ...(draft.clientId === '' ? {} : { client_id: draft.clientId }),
           },
         },
@@ -159,7 +199,9 @@ function RolesScreen({ data, view }: { readonly data: ShownRoles; readonly view:
             heading={t('admin.realm-roles.create.review')}
             change={editing.change}
             csrf={view.csrf}
-            onCancel={() => setEditing({ kind: 'create', draft: editing.draft })}
+            onCancel={() =>
+              setEditing({ kind: 'create', draft: editing.draft })
+            }
             onDone={done}
           >
             <Text>{t('admin.realm-roles.create.effect')}</Text>
@@ -178,17 +220,28 @@ function RolesScreen({ data, view }: { readonly data: ShownRoles; readonly view:
       ) : null}
       {editing === null ? (
         <div>
-          <Button type="button" onClick={() => setEditing({ kind: 'create', draft: NO_ROLE })}>
+          <Button
+            type="button"
+            onClick={() => setEditing({ kind: 'create', draft: NO_ROLE })}
+          >
             {t('admin.realm-roles.create.open')}
           </Button>
         </div>
       ) : null}
-      {data.roles.length === 0 && !filtered && data.firstPage && data.nextCursor === null ? (
-        <section aria-labelledby="realm-roles-empty-heading" className="flex flex-col gap-2">
+      {data.roles.length === 0 &&
+      !filtered &&
+      data.firstPage &&
+      data.nextCursor === null ? (
+        <section
+          aria-labelledby="realm-roles-empty-heading"
+          className="flex flex-col gap-2"
+        >
           <Heading level={2} id="realm-roles-empty-heading">
             {t('admin.realm-roles.empty.heading')}
           </Heading>
-          <Text>{t('admin.realm-roles.empty.body', { realm: data.realm.name })}</Text>
+          <Text>
+            {t('admin.realm-roles.empty.body', { realm: data.realm.name })}
+          </Text>
         </section>
       ) : (
         <>
@@ -201,7 +254,13 @@ function RolesScreen({ data, view }: { readonly data: ShownRoles; readonly view:
 }
 
 /** The client filter: a `GET` form to this page, so the list it shows has an address. */
-function ClientFilter({ data, view }: { readonly data: ShownRoles; readonly view: ConsoleView }) {
+function ClientFilter({
+  data,
+  view,
+}: {
+  readonly data: ShownRoles;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const id = useId();
   return (
@@ -236,7 +295,9 @@ function ClientFilter({ data, view }: { readonly data: ShownRoles; readonly view
           {t('admin.realm-roles.filter.submit')}
         </Button>
         {data.clientId === null ? null : (
-          <Link href={usersHref(view, '/roles')}>{t('admin.realm-roles.filter.clear')}</Link>
+          <Link href={usersHref(view, '/roles')}>
+            {t('admin.realm-roles.filter.clear')}
+          </Link>
         )}
       </div>
     </form>
@@ -244,7 +305,13 @@ function ClientFilter({ data, view }: { readonly data: ShownRoles; readonly view
 }
 
 /** The roles of the page, each a card that links to the role's page. */
-function RoleList({ data, view }: { readonly data: ShownRoles; readonly view: ConsoleView }) {
+function RoleList({
+  data,
+  view,
+}: {
+  readonly data: ShownRoles;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const roleKind = useRoleKind();
@@ -274,7 +341,11 @@ function RoleList({ data, view }: { readonly data: ShownRoles; readonly view: Co
             return (
               <li key={role.id}>
                 <Card className="flex flex-col gap-3 p-4" data-role={role.id}>
-                  <Heading level={3} id={headingId} className="font-mono text-base break-all">
+                  <Heading
+                    level={3}
+                    id={headingId}
+                    className="font-mono text-base break-all"
+                  >
                     <a
                       href={usersHref(view, rolePath(role.id))}
                       className="text-primary-text underline underline-offset-4"
@@ -293,7 +364,9 @@ function RoleList({ data, view }: { readonly data: ShownRoles; readonly view: Co
                       {
                         key: 'description',
                         label: t('admin.realm-roles.field.description'),
-                        value: role.description ?? t('admin.realm-roles.description.none'),
+                        value:
+                          role.description ??
+                          t('admin.realm-roles.description.none'),
                       },
                       {
                         key: 'updated',
@@ -309,7 +382,10 @@ function RoleList({ data, view }: { readonly data: ShownRoles; readonly view: Co
         </ul>
       )}
       {next === null ? null : (
-        <a href={next} className="text-primary-text underline underline-offset-4">
+        <a
+          href={next}
+          className="text-primary-text underline underline-offset-4"
+        >
           {t('admin.administration.next-page')}
         </a>
       )}

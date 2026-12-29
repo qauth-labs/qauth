@@ -1,5 +1,9 @@
 import { DATABASE_PLUGIN_NAME } from '@qauth-labs/fastify-plugin-db';
-import { type Realm, realmPolicyRecord, type RealmsRepository } from '@qauth-labs/infra-db';
+import {
+  type Realm,
+  realmPolicyRecord,
+  type RealmsRepository,
+} from '@qauth-labs/infra-db';
 import {
   defaultsFromEnv,
   PolicySecretStoreUnavailableError,
@@ -9,7 +13,10 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createRealmSecretStoreOfRealms, realmPolicyPlugin } from './fastify-plugin-realm-policy';
+import {
+  createRealmSecretStoreOfRealms,
+  realmPolicyPlugin,
+} from './fastify-plugin-realm-policy';
 
 const SEEDS = defaultsFromEnv({ ACCESS_TOKEN_LIFESPAN: '600' });
 
@@ -39,7 +46,9 @@ function fakeDatabasePlugin() {
 }
 
 /** A realms repository, as far as the policy store reads it. */
-function fakeRealms(overrides: Partial<RealmsRepository> = {}): RealmsRepository {
+function fakeRealms(
+  overrides: Partial<RealmsRepository> = {}
+): RealmsRepository {
   return overrides as RealmsRepository;
 }
 
@@ -48,7 +57,10 @@ describe('realmPolicyPlugin', () => {
     const findById = vi.fn(async () => REALM);
     const app = Fastify();
     await app.register(fakeDatabasePlugin());
-    await app.register(realmPolicyPlugin, { seeds: SEEDS, realms: fakeRealms({ findById }) });
+    await app.register(realmPolicyPlugin, {
+      seeds: SEEDS,
+      realms: fakeRealms({ findById }),
+    });
     await app.ready();
 
     const snapshot = await app.policyStore.get('realm-1');
@@ -66,7 +78,10 @@ describe('realmPolicyPlugin', () => {
     const findById = vi.fn();
     const app = Fastify();
     await app.register(fakeDatabasePlugin());
-    await app.register(realmPolicyPlugin, { seeds: SEEDS, realms: fakeRealms({ findById }) });
+    await app.register(realmPolicyPlugin, {
+      seeds: SEEDS,
+      realms: fakeRealms({ findById }),
+    });
     await app.ready();
 
     expect(app.policyStore.ofRealm(REALM).version).toBe(5);
@@ -92,7 +107,10 @@ describe('realmPolicyPlugin', () => {
 
     await expect(
       (async () => {
-        await app.register(realmPolicyPlugin, { seeds: SEEDS, realms: fakeRealms() });
+        await app.register(realmPolicyPlugin, {
+          seeds: SEEDS,
+          realms: fakeRealms(),
+        });
         await app.ready();
       })()
     ).rejects.toThrow(DATABASE_PLUGIN_NAME);
@@ -102,7 +120,10 @@ describe('realmPolicyPlugin', () => {
   it('has no secret store unless given one, and then refuses every write of a secret', async () => {
     const app = Fastify();
     await app.register(fakeDatabasePlugin());
-    await app.register(realmPolicyPlugin, { seeds: SEEDS, realms: fakeRealms() });
+    await app.register(realmPolicyPlugin, {
+      seeds: SEEDS,
+      realms: fakeRealms(),
+    });
     await app.ready();
 
     expect(app.realmSecretStore).toBeNull();
@@ -118,11 +139,16 @@ describe('realmPolicyPlugin', () => {
 
   it('takes the secret store built over a repository and cipher, and decorates no reader of a value (#529)', async () => {
     const PASSWORD = 'the-smtp-password';
-    const rows = new Map<string, { ciphertext: string | null; keyId: string | null }>();
+    const rows = new Map<
+      string,
+      { ciphertext: string | null; keyId: string | null }
+    >();
     const repository = {
       find: vi.fn(async (realmId: string, name: string) => {
         const row = rows.get(`${realmId} ${name}`);
-        return row === undefined ? undefined : { realmId, name, updatedAt: 0, ...row };
+        return row === undefined
+          ? undefined
+          : { realmId, name, updatedAt: 0, ...row };
       }),
       write: vi.fn(
         async (
@@ -130,17 +156,24 @@ describe('realmPolicyPlugin', () => {
           name: string,
           value: { ciphertext: string; keyId: string } | null
         ) => {
-          rows.set(`${realmId} ${name}`, value ?? { ciphertext: null, keyId: null });
+          rows.set(
+            `${realmId} ${name}`,
+            value ?? { ciphertext: null, keyId: null }
+          );
         }
       ),
       insertIfAbsent: vi.fn(async () => true),
     };
     const cipher = {
-      encrypt: vi.fn(async () => `v1.kid-7.${'A'.repeat(16)}.${'B'.repeat(30)}`),
+      encrypt: vi.fn(
+        async () => `v1.kid-7.${'A'.repeat(16)}.${'B'.repeat(30)}`
+      ),
       decrypt: vi.fn(async () => PASSWORD),
     };
     const lockPolicyRecord = vi.fn(async () => realmPolicyRecord(REALM));
-    const writePolicies = vi.fn(async () => ({ ...REALM, policiesVersion: 6 }) as Realm);
+    const writePolicies = vi.fn(
+      async () => ({ ...REALM, policiesVersion: 6 }) as Realm
+    );
     const secrets = createRealmSecretStoreOfRealms({ repository, cipher });
     const app = Fastify();
     await app.register(fakeDatabasePlugin());
@@ -165,16 +198,26 @@ describe('realmPolicyPlugin', () => {
     expect(repository.write).toHaveBeenCalledWith(
       'realm-1',
       'mail.smtp.password',
-      { ciphertext: `v1.kid-7.${'A'.repeat(16)}.${'B'.repeat(30)}`, keyId: 'kid-7' },
+      {
+        ciphertext: `v1.kid-7.${'A'.repeat(16)}.${'B'.repeat(30)}`,
+        keyId: 'kid-7',
+      },
       expect.anything()
     );
     expect(JSON.stringify(writePolicies.mock.calls)).not.toContain(PASSWORD);
-    expect(await app.realmSecretStore?.isSet('realm-1', 'mail.smtp.password')).toBe(true);
+    expect(
+      await app.realmSecretStore?.isSet('realm-1', 'mail.smtp.password')
+    ).toBe(true);
     // A value is read only through the store the caller kept, for the mail
     // sender: the decorator any plugin can reach has no reader.
-    expect(Object.keys(app.realmSecretStore ?? {}).sort()).toEqual(['isSet', 'seed']);
+    expect(Object.keys(app.realmSecretStore ?? {}).sort()).toEqual([
+      'isSet',
+      'seed',
+    ]);
     expect(app.realmSecretStore).not.toHaveProperty('getForUse');
-    expect(await secrets.getForUse('realm-1', 'mail.smtp.password')).toBe(PASSWORD);
+    expect(await secrets.getForUse('realm-1', 'mail.smtp.password')).toBe(
+      PASSWORD
+    );
     await app.close();
   });
 });

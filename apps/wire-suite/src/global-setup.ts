@@ -27,7 +27,9 @@ export default async function setup(project: TestProject): Promise<void> {
   const config = readWireConfig();
   const run = globalThis as RunState;
   if (run[SIGN_UP] === undefined) {
-    console.log(`wire-suite: target ${config.baseUrl} (admin ${config.adminUrl})`);
+    console.log(
+      `wire-suite: target ${config.baseUrl} (admin ${config.adminUrl})`
+    );
     run[SIGN_UP] = signUpRunAccount().then(
       (user) => ({ user }),
       (error: unknown) => {

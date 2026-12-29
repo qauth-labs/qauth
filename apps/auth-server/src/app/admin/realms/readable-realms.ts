@@ -25,9 +25,11 @@ export function readableRealms(
 ): 'every' | readonly string[] {
   const named = new Set<string>();
   for (const grant of live) {
-    const reads = effectivePermissions(grantedPermissionIds(grant), scopes ?? [], registry).has(
-      REALM_READ_PERMISSION
-    );
+    const reads = effectivePermissions(
+      grantedPermissionIds(grant),
+      scopes ?? [],
+      registry
+    ).has(REALM_READ_PERMISSION);
     if (!reads) continue;
     const target = grant.grant.targetRealmId;
     if (target === null) {

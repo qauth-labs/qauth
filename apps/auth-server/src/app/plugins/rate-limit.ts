@@ -1,7 +1,11 @@
 import rateLimit, { type FastifyRateLimitStoreCtor } from '@fastify/rate-limit';
 import RedisStore from '@fastify/rate-limit/store/RedisStore.js';
 import { CACHE_PLUGIN_NAME } from '@qauth-labs/fastify-plugin-cache';
-import type { FastifyInstance, FastifyPluginOptions, RouteOptions } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginOptions,
+  RouteOptions,
+} from 'fastify';
 import fp from 'fastify-plugin';
 
 import { env } from '../../config/env';
@@ -24,7 +28,10 @@ interface RouteLimitOptions {
 }
 
 /** The name a route's requests are counted under: its method, unless it shares a count. */
-function countedMethod({ config, method }: RouteLimitOptions['routeInfo']): string {
+function countedMethod({
+  config,
+  method,
+}: RouteLimitOptions['routeInfo']): string {
   if (config?.countMethodsTogether === true) return 'ANY';
   // Fastify adds a HEAD route to each GET one, which runs the same handler.
   return method === 'HEAD' ? 'GET' : String(method);
@@ -36,7 +43,9 @@ function countedMethod({ config, method }: RouteLimitOptions['routeInfo']): stri
  * the `GET`, another for the `HEAD` that runs the same handler, and another
  * for the `POST` form of the same endpoint.
  */
-function routeCountingStore(redis: FastifyInstance['redis']): FastifyRateLimitStoreCtor {
+function routeCountingStore(
+  redis: FastifyInstance['redis']
+): FastifyRateLimitStoreCtor {
   return class extends RedisStore {
     constructor() {
       // Neither of the package's options for a caller past its limit is on.
@@ -62,7 +71,9 @@ function routeCountingStore(redis: FastifyInstance['redis']): FastifyRateLimitSt
 export const rateLimitPlugin = fp<FastifyPluginOptions>(
   async (fastify: FastifyInstance) => {
     if (!env.RATE_LIMIT_ENABLED) {
-      fastify.log.warn('Rate limiting is DISABLED via RATE_LIMIT_ENABLED=false');
+      fastify.log.warn(
+        'Rate limiting is DISABLED via RATE_LIMIT_ENABLED=false'
+      );
       return;
     }
 

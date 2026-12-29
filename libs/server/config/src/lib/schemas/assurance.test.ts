@@ -3,13 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { type AssuranceEnv, assuranceEnvSchema } from './assurance';
 
 function parse(raw?: string): AssuranceEnv['OID4VP_ISSUER_ASSURANCE'] {
-  return assuranceEnvSchema.parse(raw === undefined ? {} : { OID4VP_ISSUER_ASSURANCE: raw })
-    .OID4VP_ISSUER_ASSURANCE;
+  return assuranceEnvSchema.parse(
+    raw === undefined ? {} : { OID4VP_ISSUER_ASSURANCE: raw }
+  ).OID4VP_ISSUER_ASSURANCE;
 }
 
 function parseStyle(raw?: string): AssuranceEnv['ACR_VALUE_STYLE'] {
-  return assuranceEnvSchema.parse(raw === undefined ? {} : { ACR_VALUE_STYLE: raw })
-    .ACR_VALUE_STYLE;
+  return assuranceEnvSchema.parse(
+    raw === undefined ? {} : { ACR_VALUE_STYLE: raw }
+  ).ACR_VALUE_STYLE;
 }
 
 describe('assuranceEnvSchema (OID4VP_ISSUER_ASSURANCE — #237)', () => {
@@ -35,29 +37,44 @@ describe('assuranceEnvSchema (OID4VP_ISSUER_ASSURANCE — #237)', () => {
 
     expect(parsed).toEqual({
       master: { 'https://issuer.example': { level: 'high' } },
-      acme: { 'https://a.example': { level: 'substantial', credentialTypes: ['urn:pid'] } },
+      acme: {
+        'https://a.example': {
+          level: 'substantial',
+          credentialTypes: ['urn:pid'],
+        },
+      },
     });
   });
 
   it('does not canonicalize — that belongs to server-federation, applied to both sides', () => {
-    const parsed = parse('{"master":{"https://Issuer.EXAMPLE:443/":{"level":"high"}}}');
+    const parsed = parse(
+      '{"master":{"https://Issuer.EXAMPLE:443/":{"level":"high"}}}'
+    );
 
-    expect(Object.keys(parsed?.['master'] ?? {})).toEqual(['https://Issuer.EXAMPLE:443/']);
+    expect(Object.keys(parsed?.['master'] ?? {})).toEqual([
+      'https://Issuer.EXAMPLE:443/',
+    ]);
   });
 
   it('returns prototype-less maps at both levels', () => {
-    const parsed = parse('{"master":{"https://issuer.example":{"level":"high"}}}');
+    const parsed = parse(
+      '{"master":{"https://issuer.example":{"level":"high"}}}'
+    );
 
     expect(Object.getPrototypeOf(parsed)).toBeNull();
     expect(Object.getPrototypeOf(parsed?.['master'])).toBeNull();
   });
 
   it('freezes the parsed policy so nothing can widen it at run time', () => {
-    const parsed = parse('{"master":{"https://issuer.example":{"level":"high"}}}');
+    const parsed = parse(
+      '{"master":{"https://issuer.example":{"level":"high"}}}'
+    );
 
     expect(Object.isFrozen(parsed)).toBe(true);
     expect(Object.isFrozen(parsed?.['master'])).toBe(true);
-    expect(Object.isFrozen(parsed?.['master']?.['https://issuer.example'])).toBe(true);
+    expect(
+      Object.isFrozen(parsed?.['master']?.['https://issuer.example'])
+    ).toBe(true);
   });
 
   it.each([
@@ -66,10 +83,16 @@ describe('assuranceEnvSchema (OID4VP_ISSUER_ASSURANCE — #237)', () => {
     ['a JSON string', '"master"'],
     ['null', 'null'],
     ['an issuer map that is an array', '{"master":["https://issuer.example"]}'],
-    ['a bare level string instead of a statement', '{"master":{"https://issuer.example":"high"}}'],
+    [
+      'a bare level string instead of a statement',
+      '{"master":{"https://issuer.example":"high"}}',
+    ],
     ['a missing level', '{"master":{"https://issuer.example":{}}}'],
     ['a level of low', '{"master":{"https://issuer.example":{"level":"low"}}}'],
-    ['an unknown level', '{"master":{"https://issuer.example":{"level":"HIGH"}}}'],
+    [
+      'an unknown level',
+      '{"master":{"https://issuer.example":{"level":"HIGH"}}}',
+    ],
     ['an http issuer', '{"master":{"http://issuer.example":{"level":"high"}}}'],
     ['a non-URL issuer', '{"master":{"issuer.example":{"level":"high"}}}'],
     [
@@ -92,9 +115,18 @@ describe('assuranceEnvSchema (OID4VP_ISSUER_ASSURANCE — #237)', () => {
   });
 
   it.each([
-    ['a realm named __proto__', '{"__proto__":{"https://issuer.example":{"level":"high"}}}'],
-    ['a realm named constructor', '{"constructor":{"https://issuer.example":{"level":"high"}}}'],
-    ['an issuer key named __proto__', '{"master":{"__proto__":{"level":"high"}}}'],
+    [
+      'a realm named __proto__',
+      '{"__proto__":{"https://issuer.example":{"level":"high"}}}',
+    ],
+    [
+      'a realm named constructor',
+      '{"constructor":{"https://issuer.example":{"level":"high"}}}',
+    ],
+    [
+      'an issuer key named __proto__',
+      '{"master":{"__proto__":{"level":"high"}}}',
+    ],
   ])('rejects %s rather than dropping it silently', (_label, raw) => {
     expect(() => parse(raw)).toThrow();
   });
@@ -115,7 +147,12 @@ describe('assuranceEnvSchema (OID4VP_ISSUER_ASSURANCE — #237)', () => {
           '{"master":{"https://issuer.example":{"level":"high","requiresKeyStorage":"hardware"}}}'
         )
       ).toEqual({
-        master: { 'https://issuer.example': { level: 'high', requiresKeyStorage: 'hardware' } },
+        master: {
+          'https://issuer.example': {
+            level: 'high',
+            requiresKeyStorage: 'hardware',
+          },
+        },
       });
     });
 
@@ -142,7 +179,10 @@ describe('assuranceEnvSchema (OID4VP_ISSUER_ASSURANCE — #237)', () => {
         )
       ).toEqual({
         master: {
-          'https://issuer.example': { level: 'substantial', requiresKeyStorage: 'software' },
+          'https://issuer.example': {
+            level: 'substantial',
+            requiresKeyStorage: 'software',
+          },
         },
       });
     });
@@ -196,7 +236,9 @@ describe('assuranceEnvSchema (OID4VP_ISSUER_ASSURANCE — #237)', () => {
         credentialTypes: ['urn:pid'],
         requiresKeyStorage: 'hardware',
       });
-      expect(Object.isFrozen(parsed?.['master']?.['https://issuer.example'])).toBe(true);
+      expect(
+        Object.isFrozen(parsed?.['master']?.['https://issuer.example'])
+      ).toBe(true);
     });
 
     it.each([
@@ -231,7 +273,10 @@ describe('assuranceEnvSchema (OID4VP_ISSUER_ASSURANCE — #237)', () => {
 
   it('rejects a realm assuring more issuers than the cap allows', () => {
     const issuers = Object.fromEntries(
-      Array.from({ length: 65 }, (_, i) => [`https://issuer-${i}.example`, { level: 'high' }])
+      Array.from({ length: 65 }, (_, i) => [
+        `https://issuer-${i}.example`,
+        { level: 'high' },
+      ])
     );
 
     expect(() => parse(JSON.stringify({ master: issuers }))).toThrow();
@@ -258,7 +303,10 @@ describe('assuranceEnvSchema (ACR_VALUE_STYLE — #237)', () => {
     ['an unknown vocabulary', 'eidas-saml'],
     ['a free-text value', 'urn:acme:loa:high'],
     ['a differently-cased value', 'EIDAS-URI'],
-  ])('rejects %s — a free-text acr value could collide with a registered name', (_label, raw) => {
-    expect(() => parseStyle(raw)).toThrow();
-  });
+  ])(
+    'rejects %s — a free-text acr value could collide with a registered name',
+    (_label, raw) => {
+      expect(() => parseStyle(raw)).toThrow();
+    }
+  );
 });

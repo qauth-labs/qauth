@@ -1,7 +1,10 @@
 import { KEY_AAD_VERSION, type KeyAad } from '@qauth-labs/server-keys/custody';
 import { describe, expect, it } from 'vitest';
 
-import { ENCRYPTION_CONTEXT_KEYS, encryptionContextOf } from './encryption-context';
+import {
+  ENCRYPTION_CONTEXT_KEYS,
+  encryptionContextOf,
+} from './encryption-context';
 
 const AAD: KeyAad = {
   realmId: 'realm-a',
@@ -38,20 +41,39 @@ describe('encryptionContextOf', () => {
 
   it('adds the scope pair for a scoped key', () => {
     expect(
-      encryptionContextOf({ ...AAD, purpose: 'webhook_signing', scopeId: 'subscription-1' })
-    ).toMatchObject({ 'qauth:purpose': 'webhook_signing', 'qauth:scope-id': 'subscription-1' });
+      encryptionContextOf({
+        ...AAD,
+        purpose: 'webhook_signing',
+        scopeId: 'subscription-1',
+      })
+    ).toMatchObject({
+      'qauth:purpose': 'webhook_signing',
+      'qauth:scope-id': 'subscription-1',
+    });
   });
 
   it('copies only the associated-data fields of a wider object', () => {
-    const row = { ...AAD, ciphertext: 'not-for-kms', status: 'active' } as KeyAad;
+    const row = {
+      ...AAD,
+      ciphertext: 'not-for-kms',
+      status: 'active',
+    } as KeyAad;
 
     expect(Object.keys(encryptionContextOf(row))).toHaveLength(5);
   });
 
   it('refuses what the associated-data format refuses', () => {
-    expect(() => encryptionContextOf({ ...AAD, scopeId: '' })).toThrow(TypeError);
-    expect(() => encryptionContextOf({ ...AAD, realmId: '' })).toThrow(TypeError);
-    expect(() => encryptionContextOf({ ...AAD, kid: 'lone-\ud800' })).toThrow(TypeError);
-    expect(() => encryptionContextOf({ ...AAD, version: 2 })).toThrow(RangeError);
+    expect(() => encryptionContextOf({ ...AAD, scopeId: '' })).toThrow(
+      TypeError
+    );
+    expect(() => encryptionContextOf({ ...AAD, realmId: '' })).toThrow(
+      TypeError
+    );
+    expect(() => encryptionContextOf({ ...AAD, kid: 'lone-\ud800' })).toThrow(
+      TypeError
+    );
+    expect(() => encryptionContextOf({ ...AAD, version: 2 })).toThrow(
+      RangeError
+    );
   });
 });

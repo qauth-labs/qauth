@@ -53,12 +53,19 @@ export interface PasswordUpdateRepositories<Tx> {
     ): Promise<{ readonly id: string; readonly enabled: boolean } | undefined>;
   };
   readonly userRequiredActions: {
-    remove(realmId: string, userId: string, action: 'update_password', tx?: Tx): Promise<unknown>;
+    remove(
+      realmId: string,
+      userId: string,
+      action: 'update_password',
+      tx?: Tx
+    ): Promise<unknown>;
   };
 }
 
 /** One database transaction: `work` commits with it, and a throw rolls it back. */
-export type PasswordUpdateTransaction<Tx> = <T>(work: (tx: Tx) => Promise<T>) => Promise<T>;
+export type PasswordUpdateTransaction<Tx> = <T>(
+  work: (tx: Tx) => Promise<T>
+) => Promise<T>;
 
 /** What the update reads of the realm's password policy, and how it hashes. */
 export interface PasswordUpdatePolicy {
@@ -93,7 +100,10 @@ export interface PasswordUpdateHooks<Tx> {
    * new one replaces was read: a change of the password leaves its mark
    * before it commits, so either this sees it or the write finds another hash.
    */
-  signInStands(account: { readonly realmId: string; readonly userId: string }): Promise<boolean>;
+  signInStands(account: {
+    readonly realmId: string;
+    readonly userId: string;
+  }): Promise<boolean>;
   /** In the replacement's transaction: a throw rolls it back. */
   recorded(replaced: ReplacedPassword, tx: Tx): Promise<void>;
   /**
@@ -102,7 +112,9 @@ export interface PasswordUpdateHooks<Tx> {
    * account's other sign-ins in progress, absent when it could leave none or
    * took the place of one that ends this sign-in too.
    */
-  committed(replaced: ReplacedPassword): Promise<{ readonly endedBefore?: number }>;
+  committed(
+    replaced: ReplacedPassword
+  ): Promise<{ readonly endedBefore?: number }>;
 }
 
 /**
@@ -141,15 +153,31 @@ export function createRepositoryPasswordUpdates<Tx>(
         PASSWORD_PROVIDER_TYPE,
         identifier
       );
-      if (credential === undefined || credential.userId !== userId) return false;
-      const data = passwordCredentialDataSchema.safeParse(credential.credentialData);
+      if (credential === undefined || credential.userId !== userId)
+        return false;
+      const data = passwordCredentialDataSchema.safeParse(
+        credential.credentialData
+      );
       if (!data.success) {
         // Never the data itself: it holds the hash.
-        throw new Error('malformed credential_data on the password credential to replace');
+        throw new Error(
+          'malformed credential_data on the password credential to replace'
+        );
       }
-      return policy.verify(data.data.password_hash, presentedPasswordFor(data.data, password));
+      return policy.verify(
+        data.data.password_hash,
+        presentedPasswordFor(data.data, password)
+      );
     },
-    async replace({ realmId, clientId, userId, identifier, password, normalization, startedAt }) {
+    async replace({
+      realmId,
+      clientId,
+      userId,
+      identifier,
+      password,
+      normalization,
+      startedAt,
+    }) {
       const before = await stores.userCredentials.findByRealmProviderSub(
         realmId,
         PASSWORD_PROVIDER_TYPE,
@@ -158,47 +186,75 @@ export function createRepositoryPasswordUpdates<Tx>(
       if (before === undefined || before.userId !== userId) {
         return { kind: 'refused', reason: 'subject_mismatch' };
       }
-      const held = passwordCredentialDataSchema.safeParse(before.credentialData);
+      const held = passwordCredentialDataSchema.safeParse(
+        before.credentialData
+      );
       if (!held.success) {
         // Never the data itself: it holds the old hash.
-        throw new Error('malformed credential_data on the password credential to replace');
+        throw new Error(
+          'malformed credential_data on the password credential to replace'
+        );
       }
       if (!(await hooks.signInStands({ realmId, userId }))) {
         return { kind: 'refused', reason: 'reset_since' };
       }
       const passwordHash = await policy.hash(password);
-      const replaced: ReplacedPassword = Object.freeze({ realmId, clientId, userId, startedAt });
-      const outcome = await transaction(async (tx): Promise<PasswordReplacement> => {
-        const credential = await stores.userCredentials.findByRealmProviderSub(
-          realmId,
-          PASSWORD_PROVIDER_TYPE,
-          identifier,
-          tx
-        );
-        if (credential === undefined || credential.userId !== userId) {
-          return { kind: 'refused', reason: 'subject_mismatch' };
-        }
-        const user = await stores.users.findById(realmId, userId, tx);
-        if (user === undefined) return { kind: 'refused', reason: 'subject_mismatch' };
-        if (!user.enabled) return { kind: 'refused', reason: 'account_disabled' };
-        const data = passwordCredentialDataSchema.safeParse(credential.credentialData);
-        if (!data.success) {
-          // Never the data itself: it holds the old hash.
-          throw new Error('malformed credential_data on the password credential to replace');
-        }
-        const updated = await stores.userCredentials.updatePassword(
-          realmId,
-          credential.id,
-          buildPasswordCredentialData(passwordHash, data.data.email_verified, normalization),
-          tx,
-          { expectedPasswordHash: held.data.password_hash }
-        );
-        if (updated === undefined) return { kind: 'refused', reason: 'reset_since' };
-        await stores.userRequiredActions.remove(realmId, userId, 'update_password', tx);
-        await stores.users.endSetupLink(realmId, userId, tx);
-        await hooks.recorded(replaced, tx);
-        return { kind: 'replaced' };
+      const replaced: ReplacedPassword = Object.freeze({
+        realmId,
+        clientId,
+        userId,
+        startedAt,
       });
+      const outcome = await transaction(
+        async (tx): Promise<PasswordReplacement> => {
+          const credential =
+            await stores.userCredentials.findByRealmProviderSub(
+              realmId,
+              PASSWORD_PROVIDER_TYPE,
+              identifier,
+              tx
+            );
+          if (credential === undefined || credential.userId !== userId) {
+            return { kind: 'refused', reason: 'subject_mismatch' };
+          }
+          const user = await stores.users.findById(realmId, userId, tx);
+          if (user === undefined)
+            return { kind: 'refused', reason: 'subject_mismatch' };
+          if (!user.enabled)
+            return { kind: 'refused', reason: 'account_disabled' };
+          const data = passwordCredentialDataSchema.safeParse(
+            credential.credentialData
+          );
+          if (!data.success) {
+            // Never the data itself: it holds the old hash.
+            throw new Error(
+              'malformed credential_data on the password credential to replace'
+            );
+          }
+          const updated = await stores.userCredentials.updatePassword(
+            realmId,
+            credential.id,
+            buildPasswordCredentialData(
+              passwordHash,
+              data.data.email_verified,
+              normalization
+            ),
+            tx,
+            { expectedPasswordHash: held.data.password_hash }
+          );
+          if (updated === undefined)
+            return { kind: 'refused', reason: 'reset_since' };
+          await stores.userRequiredActions.remove(
+            realmId,
+            userId,
+            'update_password',
+            tx
+          );
+          await stores.users.endSetupLink(realmId, userId, tx);
+          await hooks.recorded(replaced, tx);
+          return { kind: 'replaced' };
+        }
+      );
       if (outcome.kind !== 'replaced') return outcome;
       return { kind: 'replaced', ...(await hooks.committed(replaced)) };
     },

@@ -19,27 +19,40 @@ describe('a DPoP key', () => {
     for (const algorithm of ['ES256', 'EdDSA'] as const) {
       const key = await generateDpopKey(algorithm);
       expect(key.publicJwk).not.toHaveProperty('d');
-      expect(Object.keys(key).sort()).toEqual(['algorithm', 'publicJwk', 'thumbprint']);
-      expect(JSON.stringify(key) + inspect(key, { depth: 10, showHidden: true })).not.toMatch(
-        /"d"|\bd:/
-      );
+      expect(Object.keys(key).sort()).toEqual([
+        'algorithm',
+        'publicJwk',
+        'thumbprint',
+      ]);
+      expect(
+        JSON.stringify(key) + inspect(key, { depth: 10, showHidden: true })
+      ).not.toMatch(/"d"|\bd:/);
       expect(isDpopKey(key)).toBe(true);
     }
-    expect(isDpopKey({ algorithm: 'ES256', publicJwk: {}, thumbprint: 'x' })).toBe(false);
+    expect(
+      isDpopKey({ algorithm: 'ES256', publicJwk: {}, thumbprint: 'x' })
+    ).toBe(false);
   });
 
   it('imports a private JWK, checking that its public members are its own', async () => {
-    const { privateKey } = await generateKeyPair('ES256', { extractable: true });
+    const { privateKey } = await generateKeyPair('ES256', {
+      extractable: true,
+    });
     const jwk = await exportJWK(privateKey);
     const key = await importDpopKey(jwk, 'ES256');
-    expect(key.publicJwk).toEqual({ kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y });
+    expect(key.publicJwk).toEqual({
+      kty: 'EC',
+      crv: 'P-256',
+      x: jwk.x,
+      y: jwk.y,
+    });
 
     const other = await exportJWK(
       (await generateKeyPair('ES256', { extractable: true })).privateKey
     );
-    await expect(importDpopKey({ ...jwk, x: other.x, y: other.y }, 'ES256')).rejects.toBeInstanceOf(
-      AdminConfigurationError
-    );
+    await expect(
+      importDpopKey({ ...jwk, x: other.x, y: other.y }, 'ES256')
+    ).rejects.toBeInstanceOf(AdminConfigurationError);
     const publicOnly = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
     await expect(importDpopKey(publicOnly, 'ES256')).rejects.toMatchObject({
       code: 'invalid_config',
@@ -64,21 +77,35 @@ describe('a DPoP proof', () => {
       accessToken: 'access-token-1',
       nonce: 'nonce-1',
     });
-    const { payload, protectedHeader } = await jwtVerify(proof, EmbeddedJWK, { typ: 'dpop+jwt' });
-    expect(protectedHeader).toEqual({ typ: 'dpop+jwt', alg: 'ES256', jwk: key.publicJwk });
+    const { payload, protectedHeader } = await jwtVerify(proof, EmbeddedJWK, {
+      typ: 'dpop+jwt',
+    });
+    expect(protectedHeader).toEqual({
+      typ: 'dpop+jwt',
+      alg: 'ES256',
+      jwk: key.publicJwk,
+    });
     expect(payload).toMatchObject({
       htm: 'GET',
       htu: 'https://admin.example.com/admin/v1-rc.0/realms/r/realms',
       ath: createHash('sha256').update('access-token-1').digest('base64url'),
       nonce: 'nonce-1',
     });
-    expect(Math.abs((payload.iat as number) - Date.now() / 1000)).toBeLessThan(5);
+    expect(Math.abs((payload.iat as number) - Date.now() / 1000)).toBeLessThan(
+      5
+    );
   });
 
   it('has a fresh jti each time', async () => {
     const key = await generateDpopKey('EdDSA');
-    const request = { method: 'POST', url: 'https://auth.example.com/oauth/token' };
-    const [first, second] = await Promise.all([dpopProof(key, request), dpopProof(key, request)]);
+    const request = {
+      method: 'POST',
+      url: 'https://auth.example.com/oauth/token',
+    };
+    const [first, second] = await Promise.all([
+      dpopProof(key, request),
+      dpopProof(key, request),
+    ]);
     expect(decodeJwt(first).jti).not.toBe(decodeJwt(second).jti);
     expect(decodeProtectedHeader(first).alg).toBe('EdDSA');
   });

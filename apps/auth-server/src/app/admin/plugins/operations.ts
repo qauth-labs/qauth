@@ -72,11 +72,16 @@ function loadPluginState(
   operationId: string,
   linesOf: (state: PluginApprovalState, body: unknown) => PluginChangeLines
 ) {
-  return async (request: FastifyRequest, input: ClassifyInput): Promise<PluginApprovalState> => {
+  return async (
+    request: FastifyRequest,
+    input: ClassifyInput
+  ): Promise<PluginApprovalState> => {
     // Not through the pipeline module, which imports the registry.
     const caller = request.adminPipeline?.authority;
     if (caller === undefined) {
-      throw new Error(`${operationId} reads its plugin only behind the admin pipeline`);
+      throw new Error(
+        `${operationId} reads its plugin only behind the admin pipeline`
+      );
     }
     const name = pluginOf(input);
     const plugin = request.server.authMethodPluginDescriptions.find(name);
@@ -113,7 +118,9 @@ function renderFrom(
   return (request: RenderInput): RenderedOperation => {
     const state = request.state as PluginApprovalState | undefined;
     if (state === undefined) {
-      throw new Error(`${title} is shown against the state it was filed against`);
+      throw new Error(
+        `${title} is shown against the state it was filed against`
+      );
     }
     return {
       title: `${title} ${pluginOf(request)} ${end}`,
@@ -130,63 +137,79 @@ function renderDisable(request: RenderInput): RenderedOperation {
   const { version } = (request.body ?? {}) as { version?: unknown };
   return {
     title: `Disable the sign-in plugin ${pluginOf(request)} in the realm`,
-    fields: [{ label: 'acts on the state of version', value: JSON.stringify(version) ?? 'null' }],
+    fields: [
+      {
+        label: 'acts on the state of version',
+        value: JSON.stringify(version) ?? 'null',
+      },
+    ],
   };
 }
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const PLUGIN_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: PLUGIN_OPERATION_IDS.list,
-    class: 'read',
-    effects: [],
-    permissions: ['plugins.read'],
-    description:
-      "List the AuthMethod plugins installed in the deployment, with the realm's state of each: on or off, its config, and which secret members hold a value.",
-  },
-  {
-    id: PLUGIN_OPERATION_IDS.get,
-    class: 'read',
-    effects: [],
-    permissions: ['plugins.read'],
-    description:
-      "Read one installed AuthMethod plugin with the realm's state of it; secret members show only whether they hold a value, and a state another package or type wrote says so.",
-  },
-  {
-    id: PLUGIN_OPERATION_IDS.update,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['plugins.security'],
-    description:
-      "Replace an AuthMethod plugin's configuration in a realm, set or clear its secret members, checked against the plugin's config schema, and record the installed package and type it is written for; it never changes plugin code.",
-    loadState: loadPluginState(PLUGIN_OPERATION_IDS.update, pluginUpdateLines),
-    stateVersion: pluginStateVersion,
-    render: renderFrom(
-      'Replace the configuration of the sign-in plugin',
-      'in the realm',
-      pluginUpdateLines
-    ),
-    // Each secret member, by its path, as `{ sealed }` (or `null` to clear it).
-    secretMembers: ['/secrets/*'],
-  },
-  {
-    id: PLUGIN_OPERATION_IDS.enable,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['plugins.security'],
-    description:
-      "Enable an AuthMethod plugin in a realm, so its sign-in routes answer there; its configuration must pass the plugin's config schema and have been written for the installed package and type, and the request names the version of the state it enables.",
-    loadState: loadPluginState(PLUGIN_OPERATION_IDS.enable, pluginEnableLines),
-    stateVersion: pluginStateVersion,
-    render: renderFrom('Enable the sign-in plugin', 'in the realm', pluginEnableLines),
-  },
-  {
-    id: PLUGIN_OPERATION_IDS.disable,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['plugins.security'],
-    description:
-      'Disable an AuthMethod plugin in a realm: its sign-in routes answer 404 there, and its configuration is kept; the request names the version of the state it disables.',
-    render: renderDisable,
-  },
-]);
+export const PLUGIN_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: PLUGIN_OPERATION_IDS.list,
+      class: 'read',
+      effects: [],
+      permissions: ['plugins.read'],
+      description:
+        "List the AuthMethod plugins installed in the deployment, with the realm's state of each: on or off, its config, and which secret members hold a value.",
+    },
+    {
+      id: PLUGIN_OPERATION_IDS.get,
+      class: 'read',
+      effects: [],
+      permissions: ['plugins.read'],
+      description:
+        "Read one installed AuthMethod plugin with the realm's state of it; secret members show only whether they hold a value, and a state another package or type wrote says so.",
+    },
+    {
+      id: PLUGIN_OPERATION_IDS.update,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['plugins.security'],
+      description:
+        "Replace an AuthMethod plugin's configuration in a realm, set or clear its secret members, checked against the plugin's config schema, and record the installed package and type it is written for; it never changes plugin code.",
+      loadState: loadPluginState(
+        PLUGIN_OPERATION_IDS.update,
+        pluginUpdateLines
+      ),
+      stateVersion: pluginStateVersion,
+      render: renderFrom(
+        'Replace the configuration of the sign-in plugin',
+        'in the realm',
+        pluginUpdateLines
+      ),
+      // Each secret member, by its path, as `{ sealed }` (or `null` to clear it).
+      secretMembers: ['/secrets/*'],
+    },
+    {
+      id: PLUGIN_OPERATION_IDS.enable,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['plugins.security'],
+      description:
+        "Enable an AuthMethod plugin in a realm, so its sign-in routes answer there; its configuration must pass the plugin's config schema and have been written for the installed package and type, and the request names the version of the state it enables.",
+      loadState: loadPluginState(
+        PLUGIN_OPERATION_IDS.enable,
+        pluginEnableLines
+      ),
+      stateVersion: pluginStateVersion,
+      render: renderFrom(
+        'Enable the sign-in plugin',
+        'in the realm',
+        pluginEnableLines
+      ),
+    },
+    {
+      id: PLUGIN_OPERATION_IDS.disable,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['plugins.security'],
+      description:
+        'Disable an AuthMethod plugin in a realm: its sign-in routes answer 404 there, and its configuration is kept; the request names the version of the state it disables.',
+      render: renderDisable,
+    },
+  ]);

@@ -5,10 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 
 import errorHandler from '../plugins/error-handler';
-import { checkAdminActChain, listAdminAccess, registerAdminActChainAudit } from './admin-access';
+import {
+  checkAdminActChain,
+  listAdminAccess,
+  registerAdminActChainAudit,
+} from './admin-access';
 import { isAdminActChain } from './admin-act-chain';
 
-const REALM = { id: '0192a000-0000-7000-8000-0000000000aa', isOperator: false, enabled: true };
+const REALM = {
+  id: '0192a000-0000-7000-8000-0000000000aa',
+  isOperator: false,
+  enabled: true,
+};
 const OPERATOR = {
   id: '0192a000-0000-7000-8000-0000000000ff',
   issuer: 'https://operator.example.test',
@@ -49,15 +57,23 @@ function grant(builtInRole: string, targetRealmId: string | null = REALM.id) {
   };
 }
 
-const findLive = vi.fn(async (..._args: unknown[]) => SESSION as typeof SESSION | undefined);
-const findByJti = vi.fn(async (..._args: unknown[]) => SESSION as typeof SESSION | undefined);
-const findRealm = vi.fn(async (id: string) => (id === OPERATOR.id ? OPERATOR : undefined));
+const findLive = vi.fn(
+  async (..._args: unknown[]) => SESSION as typeof SESSION | undefined
+);
+const findByJti = vi.fn(
+  async (..._args: unknown[]) => SESSION as typeof SESSION | undefined
+);
+const findRealm = vi.fn(async (id: string) =>
+  id === OPERATOR.id ? OPERATOR : undefined
+);
 const findUser = vi.fn(async (_realmId: string, id: string) =>
   id === ADMIN_ID
     ? { id, realmId: OPERATOR.id, enabled: true, notValidBefore: null }
     : (undefined as never)
 );
-const listLive = vi.fn(async (..._args: unknown[]) => [grant('security-admin')]);
+const listLive = vi.fn(async (..._args: unknown[]) => [
+  grant('security-admin'),
+]);
 /** The admin's client, in the admin's realm (#1111): never suspended unless a case says so. */
 const findClient = vi.fn(async (realmId: string, clientId: string) =>
   realmId === OPERATOR.id && clientId === CLIENT_ID
@@ -94,7 +110,8 @@ async function boot(): Promise<FastifyInstance> {
     adminAuditLog: { appendActChainCall },
   } as never);
   instance.decorate('db', {
-    transaction: async (run: (tx: unknown) => Promise<unknown>) => run({ the: 'audit tx' }),
+    transaction: async (run: (tx: unknown) => Promise<unknown>) =>
+      run({ the: 'audit tx' }),
   } as never);
   instance.decorateRequest('realm', null);
   instance.decorateRequest('jwtPayload', undefined);
@@ -142,7 +159,9 @@ function call(
 
 /** The outcomes of the audit rows written, in order. */
 function auditedOutcomes(): string[] {
-  return appendActChainCall.mock.calls.map((args) => (args[1] as { outcome: string }).outcome);
+  return appendActChainCall.mock.calls.map(
+    (args) => (args[1] as { outcome: string }).outcome
+  );
 }
 
 beforeEach(async () => {
@@ -168,11 +187,16 @@ afterEach(async () => {
 describe('isAdminActChain (#523)', () => {
   it("tells an admin's act chain from an agent's", () => {
     expect(isAdminActChain(ACT)).toBe(true);
-    expect(isAdminActChain({ sub: 'agent', act: { sub: ADMIN_ID, iss: OPERATOR.issuer } })).toBe(
-      true
-    );
+    expect(
+      isAdminActChain({
+        sub: 'agent',
+        act: { sub: ADMIN_ID, iss: OPERATOR.issuer },
+      })
+    ).toBe(true);
     expect(isAdminActChain({ sub: 'agent' })).toBe(false);
-    expect(isAdminActChain({ sub: 'agent', act: { sub: 'earlier-agent' } })).toBe(false);
+    expect(
+      isAdminActChain({ sub: 'agent', act: { sub: 'earlier-agent' } })
+    ).toBe(false);
     expect(isAdminActChain(undefined)).toBe(false);
     expect(isAdminActChain(null)).toBe(false);
   });
@@ -180,7 +204,9 @@ describe('isAdminActChain (#523)', () => {
 
 describe("checkAdminActChain: an admin's act-chain token on the account API (#523)", () => {
   it('admits a live token and writes the audit row of the call, with the full act chain', async () => {
-    const response = await call('/audited', claims(), undefined, { 'x-request-id': 'trace-1' });
+    const response = await call('/audited', claims(), undefined, {
+      'x-request-id': 'trace-1',
+    });
     expect(response.statusCode).toBe(200);
     expect(findLive).toHaveBeenCalledWith(REALM.id, JTI, expect.any(Number));
     expect(listLive).toHaveBeenCalledWith(OPERATOR.id, ADMIN_ID);
@@ -202,11 +228,18 @@ describe("checkAdminActChain: an admin's act-chain token on the account API (#52
   it.each([
     ['longer than its column', 'x'.repeat(129)],
     ['with a character outside printable ASCII', 'trace id'],
-  ])('audits a call whose X-Request-Id is %s, with no trace id', async (_case, requestId) => {
-    const response = await call('/audited', claims(), undefined, { 'x-request-id': requestId });
-    expect(response.statusCode).toBe(200);
-    expect(appendActChainCall.mock.calls[0]?.[1]).toMatchObject({ traceId: null });
-  });
+  ])(
+    'audits a call whose X-Request-Id is %s, with no trace id',
+    async (_case, requestId) => {
+      const response = await call('/audited', claims(), undefined, {
+        'x-request-id': requestId,
+      });
+      expect(response.statusCode).toBe(200);
+      expect(appendActChainCall.mock.calls[0]?.[1]).toMatchObject({
+        traceId: null,
+      });
+    }
+  );
 
   it('records a refused and a failed call with their outcome', async () => {
     expect((await call('/audited', claims(), 404)).statusCode).toBe(404);
@@ -235,7 +268,9 @@ describe("checkAdminActChain: an admin's act-chain token on the account API (#52
     findByJti.mockResolvedValueOnce(undefined);
     const response = await call('/audited', claims());
     expect(response.statusCode).toBe(401);
-    expect(response.headers['www-authenticate']).toContain('error="invalid_token"');
+    expect(response.headers['www-authenticate']).toContain(
+      'error="invalid_token"'
+    );
     expect(appendActChainCall).not.toHaveBeenCalled();
   });
 
@@ -248,7 +283,10 @@ describe("checkAdminActChain: an admin's act-chain token on the account API (#52
       "the admin's grant no longer holds the permission",
       () => listLive.mockResolvedValueOnce([grant('editor')]),
     ],
-    ['the admin holds no grant any more', () => listLive.mockResolvedValueOnce([])],
+    [
+      'the admin holds no grant any more',
+      () => listLive.mockResolvedValueOnce([]),
+    ],
     [
       "the admin's grant is on another realm",
       () =>
@@ -282,17 +320,22 @@ describe("checkAdminActChain: an admin's act-chain token on the account API (#52
       "the realm no longer holds the admin's client",
       () => findClient.mockResolvedValueOnce(undefined as never),
     ],
-  ])('refuses it with 401 when %s, and audits the refused call', async (_case, arrange) => {
-    arrange();
-    const response = await call('/audited', claims());
-    expect(response.statusCode).toBe(401);
-    expect(response.headers['www-authenticate']).toContain('error="invalid_token"');
-    expect(auditedOutcomes()).toEqual(['denied']);
-    expect(appendActChainCall.mock.calls[0]?.[1]).toMatchObject({
-      tokenJti: JTI,
-      actorId: ADMIN_ID,
-    });
-  });
+  ])(
+    'refuses it with 401 when %s, and audits the refused call',
+    async (_case, arrange) => {
+      arrange();
+      const response = await call('/audited', claims());
+      expect(response.statusCode).toBe(401);
+      expect(response.headers['www-authenticate']).toContain(
+        'error="invalid_token"'
+      );
+      expect(auditedOutcomes()).toEqual(['denied']);
+      expect(appendActChainCall.mock.calls[0]?.[1]).toMatchObject({
+        tokenJti: JTI,
+        actorId: ADMIN_ID,
+      });
+    }
+  );
 
   it('admits a grant on every realm of an operator-realm admin', async () => {
     listLive.mockResolvedValueOnce([grant('security-admin', null)]);
@@ -301,28 +344,46 @@ describe("checkAdminActChain: an admin's act-chain token on the account API (#52
 
   it.each([
     ['another user', { sub: '0192a000-0000-7000-8000-000000000099' }],
-    ['another admin', { act: { ...ACT, sub: '0192a000-0000-7000-8000-000000000098' } }],
-    ['another client', { clientId: 'other-client', act: { ...ACT, client_id: 'other-client' } }],
+    [
+      'another admin',
+      { act: { ...ACT, sub: '0192a000-0000-7000-8000-000000000098' } },
+    ],
+    [
+      'another client',
+      { clientId: 'other-client', act: { ...ACT, client_id: 'other-client' } },
+    ],
     ['a nested actor', { act: { ...ACT, act: { sub: 'agent' } } }],
     ['no token id', { jti: undefined }],
-  ])('refuses a token that names %s than its row, and audits nothing', async (_case, overrides) => {
-    const response = await call('/audited', claims(overrides as Partial<JWTPayload>));
-    expect(response.statusCode).toBe(401);
-    expect(appendActChainCall).not.toHaveBeenCalled();
-  });
+  ])(
+    'refuses a token that names %s than its row, and audits nothing',
+    async (_case, overrides) => {
+      const response = await call(
+        '/audited',
+        claims(overrides as Partial<JWTPayload>)
+      );
+      expect(response.statusCode).toBe(401);
+      expect(appendActChainCall).not.toHaveBeenCalled();
+    }
+  );
 
   it("refuses a token whose actor names another issuer than the admin's realm, and audits the call", async () => {
     const response = await call(
       '/audited',
-      claims({ act: { ...ACT, iss: 'https://elsewhere.example.test' } } as Partial<JWTPayload>)
+      claims({
+        act: { ...ACT, iss: 'https://elsewhere.example.test' },
+      } as Partial<JWTPayload>)
     );
     expect(response.statusCode).toBe(401);
     expect(auditedOutcomes()).toEqual(['denied']);
   });
 
   it("leaves an agent's token and a token with no act chain to the operation's rules", async () => {
-    expect((await call('/unaudited', claims({ act: { sub: 'agent' } }))).statusCode).toBe(200);
-    expect((await call('/audited', claims({ act: undefined }))).statusCode).toBe(200);
+    expect(
+      (await call('/unaudited', claims({ act: { sub: 'agent' } }))).statusCode
+    ).toBe(200);
+    expect(
+      (await call('/audited', claims({ act: undefined }))).statusCode
+    ).toBe(200);
     expect(findLive).not.toHaveBeenCalled();
     expect(appendActChainCall).not.toHaveBeenCalled();
   });

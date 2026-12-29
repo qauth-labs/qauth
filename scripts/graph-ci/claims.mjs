@@ -30,16 +30,21 @@ const EXIT_UNANSWERED = 2;
 const EXIT_UNREADABLE = 1;
 
 const commitOf = (revision) =>
-  execFileSync('git', ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`], {
-    encoding: 'utf8',
-  }).trim();
+  execFileSync(
+    'git',
+    ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`],
+    {
+      encoding: 'utf8',
+    }
+  ).trim();
 
 /**
  * The base branch of the pull request CI runs for. Any other checkout than the merge of its head
  * commit has another first parent, and would compare the wrong change.
  */
 function pullRequestBase(eventFile) {
-  const head = JSON.parse(readFileSync(eventFile, 'utf8')).pull_request?.head?.sha;
+  const head = JSON.parse(readFileSync(eventFile, 'utf8')).pull_request?.head
+    ?.sha;
   let merged;
   try {
     merged = commitOf('HEAD^2');
@@ -47,14 +52,22 @@ function pullRequestBase(eventFile) {
     // Not a merge: refused below, like the merge of another commit.
   }
   if (head === undefined || merged !== head) {
-    throw new Error("the checkout is not the merge of the pull request's head commit");
+    throw new Error(
+      "the checkout is not the merge of the pull request's head commit"
+    );
   }
   return 'HEAD^1';
 }
 
 function changeOf(options, environment) {
-  if (options.base !== undefined || environment.GITHUB_EVENT_NAME === undefined) {
-    return { base: options.base ?? 'origin/main', description: options.description };
+  if (
+    options.base !== undefined ||
+    environment.GITHUB_EVENT_NAME === undefined
+  ) {
+    return {
+      base: options.base ?? 'origin/main',
+      description: options.description,
+    };
   }
   if (environment.GITHUB_EVENT_NAME !== 'pull_request') return undefined;
   const eventFile = environment.GITHUB_EVENT_PATH;
@@ -70,19 +83,26 @@ function main(environment) {
   });
   const change = changeOf(values, environment);
   if (change === undefined) {
-    console.log('graphs:claims: this is no pull request, so there is no change to hold');
+    console.log(
+      'graphs:claims: this is no pull request, so there is no change to hold'
+    );
     return 0;
   }
   const { status, error } = spawnSync(
     process.execPath,
     [
       ...[DELURIO, 'claims', 'graphs', '--base', change.base],
-      ...(change.description === undefined ? [] : ['--description', change.description]),
+      ...(change.description === undefined
+        ? []
+        : ['--description', change.description]),
     ],
     { stdio: 'inherit' }
   );
   if (error) throw error;
-  if (status === EXIT_UNANSWERED && environment.GITHUB_EVENT_NAME !== undefined) {
+  if (
+    status === EXIT_UNANSWERED &&
+    environment.GITHUB_EVENT_NAME !== undefined
+  ) {
     console.log(
       'graphs:claims: a run reads the description as it was when the run was started, and so does a ' +
         're-run. After you edit it, push, or close and reopen the pull request.'

@@ -53,7 +53,8 @@ nodes:
     component: Status
     role: status
     tone: success
-    text: { oneOf: [ClientLifecycle.doneSuspended, ClientLifecycle.doneEnabled] }
+    text:
+      { oneOf: [ClientLifecycle.doneSuspended, ClientLifecycle.doneEnabled] }
     in: [clientSuspended, clientEnabled]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1039
   # The client changed since the page loaded: a change was refused (412).
@@ -99,14 +100,32 @@ nodes:
     role: heading
     text: { key: ClientLifecycle.suspendHeading }
     when: "status != 'suspended'"
-    in: [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientEnabled]
+    in:
+      [
+        dangerShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        dangerMoved,
+        clientEnabled,
+      ]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:979
   suspendBody:
     type: text
     component: Text
     text: { key: ClientLifecycle.suspendBody }
     when: "status != 'suspended'"
-    in: [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientEnabled]
+    in:
+      [
+        dangerShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        dangerMoved,
+        clientEnabled,
+      ]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:980
   suspendButton:
     type: action
@@ -118,7 +137,16 @@ nodes:
     text: { key: ClientLifecycle.suspend }
     emits: SUSPEND
     when: "status != 'suspended'"
-    in: [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientEnabled]
+    in:
+      [
+        dangerShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        dangerMoved,
+        clientEnabled,
+      ]
     disabledIn: [confirmingDelete, reviewing, steppingUp, notMade, dangerMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:982
@@ -131,7 +159,15 @@ nodes:
     text: { key: ClientLifecycle.enableHeading }
     when: "status == 'suspended' or (status == 'disabled' and not developerOwned)"
     in:
-      [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientSuspended]
+      [
+        dangerShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        dangerMoved,
+        clientSuspended,
+      ]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:990
   enableBody:
     type: text
@@ -139,7 +175,15 @@ nodes:
     text: { key: ClientLifecycle.enableBody }
     when: "status == 'suspended' or (status == 'disabled' and not developerOwned)"
     in:
-      [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientSuspended]
+      [
+        dangerShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        dangerMoved,
+        clientSuspended,
+      ]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:991
   enableButton:
     type: action
@@ -150,7 +194,15 @@ nodes:
     emits: ENABLE
     when: "status == 'suspended' or (status == 'disabled' and not developerOwned)"
     in:
-      [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientSuspended]
+      [
+        dangerShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        dangerMoved,
+        clientSuspended,
+      ]
     disabledIn: [confirmingDelete, reviewing, steppingUp, notMade, dangerMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:993
@@ -289,7 +341,11 @@ nodes:
     text:
       {
         oneOf:
-          [ClientLifecycle.suspendEffect, ClientLifecycle.enableEffect, ClientLifecycle.deleteBody],
+          [
+            ClientLifecycle.suspendEffect,
+            ClientLifecycle.enableEffect,
+            ClientLifecycle.deleteBody,
+          ],
       }
     in: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/client-review.tsx:77

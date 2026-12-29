@@ -26,7 +26,11 @@ describe('verifyWithJwks', () => {
   const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const p384 = generateKeyPairSync('ec', { namedCurve: 'P-384' });
   const jwks = {
-    keys: [jwkOf(ed25519.publicKey, 'ed'), jwkOf(rsa.publicKey, 'rs'), jwkOf(p384.publicKey, 'es')],
+    keys: [
+      jwkOf(ed25519.publicKey, 'ed'),
+      jwkOf(rsa.publicKey, 'rs'),
+      jwkOf(p384.publicKey, 'es'),
+    ],
   };
   const claims = { iss: 'https://auth.example.com', sub: 'someone' };
 
@@ -39,7 +43,10 @@ describe('verifyWithJwks', () => {
         sign('sha256', input, rsa.privateKey)
       ),
       compactJws({ alg: 'ES384', kid: 'es' }, claims, (input) =>
-        sign('sha384', input, { key: p384.privateKey, dsaEncoding: 'ieee-p1363' })
+        sign('sha384', input, {
+          key: p384.privateKey,
+          dsaEncoding: 'ieee-p1363',
+        })
       ),
     ];
     for (const token of tokens) {
@@ -65,8 +72,10 @@ describe('verifyWithJwks', () => {
   });
 
   it('refuses a kid the set does not hold, and an algorithm it does not verify', () => {
-    const unknownKid = compactJws({ alg: 'EdDSA', kid: 'gone' }, claims, (input) =>
-      sign(null, input, ed25519.privateKey)
+    const unknownKid = compactJws(
+      { alg: 'EdDSA', kid: 'gone' },
+      claims,
+      (input) => sign(null, input, ed25519.privateKey)
     );
     expect(() => verifyWithJwks(unknownKid, jwks)).toThrow(/holds no key gone/);
     const none = `${segment({ alg: 'none', kid: 'ed' })}.${segment(claims)}.`;
@@ -77,7 +86,9 @@ describe('verifyWithJwks', () => {
 describe('decodeJws and asJwks', () => {
   it('refuses what is not a compact JWS or a JWKS', () => {
     expect(() => decodeJws('a.b')).toThrow(/three parts/);
-    expect(() => asJwks('the answer', { keys: 'no' })).toThrow(/the answer is not a JWKS/);
+    expect(() => asJwks('the answer', { keys: 'no' })).toThrow(
+      /the answer is not a JWKS/
+    );
     expect(asJwks('the answer', { keys: [] })).toEqual({ keys: [] });
   });
 });

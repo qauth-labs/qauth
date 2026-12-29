@@ -73,7 +73,9 @@ export function flattenActChain(
  * the array when non-empty, or `null` when there was no delegation (keeps the
  * column NULL for ordinary, non-delegated entries rather than `[]`).
  */
-export function delegationChainColumn(act: ActClaim | undefined): string[] | null {
+export function delegationChainColumn(
+  act: ActClaim | undefined
+): string[] | null {
   const chain = flattenActChain(act);
   return chain.length > 0 ? chain : null;
 }

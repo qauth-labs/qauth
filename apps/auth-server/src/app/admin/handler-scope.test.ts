@@ -11,7 +11,9 @@ function fixtureRepositories() {
   const users = {
     table: 'users',
     async findById(realmId: string, id: string, tx?: object) {
-      calls.push(`findById:${realmId}:${id}:${tx === undefined ? 'pool' : 'tx'}`);
+      calls.push(
+        `findById:${realmId}:${id}:${tx === undefined ? 'pool' : 'tx'}`
+      );
       return { id };
     },
     async touch(realmId: string, id: string, tx?: object) {
@@ -29,12 +31,18 @@ function fixtureRepositories() {
   const repositories = new Proxy({ users, audit } as Record<string, unknown>, {
     get(target, property, receiver) {
       if (property === 'realmKeys') {
-        throw new Error('The realmKeys repository is not loaded in this process');
+        throw new Error(
+          'The realmKeys repository is not loaded in this process'
+        );
       }
       return Reflect.get(target, property, receiver);
     },
   });
-  return { calls, raw: users, repositories: repositories as unknown as Repositories };
+  return {
+    calls,
+    raw: users,
+    repositories: repositories as unknown as Repositories,
+  };
 }
 
 interface FixtureView {
@@ -71,10 +79,14 @@ describe('the repositories of an admin handler (#517, the #887 review)', () => {
         'An admin handler reaches the database only through adminTransaction(request): repositories.users.findById was called without it'
       );
       // Another transaction, such as a savepoint of it, is not the handler's.
-      expect(() => view.users.findById('r', 'u', {})).toThrow(/repositories\.users\.findById/);
+      expect(() => view.users.findById('r', 'u', {})).toThrow(
+        /repositories\.users\.findById/
+      );
       // After an await too: the scope follows the handler's async calls.
       await Promise.resolve();
-      expect(() => view.audit.append({}, 'row')).toThrow(/repositories\.audit\.append/);
+      expect(() => view.audit.append({}, 'row')).toThrow(
+        /repositories\.audit\.append/
+      );
     });
     expect(calls).toEqual([]);
   });
@@ -91,7 +103,12 @@ describe('the repositories of an admin handler (#517, the #887 review)', () => {
       // is the repository's, not the handler's.
       await view.users.touch('r', 'u', tx);
     });
-    expect(calls).toEqual(['findById:r:u:tx', 'append:row:tx', 'findById:r:u:pool', 'touch:tx']);
+    expect(calls).toEqual([
+      'findById:r:u:tx',
+      'append:row:tx',
+      'findById:r:u:pool',
+      'touch:tx',
+    ]);
   });
 
   it('ends the scope with the handler, and keeps it per async context', async () => {
@@ -119,7 +136,9 @@ describe('the repositories of an admin handler (#517, the #887 review)', () => {
     const { repositories } = fixtureRepositories();
     const view = guardedView(repositories);
 
-    expect(() => view.realmKeys).toThrow('The realmKeys repository is not loaded in this process');
+    expect(() => view.realmKeys).toThrow(
+      'The realmKeys repository is not loaded in this process'
+    );
     expect('users' in view).toBe(true);
   });
 
@@ -129,10 +148,16 @@ describe('the repositories of an admin handler (#517, the #887 review)', () => {
     const spy = vi.spyOn(raw, 'findById').mockResolvedValue({ id: 'spied' });
     const tx = {};
 
-    await expect(view.users.findById('r', 'u')).resolves.toEqual({ id: 'spied' });
+    await expect(view.users.findById('r', 'u')).resolves.toEqual({
+      id: 'spied',
+    });
     await runInAdminHandler(tx, async () => {
-      expect(() => view.users.findById('r', 'u')).toThrow(/repositories\.users\.findById/);
-      await expect(view.users.findById('r', 'u', tx)).resolves.toEqual({ id: 'spied' });
+      expect(() => view.users.findById('r', 'u')).toThrow(
+        /repositories\.users\.findById/
+      );
+      await expect(view.users.findById('r', 'u', tx)).resolves.toEqual({
+        id: 'spied',
+      });
     });
     expect(spy).toHaveBeenCalledTimes(2);
   });

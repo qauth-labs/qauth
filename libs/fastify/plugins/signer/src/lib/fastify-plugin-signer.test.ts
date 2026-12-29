@@ -1,5 +1,8 @@
 import type { DbClient } from '@qauth-labs/infra-db';
-import { KEY_ACTIVATION_DELAY_MS, SIGNER_OPERATIONS } from '@qauth-labs/server-keys';
+import {
+  KEY_ACTIVATION_DELAY_MS,
+  SIGNER_OPERATIONS,
+} from '@qauth-labs/server-keys';
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -9,10 +12,13 @@ import { signerPlugin } from './fastify-plugin-signer';
 /** The loaded KEK provider, given a `close` the tests can watch. */
 const providerClose = vi.hoisted(() => vi.fn());
 vi.mock('@qauth-labs/server-keys/custody', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@qauth-labs/server-keys/custody')>();
+  const actual =
+    await importOriginal<typeof import('@qauth-labs/server-keys/custody')>();
   return {
     ...actual,
-    loadKekProvider: async (...args: Parameters<typeof actual.loadKekProvider>) => ({
+    loadKekProvider: async (
+      ...args: Parameters<typeof actual.loadKekProvider>
+    ) => ({
       ...(await actual.loadKekProvider(...args)),
       close: providerClose,
     }),
@@ -23,7 +29,9 @@ vi.mock('@qauth-labs/server-keys/custody', async (importOriginal) => {
 const NO_DB = {} as DbClient;
 const KEK = Buffer.alloc(32, 0xa1).toString('base64');
 
-function options(overrides: Partial<SignerPluginOptions> = {}): SignerPluginOptions {
+function options(
+  overrides: Partial<SignerPluginOptions> = {}
+): SignerPluginOptions {
   return {
     db: NO_DB,
     kekEnv: { KEK, NODE_ENV: 'test' },
@@ -39,7 +47,9 @@ describe('signerPlugin', () => {
     await app.register(signerPlugin, options());
     await app.ready();
 
-    expect(Object.keys(app.signer).sort()).toEqual([...SIGNER_OPERATIONS].sort());
+    expect(Object.keys(app.signer).sort()).toEqual(
+      [...SIGNER_OPERATIONS].sort()
+    );
     await app.close();
   });
 
@@ -58,14 +68,19 @@ describe('signerPlugin', () => {
     const app = Fastify({ logger: false });
     app.register(signerPlugin, options({ kekEnv: { NODE_ENV: 'production' } }));
 
-    await expect(app.ready()).rejects.toMatchObject({ name: 'InvalidConfigurationError' });
+    await expect(app.ready()).rejects.toMatchObject({
+      name: 'InvalidConfigurationError',
+    });
     await app.close();
   });
 
   it('logs the development KEK warning without the KEK', async () => {
     const app = Fastify({ logger: false });
     const warn = vi.spyOn(app.log, 'warn');
-    await app.register(signerPlugin, options({ kekEnv: { NODE_ENV: 'development' } }));
+    await app.register(
+      signerPlugin,
+      options({ kekEnv: { NODE_ENV: 'development' } })
+    );
     await app.ready();
 
     expect(warn).toHaveBeenCalledWith({ variable: 'KEK' }, expect.any(String));
@@ -76,7 +91,13 @@ describe('signerPlugin', () => {
     const app = Fastify({ logger: false });
     await app.register(
       signerPlugin,
-      options({ keyRotation: { periodDays: 30, prepublishDays: 3, retiredRetentionDays: 5 } })
+      options({
+        keyRotation: {
+          periodDays: 30,
+          prepublishDays: 3,
+          retiredRetentionDays: 5,
+        },
+      })
     );
     await app.ready();
 
@@ -101,7 +122,10 @@ describe('signerPlugin', () => {
         purpose: 'token_signing',
         onAudit: async () => undefined,
       } as never)
-    ).rejects.toMatchObject({ name: 'OperationApprovalError', reason: 'missing' });
+    ).rejects.toMatchObject({
+      name: 'OperationApprovalError',
+      reason: 'missing',
+    });
     await app.close();
   });
 
@@ -116,13 +140,19 @@ describe('signerPlugin', () => {
         kid: 'kid-1',
         onRetired: async () => undefined,
       } as never)
-    ).rejects.toMatchObject({ name: 'OperationApprovalError', reason: 'missing' });
+    ).rejects.toMatchObject({
+      name: 'OperationApprovalError',
+      reason: 'missing',
+    });
     await app.close();
   });
 
   it('puts a switch two signer refresh intervals ahead when the interval is longer', async () => {
     const app = Fastify({ logger: false });
-    await app.register(signerPlugin, options({ refreshIntervalMs: 5 * 60_000 }));
+    await app.register(
+      signerPlugin,
+      options({ refreshIntervalMs: 5 * 60_000 })
+    );
     await app.ready();
 
     expect(app.keyRotation?.settings.activationDelayMs).toBe(10 * 60_000);
@@ -133,10 +163,18 @@ describe('signerPlugin', () => {
     const app = Fastify({ logger: false });
     app.register(
       signerPlugin,
-      options({ keyRotation: { periodDays: 5, prepublishDays: 7, retiredRetentionDays: 14 } })
+      options({
+        keyRotation: {
+          periodDays: 5,
+          prepublishDays: 7,
+          retiredRetentionDays: 14,
+        },
+      })
     );
 
-    await expect(app.ready()).rejects.toMatchObject({ name: 'InvalidConfigurationError' });
+    await expect(app.ready()).rejects.toMatchObject({
+      name: 'InvalidConfigurationError',
+    });
     await app.close();
   });
 
@@ -144,7 +182,9 @@ describe('signerPlugin', () => {
     const app = Fastify({ logger: false });
     app.register(signerPlugin, options({ hybridSigning: true }));
 
-    await expect(app.ready()).rejects.toMatchObject({ name: 'InvalidConfigurationError' });
+    await expect(app.ready()).rejects.toMatchObject({
+      name: 'InvalidConfigurationError',
+    });
     await app.close();
   });
 });

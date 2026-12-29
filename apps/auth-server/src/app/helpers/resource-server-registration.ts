@@ -1,5 +1,8 @@
 import type { RealmPolicyStoreOfRealms } from '@qauth-labs/fastify-plugin-realm-policy';
-import { ForbiddenError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  ForbiddenError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import {
   ANY_CLIENT,
   developerResourceIndicatorProblem,
@@ -83,7 +86,10 @@ export async function assertPendingRoom(
   realmId: string,
   tx: ReadTransaction
 ): Promise<void> {
-  const pending = await repositories.protectedResources.countPending(realmId, tx);
+  const pending = await repositories.protectedResources.countPending(
+    realmId,
+    tx
+  );
   if (pending >= MAX_PENDING_RESOURCE_SERVERS_PER_REALM) {
     throw new ForbiddenError(
       'Too many resource servers wait for an administrator in this realm: try again once they are reviewed'
@@ -104,11 +110,14 @@ export function resourceServerApprovalRequired(
   sources: { readonly policyStore: Pick<RealmPolicyStoreOfRealms, 'ofRealm'> },
   realm: RealmRow
 ): boolean {
-  return sources.policyStore.ofRealm(realm).policies.resourceServers.approvalRequired;
+  return sources.policyStore.ofRealm(realm).policies.resourceServers
+    .approvalRequired;
 }
 
 /** The status a new registration takes under the realm's policy. */
-export function statusOfNewRegistration(approvalRequired: boolean): ProtectedResourceStatus {
+export function statusOfNewRegistration(
+  approvalRequired: boolean
+): ProtectedResourceStatus {
   return approvalRequired ? 'pending' : 'approved';
 }
 
@@ -133,7 +142,8 @@ export function statusAfterDeveloperChange(
     case 'rejected':
       return statusOfNewRegistration(approvalRequired);
     case 'approved':
-      return approvalRequired && scopesDirection(scopes.before, scopes.after) === 'loosening'
+      return approvalRequired &&
+        scopesDirection(scopes.before, scopes.after) === 'loosening'
         ? 'pending'
         : 'approved';
   }
@@ -159,7 +169,8 @@ export function assertDeveloperResourceIndicator(
   resource: string
 ): void {
   const loopbackAllowed =
-    resolveEnvironmentPolicy({ environment: 'development' }, realm).environment === 'development';
+    resolveEnvironmentPolicy({ environment: 'development' }, realm)
+      .environment === 'development';
   const problem =
     developerResourceIndicatorProblem(resource, { loopbackAllowed }) ??
     (isRealmUrl(realm.issuer, resource)
@@ -175,7 +186,9 @@ export function assertDeveloperResourceIndicator(
 
 /** The first path segments the auth server answers under an issuer. */
 const REALM_PATHS: ReadonlySet<string> = new Set([
-  ...Object.values(API_FAMILY_PREFIXES).flatMap((prefix) => prefix.split('/').slice(1, 2)),
+  ...Object.values(API_FAMILY_PREFIXES).flatMap((prefix) =>
+    prefix.split('/').slice(1, 2)
+  ),
   '.well-known',
   'auth',
   'interaction',
@@ -191,12 +204,14 @@ const REALM_PATHS: ReadonlySet<string> = new Set([
  * the same host is not: a realm's API may share the issuer's host.
  */
 function isRealmUrl(issuer: string | null, resource: string): boolean {
-  if (issuer === null || !URL.canParse(issuer) || !URL.canParse(resource)) return false;
+  if (issuer === null || !URL.canParse(issuer) || !URL.canParse(resource))
+    return false;
   const own = new URL(issuer);
   const named = new URL(resource);
   if (named.origin !== own.origin) return false;
   const base = own.pathname.replace(/\/+$/, '');
-  if (named.pathname !== base && !named.pathname.startsWith(`${base}/`)) return false;
+  if (named.pathname !== base && !named.pathname.startsWith(`${base}/`))
+    return false;
   const [first] = named.pathname.slice(base.length + 1).split('/');
   return first === undefined || first === '' || REALM_PATHS.has(first);
 }
@@ -211,11 +226,16 @@ export interface RegistrationUseSources {
     FastifyInstance['repositories']['protectedResources'],
     'findByResource' | 'scopesDefinedByOthers'
   >;
-  readonly realmScopes: Pick<FastifyInstance['repositories']['realmScopes'], 'listByRealm'>;
+  readonly realmScopes: Pick<
+    FastifyInstance['repositories']['realmScopes'],
+    'listByRealm'
+  >;
 }
 
 /** The transaction the developer API reads in. */
-type ReadTransaction = Parameters<FastifyInstance['repositories']['realmScopes']['listByRealm']>[1];
+type ReadTransaction = Parameters<
+  FastifyInstance['repositories']['realmScopes']['listByRealm']
+>[1];
 
 /** The 409 of an indicator the realm already registers or uses: one answer for both. */
 export function indicatorTaken(): UniqueConstraintError {
@@ -240,10 +260,23 @@ export async function assertIndicatorUnused(
   resource: string,
   tx: ReadTransaction
 ): Promise<void> {
-  if ((await repositories.protectedResources.findByResource(realmId, resource, tx)) !== undefined) {
+  if (
+    (await repositories.protectedResources.findByResource(
+      realmId,
+      resource,
+      tx
+    )) !== undefined
+  ) {
     throw indicatorTaken();
   }
-  if (await repositories.oauthClients.namesAudienceOfOthers(realmId, developerId, resource, tx)) {
+  if (
+    await repositories.oauthClients.namesAudienceOfOthers(
+      realmId,
+      developerId,
+      resource,
+      tx
+    )
+  ) {
     throw indicatorTaken();
   }
 }
@@ -269,11 +302,22 @@ export async function assertScopesUnused(
   const wanted = [...added];
   const [catalog, defined, listed] = await Promise.all([
     repositories.realmScopes.listByRealm(realmId, tx),
-    repositories.protectedResources.scopesDefinedByOthers(realmId, developerId, wanted, tx),
-    repositories.oauthClients.scopesListedByOthers(realmId, developerId, wanted, tx),
+    repositories.protectedResources.scopesDefinedByOthers(
+      realmId,
+      developerId,
+      wanted,
+      tx
+    ),
+    repositories.oauthClients.scopesListedByOthers(
+      realmId,
+      developerId,
+      wanted,
+      tx
+    ),
   ]);
   const taken = new Set<string>([...defined, ...listed]);
-  for (const entry of catalog) if (added.has(entry.scope)) taken.add(entry.scope);
+  for (const entry of catalog)
+    if (added.has(entry.scope)) taken.add(entry.scope);
   const problems = scopes.flatMap((entry, index) =>
     taken.has(entry.scope)
       ? [
@@ -285,7 +329,10 @@ export async function assertScopesUnused(
       : []
   );
   if (problems.length > 0) {
-    throw new UnprocessableContentError(problems, 'The resource server was refused.');
+    throw new UnprocessableContentError(
+      problems,
+      'The resource server was refused.'
+    );
   }
 }
 
@@ -316,7 +363,12 @@ export function assertApprovable(server: {
   };
   const { problems } = resourceServerChangeLines(
     pending,
-    { scopes: server.scopes, clients: ANY_CLIENT, name: server.name, status: 'approved' },
+    {
+      scopes: server.scopes,
+      clients: ANY_CLIENT,
+      name: server.name,
+      status: 'approved',
+    },
     UPDATE_HEADER_LINES
   );
   if (problems.length > 0) {

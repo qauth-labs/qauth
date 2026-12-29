@@ -49,7 +49,16 @@ nodes:
     component: Page
     when: onAccount
     in:
-      [tabShown, confirming, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     frame: never
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:104
   groupPage:
@@ -68,7 +77,16 @@ nodes:
     text: { key: RequiredActions.back }
     emits: NAVIGATE
     when: onAccount
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:107
   groupBackLink:
     type: action
@@ -89,7 +107,16 @@ nodes:
     text: { key: RequiredActions.tab }
     emits: NAVIGATE
     when: onAccount
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:336
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
@@ -98,7 +125,14 @@ nodes:
     role: status
     tone: success
     text:
-      { oneOf: [RequiredActions.doneAdded, RequiredActions.doneOwed, RequiredActions.doneCleared] }
+      {
+        oneOf:
+          [
+            RequiredActions.doneAdded,
+            RequiredActions.doneOwed,
+            RequiredActions.doneCleared,
+          ],
+      }
     in: [actionRequired, actionOwed, actionCleared]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:351
   groupDoneNotice:
@@ -117,21 +151,48 @@ nodes:
     role: heading
     text: { key: RequiredActions.heading }
     when: onAccount
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/components/required-actions.tsx:251
   tabBody:
     type: text
     component: Text
     text: { key: RequiredActions.body }
     when: onAccount
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/components/required-actions.tsx:254
   owedNone:
     type: text
     component: Text
     text: { key: RequiredActions.none }
     when: "place == 'account' and owed == 'none'"
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/components/required-actions.tsx:259
   owedList:
     type: list
@@ -139,7 +200,16 @@ nodes:
     role: list
     name: { key: RequiredActions.heading }
     when: "place == 'account' and owed == 'some'"
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/components/required-actions.tsx:262
   actionName:
     type: text
@@ -155,7 +225,16 @@ nodes:
           ],
       }
     when: "place == 'account' and owed == 'some'"
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/components/required-actions.tsx:272
   askedBy:
     type: text
@@ -172,14 +251,32 @@ nodes:
           ],
       }
     when: "place == 'account' and owed == 'some'"
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/components/required-actions.tsx:278
   reportedNote:
     type: text
     component: Text
     text: { key: RequiredActions.reported }
     when: "place == 'account' and owed == 'some' and source == 'userReport'"
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/components/required-actions.tsx:283
   clearButton:
     type: action
@@ -190,7 +287,16 @@ nodes:
     text: { key: RequiredActions.clear }
     emits: CLEAR
     when: canClear
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     disabledIn: [reviewing, sending, notMade]
     source: apps/admin-console/src/components/required-actions.tsx:286
   addHeading:
@@ -199,21 +305,48 @@ nodes:
     role: heading
     text: { key: RequiredActions.addHeading }
     when: "place == 'account' and account == 'person'"
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/components/required-actions.tsx:315
   addBody:
     type: text
     component: Text
     text: { key: RequiredActions.addBody }
     when: "place == 'account' and account == 'person'"
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/components/required-actions.tsx:318
   allOwed:
     type: text
     component: Text
     text: { key: RequiredActions.allOwed }
     when: "place == 'account' and account == 'person' and offered == 'none'"
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/components/required-actions.tsx:321
   addSelect:
     type: field
@@ -222,7 +355,16 @@ nodes:
     text: { key: RequiredActions.actionLabel }
     value: { key: RequiredActions.setupMfa }
     when: canAdd
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     source: apps/admin-console/src/components/required-actions.tsx:323
   addButton:
     type: action
@@ -233,7 +375,16 @@ nodes:
     text: { key: RequiredActions.review }
     emits: ADD
     when: canAdd
-    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    in:
+      [
+        tabShown,
+        reviewing,
+        sending,
+        notMade,
+        actionRequired,
+        actionOwed,
+        actionCleared,
+      ]
     disabledIn: [reviewing, sending, notMade]
     source: apps/admin-console/src/components/roles-groups.tsx:598
 
@@ -328,13 +479,15 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [RequiredActions.confirmClear, RequiredActions.confirmRequire] }
+    text:
+      { oneOf: [RequiredActions.confirmClear, RequiredActions.confirmRequire] }
     in: [confirming]
     source: apps/admin-console/src/components/required-actions.tsx:334
   confirmBody:
     type: text
     component: Text
-    text: { oneOf: [RequiredActions.effectClear, RequiredActions.effectRequire] }
+    text:
+      { oneOf: [RequiredActions.effectClear, RequiredActions.effectRequire] }
     in: [confirming]
     source: apps/admin-console/src/components/required-actions.tsx:343
   cancelButton:
@@ -353,8 +506,10 @@ nodes:
     role: button
     intent: confirm
     tone: danger
-    name: { oneOf: [RequiredActions.clearConfirm, RequiredActions.requireConfirm] }
-    text: { oneOf: [RequiredActions.clearConfirm, RequiredActions.requireConfirm] }
+    name:
+      { oneOf: [RequiredActions.clearConfirm, RequiredActions.requireConfirm] }
+    text:
+      { oneOf: [RequiredActions.clearConfirm, RequiredActions.requireConfirm] }
     emits: CONFIRM
     in: [confirming]
     source: apps/admin-console/src/components/user-credentials.tsx:960
@@ -367,7 +522,11 @@ nodes:
     text:
       {
         oneOf:
-          [RequiredActions.reviewAdd, RequiredActions.reviewClear, RequiredActions.reviewRequire],
+          [
+            RequiredActions.reviewAdd,
+            RequiredActions.reviewClear,
+            RequiredActions.reviewRequire,
+          ],
       }
     in: [reviewing, sending, notMade]
     source: apps/admin-console/src/components/administration.tsx:148

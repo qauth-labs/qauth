@@ -16,13 +16,18 @@ export const SHA1_BYTES = 20;
  * first five hex characters ever leave the server (#635).
  */
 export function passwordSha1(password: string): string {
-  return createHash('sha1').update(password, 'utf8').digest('hex').toUpperCase();
+  return createHash('sha1')
+    .update(password, 'utf8')
+    .digest('hex')
+    .toUpperCase();
 }
 
 /** `sha1Hex` as 40 upper-case hex characters; a `TypeError` when it is not a SHA-1 digest. */
 export function checkedSha1Hex(sha1Hex: unknown): string {
   if (typeof sha1Hex !== 'string' || !SHA1_HEX_PATTERN.test(sha1Hex)) {
-    throw new TypeError('a breach list is searched with a SHA-1 digest of 40 hex characters');
+    throw new TypeError(
+      'a breach list is searched with a SHA-1 digest of 40 hex characters'
+    );
   }
   return sha1Hex.toUpperCase();
 }

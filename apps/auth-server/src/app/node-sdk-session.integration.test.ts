@@ -9,8 +9,21 @@ import {
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { decodeJwt, decodeProtectedHeader, generateKeyPair, SignJWT } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  decodeJwt,
+  decodeProtectedHeader,
+  generateKeyPair,
+  SignJWT,
+} from 'jose';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   allowConsentStep,
@@ -56,23 +69,29 @@ import {
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 /** The harness realm's issuer (`JWT_ISSUER` of `baseEnvironment`). */
 const ISSUER = 'https://auth.example.com';
@@ -82,7 +101,8 @@ const SCOPES = ['openid', 'email'];
 const WEB_CLIENT_ID = 'node-sdk-session-web';
 const WEB_CLIENT_SECRET = 'node-sdk-session-web-secret-of-sufficient-length';
 const AGENT_CLIENT_ID = 'node-sdk-session-agent';
-const AGENT_CLIENT_SECRET = 'node-sdk-session-agent-secret-of-sufficient-length';
+const AGENT_CLIENT_SECRET =
+  'node-sdk-session-agent-secret-of-sufficient-length';
 const DPOP_CLIENT_ID = 'node-sdk-session-dpop';
 const DPOP_CLIENT_SECRET = 'node-sdk-session-dpop-secret-of-sufficient-length';
 const EMAIL = 'node-sdk-session@example.test';
@@ -100,7 +120,9 @@ type SessionStore = Record<string, (...args: never[]) => unknown>;
 /** The part of the SDK's root entry this suite drives. */
 interface NodeSdkModule {
   readonly createClient: (config: Record<string, unknown>) => SdkClient;
-  readonly createSessionManager: (options: Record<string, unknown>) => SdkSessions;
+  readonly createSessionManager: (
+    options: Record<string, unknown>
+  ) => SdkSessions;
   readonly createRedisSessionStore: (
     client: unknown,
     options?: { readonly keyPrefix?: string }
@@ -120,7 +142,9 @@ interface LoginResult {
 
 interface SdkClient {
   readonly login: {
-    start(request: Request): Promise<{ readonly url: string; readonly cookie: string }>;
+    start(
+      request: Request
+    ): Promise<{ readonly url: string; readonly cookie: string }>;
     callback(request: Request): Promise<LoginResult>;
   };
   refresh(refreshToken: string): Promise<{ readonly accessToken: string }>;
@@ -133,7 +157,9 @@ interface SdkSession {
 }
 
 interface SdkSessions {
-  create(login: LoginResult): Promise<{ readonly session: SdkSession; readonly cookie: string }>;
+  create(
+    login: LoginResult
+  ): Promise<{ readonly session: SdkSession; readonly cookie: string }>;
   load(id: string): Promise<SdkSession | undefined>;
   getAccessToken(session: SdkSession | string): Promise<string>;
   logout(
@@ -156,7 +182,10 @@ interface SdkSessions {
 interface ContractModule {
   readonly sessionStoreContract: readonly {
     readonly name: string;
-    run(context: { makeStore(): unknown; elapse(ms: number): Promise<void> }): Promise<void>;
+    run(context: {
+      makeStore(): unknown;
+      elapse(ms: number): Promise<void>;
+    }): Promise<void>;
   }[];
 }
 
@@ -170,7 +199,9 @@ async function loadNodeSdk(): Promise<NodeSdkModule> {
 
 /** The session store contract the SDK's unit tests run on the memory store. */
 async function loadContract(): Promise<ContractModule> {
-  const entry = pathToFileURL(resolve(SDK_ROOT, 'testing/session-store-contract.ts')).href;
+  const entry = pathToFileURL(
+    resolve(SDK_ROOT, 'testing/session-store-contract.ts')
+  ).href;
   return (await import(/* @vite-ignore */ entry)) as ContractModule;
 }
 
@@ -240,7 +271,8 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
     const web = await server.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: WEB_CLIENT_ID,
-      clientSecretHash: await server.passwordHasher.hashPassword(WEB_CLIENT_SECRET),
+      clientSecretHash:
+        await server.passwordHasher.hashPassword(WEB_CLIENT_SECRET),
       tokenEndpointAuthMethod: 'client_secret_basic',
       name: 'Node SDK session web app',
       redirectUris: [REDIRECT_URI],
@@ -262,7 +294,8 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
     const agent = await server.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: AGENT_CLIENT_ID,
-      clientSecretHash: await server.passwordHasher.hashPassword(AGENT_CLIENT_SECRET),
+      clientSecretHash:
+        await server.passwordHasher.hashPassword(AGENT_CLIENT_SECRET),
       tokenEndpointAuthMethod: 'client_secret_basic',
       name: 'Node SDK session agent',
       redirectUris: [REDIRECT_URI],
@@ -275,7 +308,8 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
     const dpop = await server.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: DPOP_CLIENT_ID,
-      clientSecretHash: await server.passwordHasher.hashPassword(DPOP_CLIENT_SECRET),
+      clientSecretHash:
+        await server.passwordHasher.hashPassword(DPOP_CLIENT_SECRET),
       tokenEndpointAuthMethod: 'client_secret_basic',
       name: 'Node SDK session DPoP app',
       redirectUris: [REDIRECT_URI],
@@ -286,7 +320,12 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
       requirePkce: true,
     });
     for (const client of [web, agent, dpop]) {
-      await server.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+      await server.repositories.oauthConsents.upsertGrant(
+        realm.id,
+        userId,
+        client.id,
+        SCOPES
+      );
     }
     return realm.id;
   }
@@ -327,24 +366,41 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
     });
   }
 
-  function clientOf(clientId: string, secret: string, extra: Record<string, unknown> = {}) {
+  function clientOf(
+    clientId: string,
+    secret: string,
+    extra: Record<string, unknown> = {}
+  ) {
     return sdk.createClient({
       issuer: ISSUER,
       clientId,
       redirectUri: REDIRECT_URI,
       scopes: SCOPES,
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: secret },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: secret,
+      },
       fetch: fetchThrough(app()),
       ...extra,
     });
   }
 
-  function sessionsOf(client: SdkClient, store: SessionStore = redisStore()): SdkSessions {
-    return sdk.createSessionManager({ client, store, fetch: fetchThrough(app()) });
+  function sessionsOf(
+    client: SdkClient,
+    store: SessionStore = redisStore()
+  ): SdkSessions {
+    return sdk.createSessionManager({
+      client,
+      store,
+      fetch: fetchThrough(app()),
+    });
   }
 
   /** `/oauth/authorize` in the browser whose cookies `jar` holds, consent screen allowed: the callback URL. */
-  async function authorizeInBrowser(authorizationUrl: string, jar: CookieJar): Promise<string> {
+  async function authorizeInBrowser(
+    authorizationUrl: string,
+    jar: CookieJar
+  ): Promise<string> {
     const url = new URL(authorizationUrl);
     expect(url.origin).toBe(ISSUER);
     const response = await app().inject({
@@ -356,18 +412,30 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
     let location = String(response.headers['location']);
     // An agent always gets the consent screen (ADR-015 Decision 11).
     if (leadsToCeremonyPage(response)) {
-      location = await allowConsentStep(app(), jar.header() as string, response);
+      location = await allowConsentStep(
+        app(),
+        jar.header() as string,
+        response
+      );
     }
     expect(location.startsWith(`${REDIRECT_URI}?`), location).toBe(true);
     return location;
   }
 
   /** A whole sign-in of `client` in the browser `jar`, and the session it starts. */
-  async function signIn(client: SdkClient, sessions: SdkSessions, jar: CookieJar) {
-    const started = await client.login.start(new Request('https://app.example.com/login'));
+  async function signIn(
+    client: SdkClient,
+    sessions: SdkSessions,
+    jar: CookieJar
+  ) {
+    const started = await client.login.start(
+      new Request('https://app.example.com/login')
+    );
     const location = await authorizeInBrowser(started.url, jar);
     const login = await client.login.callback(
-      new Request(location, { headers: { cookie: started.cookie.split(';')[0] as string } })
+      new Request(location, {
+        headers: { cookie: started.cookie.split(';')[0] as string },
+      })
     );
     const { session } = await sessions.create(login);
     return { login, session };
@@ -375,7 +443,9 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
 
   /** Make the stored access token due, as if its life had run out. */
   async function makeDue(store: SessionStore, id: string): Promise<void> {
-    const get = store['get'] as (id: string) => Promise<Record<string, unknown> | undefined>;
+    const get = store['get'] as (
+      id: string
+    ) => Promise<Record<string, unknown> | undefined>;
     const replace = store['replace'] as (
       id: string,
       record: unknown,
@@ -385,15 +455,26 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
     if (record === undefined) throw new Error('no session record');
     const tokens = record['tokens'] as Record<string, unknown>;
     const now = Math.floor(Date.now() / 1000);
-    expect(await replace(id, { ...record, tokens: { ...tokens, expiresAt: now - 1 } }, 3600)).toBe(
-      true
-    );
+    expect(
+      await replace(
+        id,
+        { ...record, tokens: { ...tokens, expiresAt: now - 1 } },
+        3600
+      )
+    ).toBe(true);
   }
 
-  async function storedRefreshToken(store: SessionStore, id: string): Promise<string | undefined> {
-    const get = store['get'] as (id: string) => Promise<Record<string, unknown> | undefined>;
+  async function storedRefreshToken(
+    store: SessionStore,
+    id: string
+  ): Promise<string | undefined> {
+    const get = store['get'] as (
+      id: string
+    ) => Promise<Record<string, unknown> | undefined>;
     const record = await get(id);
-    return (record?.['tokens'] as Record<string, string> | undefined)?.['refreshToken'];
+    return (record?.['tokens'] as Record<string, string> | undefined)?.[
+      'refreshToken'
+    ];
   }
 
   describe('refresh', () => {
@@ -442,12 +523,16 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
 
       expect(result.revoked).toBe(true);
       expect(await sessions.load(session.id)).toBeUndefined();
-      await expect(client.refresh(login.tokens.refreshToken as string)).rejects.toMatchObject({
+      await expect(
+        client.refresh(login.tokens.refreshToken as string)
+      ).rejects.toMatchObject({
         code: 'invalid_grant',
       });
 
       const url = new URL(result.url as string);
-      expect(`${url.origin}${url.pathname}`).toBe(`${ISSUER}/oauth/end-session`);
+      expect(`${url.origin}${url.pathname}`).toBe(
+        `${ISSUER}/oauth/end-session`
+      );
       expect(url.searchParams.get('id_token_hint')).toBe(login.tokens.idToken);
       expect(url.searchParams.get('client_id')).toBe(WEB_CLIENT_ID);
       // The browser follows it: the server accepts the hint, ends its own
@@ -458,7 +543,9 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
         headers: { cookie: jar.header() as string },
       });
       expect(ended.statusCode, ended.body).toBe(303);
-      expect(ended.headers['location']).toBe(`${RETURN_URI}?state=node-sdk-logout`);
+      expect(ended.headers['location']).toBe(
+        `${RETURN_URI}?state=node-sdk-logout`
+      );
     });
   });
 
@@ -501,8 +588,16 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
       await fanOutStarted();
       const client = clientOf(WEB_CLIENT_ID, WEB_CLIENT_SECRET);
       const sessions = sessionsOf(client);
-      const ending = await signIn(client, sessions, await signInWithPassword(app(), EMAIL));
-      const staying = await signIn(client, sessions, await signInWithPassword(app(), EMAIL));
+      const ending = await signIn(
+        client,
+        sessions,
+        await signInWithPassword(app(), EMAIL)
+      );
+      const staying = await signIn(
+        client,
+        sessions,
+        await signInWithPassword(app(), EMAIL)
+      );
       expect(ending.session.sid).toEqual(expect.any(String));
       expect(staying.session.sid).not.toBe(ending.session.sid);
 
@@ -520,7 +615,9 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
         interval: 200,
       });
 
-      const response = await sessions.backchannelLogout(receivedFor(sid) as Request);
+      const response = await sessions.backchannelLogout(
+        receivedFor(sid) as Request
+      );
       expect(response.status, await response.clone().text()).toBe(200);
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(await sessions.load(ending.session.id)).toBeUndefined();
@@ -583,23 +680,37 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
         await signInWithPassword(app(), EMAIL)
       );
 
-      const narrowed = await sessions.exchangeToken(session, { scope: 'openid' });
+      const narrowed = await sessions.exchangeToken(session, {
+        scope: 'openid',
+      });
       expect(narrowed.issuedTokenType).toBe(ACCESS_TOKEN_TYPE);
       expect(narrowed.scope).toBe('openid');
       expect(narrowed.accessToken).not.toBe(login.tokens.accessToken);
       const claims = decodeJwt(narrowed.accessToken);
-      expect(claims).toMatchObject({ sub: userId, scope: 'openid', act: { sub: AGENT_CLIENT_ID } });
+      expect(claims).toMatchObject({
+        sub: userId,
+        scope: 'openid',
+        act: { sub: AGENT_CLIENT_ID },
+      });
 
       await expect(
-        sessions.exchangeToken(session, { audience: 'https://elsewhere.example.com' })
-      ).rejects.toMatchObject({ name: 'TokenError', code: 'invalid_target', upstreamStatus: 400 });
+        sessions.exchangeToken(session, {
+          audience: 'https://elsewhere.example.com',
+        })
+      ).rejects.toMatchObject({
+        name: 'TokenError',
+        code: 'invalid_target',
+        upstreamStatus: 400,
+      });
     });
   });
 
   describe('DPoP', () => {
     it('binds the session tokens to its key and refreshes them with a proof under it', async () => {
       const store = redisStore();
-      const client = clientOf(DPOP_CLIENT_ID, DPOP_CLIENT_SECRET, { dpop: true });
+      const client = clientOf(DPOP_CLIENT_ID, DPOP_CLIENT_SECRET, {
+        dpop: true,
+      });
       const sessions = sessionsOf(client, store);
       const { login, session } = await signIn(
         client,
@@ -607,7 +718,11 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
         await signInWithPassword(app(), EMAIL)
       );
       expect(login.tokens.tokenType.toLowerCase()).toBe('dpop');
-      const jkt = (decodeJwt(login.tokens.accessToken)['cnf'] as { jkt?: string } | undefined)?.jkt;
+      const jkt = (
+        decodeJwt(login.tokens.accessToken)['cnf'] as
+          | { jkt?: string }
+          | undefined
+      )?.jkt;
       expect(jkt).toEqual(expect.any(String));
 
       await makeDue(store, session.id);
@@ -626,7 +741,9 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
             elapse: (ms) => new Promise((done) => setTimeout(done, ms)),
           });
         } catch (error) {
-          throw new Error(`${check.name}: ${(error as Error).message}`, { cause: error });
+          throw new Error(`${check.name}: ${(error as Error).message}`, {
+            cause: error,
+          });
         }
       }
     }, 60_000);

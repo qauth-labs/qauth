@@ -3,7 +3,11 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { ConsoleShell, headTranslator, pageTitle } from '../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../components/console-shell';
 import { loadSignedOut } from '../server/pages';
 
 const signedOut = createServerOnlyFn(loadSignedOut);
@@ -26,7 +30,11 @@ export const Route = createFileRoute('/signed-out')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
     return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.signed-out.title')) }],
+      meta: [
+        {
+          title: pageTitle(translator, translator.t('admin.signed-out.title')),
+        },
+      ],
     };
   },
   component: SignedOutPage,
@@ -39,7 +47,10 @@ function SignedOutPage() {
   if (!signInSetUp) {
     return (
       <ConsoleShell>
-        <section aria-labelledby="signed-out-heading" className="flex flex-col gap-4">
+        <section
+          aria-labelledby="signed-out-heading"
+          className="flex flex-col gap-4"
+        >
           <Heading level={1} id="signed-out-heading">
             {t('admin.signed-out.not-set-up.heading')}
           </Heading>
@@ -51,11 +62,16 @@ function SignedOutPage() {
   }
   return (
     <ConsoleShell>
-      <section aria-labelledby="signed-out-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="signed-out-heading"
+        className="flex flex-col gap-4"
+      >
         <Heading level={1} id="signed-out-heading">
           {t('admin.signed-out.heading')}
         </Heading>
-        {failed === true ? <Alert variant="error">{t('admin.signed-out.failed')}</Alert> : null}
+        {failed === true ? (
+          <Alert variant="error">{t('admin.signed-out.failed')}</Alert>
+        ) : null}
         <Text>{t('admin.signed-out.status')}</Text>
         <Text>{t('admin.signed-out.explanation')}</Text>
         <form method="get" action="/auth/login">

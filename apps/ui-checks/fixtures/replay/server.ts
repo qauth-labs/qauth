@@ -39,7 +39,8 @@ export const COPIES = {
 } as const satisfies Record<string, Copy>;
 
 export type CopyName = keyof typeof COPIES;
-export const isCopy = (name: string): name is CopyName => Object.hasOwn(COPIES, name);
+export const isCopy = (name: string): name is CopyName =>
+  Object.hasOwn(COPIES, name);
 
 export interface FixtureOptions {
   /** The API's origin: the effect stub. */
@@ -68,16 +69,26 @@ function pageOf(copy: CopyName | undefined): string {
 const escaped = (text: string) =>
   text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
 
-export async function startFixture({ api, port, copy }: FixtureOptions): Promise<Fixture> {
+export async function startFixture({
+  api,
+  port,
+  copy,
+}: FixtureOptions): Promise<Fixture> {
   const page = pageOf(copy);
 
-  async function answer(route: string, response: ServerResponse): Promise<void> {
+  async function answer(
+    route: string,
+    response: ServerResponse
+  ): Promise<void> {
     if (route === 'GET /') {
       const read = await fetch(new URL(CONSENT, api));
       if (!read.ok) return void response.writeHead(502).end();
       const { appName } = (await read.json()) as { appName: string };
       response
-        .writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+        .writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+        })
         .end(page.replaceAll('{{app}}', () => escaped(appName)));
     } else if (route === 'POST /revoke') {
       const revoked = await fetch(new URL(CONSENT, api), { method: 'DELETE' });
@@ -89,7 +100,9 @@ export async function startFixture({ api, port, copy }: FixtureOptions): Promise
 
   const server = createServer((request, response) => {
     request.resume();
-    answer(`${request.method} ${request.url}`, response).catch(() => response.writeHead(502).end());
+    answer(`${request.method} ${request.url}`, response).catch(() =>
+      response.writeHead(502).end()
+    );
   });
   server.listen(port, HOST);
   await once(server, 'listening');

@@ -130,7 +130,16 @@ context:
       ownPath: "the sign-in's returnTo is a path of the console, or none, which is /"
       foreign: 'it names another site, a protocol-relative URL, or a path a browser reads as one'
   callback:
-    values: [answered, noLoginCookie, noPendingLogin, expired, forged, realmError, noCode]
+    values:
+      [
+        answered,
+        noLoginCookie,
+        noPendingLogin,
+        expired,
+        forged,
+        realmError,
+        noCode,
+      ]
     initial: any
     say:
       answered: "the realm's answer to the sign-in this browser started: its state and its issuer, and a code"
@@ -207,14 +216,23 @@ effects:
   foundEndSession: { set: { endSessionFound: true } }
 
 failures:
-  readingDiscovery: { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
-  readingCallbackDiscovery: { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
+  readingDiscovery:
+    { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
+  readingCallbackDiscovery:
+    { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
   redeemingCode:
     from: realmTokenEndpoint
-    refused: [token_error, invalid_token_response, dpop_unsupported, network_error]
+    refused:
+      [token_error, invalid_token_response, dpop_unsupported, network_error]
   validatingIdToken:
     from: realmKeys
-    invalid: [id_token_invalid, jwks_unavailable, invalid_token_response, discovery_failed]
+    invalid:
+      [
+        id_token_invalid,
+        jwks_unavailable,
+        invalid_token_response,
+        discovery_failed,
+      ]
   startingSession: { from: sessionStore, server: [server_error] }
   readingRealm:
     from: adminApi
@@ -226,8 +244,10 @@ failures:
     forbidden: [forbidden, realm_not_found]
     signedOut: [session_ended, session_not_found, unauthorized]
     server: [server_error]
-  findingEndSession: { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
-  revokingTokens: { from: realmRevocation, refused: [revocation_failed, network_error] }
+  findingEndSession:
+    { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
+  revokingTokens:
+    { from: realmRevocation, refused: [revocation_failed, network_error] }
   droppingSession: { from: sessionStore, server: [server_error] }
 
 # The main story: the admin starts a sign-in on the signed-out page, the realm signs them in, and they land back on the

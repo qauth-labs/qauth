@@ -19,7 +19,8 @@
  */
 
 /** `name:tag@sha256:<64 hex digits>`, with a registry and its port or without. */
-const PINNED = /^[\w.-]+(?::\d+)?(?:\/[\w.-]+)*:[\w][\w.-]*@sha256:[0-9a-f]{64}$/;
+const PINNED =
+  /^[\w.-]+(?::\d+)?(?:\/[\w.-]+)*:[\w][\w.-]*@sha256:[0-9a-f]{64}$/;
 
 /** An `image` or `container` key inside a flow mapping; group 1 is its value. */
 const FLOW_IMAGE = /[{,]\s*["']?(?:image|container)["']?\s*:\s+([^,}]+)/g;
@@ -48,7 +49,9 @@ export function dockerfileImages(text) {
     if (syntax !== null) add(syntax[1]);
     if (/^\s*#/.test(content)) continue;
 
-    const from = /^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i.exec(content);
+    const from = /^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i.exec(
+      content
+    );
     if (from !== null) {
       if (!stages.has(from[1].toLowerCase())) add(from[1]);
       if (from[2] !== undefined) stages.add(from[2].toLowerCase());
@@ -56,7 +59,8 @@ export function dockerfileImages(text) {
     }
     // A stage by its name or its number, or an image.
     for (const [, source] of content.matchAll(/(?:--|[,=])from=([^\s,]+)/gi)) {
-      if (!/^\d+$/.test(source) && !stages.has(source.toLowerCase())) add(source);
+      if (!/^\d+$/.test(source) && !stages.has(source.toLowerCase()))
+        add(source);
     }
   }
   return images;
@@ -80,18 +84,21 @@ export function yamlImages(text) {
   for (const [index, content] of text.split(/\r?\n/).entries()) {
     // In a plain YAML value a comment starts at a `#` after whitespace.
     const code = content.replace(/(?:^|\s)#.*$/, '');
-    const key = /^\s*(?:-\s+)?["']?(?:image|container)["']?\s*:(?:\s+(.*))?$/.exec(code);
+    const key =
+      /^\s*(?:-\s+)?["']?(?:image|container)["']?\s*:(?:\s+(.*))?$/.exec(code);
     const values =
       key !== null && !/^\{/.test(key[1] ?? '')
         ? [key[1] ?? '']
         : [...code.matchAll(FLOW_IMAGE)].map(([, value]) => value);
     for (const value of values) {
       const image = value.trim().replace(/^(["'])(.*)\1$/, '$2');
-      if (['', 'true', 'false'].includes(image) || image.startsWith('${{')) continue;
+      if (['', 'true', 'false'].includes(image) || image.startsWith('${{'))
+        continue;
 
       const variable = /^\$\{\w+(?::?([-?])(.*))?\}$/.exec(image);
       if (variable === null) images.push({ line: index + 1, image });
-      else if (variable[1] === '-') images.push({ line: index + 1, image: variable[2] });
+      else if (variable[1] === '-')
+        images.push({ line: index + 1, image: variable[2] });
     }
   }
   return images;

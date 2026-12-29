@@ -20,7 +20,10 @@ export type FlagValues = Readonly<Record<string, string | boolean | undefined>>;
  * @throws UsageError on an unknown flag, a flag without its value, a value
  *   given to a switch, or a positional argument
  */
-export function parseFlags(args: readonly string[], flags: FlagSpec): FlagValues {
+export function parseFlags(
+  args: readonly string[],
+  flags: FlagSpec
+): FlagValues {
   try {
     const { values } = parseArgs({
       args: [...args],
@@ -54,7 +57,12 @@ export function parseCommandLine(
 ): CommandLine {
   let parsed: { values: unknown; positionals: string[] };
   try {
-    parsed = parseArgs({ args: [...args], options: flags, strict: true, allowPositionals: true });
+    parsed = parseArgs({
+      args: [...args],
+      options: flags,
+      strict: true,
+      allowPositionals: true,
+    });
   } catch (error) {
     throw new UsageError((error as Error).message);
   }
@@ -62,13 +70,21 @@ export function parseCommandLine(
     throw new UsageError(`Give ${names[parsed.positionals.length]}.`);
   }
   if (parsed.positionals.length > names.length) {
-    throw new UsageError(`Unexpected argument: ${parsed.positionals[names.length]}.`);
+    throw new UsageError(
+      `Unexpected argument: ${parsed.positionals[names.length]}.`
+    );
   }
-  return { values: parsed.values as FlagValues, positionals: parsed.positionals };
+  return {
+    values: parsed.values as FlagValues,
+    positionals: parsed.positionals,
+  };
 }
 
 /** The value of the string flag `name`, if it was given; an empty value is a usage error. */
-export function stringFlag(values: FlagValues, name: string): string | undefined {
+export function stringFlag(
+  values: FlagValues,
+  name: string
+): string | undefined {
   const value = values[name];
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || value === '') {
@@ -78,7 +94,11 @@ export function stringFlag(values: FlagValues, name: string): string | undefined
 }
 
 /** The value of the string flag `name`, which the command needs. */
-export function requiredFlag(values: FlagValues, name: string, what: string): string {
+export function requiredFlag(
+  values: FlagValues,
+  name: string,
+  what: string
+): string {
   const value = stringFlag(values, name);
   if (value === undefined) throw new UsageError(`Give ${what}: --${name}.`);
   return value;
@@ -96,8 +116,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: string): boolean => UUID.test(value);
 
 /** The UUID flag `name`, which the command needs, in lower case. */
-export function uuidFlag(values: FlagValues, name: string, what: string): string {
+export function uuidFlag(
+  values: FlagValues,
+  name: string,
+  what: string
+): string {
   const value = requiredFlag(values, name, what);
-  if (!isUuid(value)) throw new UsageError(`--${name} must be a UUID: ${what}.`);
+  if (!isUuid(value))
+    throw new UsageError(`--${name} must be a UUID: ${what}.`);
   return value.toLowerCase();
 }

@@ -338,7 +338,15 @@ nodes:
     role: heading
     text: { key: RealmFile.fileHeading }
     when: fromFile
-    in: [fileImportShown, planning, unreadableFile, invalidFile, planNotMade, reviewing]
+    in:
+      [
+        fileImportShown,
+        planning,
+        unreadableFile,
+        invalidFile,
+        planNotMade,
+        reviewing,
+      ]
     source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:191
   # An <input type=file>: no ARIA role, so the node says what it is natively. Disabled while the dry run runs.
   fileInput:
@@ -348,7 +356,15 @@ nodes:
     text: { key: RealmFile.fileLabel }
     emits: PICK
     when: fromFile
-    in: [fileImportShown, planning, unreadableFile, invalidFile, planNotMade, reviewing]
+    in:
+      [
+        fileImportShown,
+        planning,
+        unreadableFile,
+        invalidFile,
+        planNotMade,
+        reviewing,
+      ]
     disabledIn: [planning]
     source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:197
   fileHelp:
@@ -356,7 +372,15 @@ nodes:
     component: Text
     text: { key: RealmFile.fileHelp }
     when: fromFile
-    in: [fileImportShown, planning, unreadableFile, invalidFile, planNotMade, reviewing]
+    in:
+      [
+        fileImportShown,
+        planning,
+        unreadableFile,
+        invalidFile,
+        planNotMade,
+        reviewing,
+      ]
     source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:208
   # Off by default: nothing is deleted. Turning it over plans the same file again.
   pruneBox:
@@ -408,7 +432,16 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [RealmFile.refused, RealmFile.signInAgain, RealmFile.signedOut, RealmFile.lost] }
+    text:
+      {
+        oneOf:
+          [
+            RealmFile.refused,
+            RealmFile.signInAgain,
+            RealmFile.signedOut,
+            RealmFile.lost,
+          ],
+      }
     in: [planNotMade]
     source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:285
 
@@ -458,7 +491,11 @@ nodes:
   invalidIssue:
     type: text
     component: Text
-    text: { key: RealmFile.issue, params: { pointer: row.pointer, message: row.message } }
+    text:
+      {
+        key: RealmFile.issue,
+        params: { pointer: row.pointer, message: row.message },
+      }
     repeat: plan.issues
     in: [invalidFile, promotionInvalid]
     source: apps/admin-console/src/components/realm-file.tsx:320
@@ -556,7 +593,13 @@ nodes:
     text:
       {
         key: RealmFile.planCounts,
-        params: { count: count, tightening: tightening, loosening: loosening, neutral: neutral },
+        params:
+          {
+            count: count,
+            tightening: tightening,
+            loosening: loosening,
+            neutral: neutral,
+          },
       }
     when: "changes == 'some'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
@@ -579,7 +622,8 @@ nodes:
   planPermissions:
     type: text
     component: Text
-    text: { key: RealmFile.planPermissions, params: { permissions: permissions } }
+    text:
+      { key: RealmFile.planPermissions, params: { permissions: permissions } }
     when: "changes == 'some'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
     source: apps/admin-console/src/components/realm-file.tsx:450
@@ -755,7 +799,11 @@ nodes:
   applyIssue:
     type: text
     component: Text
-    text: { key: RealmFile.issue, params: { pointer: row.pointer, message: row.message } }
+    text:
+      {
+        key: RealmFile.issue,
+        params: { pointer: row.pointer, message: row.message },
+      }
     repeat: plan.issues
     when: issued
     in: [notApplied]

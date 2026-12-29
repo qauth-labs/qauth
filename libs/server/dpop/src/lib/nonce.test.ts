@@ -7,8 +7,16 @@ import { createHmacDpopNonceSource, MIN_NONCE_SECRET_BYTES } from './nonce';
 const SECRET = Buffer.alloc(32, 1);
 const START = Date.UTC(2026, 9, 25, 12, 0, 0);
 
-function source(clock: { now: number }, secret: Uint8Array = SECRET, rotateSeconds?: number) {
-  return createHmacDpopNonceSource({ secret, rotateSeconds, now: () => clock.now });
+function source(
+  clock: { now: number },
+  secret: Uint8Array = SECRET,
+  rotateSeconds?: number
+) {
+  return createHmacDpopNonceSource({
+    secret,
+    rotateSeconds,
+    now: () => clock.now,
+  });
 }
 
 describe('createHmacDpopNonceSource', () => {
@@ -64,9 +72,9 @@ describe('createHmacDpopNonceSource', () => {
   });
 
   it(`refuses a secret under ${MIN_NONCE_SECRET_BYTES} bytes and a period that is not positive`, () => {
-    expect(() => source({ now: START }, Buffer.alloc(MIN_NONCE_SECRET_BYTES - 1))).toThrow(
-      TypeError
-    );
+    expect(() =>
+      source({ now: START }, Buffer.alloc(MIN_NONCE_SECRET_BYTES - 1))
+    ).toThrow(TypeError);
     expect(() => source({ now: START }, SECRET, 0)).toThrow(TypeError);
     expect(() => source({ now: START }, SECRET, 1.5)).toThrow(TypeError);
   });

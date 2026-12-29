@@ -31,7 +31,9 @@ function importedModules(file: string, text: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const { expression } = node;
-      const callee = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+      const callee = ts.isPropertyAccessExpression(expression)
+        ? expression.name
+        : expression;
       const loads =
         callee.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(callee) && callee.text === 'require');
@@ -39,13 +41,17 @@ function importedModules(file: string, text: string): string[] {
     }
     node.forEachChild(visit);
   };
-  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(addStrings);
+  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(
+    addStrings
+  );
   visit(sourceFile);
   return [...named];
 }
 
 /** Every bare import of the modules reachable from `entry`, with the file that makes it. */
-function bareImports(entry: string): Array<{ file: string; specifier: string }> {
+function bareImports(
+  entry: string
+): Array<{ file: string; specifier: string }> {
   const found: Array<{ file: string; specifier: string }> = [];
   const seen = new Set<string>();
   const queue = [entry];
@@ -63,7 +69,8 @@ function bareImports(entry: string): Array<{ file: string; specifier: string }> 
       const next = [`${base}.ts`, join(base, 'index.ts')].find((candidate) =>
         existsSync(candidate)
       );
-      if (next === undefined) throw new Error(`${file} imports ${specifier}, which is not a file`);
+      if (next === undefined)
+        throw new Error(`${file} imports ${specifier}, which is not a file`);
       queue.push(next);
     }
   }
@@ -89,13 +96,19 @@ function sourcesOf(entry: string): string[] {
 
 /** The distinct bare specifiers `entry` reaches. */
 const specifiersOf = (entry: string) =>
-  [...new Set(bareImports(join(LIBRARY_ROOT, entry)).map(({ specifier }) => specifier))].sort();
+  [
+    ...new Set(
+      bareImports(join(LIBRARY_ROOT, entry)).map(({ specifier }) => specifier)
+    ),
+  ].sort();
 
 /** The lines of `entry` that import `specifier`. */
 const importLines = (entry: string, specifier: string) =>
   readFileSync(join(LIBRARY_ROOT, entry), 'utf8')
     .split('\n')
-    .filter((line) => line.startsWith('import') && line.includes(`'${specifier}'`));
+    .filter(
+      (line) => line.startsWith('import') && line.includes(`'${specifier}'`)
+    );
 
 describe('the entry points', () => {
   it('root: reaches jose and nothing else', () => {
@@ -125,8 +138,12 @@ describe('the entry points', () => {
   it.each(['src/index.ts', 'src/fastify.ts', 'src/express.ts'])(
     '%s does not import the experimental first-party subpath',
     (entry) => {
-      expect(sourcesOf(entry).filter((file) => file.includes('first-party'))).toEqual([]);
-      expect(sourcesOf('src/first-party.ts')).toContain('src/lib/first-party/client.ts');
+      expect(
+        sourcesOf(entry).filter((file) => file.includes('first-party'))
+      ).toEqual([]);
+      expect(sourcesOf('src/first-party.ts')).toContain(
+        'src/lib/first-party/client.ts'
+      );
     }
   );
 
@@ -154,7 +171,9 @@ describe('the entry points', () => {
 });
 
 describe('the package manifest', () => {
-  const manifest = JSON.parse(readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')) as {
+  const manifest = JSON.parse(
+    readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')
+  ) as {
     exports?: Record<string, string>;
     dependencies?: Record<string, string>;
     peerDependencies?: Record<string, string>;

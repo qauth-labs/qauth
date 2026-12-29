@@ -1,4 +1,7 @@
-import { type ErrorPageCode, isTraceId } from '@qauth-labs/shared-interaction-contract';
+import {
+  type ErrorPageCode,
+  isTraceId,
+} from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { buildRealmUrl } from './realm-url';
@@ -80,11 +83,14 @@ export function ceremonyErrorPageUrl(
 ): string {
   const query = new URLSearchParams({ code });
   if (isTraceId(request.id)) query.set('trace_id', request.id);
-  if (facts.signedOut !== undefined) query.set('signed_out', String(facts.signedOut));
+  if (facts.signedOut !== undefined)
+    query.set('signed_out', String(facts.signedOut));
   if (facts.host !== undefined) query.set('host', facts.host);
   if (facts.accounts !== undefined) query.set('accounts', facts.accounts);
-  if (facts.enrolled !== undefined) query.set('enrolled', String(facts.enrolled));
-  if (facts.signedIn !== undefined) query.set('signed_in', String(facts.signedIn));
+  if (facts.enrolled !== undefined)
+    query.set('enrolled', String(facts.enrolled));
+  if (facts.signedIn !== undefined)
+    query.set('signed_in', String(facts.signedIn));
   if (facts.result !== undefined) query.set('result', facts.result);
   if (facts.reason !== undefined) query.set('reason', facts.reason);
   return buildRealmUrl(requestRealm(request), `${path}?${query.toString()}`);
@@ -124,7 +130,9 @@ export function withRefusalReason<E extends object>(
 }
 
 /** The reason {@link withRefusalReason} marked `error` with, if any. */
-export function refusalReasonOf(error: unknown): AuthorizationRefusalReason | undefined {
+export function refusalReasonOf(
+  error: unknown
+): AuthorizationRefusalReason | undefined {
   if (typeof error !== 'object' || error === null) return undefined;
   const reason: unknown = (error as Record<symbol, unknown>)[REFUSAL_REASON];
   return reason === 'client' || reason === 'request' ? reason : undefined;
@@ -148,7 +156,16 @@ export function sendAuthorizationRefusal(
   error: unknown
 ): FastifyReply {
   const reason = refusalReasonOf(error);
-  const page = reason === undefined ? null : ceremonyErrorPageOf(fastify, requestRealm(request));
+  const page =
+    reason === undefined
+      ? null
+      : ceremonyErrorPageOf(fastify, requestRealm(request));
   if (reason === undefined || page === null) throw error;
-  return sendToCeremonyErrorPage(request, reply, page, 'authorization_refused', { reason });
+  return sendToCeremonyErrorPage(
+    request,
+    reply,
+    page,
+    'authorization_refused',
+    { reason }
+  );
 }

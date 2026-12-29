@@ -57,7 +57,10 @@ const KEPT: KeyRotationStep = {
 };
 
 /** A scheduled rotation that reports `steps` through the hook, in the step's transaction. */
-function rotation(steps: readonly KeyRotationStep[], failures: KeyRotationReport['failures'] = []) {
+function rotation(
+  steps: readonly KeyRotationStep[],
+  failures: KeyRotationReport['failures'] = []
+) {
   const calls: ScheduledKeyRotationRun[] = [];
   const fake: Pick<ScheduledKeyRotation, 'run'> = {
     run: vi.fn(async (run: ScheduledKeyRotationRun) => {
@@ -86,9 +89,11 @@ function deps(overrides: Partial<KeyRotationJobDependencies> = {}) {
     }),
   };
   const realms = {
-    findById: vi.fn(async (): Promise<{ ssoMaxLifespan: number | null } | undefined> => ({
-      ssoMaxLifespan: null,
-    })),
+    findById: vi.fn(
+      async (): Promise<{ ssoMaxLifespan: number | null } | undefined> => ({
+        ssoMaxLifespan: null,
+      })
+    ),
   };
   return {
     emitted,
@@ -131,7 +136,9 @@ describe('key-rotation (#542)', () => {
     expect(keyRotationIntervalMs(30_000)).toBe(7_500);
     expect(keyRotationIntervalMs(2_000)).toBe(1_000);
     expect(keyRotationIntervalMs(86_400_000)).toBe(KEY_ROTATION_INTERVAL_MS);
-    expect(createKeyRotationJob(deps({ intervalMs: 7_500 }).deps).intervalMs).toBe(7_500);
+    expect(
+      createKeyRotationJob(deps({ intervalMs: 7_500 }).deps).intervalMs
+    ).toBe(7_500);
   });
 
   it("runs the signer's rotation with the run's clock and signal", async () => {
@@ -191,13 +198,17 @@ describe('key-rotation (#542)', () => {
   });
 
   it('logs each failed purpose and fails the run, so the runner records it', async () => {
-    const failure = { realmId: REALM, purpose: 'token_signing' as const, error: new Error('busy') };
+    const failure = {
+      realmId: REALM,
+      purpose: 'token_signing' as const,
+      error: new Error('busy'),
+    };
     const { fake } = rotation([NEXT_CREATED], [failure]);
     const ctx = context();
 
-    await expect(createKeyRotationJob(deps({ rotation: fake }).deps).run(ctx)).rejects.toThrow(
-      'Key rotation failed for 1 purpose(s)'
-    );
+    await expect(
+      createKeyRotationJob(deps({ rotation: fake }).deps).run(ctx)
+    ).rejects.toThrow('Key rotation failed for 1 purpose(s)');
     expect(ctx.error).toHaveBeenCalledWith(
       { realmId: REALM, purpose: 'token_signing', err: failure.error },
       expect.any(String)
@@ -208,16 +219,18 @@ describe('key-rotation (#542)', () => {
     expect(() => createKeyRotationJob(deps({ rotation: null }).deps)).toThrow(
       'fastify.keyRotation'
     );
-    expect(() => createKeyRotationJob(deps({ rotation: undefined }).deps)).toThrow(
-      'fastify.keyRotation'
-    );
+    expect(() =>
+      createKeyRotationJob(deps({ rotation: undefined }).deps)
+    ).toThrow('fastify.keyRotation');
   });
 });
 
 describe('keyLifetimeOf (#542)', () => {
   it('keeps a retired signing key for the longest token lifetime, a day', async () => {
     const { deps: d } = deps();
-    expect(LONGEST_TOKEN_LIFETIME_MS).toBe(MAX_ACCESS_TOKEN_LIFESPAN_SECONDS * 1000);
+    expect(LONGEST_TOKEN_LIFETIME_MS).toBe(
+      MAX_ACCESS_TOKEN_LIFESPAN_SECONDS * 1000
+    );
     expect(LONGEST_TOKEN_LIFETIME_MS).toBe(DAY);
     for (const purpose of [
       'token_signing',
@@ -234,8 +247,12 @@ describe('keyLifetimeOf (#542)', () => {
     expect(await keyLifetimeOf(world.deps, REALM, 'cookie_hmac')).toBe(DAY);
     expect(world.realms.findById).toHaveBeenCalledWith(REALM);
 
-    world.realms.findById.mockResolvedValueOnce({ ssoMaxLifespan: 30 * 86_400 });
-    expect(await keyLifetimeOf(world.deps, REALM, 'cookie_hmac')).toBe(30 * DAY);
+    world.realms.findById.mockResolvedValueOnce({
+      ssoMaxLifespan: 30 * 86_400,
+    });
+    expect(await keyLifetimeOf(world.deps, REALM, 'cookie_hmac')).toBe(
+      30 * DAY
+    );
     // A realm lifespan shorter than SESSION_COOKIE_TTL does not shorten it.
     world.realms.findById.mockResolvedValueOnce({ ssoMaxLifespan: 600 });
     expect(await keyLifetimeOf(world.deps, REALM, 'cookie_hmac')).toBe(DAY);

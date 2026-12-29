@@ -82,7 +82,8 @@ const INTERACTION_API_VERSION = 'v1-rc.0';
  *
  * @experimental
  */
-export const UPSTREAM_STEP_URN = `urn:qauth:ia:upstream:${INTERACTION_API_VERSION}` as const;
+export const UPSTREAM_STEP_URN =
+  `urn:qauth:ia:upstream:${INTERACTION_API_VERSION}` as const;
 
 /**
  * Every step a method may contribute in this version of the contract, by URN.
@@ -91,7 +92,9 @@ export const UPSTREAM_STEP_URN = `urn:qauth:ia:upstream:${INTERACTION_API_VERSIO
  *
  * @experimental
  */
-export const AUTH_METHOD_STEP_URNS = Object.freeze([UPSTREAM_STEP_URN] as const);
+export const AUTH_METHOD_STEP_URNS = Object.freeze([
+  UPSTREAM_STEP_URN,
+] as const);
 
 /**
  * A step a method may contribute: one of {@link AUTH_METHOD_STEP_URNS}.
@@ -198,7 +201,8 @@ export const UPSTREAM_OIDC_TYPE_PATTERN = /^oidc_[a-z0-9][a-z0-9_]{0,57}$/;
  *
  * @experimental
  */
-export const AUTH_METHOD_ROUTE_PATH_PATTERN = /^(?:\/[a-z0-9][a-z0-9_-]{0,62}){1,4}$/;
+export const AUTH_METHOD_ROUTE_PATH_PATTERN =
+  /^(?:\/[a-z0-9][a-z0-9_-]{0,62}){1,4}$/;
 
 /**
  * The display rule of the Interaction API (ADR-019 Decision 6), which a
@@ -231,7 +235,9 @@ export const MAX_AUTH_METHOD_ICON_BYTES = 16 * 1024;
  *
  * @experimental
  */
-export const AUTH_METHOD_ICON_MEDIA_TYPES = Object.freeze(['image/png'] as const);
+export const AUTH_METHOD_ICON_MEDIA_TYPES = Object.freeze([
+  'image/png',
+] as const);
 
 /**
  * The largest upstream transaction a method may ask the engine to keep, in

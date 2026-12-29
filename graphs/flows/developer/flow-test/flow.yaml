@@ -237,13 +237,18 @@ guards:
 
 effects:
   # Picking a client by the GET form: another client, with its own settings, or none.
-  openClient: { set: { returnedNoRun: false }, havoc: [pick, environment, settings, auth] }
+  openClient:
+    {
+      set: { returnedNoRun: false },
+      havoc: [pick, environment, settings, auth],
+    }
   # What the start and the exchange read again from the developer API with the developer's token: the session may
   # have ended, and the client and the realm's answer may have changed since the page read them.
   # A post to a server function may come from another site's page as well as from the portal's own.
   readAgain: { havoc: [session, origin, environment, settings, realm] }
   # The exchange's form: the developer pastes the secret, or does not.
-  exchangeAgain: { havoc: [session, origin, environment, settings, realm, secret] }
+  exchangeAgain:
+    { havoc: [session, origin, environment, settings, realm, secret] }
   postAgain: { havoc: [origin] }
   startRun: { set: { run: authorizing } }
   keepCode: { set: { run: codeReceived } }
@@ -264,7 +269,8 @@ failures:
     unauthenticated: [unauthenticated]
     notFound: [not_found]
     unavailable: [unavailable]
-  readingMetadata: { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
+  readingMetadata:
+    { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
   rereadingClientAndRealm:
     from: developerApi
     unauthenticated: [unauthenticated]
@@ -308,7 +314,21 @@ main:
     secret: empty
     issSupported: true
     answer: code
-  events: [OPEN, DONE, START, DONE, DONE, GO_TO_REALM, CALLBACK, FOLLOW, DONE, EXCHANGE, DONE, DONE]
+  events:
+    [
+      OPEN,
+      DONE,
+      START,
+      DONE,
+      DONE,
+      GO_TO_REALM,
+      CALLBACK,
+      FOLLOW,
+      DONE,
+      EXCHANGE,
+      DONE,
+      DONE,
+    ]
 
 initial: browser
 states:

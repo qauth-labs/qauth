@@ -25,7 +25,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * does.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -36,7 +38,11 @@ const NEW = 'ada.lovelace@example.org';
 /** A person who signs in with passkeys alone, with no contact address. */
 const PASSKEY_ONLY = {
   ...DEFAULT_SIGN_IN_METHODS,
-  password: { ...DEFAULT_SIGN_IN_METHODS.password, set: false, changedAt: null },
+  password: {
+    ...DEFAULT_SIGN_IN_METHODS.password,
+    set: false,
+    changedAt: null,
+  },
   passkeys: { count: 1, available: true },
   hasContactAddress: false,
   freshAuthenticationFactor: 'pop',
@@ -44,7 +50,10 @@ const PASSKEY_ONLY = {
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn() {
   const setup = await createSignedInApp();
@@ -54,7 +63,10 @@ async function signedIn() {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
       body: JSON.stringify({
-        csrf: csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? ''),
+        csrf: csrfValue(
+          TEST_SESSION_SECRET,
+          setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+        ),
         returnTo: PATH,
         ...body,
       }),
@@ -83,7 +95,8 @@ function keptIdOf(url: string): string {
   return params.get('resume') ?? params.get('renewed') ?? '';
 }
 
-const urlOf = (result: ActionResult) => (result as { readonly url: string }).url;
+const urlOf = (result: ActionResult) =>
+  (result as { readonly url: string }).url;
 const maxAgeOf = (result: ActionResult) =>
   new URL(urlOf(result), CONSOLE_ORIGIN).searchParams.get('maxAge');
 
@@ -96,7 +109,9 @@ describe('the profile section', () => {
     expect(html).toContain(
       escaped(en.t('account.profile.email.sign-in', { address: FAKE_ADDRESS }))
     );
-    expect(html).toMatch(/<a [^>]*href="\/profile\/address"[^>]*>Change your email address</);
+    expect(html).toMatch(
+      /<a [^>]*href="\/profile\/address"[^>]*>Change your email address</
+    );
     expect(html).not.toContain('data-section-state="empty"');
   });
 
@@ -114,13 +129,17 @@ describe('the profile section', () => {
     const { html } = await page('/profile');
     expect(html).toContain('data-profile-email="none"');
     expect(html).toContain(escaped(en.t('account.profile.email.none')));
-    expect(html).toMatch(/href="\/profile\/address"[^>]*>Add a contact address</);
+    expect(html).toMatch(
+      /href="\/profile\/address"[^>]*>Add a contact address</
+    );
   });
 
   it('shows its error state when the account API fails, and signs out a token it no longer takes', async () => {
     const { page, realm, browser } = await signedIn();
     realm.failAccountApi({ status: 503 });
-    expect((await page('/profile')).html).toContain('data-section-state="error"');
+    expect((await page('/profile')).html).toContain(
+      'data-section-state="error"'
+    );
     expect((await page(PATH)).html).toContain('data-section-state="error"');
     realm.failAccountApi({ status: 401 });
     for (const path of ['/profile', PATH]) {
@@ -136,9 +155,13 @@ describe('the address page', () => {
     const { page } = await signedIn();
     const { status, html } = await page();
     expect(status).toBe(200);
-    expect(html).toContain(`<title>${escaped(en.t('account.address.title'))} · Account</title>`);
+    expect(html).toContain(
+      `<title>${escaped(en.t('account.address.title'))} · Account</title>`
+    );
     expect(html).toContain('<a href="/profile" aria-current="page">');
-    expect(html).toContain(`<span data-current-address="">${FAKE_ADDRESS}</span>`);
+    expect(html).toContain(
+      `<span data-current-address="">${FAKE_ADDRESS}</span>`
+    );
     expect(html).toContain('data-address-form=""');
     expect(html).toMatch(/<input[^>]*type="email"[^>]*autoComplete="email"/);
   });
@@ -172,14 +195,18 @@ describe('changing the sign-in address', () => {
     expect(JSON.stringify(started.body)).not.toContain(String(code));
     expect(realm.changes()).toEqual([]);
     expect(realm.addressesOf(PERSON_SUBJECT).signInAddress).toBe(FAKE_ADDRESS);
-    expect((await page()).html).toContain(`<span data-current-address="">${FAKE_ADDRESS}</span>`);
+    expect((await page()).html).toContain(
+      `<span data-current-address="">${FAKE_ADDRESS}</span>`
+    );
   });
 
   it('completes with the code, ends the other sessions and refresh tokens, and renews the console’s sign-in', async () => {
     const { start, confirm, post, realm, browser, page } = await signedIn();
     await start(NEW);
     const code = String(realm.addressCodeOf(PERSON_SUBJECT));
-    const refreshTokens = realm.issuedTokens().filter((token) => token.startsWith('fake-refresh'));
+    const refreshTokens = realm
+      .issuedTokens()
+      .filter((token) => token.startsWith('fake-refresh'));
 
     const confirmed = await confirm(code);
     expect(confirmed.body.kind).toBe('renewSignIn');
@@ -187,13 +214,18 @@ describe('changing the sign-in address', () => {
     expect(new URL(url, CONSOLE_ORIGIN).searchParams.has('maxAge')).toBe(false);
     expect(url).not.toContain(code);
     expect(decodeURIComponent(url)).not.toContain(NEW);
-    expect(realm.addressesOf(PERSON_SUBJECT)).toEqual({ signInAddress: NEW, contactAddress: NEW });
+    expect(realm.addressesOf(PERSON_SUBJECT)).toEqual({
+      signInAddress: NEW,
+      contactAddress: NEW,
+    });
     // The other sessions ended; this browser's stays. Every refresh token ended, the console's too.
     const live = realm.liveSessions(PERSON_SUBJECT);
     expect(live).toEqual([realm.browserSession(PERSON_SUBJECT)]);
     expect(live).not.toContain(PHONE_SESSION_ID);
     expect(live).not.toContain(LAPTOP_SESSION_ID);
-    expect(refreshTokens.some((token) => realm.refreshTokenLive(token))).toBe(false);
+    expect(refreshTokens.some((token) => realm.refreshTokenLive(token))).toBe(
+      false
+    );
     // The old address is told.
     expect(realm.mailbox().at(-1)).toEqual({
       to: FAKE_ADDRESS,
@@ -202,15 +234,31 @@ describe('changing the sign-in address', () => {
     });
 
     const back = await browser.signIn(url);
-    expect(back.headers.get('location')).toBe(`${PATH}?renewed=${keptIdOf(url)}`);
-    expect((await post({ action: 'resume', id: keptIdOf(url), confirmed: true })).body).toEqual({
+    expect(back.headers.get('location')).toBe(
+      `${PATH}?renewed=${keptIdOf(url)}`
+    );
+    expect(
+      (await post({ action: 'resume', id: keptIdOf(url), confirmed: true }))
+        .body
+    ).toEqual({
       kind: 'done',
       name: 'addressChange.confirm',
-      data: { signInAddress: NEW, contactAddress: NEW, signInAddressChange: 'allowed' },
+      data: {
+        signInAddress: NEW,
+        contactAddress: NEW,
+        signInAddressChange: 'allowed',
+      },
     });
-    expect((await page()).html).toContain(`<span data-current-address="">${NEW}</span>`);
+    expect((await page()).html).toContain(
+      `<span data-current-address="">${NEW}</span>`
+    );
     expect(realm.changes()).toEqual([
-      { subject: PERSON_SUBJECT, method: 'POST', path: '/address-change/confirm', body: undefined },
+      {
+        subject: PERSON_SUBJECT,
+        method: 'POST',
+        path: '/address-change/confirm',
+        body: undefined,
+      },
     ]);
   });
 
@@ -220,7 +268,11 @@ describe('changing the sign-in address', () => {
     const taken = await start(OTHER_ADDRESS);
     const shape = (result: ActionResult) => ({
       ...result,
-      data: { ...(result as { data: Record<string, unknown> }).data, address: '', expiresAt: '' },
+      data: {
+        ...(result as { data: Record<string, unknown> }).data,
+        address: '',
+        expiresAt: '',
+      },
     });
     expect(shape(taken.body)).toEqual(shape(free.body));
     expect(taken.status).toBe(free.status);
@@ -231,7 +283,9 @@ describe('changing the sign-in address', () => {
       kind: 'account-exists',
     });
     // No code went out, so none completes it: the account is never linked to the other.
-    expect((await confirm('12345678')).body).toMatchObject({ code: 'invalid_code' });
+    expect((await confirm('12345678')).body).toMatchObject({
+      code: 'invalid_code',
+    });
     expect(realm.addressesOf(PERSON_SUBJECT).signInAddress).toBe(FAKE_ADDRESS);
   });
 
@@ -250,7 +304,10 @@ describe('changing the sign-in address', () => {
         })
       );
     }
-    expect((await confirm(code)).body).toMatchObject({ status: 404, code: 'not_found' });
+    expect((await confirm(code)).body).toMatchObject({
+      status: 404,
+      code: 'not_found',
+    });
     expect(realm.changes()).toEqual([]);
   });
 
@@ -263,27 +320,40 @@ describe('changing the sign-in address', () => {
       name: 'addressChange.start',
     });
     realm.blockAddressChanges(true);
-    expect((await start(NEW)).body).toMatchObject({ status: 403, code: 'disabled_by_realm' });
+    expect((await start(NEW)).body).toMatchObject({
+      status: 403,
+      code: 'disabled_by_realm',
+    });
     realm.blockAddressChanges(false);
     for (let sent = 0; sent < FAKE_ADDRESS_CODE_CAP; sent += 1) {
       expect((await start(`n${sent}@example.org`)).body.kind).toBe('done');
     }
-    expect((await start(NEW)).body).toMatchObject({ status: 429, code: 'too_many_requests' });
+    expect((await start(NEW)).body).toMatchObject({
+      status: 429,
+      code: 'too_many_requests',
+    });
     expect(realm.mailbox()).toHaveLength(FAKE_ADDRESS_CODE_CAP);
   });
 
   it('refuses the code once another account took the address, or the realm blocked the change', async () => {
     const { start, confirm, realm } = await signedIn();
     await start(NEW);
-    realm.setAddresses(OTHER_SUBJECT, { signInAddress: NEW, contactAddress: NEW });
-    expect((await confirm(String(realm.addressCodeOf(PERSON_SUBJECT)))).body).toMatchObject({
+    realm.setAddresses(OTHER_SUBJECT, {
+      signInAddress: NEW,
+      contactAddress: NEW,
+    });
+    expect(
+      (await confirm(String(realm.addressCodeOf(PERSON_SUBJECT)))).body
+    ).toMatchObject({
       status: 409,
       code: 'conflict',
       name: 'addressChange.confirm',
     });
     await start('another@example.org');
     realm.blockAddressChanges(true);
-    expect((await confirm(String(realm.addressCodeOf(PERSON_SUBJECT)))).body).toMatchObject({
+    expect(
+      (await confirm(String(realm.addressCodeOf(PERSON_SUBJECT)))).body
+    ).toMatchObject({
       status: 403,
       code: 'disabled_by_realm',
     });
@@ -319,24 +389,38 @@ describe('a contact address', () => {
     expect((await page()).html).toContain(
       `<span data-current-address="">${escaped(en.t('account.address.current.none'))}</span>`
     );
-    expect((await start(NEW)).body).toMatchObject({ kind: 'done', data: { use: 'contact' } });
+    expect((await start(NEW)).body).toMatchObject({
+      kind: 'done',
+      data: { use: 'contact' },
+    });
     const sessions = realm.liveSessions(PERSON_SUBJECT);
-    expect((await confirm(String(realm.addressCodeOf(PERSON_SUBJECT)))).body).toEqual({
+    expect(
+      (await confirm(String(realm.addressCodeOf(PERSON_SUBJECT)))).body
+    ).toEqual({
       kind: 'done',
       name: 'addressChange.confirm',
-      data: { signInAddress: null, contactAddress: NEW, signInAddressChange: 'allowed' },
+      data: {
+        signInAddress: null,
+        contactAddress: NEW,
+        signInAddressChange: 'allowed',
+      },
     });
     expect(realm.liveSessions(PERSON_SUBJECT)).toEqual(sessions);
     // No old address, so no notice but the code's.
     expect(realm.mailbox().map((mail) => mail.kind)).toEqual(['address-code']);
-    expect((await page('/profile')).html).toContain('data-profile-email="contact"');
+    expect((await page('/profile')).html).toContain(
+      'data-profile-email="contact"'
+    );
   });
 
   it('is never blocked by the realm', async () => {
     const { start, realm } = await signedIn();
     realm.setSignInMethods(PERSON_SUBJECT, PASSKEY_ONLY);
     realm.blockAddressChanges(true);
-    expect((await start(NEW)).body).toMatchObject({ kind: 'done', data: { use: 'contact' } });
+    expect((await start(NEW)).body).toMatchObject({
+      kind: 'done',
+      data: { use: 'contact' },
+    });
   });
 });
 
@@ -391,7 +475,13 @@ describe('the fresh sign-in', () => {
     expect(resumed.body.kind).toBe('renewSignIn');
     expect(realm.addressesOf(PERSON_SUBJECT).signInAddress).toBe(NEW);
     expect(
-      (await post({ action: 'resume', id: keptIdOf(urlOf(run.body)), confirmed: true })).body
+      (
+        await post({
+          action: 'resume',
+          id: keptIdOf(urlOf(run.body)),
+          confirmed: true,
+        })
+      ).body
     ).toEqual({
       kind: 'closed',
     });
@@ -411,7 +501,10 @@ describe('the fresh sign-in', () => {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
       body: JSON.stringify({
-        csrf: csrfValue(TEST_SESSION_SECRET, theirs.cookies.get(SESSION_COOKIE) ?? ''),
+        csrf: csrfValue(
+          TEST_SESSION_SECRET,
+          theirs.cookies.get(SESSION_COOKIE) ?? ''
+        ),
         returnTo: PATH,
         action: 'resume',
         confirmed: true,
@@ -425,13 +518,20 @@ describe('the fresh sign-in', () => {
 
 describe('the new address and the code', () => {
   it('stay out of the logs, the realm’s addresses and every page’s HTML', async () => {
-    const { start, confirm, realm, app, page, browser, post } = await signedIn();
+    const { start, confirm, realm, app, page, browser, post } =
+      await signedIn();
     await start(NEW);
     const code = String(realm.addressCodeOf(PERSON_SUBJECT));
-    const html = [(await page()).html, (await page('/profile')).html, (await page('/')).html];
+    const html = [
+      (await page()).html,
+      (await page('/profile')).html,
+      (await page('/')).html,
+    ];
     for (const value of [NEW, code]) {
       for (const shown of html) expect(shown).not.toContain(value);
-      expect(realm.requests.some((request) => request.url.includes(value))).toBe(false);
+      expect(
+        realm.requests.some((request) => request.url.includes(value))
+      ).toBe(false);
     }
     const confirmed = await confirm(code);
     await browser.signIn(urlOf(confirmed.body));
@@ -439,6 +539,8 @@ describe('the new address and the code', () => {
     const logged = JSON.stringify(app.logged);
     expect(logged).not.toContain(NEW);
     expect(logged).not.toContain(code);
-    expect(realm.requests.some((request) => request.url.includes(code))).toBe(false);
+    expect(realm.requests.some((request) => request.url.includes(code))).toBe(
+      false
+    );
   });
 });

@@ -40,7 +40,10 @@ export const botChallengeEnvSchema = z.object({
       .superRefine((value, ctx) => {
         const problem = botChallengeProviderNameProblem(value);
         if (problem !== undefined) {
-          ctx.addIssue({ code: 'custom', message: `BOT_CHALLENGE_HOSTED_NAME ${problem}` });
+          ctx.addIssue({
+            code: 'custom',
+            message: `BOT_CHALLENGE_HOSTED_NAME ${problem}`,
+          });
         }
       })
       .optional()
@@ -59,7 +62,10 @@ export const botChallengeEnvSchema = z.object({
   ),
 
   /** The operator's secret for the hosted provider: sent to its verify URL alone. */
-  BOT_CHALLENGE_HOSTED_SECRET: z.preprocess(blankAsUnset, z.string().max(4096).optional()),
+  BOT_CHALLENGE_HOSTED_SECRET: z.preprocess(
+    blankAsUnset,
+    z.string().max(4096).optional()
+  ),
 
   /** Where the hosted provider checks a token, such as `https://challenges.cloudflare.com/turnstile/v0/siteverify`. */
   BOT_CHALLENGE_HOSTED_VERIFY_URL: z.preprocess(
@@ -69,7 +75,10 @@ export const botChallengeEnvSchema = z.object({
       .superRefine((value, ctx) => {
         const problem = botChallengeVerifyUrlProblem(value);
         if (problem !== undefined) {
-          ctx.addIssue({ code: 'custom', message: `BOT_CHALLENGE_HOSTED_VERIFY_URL ${problem}` });
+          ctx.addIssue({
+            code: 'custom',
+            message: `BOT_CHALLENGE_HOSTED_VERIFY_URL ${problem}`,
+          });
         }
       })
       .transform((value) => new URL(value).href)

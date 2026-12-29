@@ -45,16 +45,22 @@ describe('migration 0082 (the act-chain tokens issued to admins)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0081', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0081_protected_resources');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0081_protected_resources'
+    );
   });
 
   it('creates one new table, its two foreign keys and its index, and touches no other table', () => {
     expect(statements).toHaveLength(8);
     expect(statements[0]).toMatch(/^CREATE TABLE "admin_act_sessions" \(/);
     for (const statement of statements.slice(1, 3)) {
-      expect(statement).toMatch(/^ALTER TABLE "admin_act_sessions" ADD CONSTRAINT /);
+      expect(statement).toMatch(
+        /^ALTER TABLE "admin_act_sessions" ADD CONSTRAINT /
+      );
     }
     expect(statements[3]).toMatch(
       /^CREATE INDEX "idx_admin_act_sessions_user" ON "admin_act_sessions"/
@@ -82,7 +88,9 @@ describe('migration 0082 (the act-chain tokens issued to admins)', () => {
     );
     // The row's actor and act chain come from the token's row, and only an
     // account operation's row, with no effect, diff, approval or digest.
-    expect(functions[2]).toContain(`s."admin_user_id"::text, s."admin_realm_id", p_act_chain`);
+    expect(functions[2]).toContain(
+      `s."admin_user_id"::text, s."admin_realm_id", p_act_chain`
+    );
     expect(functions[2]).toContain(`starts_with(p_operation_id, 'account.')`);
     // The row's time is the database's, up to ten minutes after the token ended.
     expect(functions[0]).toContain(
@@ -138,9 +146,14 @@ describe('migration 0082 (the act-chain tokens issued to admins)', () => {
 
   it('lets api reach the admin audit log through the two functions alone', () => {
     expect(TABLE_GRANTS['admin_audit_log']).not.toHaveProperty('api');
-    expect(TABLE_GRANTS['admin_audit_log_checkpoints']).not.toHaveProperty('api');
+    expect(TABLE_GRANTS['admin_audit_log_checkpoints']).not.toHaveProperty(
+      'api'
+    );
     // The approval page's role reads the head too, for its decisions' rows (#617).
-    expect(FUNCTION_GRANTS['"admin_audit_act_chain_head"(uuid)']).toEqual(['web', 'api']);
+    expect(FUNCTION_GRANTS['"admin_audit_act_chain_head"(uuid)']).toEqual([
+      'web',
+      'api',
+    ]);
     expect(
       FUNCTION_GRANTS[
         '"admin_audit_append_act_chain_call"(uuid, text, bigint, bytea, bytea, text, text, text, jsonb, text, bigint)'

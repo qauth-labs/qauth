@@ -18,7 +18,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { DAY_MS, type EventRetentionPolicy } from '@qauth-labs/shared-validation';
+import {
+  DAY_MS,
+  type EventRetentionPolicy,
+} from '@qauth-labs/shared-validation';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -42,12 +45,18 @@ import {
   eventStreamStart,
 } from '../events/position';
 import { createEventRetentionRepository } from './event-retention.repository';
-import { createEventsRepository, EVENT_STREAM_WINDOW } from './events.repository';
+import {
+  createEventsRepository,
+  EVENT_STREAM_WINDOW,
+} from './events.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 
 const NOW = 1_800_000_000_000;
 const ADMIN_ID = '0192f1c4-4444-7000-8000-000000000004';
-const POLICY: EventRetentionPolicy = { userEventRetentionDays: 90, adminEventRetentionDays: 365 };
+const POLICY: EventRetentionPolicy = {
+  userEventRetentionDays: 90,
+  adminEventRetentionDays: 365,
+};
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
 const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
 const READ_PAGE =
@@ -83,7 +92,11 @@ function signedInFrom(
 }
 
 /** An admin's switch of an account: an admin event about the account, with no `data.target`. */
-function disabled(realm: string, adminId: string, userId: string): EmitEvent<typeof USER_DISABLED> {
+function disabled(
+  realm: string,
+  adminId: string,
+  userId: string
+): EmitEvent<typeof USER_DISABLED> {
   return {
     type: USER_DISABLED,
     realm,
@@ -93,7 +106,10 @@ function disabled(realm: string, adminId: string, userId: string): EmitEvent<typ
   };
 }
 
-function signedOut(realm: string, userId = randomUUID()): EmitEvent<typeof SIGNED_OUT> {
+function signedOut(
+  realm: string,
+  userId = randomUUID()
+): EmitEvent<typeof SIGNED_OUT> {
   return {
     type: SIGNED_OUT,
     realm,
@@ -188,11 +204,17 @@ describe('the event stream read (#539, real Postgres)', () => {
   }
 
   async function marks(realm: string): Promise<Record<string, string>> {
-    const { rows } = await pool().query<{ category: string; xid: string; seq: string }>(
+    const { rows } = await pool().query<{
+      category: string;
+      xid: string;
+      seq: string;
+    }>(
       'SELECT category, xid::text AS xid, seq::text AS seq FROM event_retention_marks WHERE realm_id = $1',
       [realm]
     );
-    return Object.fromEntries(rows.map((row) => [row.category, `${row.xid}:${row.seq}`]));
+    return Object.fromEntries(
+      rows.map((row) => [row.category, `${row.xid}:${row.seq}`])
+    );
   }
 
   /**
@@ -200,7 +222,10 @@ describe('the event stream read (#539, real Postgres)', () => {
    * order. ORDER BY names the table's columns: the bare names would sort by
    * the text output columns of the same names.
    */
-  async function positionAt(realm: string, offset: number): Promise<EventPosition> {
+  async function positionAt(
+    realm: string,
+    offset: number
+  ): Promise<EventPosition> {
     const { rows } = await pool().query<{ xid: string; seq: string }>(
       'SELECT e.xid::text AS xid, e.seq::text AS seq FROM events e WHERE e.realm_id = $1 ORDER BY e.xid, e.seq OFFSET $2 LIMIT 1',
       [realm, offset]
@@ -269,7 +294,8 @@ describe('the event stream read (#539, real Postgres)', () => {
   it('reads every event once, in stream order, page by page from earliest, and then waits at the horizon', async () => {
     const realm = randomUUID();
     const other = randomUUID();
-    for (let i = 0; i < 25; i += 1) await store.emitInOwnTransaction(signedIn(realm));
+    for (let i = 0; i < 25; i += 1)
+      await store.emitInOwnTransaction(signedIn(realm));
     await store.emitInOwnTransaction(signedIn(other));
 
     const read = await drain(realm, 'earliest', 10);
@@ -282,9 +308,9 @@ describe('the event stream read (#539, real Postgres)', () => {
     // A later event comes after the position handed out.
     const later = await store.emitInOwnTransaction(signedIn(realm));
     const after = await store.readStream(realm, read.next, 10);
-    expect(after.expired === false && after.events.map((stored) => stored.event.id)).toEqual([
-      later,
-    ]);
+    expect(
+      after.expired === false && after.events.map((stored) => stored.event.id)
+    ).toEqual([later]);
   });
 
   it('starts at latest after every event that can be read, and returns the ones written after', async () => {
@@ -325,9 +351,13 @@ describe('the event stream read (#539, real Postgres)', () => {
     const realm = randomUUID();
     const alice = randomUUID();
     at = NOW - 10 * DAY_MS;
-    const old = await store.emitInOwnTransaction(signedIn(realm, alice, 'notes-app'));
+    const old = await store.emitInOwnTransaction(
+      signedIn(realm, alice, 'notes-app')
+    );
     at = NOW;
-    const viaClient = await store.emitInOwnTransaction(signedIn(realm, randomUUID(), 'notes-app'));
+    const viaClient = await store.emitInOwnTransaction(
+      signedIn(realm, randomUUID(), 'notes-app')
+    );
     const out = await store.emitInOwnTransaction(signedOut(realm, alice));
     const admin = await adminEventAt(realm, 0);
 
@@ -338,13 +368,25 @@ describe('the event stream read (#539, real Postgres)', () => {
     expect(await ids({ category: 'admin' })).toEqual([admin]);
     expect(await ids({ subjectId: alice })).toEqual([old, out]);
     expect(await ids({ clientId: 'notes-app' })).toEqual([old, viaClient]);
-    expect(await ids({ fromTime: NOW - DAY_MS })).toEqual([viaClient, out, admin]);
-    expect(await ids({ category: 'user', subjectId: alice, types: [SIGNED_IN] })).toEqual([old]);
+    expect(await ids({ fromTime: NOW - DAY_MS })).toEqual([
+      viaClient,
+      out,
+      admin,
+    ]);
+    expect(
+      await ids({ category: 'user', subjectId: alice, types: [SIGNED_IN] })
+    ).toEqual([old]);
 
     // A position read with one filter reads on with another.
-    const first = await store.readStream(realm, 'earliest', 1, { clientId: 'notes-app' });
+    const first = await store.readStream(realm, 'earliest', 1, {
+      clientId: 'notes-app',
+    });
     if (first.expired) throw new Error('the read expired');
-    expect((await drain(realm, first.next, 50)).ids).toEqual([viaClient, out, admin]);
+    expect((await drain(realm, first.next, 50)).ids).toEqual([
+      viaClient,
+      out,
+      admin,
+    ]);
   });
 
   // #706: the event viewers' filters, by actor, request address, target and
@@ -354,9 +396,13 @@ describe('the event stream read (#539, real Postgres)', () => {
     const alice = randomUUID();
     const otherAdmin = randomUUID();
     at = NOW - 3 * DAY_MS;
-    const fromV4 = await store.emitInOwnTransaction(signedInFrom(realm, '203.0.113.7', alice));
+    const fromV4 = await store.emitInOwnTransaction(
+      signedInFrom(realm, '203.0.113.7', alice)
+    );
     at = NOW - 2 * DAY_MS;
-    const fromV6 = await store.emitInOwnTransaction(signedInFrom(realm, '2001:db8::1'));
+    const fromV6 = await store.emitInOwnTransaction(
+      signedInFrom(realm, '2001:db8::1')
+    );
     const change = await adminEventAt(realm, 1, { targetId: 'notes-app' });
     const byOther = await adminEventAt(realm, 1, { actorId: otherAdmin });
     at = NOW;
@@ -365,7 +411,9 @@ describe('the event stream read (#539, real Postgres)', () => {
     );
     // A user event names no target: one through the client never matches it, and Alice's own
     // sign-in above is no event about her as a target.
-    const own = await store.emitInOwnTransaction(signedIn(realm, randomUUID(), 'notes-app'));
+    const own = await store.emitInOwnTransaction(
+      signedIn(realm, randomUUID(), 'notes-app')
+    );
     // Another realm's events never come back.
     await store.emitInOwnTransaction(signedInFrom(randomUUID(), '203.0.113.7'));
 
@@ -386,27 +434,38 @@ describe('the event stream read (#539, real Postgres)', () => {
       change,
       byOther,
     ]);
-    expect(await ids({ category: 'admin', actorId: otherAdmin, targetId: alice })).toEqual([
-      switched,
-    ]);
+    expect(
+      await ids({ category: 'admin', actorId: otherAdmin, targetId: alice })
+    ).toEqual([switched]);
     expect(own).toBeDefined();
 
     // Paged one event at a time, each filter skips none of its matches.
-    expect(await ids({ category: 'admin' })).toEqual([change, byOther, switched]);
+    expect(await ids({ category: 'admin' })).toEqual([
+      change,
+      byOther,
+      switched,
+    ]);
     const one = await drain(realm, 'earliest', 1, { category: 'admin' });
     expect(one.ids).toEqual([change, byOther, switched]);
 
     // A position read with one filter reads on with another, or none.
-    const first = await store.readStream(realm, 'earliest', 1, { requestIp: '2001:db8::1' });
+    const first = await store.readStream(realm, 'earliest', 1, {
+      requestIp: '2001:db8::1',
+    });
     if (first.expired) throw new Error('the read expired');
     expect(first.events.map((stored) => stored.event.id)).toEqual([fromV6]);
-    expect((await drain(realm, first.next, 50)).ids).toEqual([change, byOther, switched, own]);
+    expect((await drain(realm, first.next, 50)).ids).toEqual([
+      change,
+      byOther,
+      switched,
+      own,
+    ]);
   });
 
   it('refuses an end time that is not epoch milliseconds', async () => {
-    await expect(store.readStream(randomUUID(), 'earliest', 10, { toTime: 1.5 })).rejects.toThrow(
-      'toTime must be epoch milliseconds'
-    );
+    await expect(
+      store.readStream(randomUUID(), 'earliest', 10, { toTime: 1.5 })
+    ).rejects.toThrow('toTime must be epoch milliseconds');
   });
 
   it('answers the oldest event each category keeps, and none for a category that holds none', async () => {
@@ -437,7 +496,10 @@ describe('the event stream read (#539, real Postgres)', () => {
     await adminEventAt(realm, 400);
     const newerAdmin = await adminEventAt(realm, 380);
     await adminEventAt(realm, 1);
-    const expected = { user: await positionOf(newerUser), admin: await positionOf(newerAdmin) };
+    const expected = {
+      user: await positionOf(newerUser),
+      admin: await positionOf(newerAdmin),
+    };
     expect(await positionOf(oldUser)).not.toBe(expected.user);
 
     expect(await marks(realm)).toEqual({});
@@ -452,7 +514,9 @@ describe('the event stream read (#539, real Postgres)', () => {
     );
     await userEventAt(realm, 300);
     expect(await prune(realm)).toBe(1);
-    expect((await marks(realm))['user']).toBe(`99999999:${expected.user.split(':')[1]}`);
+    expect((await marks(realm))['user']).toBe(
+      `99999999:${expected.user.split(':')[1]}`
+    );
     expect((await marks(realm))['admin']).toBe(expected.admin);
   });
 
@@ -466,30 +530,39 @@ describe('the event stream read (#539, real Postgres)', () => {
 
     const newestDeleted = await positionOf(second);
     // A plain DELETE, as the job of a release before 0084 runs it.
-    await pool().query('DELETE FROM events WHERE id = ANY($1::uuid[])', [[first, second]]);
+    await pool().query('DELETE FROM events WHERE id = ANY($1::uuid[])', [
+      [first, second],
+    ]);
     expect(await marks(realm)).toEqual({ user: newestDeleted });
-    expect(await store.readStream(realm, cursor.next, 10)).toEqual({ expired: true });
+    expect(await store.readStream(realm, cursor.next, 10)).toEqual({
+      expired: true,
+    });
     expect((await drain(realm, 'earliest', 10)).ids).toEqual([kept]);
   });
 
   it('scans at most a window of 5000 rows a call, and reads on from its end when a filtered page is short', async () => {
     const realm = randomUUID();
     await db().transaction(async (tx) => {
-      for (let i = 0; i < EVENT_STREAM_WINDOW + 1; i += 1) await store.emit(tx, signedIn(realm));
+      for (let i = 0; i < EVENT_STREAM_WINDOW + 1; i += 1)
+        await store.emit(tx, signedIn(realm));
     });
     const out = await store.emitInOwnTransaction(signedOut(realm));
 
     // The filter matches nothing in the first window: an empty page, and a
     // position at the window's end, not at the horizon.
-    const first = await store.readStream(realm, 'earliest', 10, { types: [SIGNED_OUT] });
+    const first = await store.readStream(realm, 'earliest', 10, {
+      types: [SIGNED_OUT],
+    });
     if (first.expired) throw new Error('the read expired');
     expect(first.events).toEqual([]);
     const ids = await idsInStreamOrder(realm);
     expect(first.next).toBe(await positionAt(realm, EVENT_STREAM_WINDOW - 1));
-    const second = await store.readStream(realm, first.next, 10, { types: [SIGNED_OUT] });
-    expect(second.expired === false && second.events.map((stored) => stored.event.id)).toEqual([
-      out,
-    ]);
+    const second = await store.readStream(realm, first.next, 10, {
+      types: [SIGNED_OUT],
+    });
+    expect(
+      second.expired === false && second.events.map((stored) => stored.event.id)
+    ).toEqual([out]);
     expect(ids).toHaveLength(EVENT_STREAM_WINDOW + 2);
     // A read without filters fills its page as before.
     const unfiltered = await store.readStream(realm, 'earliest', 10);
@@ -505,7 +578,9 @@ describe('the event stream read (#539, real Postgres)', () => {
 
     const opening = await store.readStream(realm, 'earliest', 1);
     if (opening.expired) throw new Error('the read expired');
-    expect(opening.events.map((stored) => stored.event.id)).toEqual([firstUser]);
+    expect(opening.events.map((stored) => stored.event.id)).toEqual([
+      firstUser,
+    ]);
     const cursor = opening.next;
     const atLost = await store.readStream(realm, 'earliest', 3);
     if (atLost.expired) throw new Error('the read expired');
@@ -515,36 +590,50 @@ describe('the event stream read (#539, real Postgres)', () => {
     expect(await prune(realm)).toBe(2);
 
     // The user rows after the cursor are gone: a read that covers them is expired.
-    expect(await store.readStream(realm, cursor, 10)).toEqual({ expired: true });
-    expect(await store.readStream(realm, cursor, 10, { category: 'user' })).toEqual({
+    expect(await store.readStream(realm, cursor, 10)).toEqual({
       expired: true,
     });
-    expect(await store.readStream(realm, cursor, 10, { types: [SIGNED_IN] })).toEqual({
+    expect(
+      await store.readStream(realm, cursor, 10, { category: 'user' })
+    ).toEqual({
+      expired: true,
+    });
+    expect(
+      await store.readStream(realm, cursor, 10, { types: [SIGNED_IN] })
+    ).toEqual({
       expired: true,
     });
     // A read of admin events lost nothing.
-    expect((await drain(realm, cursor, 10, { category: 'admin' })).ids).toEqual([admin]);
+    expect((await drain(realm, cursor, 10, { category: 'admin' })).ids).toEqual(
+      [admin]
+    );
     // A cursor at the newest deleted row lost nothing either.
     expect((await drain(realm, pastLost, 10)).ids).toEqual([kept]);
 
     // earliest starts after the newest deleted row the read covers.
     expect((await drain(realm, 'earliest', 10)).ids).toEqual([kept]);
-    expect((await drain(realm, 'earliest', 10, { category: 'admin' })).ids).toEqual([admin]);
+    expect(
+      (await drain(realm, 'earliest', 10, { category: 'admin' })).ids
+    ).toEqual([admin]);
     expect(await idsInStreamOrder(realm)).not.toContain(lostUser);
   });
 
   it('refuses a position of another realm, one that does not parse, and a limit out of range', async () => {
     const realm = randomUUID();
-    await expect(store.readStream(realm, eventStreamStart(randomUUID()), 10)).rejects.toThrow(
-      EventPositionError
-    );
-    await expect(store.readStream(realm, 'cGFnZQ' as EventPosition, 10)).rejects.toThrow(
-      EventPositionError
-    );
+    await expect(
+      store.readStream(realm, eventStreamStart(randomUUID()), 10)
+    ).rejects.toThrow(EventPositionError);
+    await expect(
+      store.readStream(realm, 'cGFnZQ' as EventPosition, 10)
+    ).rejects.toThrow(EventPositionError);
     for (const limit of [0, 1001, 1.5]) {
-      await expect(store.readStream(realm, 'earliest', limit)).rejects.toThrow(TypeError);
+      await expect(store.readStream(realm, 'earliest', limit)).rejects.toThrow(
+        TypeError
+      );
     }
-    await expect(store.readStream('not-a-uuid', 'earliest', 10)).rejects.toThrow(TypeError);
+    await expect(
+      store.readStream('not-a-uuid', 'earliest', 10)
+    ).rejects.toThrow(TypeError);
   });
 
   it('reads in the caller’s transaction when it is handed one', async () => {
@@ -555,9 +644,9 @@ describe('the event stream read (#539, real Postgres)', () => {
         // The transaction's own event is above the horizon its reads see.
         await store.emit(tx, signedIn(realm));
         const page = await store.readStream(realm, 'earliest', 10, {}, tx);
-        expect(page.expired === false && page.events.map((stored) => stored.event.id)).toEqual([
-          committed,
-        ]);
+        expect(
+          page.expired === false && page.events.map((stored) => stored.event.id)
+        ).toEqual([committed]);
         throw new Rollback();
       })
       .catch((error: unknown) => {
@@ -574,13 +663,21 @@ describe('the event stream read (#539, real Postgres)', () => {
       await pool().query(`CREATE ROLE ${role} LOGIN PASSWORD '${role}'`);
       await pool().query(`GRANT USAGE ON SCHEMA public TO ${role}`);
       // What the grants map gives `admin` on the event store.
-      for (const statement of eventsWriterGrantStatements(role)) await pool().query(statement);
-      for (const fn of [READ_PAGE, WINDOW_END, READ_FILTERED_PAGE, OLDEST_KEPT]) {
+      for (const statement of eventsWriterGrantStatements(role))
+        await pool().query(statement);
+      for (const fn of [
+        READ_PAGE,
+        WINDOW_END,
+        READ_FILTERED_PAGE,
+        OLDEST_KEPT,
+      ]) {
         expect(FUNCTION_GRANTS[fn]).toContain('admin');
         await pool().query(`GRANT EXECUTE ON FUNCTION ${fn} TO ${role}`);
       }
       expect(TABLE_GRANTS['event_retention_marks']?.admin).toEqual(['SELECT']);
-      await pool().query(`GRANT SELECT ON TABLE event_retention_marks TO ${role}`);
+      await pool().query(
+        `GRANT SELECT ON TABLE event_retention_marks TO ${role}`
+      );
       const url = new URL(ctx.connectionString);
       url.username = role;
       url.password = role;
@@ -598,24 +695,43 @@ describe('the event stream read (#539, real Postgres)', () => {
         await store.emitInOwnTransaction(signedIn(realm)),
         await adminEventAt(realm, 0),
       ];
-      const asAdmin = createEventsRepository(drizzle(reader) as unknown as Database);
-      expect((await drain(realm, 'earliest', 1, {}, asAdmin)).ids).toEqual(written);
-      expect((await drain(realm, 'earliest', 1, { category: 'admin' }, asAdmin)).ids).toEqual([
-        written[1],
-      ]);
+      const asAdmin = createEventsRepository(
+        drizzle(reader) as unknown as Database
+      );
+      expect((await drain(realm, 'earliest', 1, {}, asAdmin)).ids).toEqual(
+        written
+      );
+      expect(
+        (await drain(realm, 'earliest', 1, { category: 'admin' }, asAdmin)).ids
+      ).toEqual([written[1]]);
       // The event viewers' filters (0115) and the oldest event kept.
       expect(
-        (await drain(realm, 'earliest', 1, { actorId: ADMIN_ID, toTime: NOW + 1 }, asAdmin)).ids
+        (
+          await drain(
+            realm,
+            'earliest',
+            1,
+            { actorId: ADMIN_ID, toTime: NOW + 1 },
+            asAdmin
+          )
+        ).ids
       ).toEqual([written[1]]);
-      expect(await asAdmin.oldestKept(realm)).toEqual({ user: NOW, admin: NOW });
+      expect(await asAdmin.oldestKept(realm)).toEqual({
+        user: NOW,
+        admin: NOW,
+      });
 
-      await expect(reader.query('SELECT id FROM events')).rejects.toMatchObject({ code: '42501' });
+      await expect(reader.query('SELECT id FROM events')).rejects.toMatchObject(
+        { code: '42501' }
+      );
       for (const write of [
         'UPDATE event_retention_marks SET seq = 1',
         `INSERT INTO event_retention_marks (realm_id, category, xid, seq) VALUES ('${realm}', 'user', '1', 1)`,
         'SELECT events_move_retention_marks()',
       ]) {
-        await expect(reader.query(write), write).rejects.toMatchObject({ code: '42501' });
+        await expect(reader.query(write), write).rejects.toMatchObject({
+          code: '42501',
+        });
       }
       await expect(
         reader.query(

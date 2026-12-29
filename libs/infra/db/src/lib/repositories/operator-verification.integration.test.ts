@@ -8,7 +8,15 @@
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq } from 'drizzle-orm';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { users } from '../schema/core';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -46,13 +54,18 @@ describe("users.verify's functions (real Postgres)", () => {
   }
 
   async function seed(realmName: string, enabled = true) {
-    const realm = await createRealmsRepository(db()).create({ name: realmName });
+    const realm = await createRealmsRepository(db()).create({
+      name: realmName,
+    });
     const user = await createUsersRepository(db()).create(
       { realmId: realm.id, enabled },
       {
         providerType: 'password',
         externalSub: `${realmName}@example.com`,
-        credentialData: { password_hash: '$argon2id$secret-hash', email_verified: false },
+        credentialData: {
+          password_hash: '$argon2id$secret-hash',
+          email_verified: false,
+        },
       }
     );
     return { realm, user };
@@ -66,7 +79,11 @@ describe("users.verify's functions (real Postgres)", () => {
       realmId: realm.id,
       providerType: 'webauthn',
       externalSub: 'key-1',
-      credentialData: { public_key: 'secret-key', counter: 0, user_verified: true },
+      credentialData: {
+        public_key: 'secret-key',
+        counter: 0,
+        user_verified: true,
+      },
     });
     await credentials.create({
       userId: user.id,
@@ -82,7 +99,9 @@ describe("users.verify's functions (real Postgres)", () => {
     });
 
     const rows = await credentials.findProofsByUserId(realm.id, user.id);
-    const byType = Object.fromEntries(rows.map((row) => [row.providerType, row]));
+    const byType = Object.fromEntries(
+      rows.map((row) => [row.providerType, row])
+    );
     expect(byType['password']).toMatchObject({
       isPrimary: true,
       disabledAt: null,
@@ -104,7 +123,9 @@ describe("users.verify's functions (real Postgres)", () => {
     expect(shown).not.toContain('claims');
 
     // Another realm's id finds none of them.
-    const other = await createRealmsRepository(db()).create({ name: 'proofs-other' });
+    const other = await createRealmsRepository(db()).create({
+      name: 'proofs-other',
+    });
     expect(await credentials.findProofsByUserId(other.id, user.id)).toEqual([]);
   });
 
@@ -112,8 +133,15 @@ describe("users.verify's functions (real Postgres)", () => {
     const { realm, user } = await seed('record-1');
     const repository = createUsersRepository(db());
     const before = Date.now();
-    const recorded = await repository.recordOperatorVerification(realm.id, user.id, ADMIN);
-    expect(recorded).toMatchObject({ id: user.id, operatorVerifiedBy: `operator:${ADMIN}` });
+    const recorded = await repository.recordOperatorVerification(
+      realm.id,
+      user.id,
+      ADMIN
+    );
+    expect(recorded).toMatchObject({
+      id: user.id,
+      operatorVerifiedBy: `operator:${ADMIN}`,
+    });
     expect(recorded?.operatorVerifiedAt).toBeGreaterThanOrEqual(before);
     const [row] = await db().select().from(users).where(eq(users.id, user.id));
     expect(row).toMatchObject({
@@ -125,20 +153,35 @@ describe("users.verify's functions (real Postgres)", () => {
 
     // Already verified, another realm, a disabled account, a malformed id:
     // nothing is written.
-    expect(await repository.recordOperatorVerification(realm.id, user.id, ADMIN)).toBeUndefined();
-    const other = await createRealmsRepository(db()).create({ name: 'record-other' });
+    expect(
+      await repository.recordOperatorVerification(realm.id, user.id, ADMIN)
+    ).toBeUndefined();
+    const other = await createRealmsRepository(db()).create({
+      name: 'record-other',
+    });
     const elsewhere = await seed('record-2');
     expect(
-      await repository.recordOperatorVerification(other.id, elsewhere.user.id, ADMIN)
+      await repository.recordOperatorVerification(
+        other.id,
+        elsewhere.user.id,
+        ADMIN
+      )
     ).toBeUndefined();
     const disabled = await seed('record-3', false);
     expect(
-      await repository.recordOperatorVerification(disabled.realm.id, disabled.user.id, ADMIN)
+      await repository.recordOperatorVerification(
+        disabled.realm.id,
+        disabled.user.id,
+        ADMIN
+      )
     ).toBeUndefined();
     expect(
       await repository.recordOperatorVerification(realm.id, 'not-a-uuid', ADMIN)
     ).toBeUndefined();
-    const [untouched] = await db().select().from(users).where(eq(users.id, elsewhere.user.id));
+    const [untouched] = await db()
+      .select()
+      .from(users)
+      .where(eq(users.id, elsewhere.user.id));
     assert.isDefined(untouched);
     expect(untouched.operatorVerifiedAt).toBeNull();
   });

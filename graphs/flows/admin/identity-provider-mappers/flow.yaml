@@ -135,7 +135,14 @@ effects:
   # Another admin changed, added or deleted one since: the tab reads the mappers again.
   readAgain:
     {
-      set: { moved: false, change: none, typed: false, editor: closed, editorSays: nothing },
+      set:
+        {
+          moved: false,
+          change: none,
+          typed: false,
+          editor: closed,
+          editorSays: nothing,
+        },
       havoc: [mappers],
     }
 

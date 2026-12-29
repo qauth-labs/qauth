@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
-import { installedLocales, LANGUAGE_PICKER_FIELD, resolveLocale } from '@qauth-labs/ui/i18n';
+import {
+  installedLocales,
+  LANGUAGE_PICKER_FIELD,
+  resolveLocale,
+} from '@qauth-labs/ui/i18n';
 
 import {
   type AccountActions,
@@ -24,7 +28,11 @@ import { isCsrfValue } from './csrf';
 import { errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
 import { canonicalAddress } from './ip-address';
-import { createLanguageChoices, LANGUAGE_PATH, type LanguageChoices } from './language';
+import {
+  createLanguageChoices,
+  LANGUAGE_PATH,
+  type LanguageChoices,
+} from './language';
 import { consoleLogger, type Logger } from './log';
 import { runInRequest } from './request-context';
 import { createSignInLimit, type SignInLimit } from './sign-in-limit';
@@ -87,7 +95,10 @@ export function reachesServerFunctions(pathname: string): boolean {
     // A decoded path the URL parser reads as another host (a tab, line feed or
     // carriage return dropped from `/%0A/host` leaves `//host`) is no page of
     // the console either.
-    return url.host !== 'console.invalid' || url.pathname.startsWith(SERVER_FN_PREFIX);
+    return (
+      url.host !== 'console.invalid' ||
+      url.pathname.startsWith(SERVER_FN_PREFIX)
+    );
   } catch {
     // No URL has this path: no page of the console answers it.
     return true;
@@ -111,7 +122,10 @@ export interface ConsoleHandlerOptions {
    * Serves a file of the client build for a path under `/assets/`, or calls
    * `next` when there is none (srvx's static middleware).
    */
-  readonly assets: (request: Request, next: () => MaybePromise<Response>) => MaybePromise<Response>;
+  readonly assets: (
+    request: Request,
+    next: () => MaybePromise<Response>
+  ) => MaybePromise<Response>;
   readonly log?: Logger;
   /** Makes each request's trace id. Defaults to a random UUID. */
   readonly newTraceId?: () => string;
@@ -144,7 +158,11 @@ function clientAddress(request: Request): string | undefined {
   return typeof ip === 'string' ? ip : undefined;
 }
 
-const json = (status: number, body: ActionResult, headers: Record<string, string> = {}) =>
+const json = (
+  status: number,
+  body: ActionResult,
+  headers: Record<string, string> = {}
+) =>
   new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -173,9 +191,16 @@ function fromOwnPages(request: Request, origin: string): boolean {
 
 /** A `303` to a page of the console, after a form post. */
 const seeOther = (location: string) =>
-  new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
+  new Response(null, {
+    status: 303,
+    headers: { location, 'cache-control': 'no-store' },
+  });
 
-const plain = (status: number, body: string, headers: Record<string, string> = {}) =>
+const plain = (
+  status: number,
+  body: string,
+  headers: Record<string, string> = {}
+) =>
   new Response(body, {
     status,
     headers: {
@@ -240,9 +265,12 @@ export function createConsoleHandler(
   const languages = options.languages ?? createLanguageChoices();
   // The realm's origin, where the sign-in and sign-out forms are redirected
   // to (`headers.ts`); none when the realm is the console's own origin.
-  const realmOrigin = auth === undefined ? undefined : new URL(auth.settings.issuer).origin;
+  const realmOrigin =
+    auth === undefined ? undefined : new URL(auth.settings.issuer).origin;
   const formTargets =
-    realmOrigin === undefined || realmOrigin === auth?.settings.publicOrigin ? [] : [realmOrigin];
+    realmOrigin === undefined || realmOrigin === auth?.settings.publicOrigin
+      ? []
+      : [realmOrigin];
 
   /**
    * The language `person` chose, read only where there is a choice. A session
@@ -266,7 +294,10 @@ export function createConsoleHandler(
     const nonce = makeNonce();
     let signedIn: Promise<SignedInPerson | undefined> | undefined;
     const signedInPerson = () => {
-      signedIn ??= auth === undefined ? Promise.resolve(undefined) : auth.signedIn(request);
+      signedIn ??=
+        auth === undefined
+          ? Promise.resolve(undefined)
+          : auth.signedIn(request);
       return signedIn;
     };
     const locale = resolveLocale({
@@ -277,7 +308,9 @@ export function createConsoleHandler(
     const context = {
       traceId,
       locale,
-      clientAddress: canonicalAddress((clientAddress(request) ?? '').toLowerCase()),
+      clientAddress: canonicalAddress(
+        (clientAddress(request) ?? '').toLowerCase()
+      ),
       locales,
       nonce,
       log,
@@ -294,7 +327,10 @@ export function createConsoleHandler(
         // error page, with the headers every answer carries.
         log('error', 'a request failed', {
           traceId,
-          error: error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value',
+          error:
+            error instanceof Error
+              ? `${error.name}: ${error.message}`
+              : 'a non-error value',
         });
         response = errorResponse('unavailable', 500, traceId, locale);
       }
@@ -318,10 +354,14 @@ export function createConsoleHandler(
     }
 
     const posts =
-      pathname === LOGOUT_PATH || pathname === ACTIONS_PATH || pathname === LANGUAGE_PATH;
+      pathname === LOGOUT_PATH ||
+      pathname === ACTIONS_PATH ||
+      pathname === LANGUAGE_PATH;
     if (request.method === 'POST' && posts) {
-      if (pathname === LOGOUT_PATH) return signOut(request, traceId, locale, signedIn);
-      if (pathname === LANGUAGE_PATH) return chooseLanguage(request, traceId, locale, signedIn);
+      if (pathname === LOGOUT_PATH)
+        return signOut(request, traceId, locale, signedIn);
+      if (pathname === LANGUAGE_PATH)
+        return chooseLanguage(request, traceId, locale, signedIn);
       return runAction(request, traceId, signedIn);
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -334,7 +374,9 @@ export function createConsoleHandler(
     if (pathname === HEALTH_PATH) return plain(200, 'ok');
 
     if (pathname.startsWith(ASSET_PREFIX)) {
-      return options.assets(request, () => errorResponse('not-found', 404, traceId, locale));
+      return options.assets(request, () =>
+        errorResponse('not-found', 404, traceId, locale)
+      );
     }
 
     if (reachesServerFunctions(pathname)) {
@@ -349,12 +391,18 @@ export function createConsoleHandler(
       // number, and each callback makes a token request to the realm: a browser
       // may make only so many of either.
       const starts = pathname === LOGIN_PATH;
-      const decision = (starts ? signInLimit : callbackLimit)(clientAddress(request));
+      const decision = (starts ? signInLimit : callbackLimit)(
+        clientAddress(request)
+      );
       if (!decision.allowed) {
         if (decision.firstRefusal) {
-          log('warn', `a browser ${starts ? 'started' : 'finished'} too many sign-ins`, {
-            traceId,
-          });
+          log(
+            'warn',
+            `a browser ${starts ? 'started' : 'finished'} too many sign-ins`,
+            {
+              traceId,
+            }
+          );
         }
         return plain(429, 'Too many sign-ins. Try again in a minute.', {
           'retry-after': String(decision.retryAfterSeconds),
@@ -374,12 +422,19 @@ export function createConsoleHandler(
       log('error', 'a page failed to render', {
         traceId,
         path: pathname,
-        error: error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value',
+        error:
+          error instanceof Error
+            ? `${error.name}: ${error.message}`
+            : 'a non-error value',
       });
       return errorResponse('unavailable', 500, traceId, locale);
     }
     if (response.status >= 500) {
-      log('error', 'a page failed to render', { traceId, path: pathname, status: response.status });
+      log('error', 'a page failed to render', {
+        traceId,
+        path: pathname,
+        status: response.status,
+      });
     }
     return withHeaders(response, { 'cache-control': 'no-store' });
   }
@@ -392,14 +447,19 @@ export function createConsoleHandler(
     { settings }: ConsoleAuth,
     request: Request,
     signedIn: () => Promise<SignedInPerson | undefined>
-  ): Promise<Response | { readonly person: SignedInPerson; readonly form: URLSearchParams }> {
+  ): Promise<
+    | Response
+    | { readonly person: SignedInPerson; readonly form: URLSearchParams }
+  > {
     if (!fromOwnPages(request, settings.publicOrigin)) {
       return plain(403, 'Forbidden.', { connection: 'close' });
     }
     const person = await signedIn();
     if (person === undefined) return seeOther(SIGNED_OUT_PATH);
     const form = new URLSearchParams(await request.text());
-    if (!isCsrfValue(settings.sessionSecret, person.session.id, form.get('csrf'))) {
+    if (
+      !isCsrfValue(settings.sessionSecret, person.session.id, form.get('csrf'))
+    ) {
       return plain(403, 'Forbidden.');
     }
     return { person, form };
@@ -412,7 +472,8 @@ export function createConsoleHandler(
     locale: string,
     signedIn: () => Promise<SignedInPerson | undefined>
   ): Promise<Response> {
-    if (auth === undefined) return errorResponse('not-found', 404, traceId, locale);
+    if (auth === undefined)
+      return errorResponse('not-found', 404, traceId, locale);
     const sent = await ownForm(auth, request, signedIn);
     return sent instanceof Response ? sent : auth.logout(sent.person);
   }
@@ -430,7 +491,8 @@ export function createConsoleHandler(
     const sent = await ownForm(auth, request, signedIn);
     if (sent instanceof Response) return sent;
     const chosen = sent.form.get(LANGUAGE_PICKER_FIELD);
-    if (chosen === null || !locales.includes(chosen)) return plain(400, 'Unknown language.');
+    if (chosen === null || !locales.includes(chosen))
+      return plain(400, 'Unknown language.');
     languages.choose(sent.person, chosen);
     return seeOther('/profile');
   }
@@ -441,21 +503,38 @@ export function createConsoleHandler(
     traceId: string,
     signedIn: () => Promise<SignedInPerson | undefined>
   ): Promise<Response> {
-    if (auth === undefined) return json(404, { kind: 'refused', status: 404, code: 'not_found' });
+    if (auth === undefined)
+      return json(404, { kind: 'refused', status: 404, code: 'not_found' });
     if (!fromOwnPages(request, auth.settings.publicOrigin)) {
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
     }
-    if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') ?? '')) {
-      return json(415, { kind: 'refused', status: 415, code: 'unsupported_media_type' });
+    if (
+      !/^application\/json(?:\s*;|$)/i.test(
+        request.headers.get('content-type') ?? ''
+      )
+    ) {
+      return json(415, {
+        kind: 'refused',
+        status: 415,
+        code: 'unsupported_media_type',
+      });
     }
     if (Number(request.headers.get('content-length')) > MAX_ACTION_BODY_BYTES) {
-      return json(413, { kind: 'refused', status: 413, code: 'payload_too_large' });
+      return json(413, {
+        kind: 'refused',
+        status: 413,
+        code: 'payload_too_large',
+      });
     }
     const person = await signedIn();
     if (person === undefined) return json(401, { kind: 'signedOut' });
     const text = await request.text();
     if (text.length > MAX_ACTION_BODY_BYTES) {
-      return json(413, { kind: 'refused', status: 413, code: 'payload_too_large' });
+      return json(413, {
+        kind: 'refused',
+        status: 413,
+        code: 'payload_too_large',
+      });
     }
     let body: unknown;
     try {
@@ -475,7 +554,9 @@ export function createConsoleHandler(
       return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
     }
     // The page sends its own path: it sends no Referer (`Referrer-Policy: no-referrer`).
-    const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
+    const returnTo = returnPathOf(
+      (body as Record<string, unknown>)['returnTo']
+    );
     const api = accountApiOf(person.session, auth.settings.accountApiUrl);
     // The action is the person's, and their browser's: only the session that
     // kept it, or the one its browser's new sign-in replaced it with, resumes it.
@@ -485,7 +566,13 @@ export function createConsoleHandler(
     };
     let result: ActionResult;
     try {
-      result = await runner.run(api, owner, input, returnTo, signInFactsOf(person));
+      result = await runner.run(
+        api,
+        owner,
+        input,
+        returnTo,
+        signInFactsOf(person)
+      );
     } catch (error) {
       // The account API could not be reached, or answered nothing the console
       // reads: the page gets JSON, the cause goes to the log by its name.
@@ -493,14 +580,21 @@ export function createConsoleHandler(
         traceId,
         error: error instanceof Error ? error.name : 'a non-error value',
       });
-      result = { kind: 'refused', status: 502, code: 'account_api_unavailable', traceId };
+      result = {
+        kind: 'refused',
+        status: 502,
+        code: 'account_api_unavailable',
+        traceId,
+      };
     }
     if (result.kind === 'refused' && result.status >= 500) {
       log('error', 'an account action failed', {
         traceId,
         status: result.status,
         code: result.code,
-        ...(result.traceId === undefined ? {} : { upstreamTraceId: result.traceId }),
+        ...(result.traceId === undefined
+          ? {}
+          : { upstreamTraceId: result.traceId }),
       });
     }
     // The account is gone (#692): the console's session goes with this answer.
@@ -517,11 +611,15 @@ export function createConsoleHandler(
  * an action that asks for a recent one itself (`account-actions.ts`).
  */
 function signInFactsOf(person: SignedInPerson): SignInFacts {
-  const claims = person.session.claims as Readonly<Record<string, unknown>> | undefined;
+  const claims = person.session.claims as
+    | Readonly<Record<string, unknown>>
+    | undefined;
   const authTime = claims?.['auth_time'];
   const amr = claims?.['amr'];
   return {
-    ...(typeof authTime === 'number' && Number.isFinite(authTime) ? { authTime } : {}),
+    ...(typeof authTime === 'number' && Number.isFinite(authTime)
+      ? { authTime }
+      : {}),
     ...(Array.isArray(amr) && amr.every((value) => typeof value === 'string')
       ? { amr: amr as string[] }
       : {}),
@@ -535,5 +633,7 @@ function signInFactsOf(person: SignedInPerson): SignInFacts {
  */
 export function returnPathOf(value: unknown): string {
   if (typeof value !== 'string' || value.length > 512) return '/';
-  return /^\/(?![/\\])[\x21-\x7e]*$/.test(value) && !value.includes('\\') ? value : '/';
+  return /^\/(?![/\\])[\x21-\x7e]*$/.test(value) && !value.includes('\\')
+    ? value
+    : '/';
 }

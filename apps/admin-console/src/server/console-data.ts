@@ -56,11 +56,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Whether `error` is the admin API refusing a realm to this admin: 403, or 404 for one no grant covers. */
 export function isRealmRefused(error: unknown): boolean {
-  return error instanceof AdminApiError && (error.status === 403 || error.status === 404);
+  return (
+    error instanceof AdminApiError &&
+    (error.status === 403 || error.status === 404)
+  );
 }
 
 function summaryOf(
-  realm: Pick<AdminSchemas.AdminRealmSummary, 'id' | 'name' | 'issuer' | 'operator' | 'sandboxOf'>
+  realm: Pick<
+    AdminSchemas.AdminRealmSummary,
+    'id' | 'name' | 'issuer' | 'operator' | 'sandboxOf'
+  >
 ): RealmSummary {
   return {
     id: realm.id,
@@ -98,7 +104,11 @@ export function logged(error: unknown, what: string): unknown {
     traceId,
     error: error instanceof Error ? error.name : 'a non-error value',
     ...(error instanceof AdminApiError
-      ? { status: error.status, code: error.code, upstreamTraceId: error.traceId }
+      ? {
+          status: error.status,
+          code: error.code,
+          upstreamTraceId: error.traceId,
+        }
       : {}),
   });
   return error;
@@ -130,7 +140,9 @@ async function readConsoleView(): Promise<ConsoleView> {
   try {
     let realm: RealmSummary;
     try {
-      realm = summaryOf((await admin.realms.get({ path: { realmId: settings.realmId } })).data);
+      realm = summaryOf(
+        (await admin.realms.get({ path: { realmId: settings.realmId } })).data
+      );
     } catch (error) {
       if (!isRealmRefused(error)) throw error;
       // The admin may not read the console's realm: a grant without
@@ -156,7 +168,8 @@ async function readConsoleView(): Promise<ConsoleView> {
         });
         realms = page.data.items.map(summaryOf);
         whole = page.data.nextCursor === null;
-        if (!realms.some((entry) => entry.id === realm.id)) realms = [realm, ...realms];
+        if (!realms.some((entry) => entry.id === realm.id))
+          realms = [realm, ...realms];
       } catch (error) {
         // A grant without realms.read on the operator realm, or none on it: its own realm alone.
         if (!isRealmRefused(error)) throw error;
@@ -164,11 +177,18 @@ async function readConsoleView(): Promise<ConsoleView> {
     }
     const wanted = url?.searchParams.get('realm')?.toLowerCase();
     let selected = realms.find((entry) => entry.id === wanted);
-    if (selected === undefined && realm.operator && wanted !== undefined && UUID.test(wanted)) {
+    if (
+      selected === undefined &&
+      realm.operator &&
+      wanted !== undefined &&
+      UUID.test(wanted)
+    ) {
       // A realm the list does not hold: past its first page, or the one an
       // operator-realm admin's grants name when they cannot list realms.
       try {
-        selected = summaryOf((await admin.realms.get({ path: { realmId: wanted } })).data);
+        selected = summaryOf(
+          (await admin.realms.get({ path: { realmId: wanted } })).data
+        );
         realms = [...realms, selected];
       } catch (error) {
         if (!isRealmRefused(error)) throw error;
@@ -206,8 +226,11 @@ async function withPairOf(
     const pairedId =
       selected.sandboxOf ??
       (await admin.realms.get({ path: { realmId: selected.id } })).data.sandbox;
-    if (pairedId === null || realms.some((entry) => entry.id === pairedId)) return realms;
-    const paired = summaryOf((await admin.realms.get({ path: { realmId: pairedId } })).data);
+    if (pairedId === null || realms.some((entry) => entry.id === pairedId))
+      return realms;
+    const paired = summaryOf(
+      (await admin.realms.get({ path: { realmId: pairedId } })).data
+    );
     return [...realms, paired];
   } catch (error) {
     // A pair the admin may not read is no pair of theirs.
@@ -238,7 +261,9 @@ export async function loadServerInfo(): Promise<ServerInfoView> {
   const { settings } = currentRequest();
   if (settings === undefined) throw redirect({ to: SIGNED_OUT_PATH });
   try {
-    const answer = await signedIn.admin.serverInfo.get({ path: { realmId: settings.realmId } });
+    const answer = await signedIn.admin.serverInfo.get({
+      path: { realmId: settings.realmId },
+    });
     return { kind: 'shown', info: answer.data };
   } catch (error) {
     if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });

@@ -1,4 +1,7 @@
-import { ACCOUNT_API_AUDIENCE, ACCOUNT_API_PREFIX } from '@qauth-labs/shared-account-contract';
+import {
+  ACCOUNT_API_AUDIENCE,
+  ACCOUNT_API_PREFIX,
+} from '@qauth-labs/shared-account-contract';
 import {
   INTERACTION_API_PREFIX,
   INTERACTION_OPENAPI,
@@ -8,7 +11,10 @@ import {
   componentValidator,
   describeErrors,
 } from '@qauth-labs/shared-interaction-contract/src/testing/schema-validator';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -63,7 +69,9 @@ const BRAND_POLICIES = {
   font: 'inter',
   darkMode: false,
   links: { terms: 'https://example.com/terms', privacy: null, help: null },
-  strings: { en: { name: 'Example Clinic', title: 'Sign in to Example Clinic' } },
+  strings: {
+    en: { name: 'Example Clinic', title: 'Sign in to Example Clinic' },
+  },
 } as const;
 
 /** The step read of a realm that set nothing. */
@@ -79,12 +87,15 @@ const OVERRIDES = {
 
 interface StepReadBody {
   readonly step: string;
-  readonly brand: { readonly logo?: { readonly light: { readonly url: string } } };
+  readonly brand: {
+    readonly logo?: { readonly light: { readonly url: string } };
+  };
   readonly textOverrides?: unknown;
 }
 
 describe('the realm’s brand and texts (#1599, real containers)', () => {
-  const validate = componentValidator(INTERACTION_OPENAPI).schema('Interaction');
+  const validate =
+    componentValidator(INTERACTION_OPENAPI).schema('Interaction');
   let infra: E2eInfrastructure | undefined;
   let booted: BootedAuthServer | undefined;
   let dockerUp = false;
@@ -95,7 +106,10 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, await generateJwtPem()), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, await generateJwtPem()),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}), routes: startRoute }
     );
@@ -114,7 +128,11 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
     await resetE2eState(booted.app);
     const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm?.issuer) throw new Error('default realm missing');
-    branded = { id: realm.id, issuer: realm.issuer, host: new URL(realm.issuer).host };
+    branded = {
+      id: realm.id,
+      issuer: realm.issuer,
+      host: new URL(realm.issuer).host,
+    };
     await app().repositories.realms.createWithPrimaryHost(
       { name: PLAIN.name, issuer: `https://${PLAIN.host}`, enabled: true },
       PLAIN.host
@@ -170,7 +188,10 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
             ? {
                 client: {
                   kind: 'unverified' as const,
-                  redirect: { target: 'host' as const, host: 'client.example.com' },
+                  redirect: {
+                    target: 'host' as const,
+                    host: 'client.example.com',
+                  },
                   declaredName: 'Notes',
                   newClient: false,
                 },
@@ -182,7 +203,10 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
   }
 
   /** The step read of a new interaction at `step` on `host`, which holds to the contract. */
-  async function stepReadOn(host: string, step = 'identifier'): Promise<StepReadBody> {
+  async function stepReadOn(
+    host: string,
+    step = 'identifier'
+  ): Promise<StepReadBody> {
     const started = await app().inject({
       method: 'POST',
       url: `/test/interactions/${step}`,
@@ -202,7 +226,8 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
   /** Save `patch` as the realm's policies, at the version they have now. */
   async function savePolicies(realmId: string, patch: unknown): Promise<void> {
     const current = await app().policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
     await app().policyStore.update(
       realmId,
       patch as Parameters<FastifyInstance['policyStore']['update']>[1],
@@ -216,7 +241,10 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
     if (admin === undefined) throw new Error('admin listener not booted');
     const operator = { id: branded.id, issuer: branded.issuer };
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -240,10 +268,17 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
       const response = await admin.inject({
         method,
         url,
-        headers: { ...(await adminCallHeaders(token, method, url)), 'if-match': ifMatch },
-        ...(image === undefined ? {} : { payload: { image: image.toString('base64') } }),
+        headers: {
+          ...(await adminCallHeaders(token, method, url)),
+          'if-match': ifMatch,
+        },
+        ...(image === undefined
+          ? {}
+          : { payload: { image: image.toString('base64') } }),
       });
-      expect(response.statusCode, response.body).toBe(method === 'PUT' ? 200 : 204);
+      expect(response.statusCode, response.body).toBe(
+        method === 'PUT' ? 200 : 204
+      );
       return response;
     };
   }
@@ -255,8 +290,12 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
   // Acceptance criterion: two realms on one server, one with a brand and one without.
   it('puts each realm’s own brand in its step reads, and the defaults for the realm that set none', async () => {
     const send = await logoEditor();
-    const light = (await send('PUT', 'light', rgbaPng(120, 40))).json<{ sha256: string }>();
-    const dark = (await send('PUT', 'dark', rgbaPng(60, 20))).json<{ sha256: string }>();
+    const light = (await send('PUT', 'light', rgbaPng(120, 40))).json<{
+      sha256: string;
+    }>();
+    const dark = (await send('PUT', 'dark', rgbaPng(60, 20))).json<{
+      sha256: string;
+    }>();
     await savePolicies(branded.id, { brand: BRAND_POLICIES });
 
     expect((await stepReadOn(branded.host)).brand).toEqual({
@@ -266,7 +305,11 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
           width: 120,
           height: 40,
         },
-        dark: { url: `/interaction/v1-rc.0/brand/logo/${dark.sha256}`, width: 60, height: 20 },
+        dark: {
+          url: `/interaction/v1-rc.0/brand/logo/${dark.sha256}`,
+          width: 60,
+          height: 20,
+        },
       },
       colors: { light: BRAND_POLICIES.colors.light },
       font: 'inter',
@@ -278,14 +321,17 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
 
     // What the admin saves next is on the next read.
     await savePolicies(branded.id, { brand: { darkMode: true } });
-    expect((await stepReadOn(branded.host)).brand).toMatchObject({ darkMode: 'enabled' });
+    expect((await stepReadOn(branded.host)).brand).toMatchObject({
+      darkMode: 'enabled',
+    });
   });
 
   // Acceptance criterion: the logo on that realm's origin only, and 404 for a realm with none.
   it('serves the logo the step read names on the realm’s own origin alone, and a changed logo at once', async () => {
     const send = await logoEditor();
     const first = await send('PUT', 'light', rgbaPng(120, 40));
-    const firstPath = (await stepReadOn(branded.host)).brand.logo?.light.url ?? '';
+    const firstPath =
+      (await stepReadOn(branded.host)).brand.logo?.light.url ?? '';
     const picture = await served(firstPath, branded.host);
     expect(picture.statusCode, picture.body).toBe(200);
     const { rows } = await app().dbPool.query<{ image: Buffer }>(
@@ -297,18 +343,22 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
       'content-type': 'image/png',
       'cache-control': 'public, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+      'content-security-policy':
+        "default-src 'none'; frame-ancestors 'none'; sandbox",
     });
     expect(picture.headers['set-cookie']).toBeUndefined();
 
     // The other realm has no logo, and does not serve this one.
     const elsewhere = await served(firstPath, PLAIN.host);
     expect(elsewhere.statusCode, elsewhere.body).toBe(404);
-    expect(elsewhere.headers['cache-control'] ?? '').not.toMatch(/public|immutable/);
+    expect(elsewhere.headers['cache-control'] ?? '').not.toMatch(
+      /public|immutable/
+    );
 
     // A changed logo has a new address, which the next read names; the old one is gone.
     await send('PUT', 'light', rgbaPng(90, 30), String(first.headers['etag']));
-    const secondPath = (await stepReadOn(branded.host)).brand.logo?.light.url ?? '';
+    const secondPath =
+      (await stepReadOn(branded.host)).brand.logo?.light.url ?? '';
     expect(secondPath).not.toBe(firstPath);
     expect((await served(secondPath, branded.host)).statusCode).toBe(200);
     expect((await served(firstPath, branded.host)).statusCode).toBe(404);
@@ -326,20 +376,27 @@ describe('the realm’s brand and texts (#1599, real containers)', () => {
     expect((await stepReadOn(branded.host)).textOverrides).toEqual({
       en: { [HEADING]: 'Welcome back', 'ui.dialog.close': 'Close this' },
     });
-    expect(await stepReadOn(branded.host, 'consent')).not.toHaveProperty('textOverrides');
+    expect(await stepReadOn(branded.host, 'consent')).not.toHaveProperty(
+      'textOverrides'
+    );
     expect(await stepReadOn(PLAIN.host)).not.toHaveProperty('textOverrides');
   });
 
   it('gives the account console its own realm’s texts, with the person’s token alone', async () => {
     await savePolicies(branded.id, { localization: { overrides: OVERRIDES } });
-    const userId = await registerPasswordAccount(app(), 'realm-brand@example.com');
+    const userId = await registerPasswordAccount(
+      app(),
+      'realm-brand@example.com'
+    );
     const read = (host: string, bearer?: string) =>
       app().inject({
         method: 'GET',
         url: `${ACCOUNT_API_PREFIX}/text-overrides`,
         headers: {
           host,
-          ...(bearer === undefined ? {} : { authorization: `Bearer ${bearer}` }),
+          ...(bearer === undefined
+            ? {}
+            : { authorization: `Bearer ${bearer}` }),
         },
       });
     const token = await signTestAccessToken(

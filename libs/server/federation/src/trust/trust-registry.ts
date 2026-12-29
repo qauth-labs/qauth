@@ -1,7 +1,10 @@
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 
 import { summarizeConfiguredValue } from './configured-value';
-import { canonicalizeIssuerIdentifier, ValidatedIssuer } from './issuer-identity';
+import {
+  canonicalizeIssuerIdentifier,
+  ValidatedIssuer,
+} from './issuer-identity';
 import { issuerTrustRejection } from './issuer-trust-rejection';
 
 /**
@@ -135,7 +138,9 @@ export const DENY_ALL_TRUST_REGISTRY: TrustRegistry = Object.freeze({
  * @throws InvalidConfigurationError when an entry is not a canonicalizable
  * HTTPS issuer identifier. The entry is on `details`, not in the message.
  */
-export function createStaticIssuerAllowlist(entries: readonly string[]): TrustRegistry {
+export function createStaticIssuerAllowlist(
+  entries: readonly string[]
+): TrustRegistry {
   if (!Array.isArray(entries)) {
     throw new InvalidConfigurationError(
       'Trusted-issuer allowlist must be an array of https:// issuer identifiers (#236).'
@@ -193,11 +198,17 @@ export interface IssuerTrustGateOptions {
  * invisible server-side too.
  */
 const DEFAULT_BACKEND_ERROR_REPORTER = (error: unknown): void => {
-  console.error('[issuer-trust] TrustRegistry backend threw; refusing the presentation', error);
+  console.error(
+    '[issuer-trust] TrustRegistry backend threw; refusing the presentation',
+    error
+  );
 };
 
 /** Report a backend failure without ever letting the reporter become the fault. */
-function reportBackendError(error: unknown, report: (error: unknown) => void): void {
+function reportBackendError(
+  error: unknown,
+  report: (error: unknown) => void
+): void {
   try {
     report(error);
   } catch {
@@ -259,7 +270,10 @@ export function assertIssuerTrusted(
   try {
     trusted = registry.isTrusted(issuer);
   } catch (error) {
-    reportBackendError(error, options?.onBackendError ?? DEFAULT_BACKEND_ERROR_REPORTER);
+    reportBackendError(
+      error,
+      options?.onBackendError ?? DEFAULT_BACKEND_ERROR_REPORTER
+    );
     throw issuerTrustRejection();
   }
 

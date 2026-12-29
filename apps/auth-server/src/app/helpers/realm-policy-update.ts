@@ -13,20 +13,26 @@ import {
 } from './api-request-errors';
 
 /** The message of a realm policy update the schema or a rule refuses. */
-export const REALM_POLICIES_REFUSED_MESSAGE = 'The realm policies are not valid.';
+export const REALM_POLICIES_REFUSED_MESSAGE =
+  'The realm policies are not valid.';
 
 /**
  * A policy issue as a field of the `unprocessable_content` problem document
  * (#506): an RFC 6901 JSON Pointer into the policy document, from the issue's
  * dotted path, and what is wrong. An issue names a path, never a value.
  */
-export function unprocessablePolicyField(issue: PolicyIssue): UnprocessableField {
+export function unprocessablePolicyField(
+  issue: PolicyIssue
+): UnprocessableField {
   const segments = issue.path === '' ? [] : issue.path.split('.');
   return {
     pointer: segments
-      .map((segment) => `/${segment.replaceAll('~', '~0').replaceAll('/', '~1')}`)
+      .map(
+        (segment) => `/${segment.replaceAll('~', '~0').replaceAll('/', '~1')}`
+      )
       .join(''),
-    message: issue.path === '' ? issue.message : `${issue.path} ${issue.message}`,
+    message:
+      issue.path === '' ? issue.message : `${issue.path} ${issue.message}`,
   };
 }
 

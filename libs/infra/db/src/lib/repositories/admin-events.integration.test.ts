@@ -18,11 +18,28 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolClient } from 'pg';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
-import type { AdminEventInput, Database, DbTransaction, EventsRepository } from '../../types';
+import type {
+  AdminEventInput,
+  Database,
+  DbTransaction,
+  EventsRepository,
+} from '../../types';
 import { canonicalizeJson } from '../admin-audit/canonical-json';
-import { EVENT_CHAIN_FORMAT, EVENT_CHAIN_GENESIS_HASH, operatorCliActor } from '../events/chain';
+import {
+  EVENT_CHAIN_FORMAT,
+  EVENT_CHAIN_GENESIS_HASH,
+  operatorCliActor,
+} from '../events/chain';
 import { eventsWriterGrantStatements } from '../events/grants';
 import { eventStreamStart } from '../events/position';
 import { createEventsRepository } from './events.repository';
@@ -32,14 +49,23 @@ const ADMIN_ID = '0192f1c4-4444-7000-8000-000000000004';
 const GENESIS_HEX = EVENT_CHAIN_GENESIS_HASH.toString('hex');
 
 /** One admin change to a realm's mail settings. */
-function change(realm: string, overrides: Partial<AdminEventInput> = {}): AdminEventInput {
+function change(
+  realm: string,
+  overrides: Partial<AdminEventInput> = {}
+): AdminEventInput {
   return {
     realm,
     actor: { type: 'user', id: ADMIN_ID },
     operation: 'realms.mail.write',
     target: { type: 'realm', id: realm },
-    before: { fromName: 'QAuth', smtp: { host: 'a.example', password: 'old-password' } },
-    after: { fromName: `Ops ${randomUUID()}`, smtp: { host: 'a.example', password: 'new-pw' } },
+    before: {
+      fromName: 'QAuth',
+      smtp: { host: 'a.example', password: 'old-password' },
+    },
+    after: {
+      fromName: `Ops ${randomUUID()}`,
+      smtp: { host: 'a.example', password: 'new-pw' },
+    },
     ...overrides,
   };
 }
@@ -57,14 +83,19 @@ function gate(): { promise: Promise<void>; open: () => void } {
 class Rollback extends Error {}
 
 /** The SQLSTATE behind a rejected promise, through drizzle's wrapping. */
-async function sqlState(promise: Promise<unknown>): Promise<string | undefined> {
+async function sqlState(
+  promise: Promise<unknown>
+): Promise<string | undefined> {
   try {
     await promise;
   } catch (error) {
     let current: unknown = error;
     while (current && typeof current === 'object') {
       const candidate = current as { code?: unknown; cause?: unknown };
-      if (typeof candidate.code === 'string' && /^[0-9A-Z]{5}$/.test(candidate.code)) {
+      if (
+        typeof candidate.code === 'string' &&
+        /^[0-9A-Z]{5}$/.test(candidate.code)
+      ) {
         return candidate.code;
       }
       current = candidate.cause;
@@ -125,8 +156,14 @@ describe('admin events integration (real Postgres)', () => {
     return ctx.database.pool;
   }
 
-  async function emitInTx(input: AdminEventInput, repo = store, on = db()): Promise<string> {
-    return on.transaction((tx: DbTransaction) => repo.emitAdminEvent(tx, input));
+  async function emitInTx(
+    input: AdminEventInput,
+    repo = store,
+    on = db()
+  ): Promise<string> {
+    return on.transaction((tx: DbTransaction) =>
+      repo.emitAdminEvent(tx, input)
+    );
   }
 
   /** A realm's admin rows, in chain order. */
@@ -144,7 +181,9 @@ describe('admin events integration (real Postgres)', () => {
    * Run statements as the table owner in one transaction, the way an owner
    * who disables a trigger to edit rows by hand would.
    */
-  async function asOwner(statements: (string | [string, unknown[]])[]): Promise<void> {
+  async function asOwner(
+    statements: (string | [string, unknown[]])[]
+  ): Promise<void> {
     const client: PoolClient = await pool().connect();
     try {
       await client.query('BEGIN');
@@ -229,7 +268,10 @@ describe('admin events integration (real Postgres)', () => {
           hash: defined(rows[49]).hash.toString('hex'),
         },
       });
-      expect(await store.verifyChain(other)).toMatchObject({ ok: true, rowsChecked: 10 });
+      expect(await store.verifyChain(other)).toMatchObject({
+        ok: true,
+        rowsChecked: 10,
+      });
     });
 
     it('hashes each row over the format id, prev_hash, its xid and the canonical JSON of the envelope a reader gets back', async () => {
@@ -275,7 +317,10 @@ describe('admin events integration (real Postgres)', () => {
         { category: 'admin', chained: true },
         { category: 'admin', chained: true },
       ]);
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 2 });
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 2,
+      });
     });
 
     it('rolls an admin event back with its transaction, and the chain goes on from the head', async () => {
@@ -290,7 +335,10 @@ describe('admin events integration (real Postgres)', () => {
       await emitInTx(change(realm));
 
       expect(await chainRows(realm)).toHaveLength(2);
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 2 });
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 2,
+      });
     });
 
     it('verifies from a point: the head an earlier run returned, or a hash that is wrong', async () => {
@@ -307,12 +355,19 @@ describe('admin events integration (real Postgres)', () => {
         from: { seq: first.head.seq, hash: first.head.hash },
       });
 
-      const wrong = await store.verifyChain(realm, { seq: first.head.seq, hash: 'ab'.repeat(32) });
+      const wrong = await store.verifyChain(realm, {
+        seq: first.head.seq,
+        hash: 'ab'.repeat(32),
+      });
       const rows = await chainRows(realm);
       expect(wrong).toMatchObject({
         ok: false,
         rowsChecked: 0,
-        break: { id: defined(rows[2]).id, seq: first.head.seq, reason: 'anchor_mismatch' },
+        break: {
+          id: defined(rows[2]).id,
+          seq: first.head.seq,
+          reason: 'anchor_mismatch',
+        },
       });
     });
 
@@ -360,10 +415,15 @@ describe('admin events integration (real Postgres)', () => {
       const realm = randomUUID();
       const rows = await fiveRows(realm);
       await tamper([
-        [`UPDATE events SET actor_id = 'someone-else' WHERE id = $1`, [defined(rows[1]).id]],
+        [
+          `UPDATE events SET actor_id = 'someone-else' WHERE id = $1`,
+          [defined(rows[1]).id],
+        ],
       ]);
       const page = await store.readAfter(realm, eventStreamStart(realm), 10);
-      const edited = page.events.find((stored) => stored.event.id === defined(rows[1]).id);
+      const edited = page.events.find(
+        (stored) => stored.event.id === defined(rows[1]).id
+      );
       if (!edited) throw new Error('edited row not read');
       const rehash = createHash('sha256')
         .update(`${EVENT_CHAIN_FORMAT}\0`, 'utf8')
@@ -371,7 +431,12 @@ describe('admin events integration (real Postgres)', () => {
         .update(xidBytes(defined(rows[1]).xid))
         .update(canonicalizeJson(edited.event), 'utf8')
         .digest();
-      await tamper([[`UPDATE events SET hash = $2 WHERE id = $1`, [defined(rows[1]).id, rehash]]]);
+      await tamper([
+        [
+          `UPDATE events SET hash = $2 WHERE id = $1`,
+          [defined(rows[1]).id, rehash],
+        ],
+      ]);
 
       expect(await store.verifyChain(realm)).toMatchObject({
         ok: false,
@@ -419,7 +484,9 @@ describe('admin events integration (real Postgres)', () => {
     it('fails at the row after one deleted from the middle', async () => {
       const realm = randomUUID();
       const rows = await fiveRows(realm);
-      await pool().query('DELETE FROM events WHERE id = $1', [defined(rows[2]).id]);
+      await pool().query('DELETE FROM events WHERE id = $1', [
+        defined(rows[2]).id,
+      ]);
 
       expect(await store.verifyChain(realm)).toEqual({
         ok: false,
@@ -456,12 +523,15 @@ describe('admin events integration (real Postgres)', () => {
       const rows = await fiveRows(realm);
       const kept = await store.verifyChain(realm);
       if (!kept.ok || !kept.head) throw new Error('expected a head');
-      await pool().query('DELETE FROM events WHERE realm_id = $1 AND seq >= $2', [
-        realm,
-        defined(rows[3]).seq,
-      ]);
+      await pool().query(
+        'DELETE FROM events WHERE realm_id = $1 AND seq >= $2',
+        [realm, defined(rows[3]).seq]
+      );
 
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 3 });
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 3,
+      });
       expect(await store.verifyChain(realm, kept.head)).toEqual({
         ok: false,
         realmId: realm,
@@ -477,7 +547,10 @@ describe('admin events integration (real Postgres)', () => {
       const kept = await store.verifyChain(realm);
       if (!kept.ok || !kept.head) throw new Error('expected a head');
       await tamper([
-        [`UPDATE events SET actor_id = 'someone-else' WHERE id = $1`, [defined(rows[4]).id]],
+        [
+          `UPDATE events SET actor_id = 'someone-else' WHERE id = $1`,
+          [defined(rows[4]).id],
+        ],
       ]);
       expect(await store.verifyChain(realm, kept.head)).toMatchObject({
         ok: false,
@@ -485,7 +558,10 @@ describe('admin events integration (real Postgres)', () => {
       });
 
       await tamper([
-        [`UPDATE events SET hash = $2 WHERE id = $1`, [defined(rows[4]).id, Buffer.alloc(32, 3)]],
+        [
+          `UPDATE events SET hash = $2 WHERE id = $1`,
+          [defined(rows[4]).id, Buffer.alloc(32, 3)],
+        ],
       ]);
       expect(await store.verifyChain(realm, kept.head)).toMatchObject({
         ok: false,
@@ -496,7 +572,12 @@ describe('admin events integration (real Postgres)', () => {
     it('reports a row it cannot read back as unreadable', async () => {
       const realm = randomUUID();
       const rows = await fiveRows(realm);
-      await tamper([[`UPDATE events SET schema_version = 9 WHERE id = $1`, [defined(rows[4]).id]]]);
+      await tamper([
+        [
+          `UPDATE events SET schema_version = 9 WHERE id = $1`,
+          [defined(rows[4]).id],
+        ],
+      ]);
 
       expect(await store.verifyChain(realm)).toMatchObject({
         ok: false,
@@ -522,7 +603,10 @@ describe('admin events integration (real Postgres)', () => {
           constraint: 'events_no_update',
         });
       }
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 1 });
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 1,
+      });
     });
 
     it('pins the search_path of the trigger and read functions', async () => {
@@ -535,12 +619,28 @@ describe('admin events integration (real Postgres)', () => {
       );
       const pinned = ['search_path=pg_catalog, pg_temp'];
       expect(rows).toEqual([
-        { proname: 'events_admin_chain_head', prosecdef: true, proconfig: pinned },
-        { proname: 'events_admin_follows_head', prosecdef: true, proconfig: pinned },
+        {
+          proname: 'events_admin_chain_head',
+          prosecdef: true,
+          proconfig: pinned,
+        },
+        {
+          proname: 'events_admin_follows_head',
+          prosecdef: true,
+          proconfig: pinned,
+        },
         { proname: 'events_no_update', prosecdef: false, proconfig: pinned },
-        { proname: 'events_oldest_unread_time', prosecdef: true, proconfig: pinned },
+        {
+          proname: 'events_oldest_unread_time',
+          prosecdef: true,
+          proconfig: pinned,
+        },
         { proname: 'events_own_row', prosecdef: true, proconfig: pinned },
-        { proname: 'events_xid_from_transaction', prosecdef: false, proconfig: pinned },
+        {
+          proname: 'events_xid_from_transaction',
+          prosecdef: false,
+          proconfig: pinned,
+        },
       ]);
     });
 
@@ -549,7 +649,11 @@ describe('admin events integration (real Postgres)', () => {
       await emitInTx(change(realm));
       const [head] = await chainRows(realm);
       assert.isDefined(head);
-      const insert = (category: string, prev: Buffer | null, hash: Buffer | null) =>
+      const insert = (
+        category: string,
+        prev: Buffer | null,
+        hash: Buffer | null
+      ) =>
         pool().query(
           `INSERT INTO events (id, realm_id, category, type, time, data, schema_version, prev_hash, hash)
            VALUES (uuidv7(), $1, $2, 'urn:qauth:event:admin.change_applied:v1-rc.0', 0, '{}', 1, $3, $4)`,
@@ -559,20 +663,29 @@ describe('admin events integration (real Postgres)', () => {
       await expect(insert('admin', null, null)).rejects.toMatchObject({
         constraint: 'events_admin_chained',
       });
-      await expect(insert('user', head.hash, Buffer.alloc(32, 7))).rejects.toMatchObject({
+      await expect(
+        insert('user', head.hash, Buffer.alloc(32, 7))
+      ).rejects.toMatchObject({
         constraint: 'events_admin_chained',
       });
       // A second row after the genesis, a fork, and a row at a made-up hash.
       for (const prev of [head.prev_hash, Buffer.alloc(32, 9)]) {
-        await expect(insert('admin', prev, Buffer.alloc(32, 7))).rejects.toMatchObject({
+        await expect(
+          insert('admin', prev, Buffer.alloc(32, 7))
+        ).rejects.toMatchObject({
           code: '23514',
           constraint: 'events_admin_follows_head',
         });
       }
-      await expect(insert('admin', head.hash, Buffer.alloc(31))).rejects.toMatchObject({
+      await expect(
+        insert('admin', head.hash, Buffer.alloc(31))
+      ).rejects.toMatchObject({
         constraint: 'events_hash_sha256',
       });
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 1 });
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 1,
+      });
     });
 
     it('refuses an admin row whose seq was not the identity, so none can hold the head forever', async () => {
@@ -588,9 +701,15 @@ describe('admin events integration (real Postgres)', () => {
            VALUES (4611686018427387904, uuidv7(), $1, 'admin', 'urn:qauth:event:admin.change_applied:v1-rc.0', 0, '{}', 1, $2, $3)`,
           [realm, head.hash, Buffer.alloc(32, 7)]
         )
-      ).rejects.toMatchObject({ code: '23514', constraint: 'events_seq_from_identity' });
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'events_seq_from_identity',
+      });
       await emitInTx(change(realm));
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 2 });
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 2,
+      });
     });
 
     it('refuses an admin row that follows the head with a seq below it, so later writers are not locked out', async () => {
@@ -614,10 +733,16 @@ describe('admin events integration (real Postgres)', () => {
              VALUES ($4, uuidv7(), $1, 'admin', 'urn:qauth:event:admin.change_applied:v1-rc.0', 0, '{}', 1, $2, $3)`,
             [realm, defined(head).hash, Buffer.alloc(32, 7), seq.toString()]
           )
-        ).rejects.toMatchObject({ code: '23514', constraint: 'events_seq_from_identity' });
+        ).rejects.toMatchObject({
+          code: '23514',
+          constraint: 'events_seq_from_identity',
+        });
       }
       await emitInTx(change(realm));
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 2 });
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 2,
+      });
     });
 
     it('turns a REPEATABLE READ writer that read a stale head into a unique violation, not a fork', async () => {
@@ -642,7 +767,10 @@ describe('admin events integration (real Postgres)', () => {
 
       expect(await sqlState(stale)).toBe('23505');
       expect(await chainRows(realm)).toHaveLength(2);
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 2 });
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 2,
+      });
     });
   });
 
@@ -665,9 +793,18 @@ describe('admin events integration (real Postgres)', () => {
         smtpPassword: 'new-smtp-password',
         displayName: 'Team notes',
       };
-      await emitInTx(change(realm, { target: { type: 'client', id: 'notes' }, before, after }));
+      await emitInTx(
+        change(realm, {
+          target: { type: 'client', id: 'notes' },
+          before,
+          after,
+        })
+      );
 
-      const { rows } = await pool().query(`SELECT data FROM events WHERE realm_id = $1`, [realm]);
+      const { rows } = await pool().query(
+        `SELECT data FROM events WHERE realm_id = $1`,
+        [realm]
+      );
       expect(rows[0].data.diff).toEqual([
         { path: '/clientSecretHash', before: '***', after: '***' },
         { path: '/displayName', before: 'Notes', after: 'Team notes' },
@@ -675,7 +812,9 @@ describe('admin events integration (real Postgres)', () => {
         { path: '/smtpPassword', before: '***', after: '***' },
         { path: '/webhookSecret', before: '***', after: '***' },
       ]);
-      expect(JSON.stringify(rows[0].data)).not.toMatch(/argon2id|private|whsec_|smtp-password/);
+      expect(JSON.stringify(rows[0].data)).not.toMatch(
+        /argon2id|private|whsec_|smtp-password/
+      );
     });
 
     it('returns both approvals of a two-admin operation, with their credential ids, in the envelope', async () => {
@@ -714,7 +853,9 @@ describe('admin events integration (real Postgres)', () => {
         `SELECT actor_type, actor_id FROM events WHERE realm_id = $1`,
         [realm]
       );
-      expect(rows).toEqual([{ actor_type: 'operator_cli', actor_id: actor.id }]);
+      expect(rows).toEqual([
+        { actor_type: 'operator_cli', actor_id: actor.id },
+      ]);
       expect(actor.id).not.toBe('');
     });
   });
@@ -736,13 +877,16 @@ describe('admin events integration (real Postgres)', () => {
       await pool().query(`CREATE ROLE ${NOBODY} NOLOGIN`);
       // Twice: the statements are idempotent.
       for (let i = 0; i < 2; i += 1) {
-        for (const statement of eventsWriterGrantStatements(ROLE)) await pool().query(statement);
+        for (const statement of eventsWriterGrantStatements(ROLE))
+          await pool().query(statement);
       }
       const url = new URL(ctx.connectionString);
       url.username = ROLE;
       url.password = ROLE;
       writer = new Pool({ connectionString: url.toString(), max: 4 });
-      writerStore = createEventsRepository(drizzle(writer) as unknown as Database);
+      writerStore = createEventsRepository(
+        drizzle(writer) as unknown as Database
+      );
     });
 
     afterAll(async () => {
@@ -760,7 +904,9 @@ describe('admin events integration (real Postgres)', () => {
           WHERE grantee = $1 ORDER BY table_name, privilege_type`,
         [ROLE]
       );
-      expect(rows).toEqual([{ table_name: 'events', privilege_type: 'INSERT' }]);
+      expect(rows).toEqual([
+        { table_name: 'events', privilege_type: 'INSERT' },
+      ]);
 
       const { rows: functions } = await pool().query(
         `SELECT f AS function,
@@ -771,9 +917,17 @@ describe('admin events integration (real Postgres)', () => {
         [ROLE, NOBODY]
       );
       expect(functions).toEqual([
-        { function: 'events_admin_chain_head(uuid)', writer: true, nobody: false },
+        {
+          function: 'events_admin_chain_head(uuid)',
+          writer: true,
+          nobody: false,
+        },
         { function: 'events_own_row(uuid)', writer: true, nobody: false },
-        { function: 'events_oldest_unread_time()', writer: true, nobody: false },
+        {
+          function: 'events_oldest_unread_time()',
+          writer: true,
+          nobody: false,
+        },
       ]);
     });
 
@@ -798,18 +952,29 @@ describe('admin events integration (real Postgres)', () => {
       });
 
       // 42501 = insufficient_privilege.
-      expect(await sqlState(writer?.query('SELECT * FROM events') ?? Promise.resolve())).toBe(
-        '42501'
-      );
-      expect(await sqlState(writerStore.readAfter(realm, eventStreamStart(realm), 10))).toBe(
-        '42501'
-      );
+      expect(
+        await sqlState(
+          writer?.query('SELECT * FROM events') ?? Promise.resolve()
+        )
+      ).toBe('42501');
+      expect(
+        await sqlState(
+          writerStore.readAfter(realm, eventStreamStart(realm), 10)
+        )
+      ).toBe('42501');
       expect(await sqlState(writerStore.verifyChain(realm))).toBe('42501');
       // The lag the auth server, a writer, reports on /metrics.
-      expect(await writerStore.oldestUnreadEventAge()).toBeGreaterThanOrEqual(0);
+      expect(await writerStore.oldestUnreadEventAge()).toBeGreaterThanOrEqual(
+        0
+      );
       // The owner reads what the writer wrote.
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 2 });
-      expect((await store.readAfter(realm, eventStreamStart(realm), 10)).events).toHaveLength(3);
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 2,
+      });
+      expect(
+        (await store.readAfter(realm, eventStreamStart(realm), 10)).events
+      ).toHaveLength(3);
     });
 
     it('reads through the functions only the head, and only a row its own transaction wrote', async () => {
@@ -834,8 +999,12 @@ describe('admin events integration (real Postgres)', () => {
           subject: { type: 'user', id: ADMIN_ID },
           data: { method: 'password' },
         });
-        const other = await tx.execute(sql`select "id" from "events_own_row"(${id}::uuid)`);
-        const mine = await tx.execute(sql`select "id" from "events_own_row"(${own}::uuid)`);
+        const other = await tx.execute(
+          sql`select "id" from "events_own_row"(${id}::uuid)`
+        );
+        const mine = await tx.execute(
+          sql`select "id" from "events_own_row"(${own}::uuid)`
+        );
         expect(other.rows).toEqual([]);
         expect(mine.rows).toEqual([{ id: own }]);
       });
@@ -849,8 +1018,14 @@ describe('admin events integration (real Postgres)', () => {
       if (!writer) throw new Error('no writer pool');
       const {
         rows: [{ head }],
-      } = await writer.query('SELECT events_admin_chain_head($1) AS head', [realm]);
-      const insert = (category: string, prev: Buffer | null, hash: Buffer | null) =>
+      } = await writer.query('SELECT events_admin_chain_head($1) AS head', [
+        realm,
+      ]);
+      const insert = (
+        category: string,
+        prev: Buffer | null,
+        hash: Buffer | null
+      ) =>
         writer?.query(
           `INSERT INTO events (xid, id, realm_id, category, type, time, data, schema_version, prev_hash, hash)
            VALUES ('3'::xid8, uuidv7(), $1, $2, 'urn:qauth:event:admin.change_applied:v1-rc.0', 0, '{}', 1, $3, $4)`,
@@ -866,7 +1041,10 @@ describe('admin events integration (real Postgres)', () => {
           constraint: 'events_xid_from_transaction',
         });
       }
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 1 });
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 1,
+      });
     });
 
     // The acceptance criteria of #459 and #827: a writer cannot read,
@@ -882,9 +1060,14 @@ describe('admin events integration (real Postgres)', () => {
         `DELETE FROM events WHERE id = '${id}'`,
         'TRUNCATE events',
       ]) {
-        expect(await sqlState(writer?.query(statement) ?? Promise.resolve())).toBe('42501');
+        expect(
+          await sqlState(writer?.query(statement) ?? Promise.resolve())
+        ).toBe('42501');
       }
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 1 });
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 1,
+      });
     });
   });
 });

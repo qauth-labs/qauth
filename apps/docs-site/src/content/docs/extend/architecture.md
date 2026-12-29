@@ -219,7 +219,10 @@ for (const entry of routeModulesFor(roles)) {
       route.config = { ...route.config, serviceRoles: entry.roles };
     });
     const { default: plugin } = await entry.load();
-    await scope.register(plugin, entry.prefix === undefined ? {} : { prefix: entry.prefix });
+    await scope.register(
+      plugin,
+      entry.prefix === undefined ? {} : { prefix: entry.prefix }
+    );
   });
 }
 ```

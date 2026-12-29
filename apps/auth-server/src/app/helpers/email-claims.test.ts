@@ -3,16 +3,32 @@ import {
   UPSTREAM_PRESET_PROVENANCE,
 } from '@qauth-labs/fastify-plugin-federation';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
 
 // Whether a wallet row's issuer is still trusted is `wallet-verification.test.ts`'s
 // subject; here it is a lever.
-vi.mock('./wallet-verification', () => ({ isWalletAttributeIssuerStillTrusted: vi.fn() }));
+vi.mock('./wallet-verification', () => ({
+  isWalletAttributeIssuerStillTrusted: vi.fn(),
+}));
 
-import { resolveEmailClaims, resolveEmailClaimsForScopes } from './email-claims';
+import {
+  resolveEmailClaims,
+  resolveEmailClaimsForScopes,
+} from './email-claims';
 import { isWalletAttributeIssuerStillTrusted } from './wallet-verification';
 
-const PROVENANCE = { issuer: 'https://issuer.example.com', issuer_key_resolution: 'x5c' };
+const PROVENANCE = {
+  issuer: 'https://issuer.example.com',
+  issuer_key_resolution: 'x5c',
+};
 /** The account, as the caller read it in the request's realm (#489). */
 const USER = { id: 'user-1', realmId: 'realm-1' };
 
@@ -29,7 +45,9 @@ function fastifyStub(rows: unknown[], switches: Record<string, boolean> = {}) {
         ),
       },
       realmAuthMethodPlugins: {
-        findVerifiedSwitch: vi.fn(async (_realmId: string, type: string) => switches[type]),
+        findVerifiedSwitch: vi.fn(
+          async (_realmId: string, type: string) => switches[type]
+        ),
       },
       userAttributes: {
         findVerifiedByUserIdAndKey: vi.fn().mockResolvedValue(rows),
@@ -38,7 +56,11 @@ function fastifyStub(rows: unknown[], switches: Record<string, boolean> = {}) {
   } as unknown as FastifyInstance;
 }
 
-function attrRow(source: string, attrValue: string, expiresAt: number | null = null) {
+function attrRow(
+  source: string,
+  attrValue: string,
+  expiresAt: number | null = null
+) {
   return {
     id: `attr-${source}`,
     userId: 'user-1',
@@ -55,12 +77,17 @@ function attrRow(source: string, attrValue: string, expiresAt: number | null = n
 
 describe("resolveEmailClaims: a preset plugin's rank (#671)", () => {
   beforeEach(() => {
-    (isWalletAttributeIssuerStillTrusted as unknown as Mock).mockReset().mockResolvedValue(true);
+    (isWalletAttributeIssuerStillTrusted as unknown as Mock)
+      .mockReset()
+      .mockResolvedValue(true);
   });
 
   /** A row of a method the plugin loader built from a preset, as the upstream sign-in writes it. */
   function presetRow(source: string, attrValue: string) {
-    return { ...attrRow(source, attrValue), provenance: { ...UPSTREAM_PRESET_PROVENANCE } };
+    return {
+      ...attrRow(source, attrValue),
+      provenance: { ...UPSTREAM_PRESET_PROVENANCE },
+    };
   }
 
   // The stub has no plugin runtime, as a process of the `api` role, which
@@ -89,7 +116,9 @@ describe("resolveEmailClaims: a preset plugin's rank (#671)", () => {
   });
 
   it('ranks it below a wallet row, and falls back to it when the wallet issuer is no longer trusted', async () => {
-    (isWalletAttributeIssuerStillTrusted as unknown as Mock).mockResolvedValue(false);
+    (isWalletAttributeIssuerStillTrusted as unknown as Mock).mockResolvedValue(
+      false
+    );
     const rows = [
       attrRow('wallet', 'wallet@example.com'),
       attrRow('self_reported', 'self@example.com'),
@@ -117,10 +146,15 @@ describe("resolveEmailClaims: the provider's verified switch (#714)", () => {
     'asserts the email of %s while the switch is on, or the realm has it no more',
     async (_name, row) => {
       const claims = { email: row.attrValue, email_verified: true };
-      expect(await resolveEmailClaims(fastifyStub([row], { [row.source]: true }), USER)).toEqual(
+      expect(
+        await resolveEmailClaims(
+          fastifyStub([row], { [row.source]: true }),
+          USER
+        )
+      ).toEqual(claims);
+      expect(await resolveEmailClaims(fastifyStub([row]), USER)).toEqual(
         claims
       );
-      expect(await resolveEmailClaims(fastifyStub([row]), USER)).toEqual(claims);
     }
   );
 
@@ -138,7 +172,10 @@ describe("resolveEmailClaims: the provider's verified switch (#714)", () => {
   ])(
     'keeps the email of %s that the person proved by a code, whatever the switch says',
     async (_name, row) => {
-      const proved = { ...row, provenance: { ...row.provenance, ...ADDRESS_PROVED_PROVENANCE } };
+      const proved = {
+        ...row,
+        provenance: { ...row.provenance, ...ADDRESS_PROVED_PROVENANCE },
+      };
       const stub = fastifyStub([proved], { [row.source]: false });
       expect(await resolveEmailClaims(stub, USER)).toEqual({
         email: row.attrValue,
@@ -149,26 +186,37 @@ describe("resolveEmailClaims: the provider's verified switch (#714)", () => {
 
   it('lets the next source in the order answer, as often as one is skipped', async () => {
     const rows = [own, plugin, oidc];
-    expect(await resolveEmailClaims(fastifyStub(rows, { oidc_google: false }), USER)).toEqual({
+    expect(
+      await resolveEmailClaims(fastifyStub(rows, { oidc_google: false }), USER)
+    ).toEqual({
       email: 'p@example.com',
       email_verified: true,
     });
     expect(
-      await resolveEmailClaims(fastifyStub(rows, { oidc_google: false, sdk_idp: false }), USER)
+      await resolveEmailClaims(
+        fastifyStub(rows, { oidc_google: false, sdk_idp: false }),
+        USER
+      )
     ).toEqual({ email: 'self@example.com', email_verified: true });
   });
 
   it("reads no provider for a source of QAuth's own", async () => {
     const stub = fastifyStub([own]);
     await resolveEmailClaims(stub, USER);
-    expect(stub.repositories.realmUpstreamProviders.findSummary).not.toHaveBeenCalled();
-    expect(stub.repositories.realmAuthMethodPlugins.findVerifiedSwitch).not.toHaveBeenCalled();
+    expect(
+      stub.repositories.realmUpstreamProviders.findSummary
+    ).not.toHaveBeenCalled();
+    expect(
+      stub.repositories.realmAuthMethodPlugins.findVerifiedSwitch
+    ).not.toHaveBeenCalled();
   });
 });
 
 describe('resolveEmailClaims', () => {
   beforeEach(() => {
-    (isWalletAttributeIssuerStillTrusted as unknown as Mock).mockReset().mockResolvedValue(true);
+    (isWalletAttributeIssuerStillTrusted as unknown as Mock)
+      .mockReset()
+      .mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -183,11 +231,13 @@ describe('resolveEmailClaims', () => {
 
     const claims = await resolveEmailClaims(fastify, USER);
 
-    expect(claims).toEqual({ email: 'wallet@example.com', email_verified: true });
-    expect(fastify.repositories.userAttributes.findVerifiedByUserIdAndKey).toHaveBeenCalledWith(
-      'user-1',
-      'email'
-    );
+    expect(claims).toEqual({
+      email: 'wallet@example.com',
+      email_verified: true,
+    });
+    expect(
+      fastify.repositories.userAttributes.findVerifiedByUserIdAndKey
+    ).toHaveBeenCalledWith('user-1', 'email');
   });
 
   it('returns an empty object — no keys at all — when no verified row exists', async () => {
@@ -220,11 +270,17 @@ describe('resolveEmailClaims', () => {
 
       await resolveEmailClaims(fastify, USER);
 
-      expect(isWalletAttributeIssuerStillTrusted).toHaveBeenCalledWith(fastify, USER, PROVENANCE);
+      expect(isWalletAttributeIssuerStillTrusted).toHaveBeenCalledWith(
+        fastify,
+        USER,
+        PROVENANCE
+      );
     });
 
     it('falls to the next source when the issuer is no longer trusted', async () => {
-      (isWalletAttributeIssuerStillTrusted as unknown as Mock).mockResolvedValue(false);
+      (
+        isWalletAttributeIssuerStillTrusted as unknown as Mock
+      ).mockResolvedValue(false);
       const fastify = fastifyStub([
         attrRow('self_reported', 'self@example.com'),
         attrRow('wallet', 'withdrawn@example.com'),
@@ -232,11 +288,16 @@ describe('resolveEmailClaims', () => {
 
       const claims = await resolveEmailClaims(fastify, USER);
 
-      expect(claims).toEqual({ email: 'self@example.com', email_verified: true });
+      expect(claims).toEqual({
+        email: 'self@example.com',
+        email_verified: true,
+      });
     });
 
     it('omits both claims when that wallet row was the only verified one', async () => {
-      (isWalletAttributeIssuerStillTrusted as unknown as Mock).mockResolvedValue(false);
+      (
+        isWalletAttributeIssuerStillTrusted as unknown as Mock
+      ).mockResolvedValue(false);
 
       const claims = await resolveEmailClaims(
         fastifyStub([attrRow('wallet', 'withdrawn@example.com')]),
@@ -247,7 +308,10 @@ describe('resolveEmailClaims', () => {
     });
 
     it('asks nothing when no wallet row wins', async () => {
-      await resolveEmailClaims(fastifyStub([attrRow('self_reported', 'self@example.com')]), USER);
+      await resolveEmailClaims(
+        fastifyStub([attrRow('self_reported', 'self@example.com')]),
+        USER
+      );
 
       expect(isWalletAttributeIssuerStillTrusted).not.toHaveBeenCalled();
     });
@@ -256,26 +320,41 @@ describe('resolveEmailClaims', () => {
 
 describe('resolveEmailClaimsForScopes — release only under the email scope (ANT-2026-2O0T72HY)', () => {
   beforeEach(() => {
-    (isWalletAttributeIssuerStillTrusted as unknown as Mock).mockReset().mockResolvedValue(true);
+    (isWalletAttributeIssuerStillTrusted as unknown as Mock)
+      .mockReset()
+      .mockResolvedValue(true);
   });
 
   it('releases nothing, and looks nothing up, without the email scope', async () => {
     const fastify = fastifyStub([attrRow('self_reported', 'self@example.com')]);
 
-    for (const scopes of [[], ['openid'], ['openid', 'profile', 'offline_access'], ['emails']]) {
-      expect(await resolveEmailClaimsForScopes(fastify, USER, scopes)).toEqual({});
+    for (const scopes of [
+      [],
+      ['openid'],
+      ['openid', 'profile', 'offline_access'],
+      ['emails'],
+    ]) {
+      expect(await resolveEmailClaimsForScopes(fastify, USER, scopes)).toEqual(
+        {}
+      );
     }
-    expect(fastify.repositories.userAttributes.findVerifiedByUserIdAndKey).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.userAttributes.findVerifiedByUserIdAndKey
+    ).not.toHaveBeenCalled();
   });
 
   it('resolves the trust-ordered pair under the email scope, from an array or a set', async () => {
     const fastify = fastifyStub([attrRow('self_reported', 'self@example.com')]);
 
-    expect(await resolveEmailClaimsForScopes(fastify, USER, ['openid', 'email'])).toEqual({
+    expect(
+      await resolveEmailClaimsForScopes(fastify, USER, ['openid', 'email'])
+    ).toEqual({
       email: 'self@example.com',
       email_verified: true,
     });
-    expect(await resolveEmailClaimsForScopes(fastify, USER, new Set(['email']))).toEqual({
+    expect(
+      await resolveEmailClaimsForScopes(fastify, USER, new Set(['email']))
+    ).toEqual({
       email: 'self@example.com',
       email_verified: true,
     });

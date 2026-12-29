@@ -252,7 +252,23 @@ main:
     answer: approve
     giving: given
     result: approved
-  events: [START, DONE, DONE, DONE, DONE, READ, ANSWER, DONE, DONE, DONE, DONE, DONE, DONE, DONE]
+  events:
+    [
+      START,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+      READ,
+      ANSWER,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+    ]
 
 initial: idle
 states:

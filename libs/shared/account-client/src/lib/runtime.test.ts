@@ -12,7 +12,11 @@ import {
 const PASSKEY_ID = '019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b';
 
 /** A `fetch` that records each call and answers `status` with `body`. */
-function recordingFetch(status: number, body?: unknown, contentType = 'application/json') {
+function recordingFetch(
+  status: number,
+  body?: unknown,
+  contentType = 'application/json'
+) {
   const calls: Array<{ url: string; init: RequestInit }> = [];
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     calls.push({ url, init });
@@ -28,7 +32,10 @@ const headersOf = (init: RequestInit) => init.headers as Record<string, string>;
 
 describe('the account API client', () => {
   it('sends the token under Bearer, with no cookie, and never follows a redirect', async () => {
-    const { fetch, calls } = recordingFetch(200, { remaining: 8, issuedAt: null });
+    const { fetch, calls } = recordingFetch(200, {
+      remaining: 8,
+      issuedAt: null,
+    });
     const client = createAccountClient({
       baseUrl: 'https://auth.example.com',
       accessToken: 'at-1',
@@ -37,17 +44,24 @@ describe('the account API client', () => {
     const result = await client.recoveryCodesGet();
     expect(result.status).toBe(200);
     expect(result.data).toEqual({ remaining: 8, issuedAt: null });
-    expect(calls[0]?.url).toBe('https://auth.example.com/account/v1-rc.1/recovery-codes');
+    expect(calls[0]?.url).toBe(
+      'https://auth.example.com/account/v1-rc.1/recovery-codes'
+    );
     expect(calls[0]?.init).toMatchObject({
       method: 'GET',
       credentials: 'omit',
       redirect: 'manual',
     });
-    expect(headersOf(calls[0]?.init ?? {})['authorization']).toBe('Bearer at-1');
+    expect(headersOf(calls[0]?.init ?? {})['authorization']).toBe(
+      'Bearer at-1'
+    );
   });
 
   it('sends a DPoP-bound token under DPoP, with a proof for the URL without its query', async () => {
-    const { fetch, calls } = recordingFetch(200, { items: [], nextCursor: null });
+    const { fetch, calls } = recordingFetch(200, {
+      items: [],
+      nextCursor: null,
+    });
     const dpopProof = vi.fn(async () => 'proof-jwt');
     const client = createAccountClient({
       baseUrl: 'https://auth.example.com',
@@ -93,7 +107,9 @@ describe('the account API client', () => {
       body: { nickname: 'Laptop' },
     });
     expect(result.status).toBe(412);
-    expect(calls[0]?.url).toBe(`https://auth.example.com/account/v1-rc.1/passkeys/${PASSKEY_ID}`);
+    expect(calls[0]?.url).toBe(
+      `https://auth.example.com/account/v1-rc.1/passkeys/${PASSKEY_ID}`
+    );
     expect(calls[0]?.init.method).toBe('PATCH');
     expect(calls[0]?.init.body).toBe('{"nickname":"Laptop"}');
     expect(headersOf(calls[0]?.init ?? {})).toMatchObject({
@@ -127,7 +143,9 @@ describe('the account API client', () => {
       accessToken: 'at',
       fetch,
     });
-    await expect(client.profileGet()).rejects.toBeInstanceOf(UnexpectedStatusError);
+    await expect(client.profileGet()).rejects.toBeInstanceOf(
+      UnexpectedStatusError
+    );
   });
 
   it('refuses a declared status whose body is not the JSON it promises', async () => {
@@ -151,13 +169,19 @@ describe('the account API client', () => {
         accessToken: 'at',
         fetch,
       });
-      await expect(client.profileGet()).rejects.toBeInstanceOf(UnexpectedBodyError);
+      await expect(client.profileGet()).rejects.toBeInstanceOf(
+        UnexpectedBodyError
+      );
     }
   });
 
   it('takes an https origin only, http on a loopback host, and nothing else', () => {
-    expect(checkBaseUrl('https://auth.example.com')).toBe('https://auth.example.com');
-    expect(checkBaseUrl('https://auth.example.com/')).toBe('https://auth.example.com');
+    expect(checkBaseUrl('https://auth.example.com')).toBe(
+      'https://auth.example.com'
+    );
+    expect(checkBaseUrl('https://auth.example.com/')).toBe(
+      'https://auth.example.com'
+    );
     expect(checkBaseUrl('http://localhost:3000')).toBe('http://localhost:3000');
     expect(checkBaseUrl('http://[::1]:3000')).toBe('http://[::1]:3000');
     for (const refused of [
@@ -173,7 +197,11 @@ describe('the account API client', () => {
       expect(() => checkBaseUrl(refused), refused).toThrow(TypeError);
     }
     expect(() =>
-      createAccountClient({ baseUrl: 'http://auth.example.com', accessToken: 'at', fetch: vi.fn() })
+      createAccountClient({
+        baseUrl: 'http://auth.example.com',
+        accessToken: 'at',
+        fetch: vi.fn(),
+      })
     ).toThrow(/https/);
   });
 
@@ -184,9 +212,9 @@ describe('the account API client', () => {
       accessToken: 'at',
       fetch,
     });
-    await expect(client.sessionsDelete({ path: { sessionId: '../deletion' } })).rejects.toThrow(
-      /malformed/
-    );
+    await expect(
+      client.sessionsDelete({ path: { sessionId: '../deletion' } })
+    ).rejects.toThrow(/malformed/);
     expect(calls).toHaveLength(0);
     expect(() =>
       expandPath(
@@ -198,9 +226,13 @@ describe('the account API client', () => {
   });
 
   it('builds the query from the declared parameters only, skipping absent ones', () => {
-    expect(queryString(['limit', 'cursor'], { cursor: 'abc', other: 'x' })).toBe('?cursor=abc');
+    expect(
+      queryString(['limit', 'cursor'], { cursor: 'abc', other: 'x' })
+    ).toBe('?cursor=abc');
     expect(queryString(['limit'], undefined)).toBe('');
-    expect(() => queryString(['limit'], { limit: { a: 1 } })).toThrow(/not a scalar/);
+    expect(() => queryString(['limit'], { limit: { a: 1 } })).toThrow(
+      /not a scalar/
+    );
   });
 
   it('records what each operation asks of the token', () => {

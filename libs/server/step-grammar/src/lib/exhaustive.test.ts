@@ -1,7 +1,11 @@
 import { join } from 'node:path';
 
 import { serverFS } from 'typescript/fs';
-import { API, DiagnosticCategory, flattenDiagnosticMessage } from 'typescript/sync';
+import {
+  API,
+  DiagnosticCategory,
+  flattenDiagnosticMessage,
+} from 'typescript/sync';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 /**
@@ -64,7 +68,8 @@ export const interaction: InteractionMapperTable<WithFipaStep> = { ...INTERACTIO
 
 type Sample = keyof typeof SAMPLES;
 
-const fileOf = (sample: Sample) => join(__dirname, `exhaustive-sample-${sample}.ts`);
+const fileOf = (sample: Sample) =>
+  join(__dirname, `exhaustive-sample-${sample}.ts`);
 
 /** The error diagnostics of every sample, from one program. */
 function compileSamples(): Record<Sample, string[]> {
@@ -86,9 +91,15 @@ function compileSamples(): Record<Sample, string[]> {
       removeFile: serverFS.error,
     },
   });
-  const config = compiler.parseConfigFile(join(__dirname, '..', '..', 'tsconfig.lib.json'));
+  const config = compiler.parseConfigFile(
+    join(__dirname, '..', '..', 'tsconfig.lib.json')
+  );
   if (config.errors.length > 0) {
-    throw new Error(config.errors.map((error) => flattenDiagnosticMessage(error, '\n')).join('\n'));
+    throw new Error(
+      config.errors
+        .map((error) => flattenDiagnosticMessage(error, '\n'))
+        .join('\n')
+    );
   }
   const program = compiler.createProgram([...sources.keys()], {
     ...config.options,
@@ -98,7 +109,10 @@ function compileSamples(): Record<Sample, string[]> {
     incremental: false,
     tsBuildInfoFile: undefined,
   });
-  const ofProgram = [...program.getProgramDiagnostics(), ...program.getGlobalDiagnostics()];
+  const ofProgram = [
+    ...program.getProgramDiagnostics(),
+    ...program.getGlobalDiagnostics(),
+  ];
   return Object.fromEntries(
     samples.map((sample) => [
       sample,
@@ -107,7 +121,9 @@ function compileSamples(): Record<Sample, string[]> {
         ...program.getSyntacticDiagnostics(fileOf(sample)),
         ...program.getSemanticDiagnostics(fileOf(sample)),
       ]
-        .filter((diagnostic) => diagnostic.category === DiagnosticCategory.Error)
+        .filter(
+          (diagnostic) => diagnostic.category === DiagnosticCategory.Error
+        )
         .map((diagnostic) => flattenDiagnosticMessage(diagnostic, '\n')),
     ])
   ) as Record<Sample, string[]>;
@@ -124,12 +140,18 @@ describe('the mapper tables', () => {
   });
 
   it('fail the type check for a new step without an Interaction API mapper', () => {
-    expect(errors.noInteractionMapper.join('\n')).toMatch(/Property 'sample' is missing/);
+    expect(errors.noInteractionMapper.join('\n')).toMatch(
+      /Property 'sample' is missing/
+    );
   });
 
   it('fail the type check for a new step without a FiPA entry, whether a mapper or the Interaction-only marker', () => {
-    expect(errors.noFipaMapper.join('\n')).toMatch(/Property 'sample' is missing/);
-    expect(errors.noFipaMarker.join('\n')).toMatch(/Property 'sample' is missing/);
+    expect(errors.noFipaMapper.join('\n')).toMatch(
+      /Property 'sample' is missing/
+    );
+    expect(errors.noFipaMarker.join('\n')).toMatch(
+      /Property 'sample' is missing/
+    );
   });
 
   it('fail the type check for a FiPA mapper of a step only the Interaction API serves, and for the marker on a FiPA step', () => {

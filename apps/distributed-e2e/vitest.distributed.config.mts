@@ -30,7 +30,10 @@ export default defineConfig({
     clearMocks: false,
     globalSetup: ['./src/global-setup.ts'],
     // A shard past the last suite takes none: a pattern that matches nothing.
-    include: suites.length > 0 ? suites.map(suiteFile) : ['src/suites/no-suite-on-this-shard'],
+    include:
+      suites.length > 0
+        ? suites.map(suiteFile)
+        : ['src/suites/no-suite-on-this-shard'],
     passWithNoTests: true,
     fileParallelism: false,
     // Every request crosses Docker's network to a node that hashes passwords

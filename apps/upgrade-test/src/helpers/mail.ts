@@ -32,7 +32,9 @@ export function signUpCodeIn(text: string): string | undefined {
 async function getJson(url: string): Promise<Record<string, unknown>> {
   const response = await fetch(url);
   if (response.status !== 200) {
-    throw new Error(`GET ${url} answered ${response.status}: ${await response.text()}`);
+    throw new Error(
+      `GET ${url} answered ${response.status}: ${await response.text()}`
+    );
   }
   return (await response.json()) as Record<string, unknown>;
 }
@@ -49,7 +51,10 @@ async function waitForMail(
   mailUrl: string,
   address: string,
   what: string,
-  find: (mail: { readonly text: string; readonly html: string }) => string | undefined,
+  find: (mail: {
+    readonly text: string;
+    readonly html: string;
+  }) => string | undefined,
   timeoutMs: number
 ): Promise<string> {
   const base = mailUrl.replace(/\/$/, '');
@@ -64,7 +69,10 @@ async function waitForMail(
     for (const message of messages) {
       if (typeof message.ID !== 'string') continue;
       const full = await getJson(`${base}/api/v1/message/${message.ID}`);
-      const found = find({ text: String(full['Text'] ?? ''), html: String(full['HTML'] ?? '') });
+      const found = find({
+        text: String(full['Text'] ?? ''),
+        html: String(full['HTML'] ?? ''),
+      });
       if (found) return found;
     }
     if (Date.now() > deadline) {
@@ -98,5 +106,11 @@ export function waitForSignUpCode(
   address: string,
   timeoutMs = 20_000
 ): Promise<string> {
-  return waitForMail(mailUrl, address, 'a code', ({ text }) => signUpCodeIn(text), timeoutMs);
+  return waitForMail(
+    mailUrl,
+    address,
+    'a code',
+    ({ text }) => signUpCodeIn(text),
+    timeoutMs
+  );
 }

@@ -38,14 +38,21 @@ const { id, walk } = flowWalks('core/sign-in');
 const ACCOUNTS: Readonly<Record<string, FakeAccount | undefined>> = {
   unknown: undefined,
   passwordOnly: account(),
-  passwordAndPasskey: account({ others: [{ type: 'passkey', disabled: false }] }),
-  passkeyOnly: account({ password: null, others: [{ type: 'passkey', disabled: false }] }),
+  passwordAndPasskey: account({
+    others: [{ type: 'passkey', disabled: false }],
+  }),
+  passkeyOnly: account({
+    password: null,
+    others: [{ type: 'passkey', disabled: false }],
+  }),
   passwordDisabled: account({
     password: { ...(account().password as { hash: string }), disabled: true },
   }),
   disabled: account({ enabled: false }),
   unverified: account({ verified: false }),
-  passwordAndSecondFactor: account({ others: [{ type: 'totp', disabled: false }] }),
+  passwordAndSecondFactor: account({
+    others: [{ type: 'totp', disabled: false }],
+  }),
 };
 
 /** The realm, the client, the account and the request the walk starts with. */
@@ -57,13 +64,20 @@ async function signingIn(given: Given): Promise<FlowWorld> {
   settings.mailReaches = given['mailReaches'] !== false;
   settings.providers = given['providers'] === 'listed' ? [PROVIDER] : [];
   policy.policy = signInPolicy({
-    methods: given['passwordAllowed'] === false ? ['passkey'] : ['password', 'passkey', 'upstream'],
+    methods:
+      given['passwordAllowed'] === false
+        ? ['passkey']
+        : ['password', 'passkey', 'upstream'],
     mfa: given['mfa'] === 'required' ? 'required' : 'off',
     passkeyFirst: given['passwordAllowed'] === false,
   });
   if (given['updateRequested'] === true) {
-    const updatePasswordSource = given['updateSource'] === 'userReport' ? 'user_report' : 'admin';
-    world.change({ requiredActions: ['update_password'], updatePasswordSource });
+    const updatePasswordSource =
+      given['updateSource'] === 'userReport' ? 'user_report' : 'admin';
+    world.change({
+      requiredActions: ['update_password'],
+      updatePasswordSource,
+    });
   }
   if (given['breachList'] === 'off') breachCheck.off = true;
   if (given['breachList'] === 'listed') breachCheck.listed.add(PASSWORD);
@@ -72,17 +86,23 @@ async function signingIn(given: Given): Promise<FlowWorld> {
     limits.roundVerdict = { kind: 'throttled', retryAfterSeconds: 7 };
   }
   if (given['gate'] === 'requestRefused') {
-    settings.request = { kind: 'refuse', code: 'unmet_authentication_requirements' };
+    settings.request = {
+      kind: 'refuse',
+      code: 'unmet_authentication_requirements',
+    };
   }
   if (given['gate'] === 'switchClosed') registrations.allows = false;
   if (given['gate'] === 'botChallengeDue') settings.challengeDue = true;
   if (given['gate'] === 'lockedOut') await world.lockOut('password');
-  if (given['challengeProvider'] === 'down') failNext(world.challenge, 'params');
+  if (given['challengeProvider'] === 'down')
+    failNext(world.challenge, 'params');
   world.context = {
     ...world.context,
     ...(given['loginHint'] === 'given' ? { loginHint: IDENTIFIER } : {}),
     // Past the free failures a transport that serves the challenge meets it before the ladder's wait.
-    ...(given['captchaServed'] === false ? { serves: servedWithout('captcha') } : {}),
+    ...(given['captchaServed'] === false
+      ? { serves: servedWithout('captcha') }
+      : {}),
   };
   return world;
 }
@@ -103,12 +123,15 @@ function playsOf(given: Given): Readonly<Record<string, Play>> {
       ? OTHER_IDENTIFIER
       : IDENTIFIER;
   };
-  const password = given['password'] === 'wrong' ? 'not the password at all' : PASSWORD;
+  const password =
+    given['password'] === 'wrong' ? 'not the password at all' : PASSWORD;
   return {
     ROUND: () => null,
-    IDENTIFIER: (world) => answer('identifier', { login_hint: identifier(world) }),
+    IDENTIFIER: (world) =>
+      answer('identifier', { login_hint: identifier(world) }),
     PASSWORD: () => answer('password', { password }),
-    PASSWORD_WITH_HINT: (world) => answer('password', { password, login_hint: identifier(world) }),
+    PASSWORD_WITH_HINT: (world) =>
+      answer('password', { password, login_hint: identifier(world) }),
     MALFORMED: () => answer('identifier', { login_hint: 'not an address' }),
     REGISTER: () => answer('register', {}),
     UPSTREAM: () => answer('upstream', { provider: PROVIDER.provider }),
@@ -118,7 +141,8 @@ function playsOf(given: Given): Readonly<Record<string, Play>> {
         breachCheck.failure = 'lookup_failed';
       } else if (given['newPassword'] === 'listed') breachCheck.off = false;
       return answer('new_password', {
-        new_password: NEW_PASSWORDS[String(given['newPassword'])] ?? NEW_PASSWORD,
+        new_password:
+          NEW_PASSWORDS[String(given['newPassword'])] ?? NEW_PASSWORD,
       });
     },
     PASSWORD_TURNED_OFF: ({ policy }) => {
@@ -128,21 +152,28 @@ function playsOf(given: Given): Readonly<Record<string, Play>> {
   };
 }
 
-const code = (otp: (world: FlowWorld) => string) => async (world: FlowWorld) => {
-  await world.round(answer('email_code', { otp: otp(world) }));
-};
+const code =
+  (otp: (world: FlowWorld) => string) => async (world: FlowWorld) => {
+    await world.round(answer('email_code', { otp: otp(world) }));
+  };
 const rightCode = code(({ sender }) => sender.last);
 
 /** The ends where the sign-in goes on in another flow of the engine: what shows that it did. */
-const GOES_ON: Readonly<Record<string, (world: FlowWorld, last: RoundResult) => void>> = {
+const GOES_ON: Readonly<
+  Record<string, (world: FlowWorld, last: RoundResult) => void>
+> = {
   passkeyOwed: (world) => expect(currentStep(world)).toBe('webauthn_get'),
-  secondFactorOwed: (world) => expect(currentStep(world)).toMatch(/^totp(_setup)?$/),
+  secondFactorOwed: (world) =>
+    expect(currentStep(world)).toMatch(/^totp(_setup)?$/),
   allowedMethodsOffered: (world) => {
     expect(currentStep(world)).toBe('webauthn_get');
     expect(JSON.stringify(world.last)).not.toContain('"password"');
   },
   providerPicked: (_, last) =>
-    expect(last).toMatchObject({ kind: 'upstream', provider: PROVIDER.provider }),
+    expect(last).toMatchObject({
+      kind: 'upstream',
+      provider: PROVIDER.provider,
+    }),
   switchedToRegistration: (_, last) =>
     expect(last.transaction).toMatchObject({ flow: 'register', verified: [] }),
 };
@@ -157,49 +188,72 @@ const walks = (rows: Readonly<Record<string, Walk>>) => {
     await walk(row, async ({ given }) => {
       const world = await signingIn(given);
       const withCodes = Object.fromEntries(
-        Object.entries(playsOf(given)).map(([event, played]): [string, Play] => [
-          event,
-          async (at) => {
-            const sent = await played(at);
-            await at.round(sent ?? null);
-            if (at.last?.kind === 'step' && at.last.offer.current.step === 'email_code') {
-              await (row.code ?? rightCode)(at);
-            }
-          },
-        ])
+        Object.entries(playsOf(given)).map(
+          ([event, played]): [string, Play] => [
+            event,
+            async (at) => {
+              const sent = await played(at);
+              await at.round(sent ?? null);
+              if (
+                at.last?.kind === 'step' &&
+                at.last.offer.current.step === 'email_code'
+              ) {
+                await (row.code ?? rightCode)(at);
+              }
+            },
+          ]
+        )
       );
-      const last = await play(world, row, withCodes, { meanwhile: row.meanwhile });
-      if (row.reason !== undefined) expect(world.records.at(-1)?.reason).toBe(row.reason);
+      const last = await play(world, row, withCodes, {
+        meanwhile: row.meanwhile,
+      });
+      if (row.reason !== undefined)
+        expect(world.records.at(-1)?.reason).toBe(row.reason);
       row.check?.(world);
       const goesOn = GOES_ON[row.ends];
       if (goesOn === undefined) return flowAnswer(last);
       goesOn(world, last);
       const kind = last.kind === 'upstream' ? 'upstream' : 'continue';
-      return { kind, body: { next: 'the next flow', transaction: 'a new one' } };
+      return {
+        kind,
+        body: { next: 'the next flow', transaction: 'a new one' },
+      };
     });
   });
 };
 
 const AT_PASSWORD = ['ROUND', 'DONE', 'IDENTIFIER', 'DONE'] as const;
-const SIGNED_IN = { events: [...AT_PASSWORD, 'PASSWORD'], ends: 'completed' } as const;
+const SIGNED_IN = {
+  events: [...AT_PASSWORD, 'PASSWORD'],
+  ends: 'completed',
+} as const;
 
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, the identifier and the first round`, () => {
   walks({
     'asks for the address, then the password': SIGNED_IN,
-    'may start with the address': { events: ['IDENTIFIER', 'PASSWORD'], ends: 'completed' },
+    'may start with the address': {
+      events: ['IDENTIFIER', 'PASSWORD'],
+      ends: 'completed',
+    },
     'ignores a password that names nobody': {
       events: ['PASSWORD', 'PASSWORD', 'PASSWORD_WITH_HINT'],
       ends: 'completed',
       check: ({ passwords }) => expect(passwords.verifications).toBe(1),
     },
-    'takes both in one call': { events: ['PASSWORD_WITH_HINT'], ends: 'completed' },
+    'takes both in one call': {
+      events: ['PASSWORD_WITH_HINT'],
+      ends: 'completed',
+    },
     'starts at the password with a login_hint': {
       given: { loginHint: 'given' },
       events: ['ROUND'],
       ends: 'offeringPassword',
     },
-    'refuses what is no address': { events: ['MALFORMED'], ends: 'answerRefused' },
+    'refuses what is no address': {
+      events: ['MALFORMED'],
+      ends: 'answerRefused',
+    },
     'refuses what is no address on a later round': {
       events: ['ROUND', 'ROUND', 'MALFORMED'],
       ends: 'answerRefused',
@@ -234,7 +288,10 @@ describe(`${id}, the identifier and the first round`, () => {
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, the switch to a registration`, () => {
   walks({
-    'is taken on the first round': { events: ['REGISTER'], ends: 'switchedToRegistration' },
+    'is taken on the first round': {
+      events: ['REGISTER'],
+      ends: 'switchedToRegistration',
+    },
     'is taken at the address step': {
       events: ['ROUND', 'REGISTER'],
       ends: 'switchedToRegistration',
@@ -315,7 +372,14 @@ describe(`${id}, what refuses a round`, () => {
       check: ({ passwords }) => expect(passwords.verifications).toBe(0),
     },
     'is an account that cannot be read again': {
-      events: [...AT_PASSWORD, 'PASSWORD', 'DONE', 'DONE', 'DONE', 'FAIL.store'],
+      events: [
+        ...AT_PASSWORD,
+        'PASSWORD',
+        'DONE',
+        'DONE',
+        'DONE',
+        'FAIL.store',
+      ],
       ends: 'unavailable',
       meanwhile: ({ directory }) => failNext(directory, 'findByUserId'),
       check: ({ passwords }) => expect(passwords.verifications).toBe(1),
@@ -325,14 +389,19 @@ describe(`${id}, what refuses a round`, () => {
 
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, the password`, () => {
-  const REFUSED = { events: [...AT_PASSWORD, 'PASSWORD'], ends: 'passwordRefused' } as const;
+  const REFUSED = {
+    events: [...AT_PASSWORD, 'PASSWORD'],
+    ends: 'passwordRefused',
+  } as const;
   const WRONG = { password: 'wrong' } as const;
   const WEAK = { password: 'rightWeakHash' } as const;
   const rehashFails = {
     events: [...AT_PASSWORD, 'PASSWORD', 'DONE', 'DONE', 'DONE', 'FAIL.store'],
     ends: 'completed',
-    meanwhile: ({ passwordRehash }: FlowWorld) => failNext(passwordRehash, 'passwordProved'),
-    check: ({ reported }: FlowWorld) => expect(reported).toEqual(['passwordRehash']),
+    meanwhile: ({ passwordRehash }: FlowWorld) =>
+      failNext(passwordRehash, 'passwordProved'),
+    check: ({ reported }: FlowWorld) =>
+      expect(reported).toEqual(['passwordRehash']),
   } as const;
   walks({
     'is refused for an address nobody holds, at the cost of a check': {
@@ -387,13 +456,18 @@ describe(`${id}, the password`, () => {
       given: { ...WEAK, breachList: 'notListed' },
       check: ({ breachCheck }) => expect(breachCheck.checked).toHaveLength(1),
     },
-    'signs in when it is on no list': { ...SIGNED_IN, given: { breachList: 'notListed' } },
+    'signs in when it is on no list': {
+      ...SIGNED_IN,
+      given: { breachList: 'notListed' },
+    },
     'signs in when the list cannot be read, which is recorded': {
       given: { breachList: 'failed' },
       events: [...SIGNED_IN.events, 'DONE', 'DONE', 'DONE', 'FAIL.lookup'],
       ends: 'completed',
       check: ({ records }) =>
-        expect(records.map(({ reason }) => reason)).toContain('breach_check_failed'),
+        expect(records.map(({ reason }) => reason)).toContain(
+          'breach_check_failed'
+        ),
     },
   });
 });
@@ -401,7 +475,14 @@ describe(`${id}, the password`, () => {
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, what the account owes after the password`, () => {
   const UNVERIFIED = { account: 'unverified' } as const;
-  const PROVED = [...AT_PASSWORD, 'PASSWORD', 'DONE', 'DONE', 'DONE', 'DONE'] as const;
+  const PROVED = [
+    ...AT_PASSWORD,
+    'PASSWORD',
+    'DONE',
+    'DONE',
+    'DONE',
+    'DONE',
+  ] as const;
   const burned = async (world: FlowWorld) => {
     for (let i = 0; i < 5; i += 1) await code(wrongCode)(world);
   };
@@ -473,14 +554,25 @@ describe(`${id}, what the account owes after the password`, () => {
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, a password that must be replaced`, () => {
   const ASKED = { updateRequested: true, updateSource: 'admin' } as const;
-  const AT_UPDATE = [...AT_PASSWORD, 'PASSWORD', 'DONE', 'DONE', 'DONE', 'DONE', 'DONE'] as const;
+  const AT_UPDATE = [
+    ...AT_PASSWORD,
+    'PASSWORD',
+    'DONE',
+    'DONE',
+    'DONE',
+    'DONE',
+    'DONE',
+  ] as const;
   const updated = (world: FlowWorld) => {
     expect(world.passwordUpdates.replaced).toHaveLength(1);
     expect(world.account.requiredActions ?? []).toEqual([]);
   };
-  const kept = ({ passwordUpdates }: FlowWorld) => expect(passwordUpdates.replaced).toEqual([]);
+  const kept = ({ passwordUpdates }: FlowWorld) =>
+    expect(passwordUpdates.replaced).toEqual([]);
   const causeOf = (cause: string) => (world: FlowWorld) =>
-    expect(world.last).toMatchObject({ offer: { current: { params: { cause } } } });
+    expect(world.last).toMatchObject({
+      offer: { current: { params: { cause } } },
+    });
   walks({
     'is asked for once the mailbox is proved, and completes the sign-in': {
       given: { ...ASKED, newPassword: 'accepted' },
@@ -564,7 +656,9 @@ describe(`${id}, a password that must be replaced`, () => {
       events: [...AT_UPDATE, 'NEW_PASSWORD', 'DONE', 'FAIL.ended'],
       ends: 'verificationEnded',
       meanwhile: (world) =>
-        beforeNext(world.passwordUpdates, 'replace', () => world.change({ enabled: false })),
+        beforeNext(world.passwordUpdates, 'replace', () =>
+          world.change({ enabled: false })
+        ),
       reason: 'account_disabled',
       check: kept,
     },

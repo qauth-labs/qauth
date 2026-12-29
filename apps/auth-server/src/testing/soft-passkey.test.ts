@@ -45,7 +45,10 @@ describe('softPasskey', () => {
       provider.verify({
         transactionId: 'tx-1',
         response: JSON.parse(response),
-        credential: { externalSub: passkey.credentialId, credentialData: passkey.credentialData },
+        credential: {
+          externalSub: passkey.credentialId,
+          credentialData: passkey.credentialData,
+        },
       });
     return { passkey, options, verify };
   }
@@ -56,7 +59,10 @@ describe('softPasskey', () => {
     const verified = await verify(passkey.assert(options));
 
     expect(verified.externalSub).toBe(passkey.credentialId);
-    expect(verified.rawClaims).toMatchObject({ user_verified: true, sign_count: 1 });
+    expect(verified.rawClaims).toMatchObject({
+      user_verified: true,
+      sign_count: 1,
+    });
   });
 
   describe('a registration (#655)', () => {
@@ -67,12 +73,19 @@ describe('softPasskey', () => {
         purpose: 'sign-in',
         rp: { id: RP_ID, name: 'Example' },
         origins: [`https://${RP_ID}`],
-        user: { handle: generateWebAuthnUserHandle(), name: 'account-x', displayName: 'account-x' },
+        user: {
+          handle: generateWebAuthnUserHandle(),
+          name: 'account-x',
+          displayName: 'account-x',
+        },
         excludeCredentials: [],
       });
       const passkey = softPasskey(RP_ID, options.user.id);
       const finish = (response: string) =>
-        provider.finishRegistration({ transactionId: 'tx-2', response: JSON.parse(response) });
+        provider.finishRegistration({
+          transactionId: 'tx-2',
+          response: JSON.parse(response),
+        });
       return { provider, options, passkey, finish };
     }
 
@@ -111,9 +124,9 @@ describe('softPasskey', () => {
     it('creates one without the user-verification flag when asked, which a sign-in refuses', async () => {
       const { options, passkey, finish } = await registration();
 
-      const refused = await finish(passkey.create(options, { userVerified: false })).catch(
-        (error: unknown) => error
-      );
+      const refused = await finish(
+        passkey.create(options, { userVerified: false })
+      ).catch((error: unknown) => error);
 
       expect(refused).toBeInstanceOf(WebAuthnRejection);
       expect((refused as WebAuthnRejection).reason).toBe('user-not-verified');
@@ -123,9 +136,9 @@ describe('softPasskey', () => {
   it('signs one without the user-verification flag when asked, which a sign-in refuses', async () => {
     const { passkey, options, verify } = await ceremony();
 
-    const refused = await verify(passkey.assert(options, { userVerified: false })).catch(
-      (error: unknown) => error
-    );
+    const refused = await verify(
+      passkey.assert(options, { userVerified: false })
+    ).catch((error: unknown) => error);
 
     expect(refused).toBeInstanceOf(WebAuthnRejection);
     expect((refused as WebAuthnRejection).reason).toBe('user-not-verified');

@@ -32,7 +32,9 @@ export class CursorExpiredError extends Error {
   readonly statusCode = 410;
   readonly code = 'CURSOR_EXPIRED';
 
-  constructor(message = 'An event after the cursor has been deleted. Read again from earliest.') {
+  constructor(
+    message = 'An event after the cursor has been deleted. Read again from earliest.'
+  ) {
     super(message);
     this.name = 'CursorExpiredError';
   }
@@ -80,7 +82,8 @@ export class SandboxCeilingError extends Error {
   readonly fields: readonly UnprocessableField[] = [
     {
       pointer: '/posture/maxEnvironmentLaxity',
-      message: 'posture.maxEnvironmentLaxity of a sandbox realm is staging or production',
+      message:
+        'posture.maxEnvironmentLaxity of a sandbox realm is staging or production',
     },
   ];
 
@@ -102,7 +105,9 @@ export class UnsupportedMediaTypeError extends Error {
   readonly statusCode = 415;
   readonly code = 'UNSUPPORTED_MEDIA_TYPE';
 
-  constructor(message = 'An update is a JSON Merge Patch, sent as application/merge-patch+json.') {
+  constructor(
+    message = 'An update is a JSON Merge Patch, sent as application/merge-patch+json.'
+  ) {
     super(message);
     this.name = 'UnsupportedMediaTypeError';
   }

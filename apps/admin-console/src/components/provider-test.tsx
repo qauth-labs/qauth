@@ -65,7 +65,10 @@ function useTargetName(): (target: Target) => string {
 type TestState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'busy' }
-  | { readonly kind: 'tested'; readonly test: AdminSchemas.AdminUpstreamProviderTest }
+  | {
+      readonly kind: 'tested';
+      readonly test: AdminSchemas.AdminUpstreamProviderTest;
+    }
   | { readonly kind: 'failed'; readonly message: string };
 
 /** The test section of a generic provider's page: its button, and what the last test found. */
@@ -105,7 +108,9 @@ export function ProviderTest({
       case 'refused':
         setState({
           kind: 'failed',
-          message: t('admin.step-up.refused', { errorCode: answer.code ?? String(answer.status) }),
+          message: t('admin.step-up.refused', {
+            errorCode: answer.code ?? String(answer.status),
+          }),
         });
         return;
       case 'failed':
@@ -114,7 +119,11 @@ export function ProviderTest({
   };
 
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-3" data-provider-test>
+    <section
+      aria-labelledby={`${id}-heading`}
+      className="flex flex-col gap-3"
+      data-provider-test
+    >
       <Heading level={2} id={`${id}-heading`}>
         {t('admin.providers.test.heading')}
       </Heading>
@@ -130,8 +139,12 @@ export function ProviderTest({
         </Button>
       </div>
       <div role="status" className="flex flex-col gap-3">
-        {state.kind === 'busy' ? <Text>{t('admin.providers.test.running')}</Text> : null}
-        {state.kind === 'failed' ? <Alert variant="error">{state.message}</Alert> : null}
+        {state.kind === 'busy' ? (
+          <Text>{t('admin.providers.test.running')}</Text>
+        ) : null}
+        {state.kind === 'failed' ? (
+          <Alert variant="error">{state.message}</Alert>
+        ) : null}
         {state.kind === 'tested' ? <TestResult test={state.test} /> : null}
       </div>
     </section>
@@ -139,7 +152,11 @@ export function ProviderTest({
 }
 
 /** What a test found: the endpoints a sign-in would use, or the first check that failed. */
-function TestResult({ test }: { readonly test: AdminSchemas.AdminUpstreamProviderTest }) {
+function TestResult({
+  test,
+}: {
+  readonly test: AdminSchemas.AdminUpstreamProviderTest;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const targetName = useTargetName();
@@ -157,9 +174,15 @@ function TestResult({ test }: { readonly test: AdminSchemas.AdminUpstreamProvide
           <p className="font-semibold">
             <FindingText finding={test.finding} />
           </p>
-          {test.detail === null ? null : <p className="wrap-anywhere">{test.detail}</p>}
+          {test.detail === null ? null : (
+            <p className="wrap-anywhere">{test.detail}</p>
+          )}
           {test.target === null ? null : (
-            <p>{t('admin.providers.test.target', { setting: targetName(test.target) })}</p>
+            <p>
+              {t('admin.providers.test.target', {
+                setting: targetName(test.target),
+              })}
+            </p>
           )}
         </Alert>
       )}
@@ -175,16 +198,18 @@ function TestResult({ test }: { readonly test: AdminSchemas.AdminUpstreamProvide
                   ? t('admin.providers.endpoints.discovery')
                   : t('admin.providers.endpoints.manual'),
             },
-            ...(['authorization', 'token', 'jwks', 'userinfo'] as const).map((name) => ({
-              key: name,
-              label: targetName(name),
-              value: (
-                <span className="wrap-anywhere">
-                  {endpoints[name] ?? t('admin.providers.none')}
-                </span>
-              ),
-              mono: endpoints[name] !== null,
-            })),
+            ...(['authorization', 'token', 'jwks', 'userinfo'] as const).map(
+              (name) => ({
+                key: name,
+                label: targetName(name),
+                value: (
+                  <span className="wrap-anywhere">
+                    {endpoints[name] ?? t('admin.providers.none')}
+                  </span>
+                ),
+                mono: endpoints[name] !== null,
+              })
+            ),
           ]}
         />
       )}

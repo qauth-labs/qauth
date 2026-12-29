@@ -26,9 +26,16 @@ function stubRehash(options: { stored?: string; recordFails?: boolean } = {}) {
         return `argon2id(${password})`;
       },
     },
-    formatOf: (hash) => (hash.startsWith('$pbkdf2-sha256$') ? 'pbkdf2-sha256' : undefined),
+    formatOf: (hash) =>
+      hash.startsWith('$pbkdf2-sha256$') ? 'pbkdf2-sha256' : undefined,
     userCredentials: {
-      replacePasswordHash: async (realmId, userId, expected, replacement, tx) => {
+      replacePasswordHash: async (
+        realmId,
+        userId,
+        expected,
+        replacement,
+        tx
+      ) => {
         calls.push(`replace:${realmId}:${userId}:${String(tx)}`);
         if (stored !== expected) return false;
         written.push(replacement);
@@ -71,9 +78,16 @@ describe('createRepositoryPasswordRehash (#1342)', () => {
       'commit',
     ]);
     // The hash and its marker alone: the address's proof and the set time stay.
-    expect(written).toEqual([{ password_hash: `argon2id(${NFC})`, password_normalization: 'nfc' }]);
+    expect(written).toEqual([
+      { password_hash: `argon2id(${NFC})`, password_normalization: 'nfc' },
+    ]);
     expect(recorded).toEqual([
-      { realmId: REALM, userId: USER, clientId: CLIENT, previousFormat: 'pbkdf2-sha256' },
+      {
+        realmId: REALM,
+        userId: USER,
+        clientId: CLIENT,
+        previousFormat: 'pbkdf2-sha256',
+      },
     ]);
     expect(JSON.stringify(recorded)).not.toMatch(/\$pbkdf2|argon2id\(/);
   });
@@ -85,7 +99,9 @@ describe('createRepositoryPasswordRehash (#1342)', () => {
   });
 
   it('records nothing when another writer replaced the hash since', async () => {
-    const { rehash, written, recorded } = stubRehash({ stored: '$argon2id$reset-meanwhile' });
+    const { rehash, written, recorded } = stubRehash({
+      stored: '$argon2id$reset-meanwhile',
+    });
     await rehash.passwordProved(proved());
     expect(written).toEqual([]);
     expect(recorded).toEqual([]);
@@ -93,14 +109,19 @@ describe('createRepositoryPasswordRehash (#1342)', () => {
 
   it('replaces the hash once for two sign-ins that verified it', async () => {
     const { rehash, written, recorded } = stubRehash();
-    await Promise.all([rehash.passwordProved(proved()), rehash.passwordProved(proved())]);
+    await Promise.all([
+      rehash.passwordProved(proved()),
+      rehash.passwordProved(proved()),
+    ]);
     expect(written).toHaveLength(1);
     expect(recorded).toHaveLength(1);
   });
 
   it('fails when its record cannot be written, so the transaction keeps the old hash', async () => {
     const { rehash, calls } = stubRehash({ recordFails: true });
-    await expect(rehash.passwordProved(proved())).rejects.toThrow('event store down');
+    await expect(rehash.passwordProved(proved())).rejects.toThrow(
+      'event store down'
+    );
     expect(calls).not.toContain('commit');
   });
 

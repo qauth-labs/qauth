@@ -23,9 +23,12 @@ const { baseUrl } = wireConfig();
 
 /** A GET of `path` on the server under test, following no redirect. */
 function get(path: string, query: Record<string, string>): Promise<Response> {
-  return fetch(`${serverPath(baseUrl, path)}?${new URLSearchParams(query).toString()}`, {
-    redirect: 'manual',
-  });
+  return fetch(
+    `${serverPath(baseUrl, path)}?${new URLSearchParams(query).toString()}`,
+    {
+      redirect: 'manual',
+    }
+  );
 }
 
 /** A provider type of the right shape (`oidc_` and an alias) that no realm of the run has. */
@@ -34,12 +37,17 @@ const ABSENT_TYPE = 'oidc_wireabsent';
 /** The one error page: 400, HTML, never stored, its trace id, and nothing for the client. */
 async function expectErrorPage(response: Response): Promise<void> {
   expect(response.status).toBe(400);
-  expect(response.headers.get('location'), 'a refusal sends the browser nowhere').toBeNull();
+  expect(
+    response.headers.get('location'),
+    'a refusal sends the browser nowhere'
+  ).toBeNull();
   expect(response.headers.get('content-type')).toMatch(/^text\/html\b/i);
   expect(response.headers.get('cache-control')).toBe('no-store');
   const body = await response.text();
   expect(body, 'the page names the trace id').toMatch(/<code>[^<\s]+<\/code>/);
-  expect(body, 'nothing of the client reaches the page').not.toContain(SEEDED_REDIRECT_URI);
+  expect(body, 'nothing of the client reaches the page').not.toContain(
+    SEEDED_REDIRECT_URI
+  );
 }
 
 describe('[GET /interaction/v1-rc.0/upstream/{type}/start] ADR-020 §3 — the start of a provider a request routes to', () => {
@@ -58,8 +66,13 @@ describe('[GET /interaction/v1-rc.0/upstream/{type}/icon/{digest}] ADR-020 §3 �
 
   it('answers an icon no provider has with a problem that is not kept as the image would be', async () => {
     const response = await icon(randomBytes(32).toString('hex'));
-    expect(response.headers.get('cache-control') ?? '').not.toMatch(/public|immutable/);
-    expect(response.headers.get('set-cookie'), 'the icon sets no cookie').toBeNull();
+    expect(response.headers.get('cache-control') ?? '').not.toMatch(
+      /public|immutable/
+    );
+    expect(
+      response.headers.get('set-cookie'),
+      'the icon sets no cookie'
+    ).toBeNull();
     await expectProblem(response, { status: 404 });
   });
 

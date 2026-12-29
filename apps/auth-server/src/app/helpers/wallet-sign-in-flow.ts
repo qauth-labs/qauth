@@ -124,7 +124,8 @@ export async function advanceWalletSignInFlow(
     handle
   );
   const flow = await readWalletLoginFlow(fastify, handle);
-  if (flow === null || flow.realmId !== requestRealm(request).id) return { status: 'expired' };
+  if (flow === null || flow.realmId !== requestRealm(request).id)
+    return { status: 'expired' };
 
   if (!binder || !csrfTokensEqual(flow.binder, binder)) {
     fastify.log.warn(
@@ -135,7 +136,10 @@ export async function advanceWalletSignInFlow(
   }
   // A flow completes only in the interaction it was started in (#620).
   if (flow.interactionId !== held.interactionId) {
-    fastify.log.warn({ ip: request.ip }, 'wallet-login flow accessed from another interaction');
+    fastify.log.warn(
+      { ip: request.ip },
+      'wallet-login flow accessed from another interaction'
+    );
     return { status: 'expired' };
   }
 
@@ -149,12 +153,18 @@ export async function advanceWalletSignInFlow(
   // having been checked: the flow was started by an already-authenticated
   // session, so its handle is no sign-in proof. Refused rather than ignored.
   if ((flow.mode ?? 'login') !== 'login') {
-    fastify.log.warn({ ip: request.ip }, 'a wallet LINK flow was submitted to the login path');
+    fastify.log.warn(
+      { ip: request.ip },
+      'a wallet LINK flow was submitted to the login path'
+    );
     await terminateWalletFlow(fastify, handle, flow);
     return { status: 'rejected' };
   }
 
-  const record = await readWalletPresentationSignalRecord(fastify, flow.stateHash);
+  const record = await readWalletPresentationSignalRecord(
+    fastify,
+    flow.stateHash
+  );
   if (record === null) return { status: 'pending' };
 
   // A same-device presentation completes ONLY on the return leg (OID4VP 1.0
@@ -164,7 +174,8 @@ export async function advanceWalletSignInFlow(
   const gate = decideSignalGate(record, flow, via);
   if (gate.verdict === 'pending') return { status: 'pending' };
   if (gate.verdict === 'rejected') {
-    if (gate.warn !== undefined) fastify.log.warn({ ip: request.ip }, gate.warn);
+    if (gate.warn !== undefined)
+      fastify.log.warn({ ip: request.ip }, gate.warn);
     await terminateWalletFlow(fastify, handle, flow);
     return { status: 'rejected' };
   }
@@ -172,7 +183,12 @@ export async function advanceWalletSignInFlow(
   // The realm, or the client the person signs in to (#1511), turned wallet
   // sign-in off since the presentation started (#1504): its credential is not
   // validated and signs nobody in.
-  if (!(await walletSignInAllowed(fastify, { realmId: flow.realmId, clientId: held.clientId }))) {
+  if (
+    !(await walletSignInAllowed(fastify, {
+      realmId: flow.realmId,
+      clientId: held.clientId,
+    }))
+  ) {
     await terminateWalletFlow(fastify, handle, flow);
     await recordRefusal(request, flow, 'method_not_allowed');
     return { status: 'rejected' };
@@ -187,7 +203,10 @@ export async function advanceWalletSignInFlow(
   // turn already lets one answer through at a time, so a claim that is taken
   // was taken by an attempt that failed half-way: its presentation is spent.
   if (!(await claimWalletPresentation(fastify, flow.stateHash))) {
-    fastify.log.warn({ ip: request.ip }, 'a wallet presentation was already claimed');
+    fastify.log.warn(
+      { ip: request.ip },
+      'a wallet presentation was already claimed'
+    );
     await terminateWalletFlow(fastify, handle, flow);
     return { status: 'rejected' };
   }
@@ -219,7 +238,10 @@ export async function advanceWalletSignInFlow(
   // The `enabled` gate, exactly as the password sign-in applies it: a valid
   // credential for a disabled account is still a refused sign-in, and it must
   // look like every other refusal.
-  const user = await fastify.repositories.users.findById(flow.realmId, resolution.userId);
+  const user = await fastify.repositories.users.findById(
+    flow.realmId,
+    resolution.userId
+  );
   if (!user || !user.enabled) {
     fastify.log.warn(
       { userId: resolution.userId },
@@ -241,7 +263,8 @@ export async function advanceWalletSignInFlow(
       // the session carries to `acr`. A resolution that established nothing
       // above `low` carries none, as every other sign-in does: "no assurance"
       // must have one representation.
-      ...(resolution.assuranceLevel === 'substantial' || resolution.assuranceLevel === 'high'
+      ...(resolution.assuranceLevel === 'substantial' ||
+      resolution.assuranceLevel === 'high'
         ? { assuranceLevel: resolution.assuranceLevel }
         : {}),
     },

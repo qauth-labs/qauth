@@ -49,20 +49,29 @@ describe('migration 0109 (where an authorization code was issued)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0108', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0108_device_code_grant');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0108_device_code_grant'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -80,17 +89,29 @@ describe('migration 0109 (where an authorization code was issued)', () => {
       `ALTER TABLE "authorization_codes" ADD CONSTRAINT "authorization_codes_browser_code_pkce" CHECK ("authorization_codes"."code_challenge" IS NOT NULL OR "authorization_codes"."issued_via" = 'authorization_challenge') NOT VALID;`,
       `ALTER TABLE "authorization_codes" ADD CONSTRAINT "authorization_codes_code_challenge_method_paired" CHECK (("authorization_codes"."code_challenge" IS NULL) = ("authorization_codes"."code_challenge_method" IS NULL)) NOT VALID;`,
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP (?!NOT NULL)|UPDATE|DELETE|INSERT|RENAME)/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP (?!NOT NULL)|UPDATE|DELETE|INSERT|RENAME)/
+    );
   });
 
   it('is what the schema declares', () => {
     const config = getTableConfig(authorizationCodes);
-    const column = (name: string) => config.columns.find((candidate) => candidate.name === name);
-    expect(column('issued_via')).toMatchObject({ notNull: true, default: 'authorize' });
-    expect(column('challenge_redirect_uri')).toMatchObject({ notNull: false, hasDefault: false });
+    const column = (name: string) =>
+      config.columns.find((candidate) => candidate.name === name);
+    expect(column('issued_via')).toMatchObject({
+      notNull: true,
+      default: 'authorize',
+    });
+    expect(column('challenge_redirect_uri')).toMatchObject({
+      notNull: false,
+      hasDefault: false,
+    });
     expect(column('redirect_uri')?.notNull).toBe(false);
     expect(column('code_challenge')?.notNull).toBe(false);
-    expect(column('code_challenge_method')).toMatchObject({ notNull: false, default: 'S256' });
+    expect(column('code_challenge_method')).toMatchObject({
+      notNull: false,
+      default: 'S256',
+    });
     expect(config.checks.map((candidate) => candidate.name)).toEqual(
       expect.arrayContaining([
         'authorization_codes_redirect_uri_issued_via',

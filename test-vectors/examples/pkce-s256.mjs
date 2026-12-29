@@ -21,7 +21,10 @@ function check({ code_verifier: verifier, code_challenge: challenge }) {
   const computed = VERIFIER.test(verifier)
     ? createHash('sha256').update(verifier, 'ascii').digest('base64url')
     : null;
-  return { computed_challenge: computed, accepted: computed !== null && computed === challenge };
+  return {
+    computed_challenge: computed,
+    accepted: computed !== null && computed === challenge,
+  };
 }
 
 let failed = 0;
@@ -29,7 +32,9 @@ for (const { id, input, expected } of file.cases) {
   const actual = check(input);
   const ok = isDeepStrictEqual(actual, expected);
   if (!ok) failed += 1;
-  console.log(`${ok ? 'pass' : 'FAIL'} ${id}${ok ? '' : `: got ${JSON.stringify(actual)}`}`);
+  console.log(
+    `${ok ? 'pass' : 'FAIL'} ${id}${ok ? '' : `: got ${JSON.stringify(actual)}`}`
+  );
 }
 console.log(`${file.cases.length - failed}/${file.cases.length} cases passed`);
 process.exitCode = failed === 0 ? 0 : 1;

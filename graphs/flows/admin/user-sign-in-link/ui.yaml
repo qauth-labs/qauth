@@ -225,7 +225,15 @@ nodes:
       - linkSent
       - linkCopied
     disabledIn:
-      [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade, linkShown]
+      [
+        reviewingSend,
+        sending,
+        sendNotMade,
+        reviewingCopy,
+        steppingUp,
+        copyNotMade,
+        linkShown,
+      ]
     disabledWhen: "contact == 'none' or reach != 'mailbox'"
     source: apps/admin-console/src/components/user-credentials.tsx:662
   sendHelp:
@@ -346,7 +354,15 @@ nodes:
     component: Heading
     role: heading
     text: { oneOf: [UserSignInLink.sendReview, UserSignInLink.copyReview] }
-    in: [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade]
+    in:
+      [
+        reviewingSend,
+        sending,
+        sendNotMade,
+        reviewingCopy,
+        steppingUp,
+        copyNotMade,
+      ]
     source: apps/admin-console/src/components/administration.tsx:148
   reviewNote:
     type: text
@@ -360,14 +376,30 @@ nodes:
             UserSignInLink.copyEffect,
           ],
       }
-    in: [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade]
+    in:
+      [
+        reviewingSend,
+        sending,
+        sendNotMade,
+        reviewingCopy,
+        steppingUp,
+        copyNotMade,
+      ]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:375
   changesTable:
     type: list
     component: List
     role: table
     name: { key: UserSignInLink.changesCaption }
-    in: [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade]
+    in:
+      [
+        reviewingSend,
+        sending,
+        sendNotMade,
+        reviewingCopy,
+        steppingUp,
+        copyNotMade,
+      ]
     source: libs/ui/src/interactive/diff-before-save.tsx:176
   saveButton:
     type: action
@@ -377,7 +409,15 @@ nodes:
     name: { key: UserSignInLink.save }
     text: { key: UserSignInLink.save }
     emits: SAVE
-    in: [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade]
+    in:
+      [
+        reviewingSend,
+        sending,
+        sendNotMade,
+        reviewingCopy,
+        steppingUp,
+        copyNotMade,
+      ]
     disabledIn: [sending, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:266
   backButton:
@@ -388,7 +428,15 @@ nodes:
     name: { key: UserSignInLink.backToEditing }
     text: { key: UserSignInLink.backToEditing }
     emits: CANCEL
-    in: [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade]
+    in:
+      [
+        reviewingSend,
+        sending,
+        sendNotMade,
+        reviewingCopy,
+        steppingUp,
+        copyNotMade,
+      ]
     disabledIn: [sending, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:263
   # Why the link was not sent or copied: the approval closed, the admin API refused it, a fresh sign-in, or the

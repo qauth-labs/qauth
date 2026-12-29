@@ -114,7 +114,10 @@ export class FakeDirectory implements AccountDirectory {
     this.accounts = accounts;
   }
 
-  async findByIdentifier(realmId: string, identifier: string): Promise<SignInCandidate | null> {
+  async findByIdentifier(
+    realmId: string,
+    identifier: string
+  ): Promise<SignInCandidate | null> {
     this.reads.push(`identifier:${realmId}:${identifier}`);
     const account = this.accounts.get(identifier);
     if (account === undefined) return null;
@@ -124,14 +127,21 @@ export class FakeDirectory implements AccountDirectory {
       enabled,
       verified,
       addressProved: account.addressProved ?? verified,
-      ...(account.unclaimed === undefined ? {} : { unclaimed: account.unclaimed }),
+      ...(account.unclaimed === undefined
+        ? {}
+        : { unclaimed: account.unclaimed }),
       password,
     };
   }
 
-  async findByUserId(realmId: string, userId: string): Promise<SignInAccount | null> {
+  async findByUserId(
+    realmId: string,
+    userId: string
+  ): Promise<SignInAccount | null> {
     this.reads.push(`user:${realmId}:${userId}`);
-    const found = [...this.accounts.entries()].find(([, entry]) => entry.userId === userId);
+    const found = [...this.accounts.entries()].find(
+      ([, entry]) => entry.userId === userId
+    );
     if (found === undefined) return null;
     const [identifier, account] = found;
     return {
@@ -143,7 +153,12 @@ export class FakeDirectory implements AccountDirectory {
       factors: [
         ...(account.password === null
           ? []
-          : [{ type: 'password' as const, disabled: account.password.disabled }]),
+          : [
+              {
+                type: 'password' as const,
+                disabled: account.password.disabled,
+              },
+            ]),
         ...account.others,
       ],
       requiredActions: [...(account.requiredActions ?? [])],
@@ -164,8 +179,11 @@ export class FakeDirectory implements AccountDirectory {
  */
 export class FakeBreachList implements BreachedPasswordCheck {
   readonly listed: Set<string>;
-  readonly checked: { readonly realmId: string; readonly password: string }[] = [];
-  failure: Extract<BreachCheckVerdict, { kind: 'failed' }>['failure'] | undefined;
+  readonly checked: { readonly realmId: string; readonly password: string }[] =
+    [];
+  failure:
+    | Extract<BreachCheckVerdict, { kind: 'failed' }>['failure']
+    | undefined;
   throws = false;
   off = false;
 
@@ -180,8 +198,11 @@ export class FakeBreachList implements BreachedPasswordCheck {
     this.checked.push(Object.freeze({ ...input }));
     if (this.throws) throw new Error('fake breach list: down');
     if (this.off) return { kind: 'off' };
-    if (this.failure !== undefined) return { kind: 'failed', failure: this.failure };
-    return this.listed.has(input.password) ? { kind: 'listed' } : { kind: 'not_listed' };
+    if (this.failure !== undefined)
+      return { kind: 'failed', failure: this.failure };
+    return this.listed.has(input.password)
+      ? { kind: 'listed' }
+      : { kind: 'not_listed' };
   }
 }
 
@@ -221,12 +242,15 @@ export class FakePasswordUpdates implements PasswordUpdates {
     readonly password: string;
   }): Promise<NewPasswordCheck> {
     this.checks.push(input.password);
-    const checked = createPasswordPolicyValidator({ minLength: this.minimum }).check(
-      input.password,
-      { email: input.identifier }
-    );
+    const checked = createPasswordPolicyValidator({
+      minLength: this.minimum,
+    }).check(input.password, { email: input.identifier });
     return checked.valid
-      ? { kind: 'accepted', password: checked.password, normalization: checked.normalization }
+      ? {
+          kind: 'accepted',
+          password: checked.password,
+          normalization: checked.normalization,
+        }
       : { kind: 'rejected', reasons: checked.reasons };
   }
 
@@ -237,7 +261,10 @@ export class FakePasswordUpdates implements PasswordUpdates {
     readonly password: string;
   }): Promise<boolean> {
     const account = this.directory.accounts.get(input.identifier);
-    return account?.userId === input.userId && account.password?.hash === fakeHash(input.password);
+    return (
+      account?.userId === input.userId &&
+      account.password?.hash === fakeHash(input.password)
+    );
   }
 
   async replace(input: {
@@ -249,10 +276,15 @@ export class FakePasswordUpdates implements PasswordUpdates {
     readonly normalization: PasswordNormalization;
   }): Promise<PasswordReplacement> {
     const account = this.directory.accounts.get(input.identifier);
-    if (account === undefined || account.userId !== input.userId || account.password === null) {
+    if (
+      account === undefined ||
+      account.userId !== input.userId ||
+      account.password === null
+    ) {
       return { kind: 'refused', reason: 'subject_mismatch' };
     }
-    if (!account.enabled) return { kind: 'refused', reason: 'account_disabled' };
+    if (!account.enabled)
+      return { kind: 'refused', reason: 'account_disabled' };
     this.replaced.push(Object.freeze({ ...input }));
     this.directory.accounts.set(input.identifier, {
       ...account,
@@ -267,7 +299,9 @@ export class FakePasswordUpdates implements PasswordUpdates {
     });
     return {
       kind: 'replaced',
-      ...(this.endedBefore === undefined ? {} : { endedBefore: this.endedBefore }),
+      ...(this.endedBefore === undefined
+        ? {}
+        : { endedBefore: this.endedBefore }),
     };
   }
 }
@@ -284,7 +318,9 @@ export class FakeRequiredActions implements RequiredActionStore {
     this.directory = directory;
   }
 
-  async clear(input: Parameters<RequiredActionStore['clear']>[0]): Promise<void> {
+  async clear(
+    input: Parameters<RequiredActionStore['clear']>[0]
+  ): Promise<void> {
     this.cleared.push(Object.freeze({ ...input }));
     for (const [key, account] of this.directory.accounts) {
       if (account.userId !== input.userId) continue;
@@ -331,26 +367,37 @@ export class FakeProfiles implements AccountProfiles {
     return this.editable().some((field) => field.required);
   }
 
-  async read({ userId }: { readonly userId: string }): Promise<AccountProfileForm> {
+  async read({
+    userId,
+  }: {
+    readonly userId: string;
+  }): Promise<AccountProfileForm> {
     this.reads.push(userId);
     const own = this.values.get(userId) ?? {};
     const fields = this.editable();
     return {
       fields,
       values: { ...this.provided.get(userId), ...own },
-      incomplete: fields.some((field) => field.required && own[field.name] === undefined),
+      incomplete: fields.some(
+        (field) => field.required && own[field.name] === undefined
+      ),
     };
   }
 
-  async save(input: Parameters<AccountProfiles['save']>[0]): Promise<ProfileSaveOutcome> {
+  async save(
+    input: Parameters<AccountProfiles['save']>[0]
+  ): Promise<ProfileSaveOutcome> {
     if (this.outcome !== undefined) return this.outcome;
     const next = { ...this.values.get(input.userId) };
-    const rejected: { field: string; code: 'required' | 'unknown' | 'read_only' | 'too_long' }[] =
-      [];
+    const rejected: {
+      field: string;
+      code: 'required' | 'unknown' | 'read_only' | 'too_long';
+    }[] = [];
     for (const [name, value] of Object.entries(input.values)) {
       const field = this.schema.find((held) => held.name === name);
       if (field === undefined) rejected.push({ field: name, code: 'unknown' });
-      else if (field.adminOnly === true) rejected.push({ field: name, code: 'read_only' });
+      else if (field.adminOnly === true)
+        rejected.push({ field: name, code: 'read_only' });
       else if (value.length > (field.max_length ?? 255)) {
         rejected.push({ field: name, code: 'too_long' });
       } else if (value === '') delete next[name];
@@ -403,13 +450,20 @@ export class FakePolicy implements SignInPolicyReader {
 }
 
 /** The identifier HMAC under a fixed test key. */
-export const fakeIdentifierDigest: IdentifierDigest = async ({ realmId, identifier }) =>
+export const fakeIdentifierDigest: IdentifierDigest = async ({
+  realmId,
+  identifier,
+}) =>
   createHmac('sha256', 'sign-in-engine-test-key')
     .update(`${realmId}\u0000${identifier}`)
     .digest('base64url');
 
 /** The email code's HMAC under a fixed test key, as the plugin's digest computes it. */
-export const fakeEmailCodeDigest: EmailCodeDigest = async ({ realmId, salt, code }) =>
+export const fakeEmailCodeDigest: EmailCodeDigest = async ({
+  realmId,
+  salt,
+  code,
+}) =>
   createHmac('sha256', 'sign-in-engine-test-email-code-key')
     .update(`${realmId}\u0000${salt}\u0000${code}`)
     .digest('base64url');
@@ -465,18 +519,26 @@ export class FakeAddresses implements AddressVerifier {
   }): Promise<AddressVerification> {
     this.calls.push(Object.freeze({ ...input }));
     if (input.upstream !== undefined) {
-      const entry = [...this.directory.accounts].find(([, held]) => held.userId === input.userId);
-      if (entry === undefined) return { kind: 'refused', reason: 'subject_mismatch' };
+      const entry = [...this.directory.accounts].find(
+        ([, held]) => held.userId === input.userId
+      );
+      if (entry === undefined)
+        return { kind: 'refused', reason: 'subject_mismatch' };
       const [key, held] = entry;
       if (!held.enabled) return { kind: 'refused', reason: 'account_disabled' };
       this.directory.accounts.set(key, { ...held, verified: true });
       return { kind: 'verified' };
     }
     const account = this.directory.accounts.get(input.identifier);
-    if (account === undefined || account.userId !== input.userId || account.password === null) {
+    if (
+      account === undefined ||
+      account.userId !== input.userId ||
+      account.password === null
+    ) {
       return { kind: 'refused', reason: 'subject_mismatch' };
     }
-    if (!account.enabled) return { kind: 'refused', reason: 'account_disabled' };
+    if (!account.enabled)
+      return { kind: 'refused', reason: 'account_disabled' };
     this.directory.accounts.set(input.identifier, {
       ...account,
       verified: true,
@@ -527,7 +589,8 @@ export class FakeRegistrations implements AccountRegistrations {
   readonly directory: FakeDirectory;
   allows = true;
   conflict = false;
-  readonly gates: { readonly realmId: string; readonly clientId: string }[] = [];
+  readonly gates: { readonly realmId: string; readonly clientId: string }[] =
+    [];
   readonly created: {
     readonly realmId: string;
     readonly clientId: string;
@@ -541,7 +604,10 @@ export class FakeRegistrations implements AccountRegistrations {
     this.directory = directory;
   }
 
-  async allowed(input: { readonly realmId: string; readonly clientId: string }): Promise<boolean> {
+  async allowed(input: {
+    readonly realmId: string;
+    readonly clientId: string;
+  }): Promise<boolean> {
     this.gates.push(Object.freeze({ ...input }));
     return this.allows;
   }
@@ -554,7 +620,8 @@ export class FakeRegistrations implements AccountRegistrations {
     readonly normalization: PasswordNormalization;
     readonly userId?: string;
   }): Promise<AccountRegistration> {
-    if (this.conflict || this.directory.accounts.has(input.identifier)) return { kind: 'conflict' };
+    if (this.conflict || this.directory.accounts.has(input.identifier))
+      return { kind: 'conflict' };
     const userId =
       input.userId ??
       `0199fa20-5e1a-7000-8000-${String(900 + this.created.length).padStart(12, '0')}`;
@@ -601,7 +668,8 @@ export class FakeRegistrations implements AccountRegistrations {
     if (typeof held.id !== 'string' || held.userId !== undefined) {
       throw new Error('not the registration of a new account');
     }
-    if (this.conflict || this.passkeys?.passkeys.has(held.id) === true) return { kind: 'conflict' };
+    if (this.conflict || this.passkeys?.passkeys.has(held.id) === true)
+      return { kind: 'conflict' };
     const count = this.created.length + this.createdWithPasskey.length;
     const userId = `0199fa20-5e1a-7000-8000-${String(900 + count).padStart(12, '0')}`;
     this.createdWithPasskey.push(
@@ -639,7 +707,9 @@ export class FakeRegistrations implements AccountRegistrations {
 export class FakeUnclaimedAccounts implements UnclaimedAccounts {
   readonly directory: FakeDirectory;
   keeps = false;
-  readonly ends: (UnclaimedAccountEnd & { readonly outcome: UnclaimedAccountOutcome })[] = [];
+  readonly ends: (UnclaimedAccountEnd & {
+    readonly outcome: UnclaimedAccountOutcome;
+  })[] = [];
 
   constructor(directory: FakeDirectory) {
     this.directory = directory;
@@ -658,7 +728,8 @@ export class FakeUnclaimedAccounts implements UnclaimedAccounts {
             kind: 'ended',
             successor: `0199fa20-5e1a-7000-8000-${String(800 + this.ends.length).padStart(12, '0')}`,
           };
-    if (outcome.kind === 'ended') this.directory.accounts.delete(input.identifier);
+    if (outcome.kind === 'ended')
+      this.directory.accounts.delete(input.identifier);
     this.ends.push(Object.freeze({ ...input, outcome }));
     return outcome;
   }
@@ -676,28 +747,41 @@ export class FakeResets implements AccountResets {
   readonly epochs?: FakeSessionEpochs;
   readonly now: () => number;
   allows = true;
-  readonly gates: { readonly realmId: string; readonly clientId: string }[] = [];
+  readonly gates: { readonly realmId: string; readonly clientId: string }[] =
+    [];
   readonly resets: AccountReset[] = [];
   /** Each user's session epoch, as the resets advanced it. */
   readonly epochOf = new Map<string, number>();
 
-  constructor(directory: FakeDirectory, epochs?: FakeSessionEpochs, now: () => number = Date.now) {
+  constructor(
+    directory: FakeDirectory,
+    epochs?: FakeSessionEpochs,
+    now: () => number = Date.now
+  ) {
     this.directory = directory;
     this.epochs = epochs;
     this.now = now;
   }
 
-  async allowed(input: { readonly realmId: string; readonly clientId: string }): Promise<boolean> {
+  async allowed(input: {
+    readonly realmId: string;
+    readonly clientId: string;
+  }): Promise<boolean> {
     this.gates.push(Object.freeze({ ...input }));
     return this.allows;
   }
 
   async reset(input: AccountReset): Promise<AccountResetOutcome> {
     const account = this.directory.accounts.get(input.identifier);
-    if (account === undefined || account.userId !== input.userId || account.password === null) {
+    if (
+      account === undefined ||
+      account.userId !== input.userId ||
+      account.password === null
+    ) {
       return { kind: 'refused', reason: 'subject_mismatch' };
     }
-    if (!account.enabled) return { kind: 'refused', reason: 'account_disabled' };
+    if (!account.enabled)
+      return { kind: 'refused', reason: 'account_disabled' };
     this.resets.push(Object.freeze({ ...input }));
     this.directory.accounts.set(input.identifier, {
       ...account,

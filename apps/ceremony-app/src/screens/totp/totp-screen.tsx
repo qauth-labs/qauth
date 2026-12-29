@@ -55,19 +55,31 @@ function TotpSignInScreen({ interactionId, interaction }: ScreenProps) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <SignInHeading variant={signInVariant(interaction)} heading={t('ceremony.totp.heading')} />
+        <SignInHeading
+          variant={signInVariant(interaction)}
+          heading={t('ceremony.totp.heading')}
+        />
         <Text tone="muted">{t('ceremony.totp.lead')}</Text>
       </div>
       <div className="flex flex-col gap-1">
         <Text data-personal-line="" hidden>
           {rich('ceremony.sign-in.password.account', {
-            account: () => <strong className="wrap-anywhere" data-personal="identifier" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="identifier" />
+            ),
           })}
         </Text>
-        <PathForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP}>
+        <PathForm
+          interactionId={interactionId}
+          interaction={interaction}
+          step={IDENTIFIER_STEP}
+        >
           {t('ceremony.sign-in.not-you')}
         </PathForm>
-        <AddAccountForm interactionId={interactionId} interaction={interaction} />
+        <AddAccountForm
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       </div>
       <StepError
         id="totp-error"

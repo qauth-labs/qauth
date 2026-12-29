@@ -15,37 +15,94 @@ describe('referenceProblem', () => {
   it.each([
     ['an exact release', 'actions/checkout@v7.0.1'],
     ['a release of major zero', 'some-org/some-action@v0.24.3'],
-    ['a release of an action in a subdirectory', 'actions/cache/restore@v6.1.0'],
+    [
+      'a release of an action in a subdirectory',
+      'actions/cache/restore@v6.1.0',
+    ],
     ['a release whose tag has a path', 'some-org/some-tool@verify/v0.5.1'],
     ['a full commit SHA', `actions/checkout@${SHA}`],
     ['a local action', './tools/local-action'],
     ['an action of this repository', '$/tools/local-action'],
     ['a workflow of this repository', '$/.github/workflows/shared.yml'],
     ['an image at a version tag', 'docker://rhysd/actionlint:1.7.7'],
-    ['an image at a v-prefixed version tag', 'docker://koalaman/shellcheck:v0.10.0'],
-    ['an image from a registry with a port', 'docker://registry.example:5000/team/tool:2.1'],
+    [
+      'an image at a v-prefixed version tag',
+      'docker://koalaman/shellcheck:v0.10.0',
+    ],
+    [
+      'an image from a registry with a port',
+      'docker://registry.example:5000/team/tool:2.1',
+    ],
     ['an image at a digest', `docker://alpine@${DIGEST}`],
   ])('accepts %s', (_label, reference) => {
     expect(referenceProblem(reference)).toBeNull();
   });
 
   it.each([
-    ['a branch', 'actions/checkout@main', /"main", which is neither an exact release nor/],
-    ['a branch with a slash', 'some-org/some-action@release/v1', /"release\/v1"/],
+    [
+      'a branch',
+      'actions/checkout@main',
+      /"main", which is neither an exact release nor/,
+    ],
+    [
+      'a branch with a slash',
+      'some-org/some-action@release/v1',
+      /"release\/v1"/,
+    ],
     ['latest', 'some-org/some-action@latest', /names "latest"/],
     ['no ref', 'actions/checkout', /names no ref/],
     ['an empty ref', 'actions/checkout@', /names no ref/],
-    ['a major tag', 'actions/checkout@v7', /names v7, which moves with every release under it/],
-    ['a minor tag', 'actions/checkout@v7.1', /names v7\.1, which moves with every release/],
-    ['text after a release', 'actions/checkout@v7.0.1-beta', /"v7\.0\.1-beta", which is neither/],
-    ['an abbreviated SHA', 'actions/checkout@3d3c42e', /full 40-character lower-case SHA/],
-    ['an upper-case SHA', `actions/checkout@${SHA.toUpperCase()}`, /full 40-character/],
-    ['a repository whose owner starts with a dollar sign', '$owner/action', /names no ref/],
+    [
+      'a major tag',
+      'actions/checkout@v7',
+      /names v7, which moves with every release under it/,
+    ],
+    [
+      'a minor tag',
+      'actions/checkout@v7.1',
+      /names v7\.1, which moves with every release/,
+    ],
+    [
+      'text after a release',
+      'actions/checkout@v7.0.1-beta',
+      /"v7\.0\.1-beta", which is neither/,
+    ],
+    [
+      'an abbreviated SHA',
+      'actions/checkout@3d3c42e',
+      /full 40-character lower-case SHA/,
+    ],
+    [
+      'an upper-case SHA',
+      `actions/checkout@${SHA.toUpperCase()}`,
+      /full 40-character/,
+    ],
+    [
+      'a repository whose owner starts with a dollar sign',
+      '$owner/action',
+      /names no ref/,
+    ],
     ['an image with no tag', 'docker://rhysd/actionlint', /no image tag/],
-    ['an image at latest', 'docker://rhysd/actionlint:latest', /image tag "latest"/],
-    ['an image at a named tag', 'docker://node:lts-alpine', /image tag "lts-alpine"/],
-    ['an image at a rolling version tag', 'docker://some/tool:1-nightly', /image tag "1-nightly"/],
-    ['an image whose only colon is a port', 'docker://registry.example:5000/tool', /no image tag/],
+    [
+      'an image at latest',
+      'docker://rhysd/actionlint:latest',
+      /image tag "latest"/,
+    ],
+    [
+      'an image at a named tag',
+      'docker://node:lts-alpine',
+      /image tag "lts-alpine"/,
+    ],
+    [
+      'an image at a rolling version tag',
+      'docker://some/tool:1-nightly',
+      /image tag "1-nightly"/,
+    ],
+    [
+      'an image whose only colon is a port',
+      'docker://registry.example:5000/tool',
+      /no image tag/,
+    ],
   ])('refuses %s', (_label, reference, message) => {
     expect(referenceProblem(reference)).toMatch(message);
   });
@@ -85,14 +142,22 @@ describe('workflowReferences', () => {
       {
         line: 3,
         uses: 'some-org/some-action@main',
-        problem: expect.stringMatching(/neither an exact release nor a full commit SHA/),
+        problem: expect.stringMatching(
+          /neither an exact release nor a full commit SHA/
+        ),
       },
     ]);
   });
 
   it('reads a file with CRLF line endings', () => {
-    expect(workflowReferences('steps:\r\n  - uses: some-org/some-action@main\r\n')).toEqual([
-      { line: 2, uses: 'some-org/some-action@main', problem: expect.any(String) },
+    expect(
+      workflowReferences('steps:\r\n  - uses: some-org/some-action@main\r\n')
+    ).toEqual([
+      {
+        line: 2,
+        uses: 'some-org/some-action@main',
+        problem: expect.any(String),
+      },
     ]);
   });
 
@@ -119,7 +184,11 @@ describe('workflowReferences', () => {
     ['an anchor before the key', '  - &step uses: actions/checkout@main'],
   ])('refuses a uses: line it cannot read: %s', (_label, line) => {
     expect(workflowReferences(line)).toEqual([
-      { line: 1, uses: line.trim(), problem: expect.stringMatching(/cannot be read/) },
+      {
+        line: 1,
+        uses: line.trim(),
+        problem: expect.stringMatching(/cannot be read/),
+      },
     ]);
   });
 });

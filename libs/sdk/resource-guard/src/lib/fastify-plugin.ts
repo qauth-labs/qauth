@@ -27,7 +27,11 @@ import type {
 } from 'fastify';
 import fp from 'fastify-plugin';
 
-import type { AuthenticateRequest, ResourceGuardConfig, ValidatedToken } from '../types.js';
+import type {
+  AuthenticateRequest,
+  ResourceGuardConfig,
+  ValidatedToken,
+} from '../types.js';
 import { ResourceGuard } from './core.js';
 import {
   DpopProofError,
@@ -38,7 +42,10 @@ import {
 } from './errors.js';
 import { PRM_WELL_KNOWN_PREFIX } from './metadata.js';
 import { PQC_SIGNATURE_FIELD } from './pqc-signature-field.js';
-import { SECEVENT_MEDIA_TYPE, SECURITY_EVENT_MAX_BYTES } from './security-events.js';
+import {
+  SECEVENT_MEDIA_TYPE,
+  SECURITY_EVENT_MAX_BYTES,
+} from './security-events.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -124,7 +131,9 @@ function sendChallenge(
   reply: FastifyReply,
   error: ResourceGuardError
 ): FastifyReply {
-  const body: Record<string, unknown> = { error: error.bearerError ?? 'invalid_request' };
+  const body: Record<string, unknown> = {
+    error: error.bearerError ?? 'invalid_request',
+  };
   if (error instanceof InsufficientScopeError) {
     body['error_description'] = error.message;
     body['scope'] = error.requiredScopes.join(' ');
@@ -240,7 +249,10 @@ const plugin: FastifyPluginAsync<ResourceGuardPluginOptions> = async (
   fastify.decorate('requireScopes', requireScopes);
 
   // --- RFC 9728 Protected Resource Metadata ---------------------------------
-  const metadataHandler = async (_request: FastifyRequest, reply: FastifyReply) => {
+  const metadataHandler = async (
+    _request: FastifyRequest,
+    reply: FastifyReply
+  ) => {
     reply
       .header('Cache-Control', cacheControl)
       .header('Content-Type', 'application/json; charset=utf-8');
@@ -259,7 +271,12 @@ const plugin: FastifyPluginAsync<ResourceGuardPluginOptions> = async (
   // path-bearing guard would crash boot with FST_ERR_DUPLICATED_ROUTE. Ask the
   // router, which every scope shares — sibling scopes cannot see each other.
   if (metadataPath !== PRM_WELL_KNOWN_PREFIX) {
-    if (!fastify.hasRoute({ method: 'GET', url: `${fastify.prefix}${PRM_WELL_KNOWN_PREFIX}` })) {
+    if (
+      !fastify.hasRoute({
+        method: 'GET',
+        url: `${fastify.prefix}${PRM_WELL_KNOWN_PREFIX}`,
+      })
+    ) {
       fastify.get(PRM_WELL_KNOWN_PREFIX, metadataHandler);
     } else {
       fastify.log.debug(
@@ -286,22 +303,29 @@ const plugin: FastifyPluginAsync<ResourceGuardPluginOptions> = async (
         { parseAs: 'string', bodyLimit: SECURITY_EVENT_MAX_BYTES },
         (_request, body, done) => done(null, body)
       );
-      events.post(path, { bodyLimit: SECURITY_EVENT_MAX_BYTES }, async (request, reply) => {
-        const answer = await guard.handleSecurityEventPush({
-          body: request.body,
-          contentType: request.headers['content-type'],
-          authorization: request.headers.authorization,
-        });
-        reply.code(answer.statusCode).header('Cache-Control', 'no-store');
-        if (answer.body === undefined) {
-          return reply.send();
+      events.post(
+        path,
+        { bodyLimit: SECURITY_EVENT_MAX_BYTES },
+        async (request, reply) => {
+          const answer = await guard.handleSecurityEventPush({
+            body: request.body,
+            contentType: request.headers['content-type'],
+            authorization: request.headers.authorization,
+          });
+          reply.code(answer.statusCode).header('Cache-Control', 'no-store');
+          if (answer.body === undefined) {
+            return reply.send();
+          }
+          return reply.type('application/json').send(answer.body);
         }
-        return reply.type('application/json').send(answer.body);
-      });
+      );
     });
   }
 
-  fastify.log.debug('resource-guard plugin registered (resource=%s)', guard.resource);
+  fastify.log.debug(
+    'resource-guard plugin registered (resource=%s)',
+    guard.resource
+  );
 };
 
 /**

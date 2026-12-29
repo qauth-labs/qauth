@@ -4,7 +4,16 @@ import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import * as contract from '@qauth-labs/shared-account-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -78,7 +87,12 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       mails.set(to, [...(mails.get(to) ?? []), mail]);
       return original(realm, to, mail, context);
     };
@@ -96,7 +110,8 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     }
     await resetE2eState(booted.app);
     mails.clear();
-    const realm = await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     realmId = realm.id;
   });
@@ -149,7 +164,10 @@ describe('the account API’s deletion of the account (#692, real containers)', 
   }
 
   /** A live browser session of the account that signed in to `clients`. */
-  async function session(userId: string, clients: ReadonlyArray<{ id: string }>): Promise<string> {
+  async function session(
+    userId: string,
+    clients: ReadonlyArray<{ id: string }>
+  ): Promise<string> {
     const row = await app().repositories.sessions.create({
       realmId,
       userId,
@@ -158,10 +176,10 @@ describe('the account API’s deletion of the account (#692, real containers)', 
       expiresAt: Date.now() + 3_600_000,
     });
     for (const client of clients) {
-      await query('INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)', [
-        row.id,
-        client.id,
-      ]);
+      await query(
+        'INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)',
+        [row.id, client.id]
+      );
     }
     return row.id;
   }
@@ -187,8 +205,16 @@ describe('the account API’s deletion of the account (#692, real containers)', 
   }
 
   /** A refresh token of the account at `app_`, with the consent it rests on: its value. */
-  async function refreshToken(userId: string, app_: { id: string }): Promise<string> {
-    await app().repositories.oauthConsents.upsertGrant(realmId, userId, app_.id, ['openid']);
+  async function refreshToken(
+    userId: string,
+    app_: { id: string }
+  ): Promise<string> {
+    await app().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      app_.id,
+      ['openid']
+    );
     const { token: value, tokenHash } = app().jwtUtils.generateRefreshToken();
     await app().repositories.refreshTokens.create({
       tokenHash,
@@ -206,7 +232,10 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     return value;
   }
 
-  function refresh(clientId: string, value: string): Promise<LightMyRequestResponse> {
+  function refresh(
+    clientId: string,
+    value: string
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -225,8 +254,11 @@ describe('the account API’s deletion of the account (#692, real containers)', 
    */
   async function updatePolicies(patch: Record<string, unknown>): Promise<void> {
     const current = await app().policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
-    await app().policyStore.update(realmId, patch, { expectedVersion: current.version });
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
+    await app().policyStore.update(realmId, patch, {
+      expectedVersion: current.version,
+    });
     app().realmHostCache.clear();
   }
 
@@ -240,7 +272,11 @@ describe('the account API’s deletion of the account (#692, real containers)', 
   async function token(
     userId: string,
     secondsAgo = 5,
-    claims: { amr?: readonly string[]; act?: { sub: string }; sid?: string | null } = {}
+    claims: {
+      amr?: readonly string[];
+      act?: { sub: string };
+      sid?: string | null;
+    } = {}
   ): Promise<string> {
     const { sid = await session(userId, []), ...rest } = claims;
     return signTestAccessToken(
@@ -267,17 +303,25 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     });
   }
 
-  function remove(bearer: string, body: unknown = CONFIRMED): Promise<LightMyRequestResponse> {
+  function remove(
+    bearer: string,
+    body: unknown = CONFIRMED
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: DELETION,
-      headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        'content-type': 'application/json',
+      },
       payload: JSON.stringify(body),
     });
   }
 
   async function exists(userId: string): Promise<boolean> {
-    return (await app().repositories.users.findById(realmId, userId)) !== undefined;
+    return (
+      (await app().repositories.users.findById(realmId, userId)) !== undefined
+    );
   }
 
   /** The templates mailed to `address`, in order. */
@@ -360,7 +404,9 @@ describe('the account API’s deletion of the account (#692, real containers)', 
       'Bearer error="insufficient_user_authentication", max_age="300"'
     );
 
-    const delegated = await remove(await token(userId, 5, { act: { sub: randomUUID() } }));
+    const delegated = await remove(
+      await token(userId, 5, { act: { sub: randomUUID() } })
+    );
     expect(delegated.statusCode, delegated.body).toBe(403);
     expect(delegated.json()).toMatchObject({ code: 'delegated_token_refused' });
 
@@ -378,7 +424,11 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     expect(await exists(userId)).toBe(true);
     expect(templatesTo(email)).not.toContain('account_deleted');
     expect((await eventsOf([REFUSED])).map((event) => event.data)).toEqual([
-      { operation: 'account.deletion.create', reason: 'authentication_too_old', maxAge: 300 },
+      {
+        operation: 'account.deletion.create',
+        reason: 'authentication_too_old',
+        maxAge: 300,
+      },
       { operation: 'account.deletion.create', reason: 'delegated_token' },
     ]);
     expect(await eventsOf([EVENT('user.deleted')])).toEqual([]);
@@ -437,11 +487,19 @@ describe('the account API’s deletion of the account (#692, real containers)', 
       [realmId, owned.id, userId, key]
     );
     // A refresh token the app rotates until the account is gone.
-    const rotated = await refresh(withUriA.clientId, await refreshToken(userId, withUriA));
+    const rotated = await refresh(
+      withUriA.clientId,
+      await refreshToken(userId, withUriA)
+    );
     expect(rotated.statusCode, rotated.body).toBe(200);
     const bearer = await token(userId);
     expect(await tablesNaming(userId)).toEqual(
-      expect.arrayContaining(['users', 'user_credentials', 'sessions', 'oauth_consents'])
+      expect.arrayContaining([
+        'users',
+        'user_credentials',
+        'sessions',
+        'oauth_consents',
+      ])
     );
     mails.clear();
 
@@ -455,10 +513,15 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     expect(await tablesNaming(owned.clientId)).toEqual([]);
     expect(await tablesNaming(key)).toEqual([]);
     // The app it signed in to, and another person of it, stay.
-    expect(await query('SELECT 1 FROM oauth_clients WHERE id = $1', [withUriA.id])).toHaveLength(1);
+    expect(
+      await query('SELECT 1 FROM oauth_clients WHERE id = $1', [withUriA.id])
+    ).toHaveLength(1);
     expect(await exists(neighbour.userId)).toBe(true);
     expect(
-      await query('SELECT 1 FROM sessions WHERE id = $1 AND revoked_at IS NULL', [theirs])
+      await query(
+        'SELECT 1 FROM sessions WHERE id = $1 AND revoked_at IS NULL',
+        [theirs]
+      )
     ).toHaveLength(1);
 
     // Its refresh token fails, and so does the token that deleted it.
@@ -472,11 +535,15 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     expect((await remove(bearer)).statusCode).toBe(401);
 
     // One logout per ended session and app with a URI, for the account's sub.
-    const notices = (await eventsOf([EVENT('user.client_session_ended')])).filter((event) =>
-      [first, second].includes(String(event.data['sid']))
-    );
+    const notices = (
+      await eventsOf([EVENT('user.client_session_ended')])
+    ).filter((event) => [first, second].includes(String(event.data['sid'])));
     expect(
-      notices.map((event) => `${String(event.data['sid'])} ${String(event.client_id)}`).sort()
+      notices
+        .map(
+          (event) => `${String(event.data['sid'])} ${String(event.client_id)}`
+        )
+        .sort()
     ).toEqual(
       [
         `${first} ${withUriA.clientId}`,
@@ -485,7 +552,10 @@ describe('the account API’s deletion of the account (#692, real containers)', 
       ].sort()
     );
     for (const notice of notices) {
-      expect(notice).toMatchObject({ subject_id: userId, data: { reason: 'account_disabled' } });
+      expect(notice).toMatchObject({
+        subject_id: userId,
+        data: { reason: 'account_disabled' },
+      });
     }
 
     // The record: every session at once, the client, then the account.
@@ -495,20 +565,35 @@ describe('the account API’s deletion of the account (#692, real containers)', 
       EVENT('user.deleted'),
     ]);
     expect(
-      recorded.map(({ type, category, subject_id }) => ({ type, category, subject_id }))
+      recorded.map(({ type, category, subject_id }) => ({
+        type,
+        category,
+        subject_id,
+      }))
     ).toEqual([
       { type: EVENT('user.signed_out'), category: 'user', subject_id: userId },
-      { type: EVENT('client.deleted'), category: 'user', subject_id: owned.clientId },
+      {
+        type: EVENT('client.deleted'),
+        category: 'user',
+        subject_id: owned.clientId,
+      },
       { type: EVENT('user.deleted'), category: 'admin', subject_id: userId },
     ]);
     for (const event of recorded) {
-      expect(event).toMatchObject({ actor_type: 'user', actor_id: userId, data: {} });
+      expect(event).toMatchObject({
+        actor_type: 'user',
+        actor_id: userId,
+        data: {},
+      });
     }
 
-    await vi.waitFor(() => expect(templatesTo(email)).toEqual(['account_deleted']), {
-      timeout: 5_000,
-      interval: 20,
-    });
+    await vi.waitFor(
+      () => expect(templatesTo(email)).toEqual(['account_deleted']),
+      {
+        timeout: 5_000,
+        interval: 20,
+      }
+    );
     expect([...mails.keys()]).toEqual([email]);
 
     // The address is free: a new account takes it.
@@ -518,7 +603,9 @@ describe('the account API’s deletion of the account (#692, real containers)', 
   it('deletes an account with no address, and mails nobody', async () => {
     const userId = await passkeyOnlyAccount();
 
-    const deleted = await remove(await token(userId, 5, { amr: ['pop', 'mfa'] }));
+    const deleted = await remove(
+      await token(userId, 5, { amr: ['pop', 'mfa'] })
+    );
 
     expect(deleted.statusCode, deleted.body).toBe(204);
     expect(await exists(userId)).toBe(false);
@@ -532,12 +619,17 @@ describe('the account API’s deletion of the account (#692, real containers)', 
 
     const answers = await Promise.all([remove(bearer), remove(bearer)]);
 
-    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([204, 401]);
+    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([
+      204, 401,
+    ]);
     expect(await eventsOf([EVENT('user.deleted')])).toHaveLength(1);
-    await vi.waitFor(() => expect(templatesTo(email)).toEqual(['account_deleted']), {
-      timeout: 5_000,
-      interval: 20,
-    });
+    await vi.waitFor(
+      () => expect(templatesTo(email)).toEqual(['account_deleted']),
+      {
+        timeout: 5_000,
+        interval: 20,
+      }
+    );
   });
 
   // ── What it refuses ────────────────────────────────────────────────────
@@ -548,14 +640,19 @@ describe('the account API’s deletion of the account (#692, real containers)', 
     await updatePolicies({ accounts: { allowSelfDeletion: false } });
     mails.clear();
 
-    expect((await preview(await token(userId))).json()).toMatchObject({ allowed: false });
+    expect((await preview(await token(userId))).json()).toMatchObject({
+      allowed: false,
+    });
     const refused = await remove(await token(userId));
     expect(refused.statusCode, refused.body).toBe(403);
     expect(refused.json()).toMatchObject({ code: 'disabled_by_realm' });
 
     expect(await exists(userId)).toBe(true);
     expect(
-      await query('SELECT 1 FROM sessions WHERE id = $1 AND revoked_at IS NULL', [held])
+      await query(
+        'SELECT 1 FROM sessions WHERE id = $1 AND revoked_at IS NULL',
+        [held]
+      )
     ).toHaveLength(1);
     expect(templatesTo(email)).toEqual([]);
 
@@ -570,13 +667,20 @@ describe('the account API’s deletion of the account (#692, real containers)', 
       {
         providerType: 'oidc_acme',
         externalSub: `upstream-${randomUUID()}`,
-        credentialData: { kind: 'upstream', iss: 'https://idp.acme.example', verified: true },
+        credentialData: {
+          kind: 'upstream',
+          iss: 'https://idp.acme.example',
+          verified: true,
+        },
       }
     );
 
     // Its sign-in adds no `amr` value, so none proves a factor.
     const signedIn = await token(userId, 5, { amr: [] });
-    expect((await preview(signedIn)).json()).toMatchObject({ allowed: false, credentials: 1 });
+    expect((await preview(signedIn)).json()).toMatchObject({
+      allowed: false,
+      credentials: 1,
+    });
     expect((await remove(signedIn)).statusCode).toBe(401);
     expect(await exists(userId)).toBe(true);
   });
@@ -589,14 +693,19 @@ describe('the account API’s deletion of the account (#692, real containers)', 
       [userId, realmId]
     );
 
-    expect((await preview(await token(userId))).json()).toMatchObject({ allowed: false });
+    expect((await preview(await token(userId))).json()).toMatchObject({
+      allowed: false,
+    });
     const refused = await remove(await token(userId));
     expect(refused.statusCode, refused.body).toBe(409);
     expect(refused.json()).toMatchObject({ code: 'conflict' });
 
     expect(await exists(userId)).toBe(true);
     expect(
-      await query('SELECT 1 FROM sessions WHERE id = $1 AND revoked_at IS NULL', [held])
+      await query(
+        'SELECT 1 FROM sessions WHERE id = $1 AND revoked_at IS NULL',
+        [held]
+      )
     ).toHaveLength(1);
   });
 });

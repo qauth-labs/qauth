@@ -76,7 +76,9 @@ export function assertPrefixProvisioned(
   prefix: ClientIdPrefix,
   provisioned: ProvisionedVerifierMaterial = NO_VERIFIER_MATERIAL
 ): void {
-  const binding = profile.verifierIdentity.presentedPrefixes.find((b) => b.prefix === prefix);
+  const binding = profile.verifierIdentity.presentedPrefixes.find(
+    (b) => b.prefix === prefix
+  );
 
   if (binding === undefined) {
     throw new Error(
@@ -172,7 +174,9 @@ export function assertRequestSigningPosture(
   }
 
   if (profile.requestSigning === 'forbidden' && decision.signed) {
-    throw new Error(`Verifier profile '${profile.id}' forbids request signing.`);
+    throw new Error(
+      `Verifier profile '${profile.id}' forbids request signing.`
+    );
   }
 }
 

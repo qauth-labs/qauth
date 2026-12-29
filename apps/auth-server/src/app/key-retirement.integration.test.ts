@@ -1,8 +1,19 @@
 import { KEY_ACTIVATION_DELAY_MS } from '@qauth-labs/fastify-plugin-signer';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeProtectedHeader, type JSONWebKeySet } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   allowConsentStep,
@@ -107,9 +118,14 @@ describe('emergency key retirement (#551)', () => {
    * keys. A key variable that holds a compromised key refuses the boot, so
    * no suite here sets one.
    */
-  function variables(extra: Record<string, string> = {}): Record<string, string> {
+  function variables(
+    extra: Record<string, string> = {}
+  ): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
-    const environment: Record<string, string> = { ...baseEnvironment(infra, jwt), ...extra };
+    const environment: Record<string, string> = {
+      ...baseEnvironment(infra, jwt),
+      ...extra,
+    };
     delete environment['JWT_PRIVATE_KEY'];
     delete environment['JWT_PUBLIC_KEY'];
     return environment;
@@ -142,7 +158,9 @@ describe('emergency key retirement (#551)', () => {
     return realm.id;
   }
 
-  async function storedTokenKeys(app: FastifyInstance): Promise<StoredTokenKey[]> {
+  async function storedTokenKeys(
+    app: FastifyInstance
+  ): Promise<StoredTokenKey[]> {
     const { rows } = await app.dbPool.query<StoredTokenKey>(
       `SELECT kid, algorithm, status FROM realm_keys
         WHERE realm_id = $1 AND purpose = 'token_signing' ORDER BY algorithm, kid`,
@@ -151,7 +169,10 @@ describe('emergency key retirement (#551)', () => {
     return rows;
   }
 
-  async function activeKid(app: FastifyInstance, algorithm: string): Promise<string> {
+  async function activeKid(
+    app: FastifyInstance,
+    algorithm: string
+  ): Promise<string> {
     const key = (await storedTokenKeys(app)).find(
       (row) => row.algorithm === algorithm && row.status === 'active'
     );
@@ -190,7 +211,10 @@ describe('emergency key retirement (#551)', () => {
   }
 
   /** RFC 7662 introspection by the machine client, which the token was issued to. */
-  async function introspect(app: FastifyInstance, token: string): Promise<Record<string, unknown>> {
+  async function introspect(
+    app: FastifyInstance,
+    token: string
+  ): Promise<Record<string, unknown>> {
     const response = await app.inject({
       method: 'POST',
       url: '/oauth/introspect',
@@ -205,7 +229,10 @@ describe('emergency key retirement (#551)', () => {
     return response.json<Record<string, unknown>>();
   }
 
-  function userinfo(app: FastifyInstance, token: string): Promise<LightMyRequestResponse> {
+  function userinfo(
+    app: FastifyInstance,
+    token: string
+  ): Promise<LightMyRequestResponse> {
     return app.inject({
       method: 'GET',
       url: '/oauth/userinfo',
@@ -214,7 +241,10 @@ describe('emergency key retirement (#551)', () => {
   }
 
   async function jwksKids(app: FastifyInstance): Promise<unknown[]> {
-    const response = await app.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+    const response = await app.inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
+    });
     expect(response.statusCode).toBe(200);
     return response.json<JSONWebKeySet>().keys.map((key) => key.kid);
   }
@@ -241,7 +271,12 @@ describe('emergency key retirement (#551)', () => {
       enabled: true,
       requirePkce: true,
     });
-    await app.repositories.oauthConsents.upsertGrant(realm, userId, client.id, AGENT_SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realm,
+      userId,
+      client.id,
+      AGENT_SCOPES
+    );
 
     const pkce = pkcePair();
     const authorize = await app.inject({
@@ -263,7 +298,8 @@ describe('emergency key retirement (#551)', () => {
       location = await allowConsentStep(app, jar.header() as string, authorize);
     }
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
     const token = await app.inject({
       method: 'POST',
       url: '/oauth/token',
@@ -285,7 +321,10 @@ describe('emergency key retirement (#551)', () => {
    * Retire `kid` on `app`, as a node runs it: its own key rotation, and its
    * copy of the denylist told the retired kids once the transaction commits.
    */
-  async function retireOnNode(app: FastifyInstance, kid: string): Promise<KeyRetirementOutcome> {
+  async function retireOnNode(
+    app: FastifyInstance,
+    kid: string
+  ): Promise<KeyRetirementOutcome> {
     const { retireKeyNow } = await import('./helpers/key-retirement');
     const { invalidateKeyDenylist } = await import('./helpers/key-denylist');
     const { hostKeyRetirementApproval } = await import('./helpers/keys-retire');
@@ -309,7 +348,11 @@ describe('emergency key retirement (#551)', () => {
             retired
           ),
       },
-      { realmId: await realmId(app), kid, approval: hostKeyRetirementApproval(OPERATOR) }
+      {
+        realmId: await realmId(app),
+        kid,
+        approval: hostKeyRetirementApproval(OPERATOR),
+      }
     );
   }
 
@@ -350,7 +393,9 @@ describe('emergency key retirement (#551)', () => {
     // The bound counts from before the retirement began, its own run included.
     const retiredAt = Date.now();
     const { record } = await retireOnNode(a, kid);
-    expect(record.retired).toEqual([expect.objectContaining({ kid, previousStatus: 'active' })]);
+    expect(record.retired).toEqual([
+      expect.objectContaining({ kid, previousStatus: 'active' }),
+    ]);
     const [replacement] = record.replacements;
     expect(replacement).toMatchObject({ algorithm: 'ES384' });
 
@@ -372,7 +417,9 @@ describe('emergency key retirement (#551)', () => {
     expect(tookMs).toBeLessThan(OTHER_NODE_BOUND_MS);
     expect((await userinfo(b, accessToken)).statusCode).toBe(401);
     expect(await jwksKids(b)).not.toContain(kid);
-    expect(decodeProtectedHeader(await machineToken(b))['kid']).toBe(replacement?.kid);
+    expect(decodeProtectedHeader(await machineToken(b))['kid']).toBe(
+      replacement?.kid
+    );
 
     // The store: the key compromised, its kid denied, a new key active.
     const realm = await realmId(a);
@@ -419,7 +466,10 @@ describe('emergency key retirement (#551)', () => {
     const client = { id: clients[0]?.id as string };
 
     /** A live session, created and last seen at the times given. */
-    async function session(createdAt: number, lastSeenAt: number): Promise<string> {
+    async function session(
+      createdAt: number,
+      lastSeenAt: number
+    ): Promise<string> {
       const { rows } = await app.dbPool.query<{ id: string }>(
         `INSERT INTO sessions (realm_id, user_id, auth_time, expires_at, created_at, last_seen_at)
          VALUES ($1, $2, $3, $4, $3, $5) RETURNING id`,
@@ -429,7 +479,10 @@ describe('emergency key retirement (#551)', () => {
     }
 
     /** A live refresh-token family of one token, created and last used at the times given. */
-    async function family(createdAt: number, lastUsedAt: number | null): Promise<string> {
+    async function family(
+      createdAt: number,
+      lastUsedAt: number | null
+    ): Promise<string> {
       const { rows } = await app.dbPool.query<{ family_id: string }>(
         `INSERT INTO refresh_tokens
            (token_hash, user_id, oauth_client_id, family_id, family_created_at,
@@ -459,7 +512,10 @@ describe('emergency key retirement (#551)', () => {
     expect(outcome.record.signedSince).toBe(signedSince);
     expect(outcome.families).toEqual({ families: 2, tokens: 2 });
     expect(outcome.sessions.ended).toBe(2);
-    const { rows: sessionRows } = await app.dbPool.query<{ id: string; reason: string | null }>(
+    const { rows: sessionRows } = await app.dbPool.query<{
+      id: string;
+      reason: string | null;
+    }>(
       `SELECT id, revoked_reason AS reason FROM sessions WHERE realm_id = $1`,
       [realm]
     );
@@ -471,10 +527,13 @@ describe('emergency key retirement (#551)', () => {
       family_id: string;
       revoked: boolean;
       revoked_reason: string | null;
-    }>(`SELECT family_id, revoked, revoked_reason FROM refresh_tokens WHERE oauth_client_id = $1`, [
-      client.id,
-    ]);
-    const revokedOf = new Map(tokenRows.map((row) => [row.family_id, row.revoked_reason]));
+    }>(
+      `SELECT family_id, revoked, revoked_reason FROM refresh_tokens WHERE oauth_client_id = $1`,
+      [client.id]
+    );
+    const revokedOf = new Map(
+      tokenRows.map((row) => [row.family_id, row.revoked_reason])
+    );
     expect(revokedOf.get(families.before)).toBeNull();
     expect(revokedOf.get(families.neverUsed)).toBeNull();
     expect(revokedOf.get(families.usedSince)).toBe('key_retired');
@@ -486,12 +545,18 @@ describe('emergency key retirement (#551)', () => {
     await seedMachineClient(app);
     const token = await machineToken(app);
     const header = decodeProtectedHeader(token);
-    const set = [String(header['kid']), String(header['pqc_kid']), String(header['pqc_hbs_kid'])];
+    const set = [
+      String(header['kid']),
+      String(header['pqc_kid']),
+      String(header['pqc_hbs_kid']),
+    ];
 
     // Named by its ML-DSA-87 key: its P-384 and SLH-DSA-SHA2-128f partners go with it.
     const { record } = await retireOnNode(app, set[1] as string);
 
-    expect(record.retired.map((key) => key.kid).sort()).toEqual([...set].sort());
+    expect(record.retired.map((key) => key.kid).sort()).toEqual(
+      [...set].sort()
+    );
     expect(record.replacements.map((key) => key.algorithm)).toEqual([
       'ES384',
       'ML-DSA-87',
@@ -522,7 +587,8 @@ describe('emergency key retirement (#551)', () => {
     const realm = await realmId(app);
     expect(await jwksKids(app)).toContain(kid);
 
-    const { keysRetireDependencies, runKeysRetire } = await import('./helpers/keys-retire');
+    const { keysRetireDependencies, runKeysRetire } =
+      await import('./helpers/keys-retire');
     const { env } = await import('../config/env');
     const out: string[] = [];
     const err: string[] = [];
@@ -536,7 +602,9 @@ describe('emergency key retirement (#551)', () => {
     });
 
     const ranAt = Date.now();
-    expect(await runKeysRetire(['--kid', kid, '--yes'], E2E_REALM_NAME, deps)).toBe(0);
+    expect(
+      await runKeysRetire(['--kid', kid, '--yes'], E2E_REALM_NAME, deps)
+    ).toBe(0);
     expect(err).toEqual([]);
     expect(out).toContain(`Retired ${kid} (ES384, was active): compromised.`);
 
@@ -547,7 +615,11 @@ describe('emergency key retirement (#551)', () => {
       async () => (await introspect(app, machine))['active'] === false,
       ranAt
     );
-    await within(OTHER_NODE_BOUND_MS, async () => !(await jwksKids(app)).includes(kid), ranAt);
+    await within(
+      OTHER_NODE_BOUND_MS,
+      async () => !(await jwksKids(app)).includes(kid),
+      ranAt
+    );
     expect(decodeProtectedHeader(await machineToken(app))['kid']).not.toBe(kid);
 
     // Recorded in the admin audit log by the operating-system user, and
@@ -558,7 +630,11 @@ describe('emergency key retirement (#551)', () => {
       [realm]
     );
     expect(audit).toEqual([
-      { actor_kind: 'break_glass_operator', actor_id: OPERATOR, operation_class: 'security' },
+      {
+        actor_kind: 'break_glass_operator',
+        actor_id: OPERATOR,
+        operation_class: 'security',
+      },
     ]);
     const { rows: events } = await app.dbPool.query(
       `SELECT category, actor_type, actor_id, data FROM events WHERE realm_id = $1 AND type = $2`,
@@ -576,7 +652,9 @@ describe('emergency key retirement (#551)', () => {
     // A second run, for a key retired already, changes no key and ends the
     // sessions again: recorded and announced, as every run is.
     out.length = 0;
-    expect(await runKeysRetire(['--kid', kid, '--yes'], E2E_REALM_NAME, deps)).toBe(0);
+    expect(
+      await runKeysRetire(['--kid', kid, '--yes'], E2E_REALM_NAME, deps)
+    ).toBe(0);
     expect(err).toEqual([]);
     expect(out[0]).toContain('the key is retired already');
     const { rows: audited } = await app.dbPool.query(
@@ -603,7 +681,10 @@ describe('emergency key retirement (#551)', () => {
 
     // A node that starts after the retirement, whose Redis then goes away.
     const redis = new URL(infra.redis.connectionUrl);
-    const relay = await startTcpRelay({ host: redis.hostname, port: Number(redis.port) });
+    const relay = await startTcpRelay({
+      host: redis.hostname,
+      port: Number(redis.port),
+    });
     relays.push(relay);
     const restarted = await boot(
       variables({ REDIS_URL: relay.through(infra.redis.connectionUrl) })
@@ -633,12 +714,17 @@ describe('emergency key retirement (#551)', () => {
 
     // Neither the database nor Redis answers the denylist: the table is out
     // of reach, and the snapshot is gone, which only the database refills.
-    await app.dbPool.query(`ALTER TABLE realm_key_denylist RENAME TO realm_key_denylist_away`);
+    await app.dbPool.query(
+      `ALTER TABLE realm_key_denylist RENAME TO realm_key_denylist_away`
+    );
     try {
       await app.redis.del('qauth:key-denylist');
       // A read that began before the table went may have stored one more
       // snapshot: it lives 5 s, and the copy is trusted 1 s past the read.
-      await within(10_000, async () => (await introspect(app, machine))['active'] === false);
+      await within(
+        10_000,
+        async () => (await introspect(app, machine))['active'] === false
+      );
       expect(app.keyDenylist?.isCurrent()).toBe(false);
       expect((await userinfo(app, accessToken)).statusCode).toBe(401);
     } finally {
@@ -647,7 +733,10 @@ describe('emergency key retirement (#551)', () => {
       );
     }
 
-    await within(10_000, async () => (await introspect(app, machine))['active'] === true);
+    await within(
+      10_000,
+      async () => (await introspect(app, machine))['active'] === true
+    );
     expect((await userinfo(app, accessToken)).statusCode).toBe(200);
   }, 180_000);
 });

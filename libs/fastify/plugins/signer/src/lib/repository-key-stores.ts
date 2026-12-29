@@ -55,9 +55,16 @@ export function createRepositorySignerKeyStore(db: DbClient): SignerKeyStore {
       const realm = await realms.findById(realmId);
       return realm === undefined ? undefined : realm.issuer;
     },
-    listKeys: (realmId: string, filter: { purpose: string; scopeId: string | null }) =>
-      keys.listByRealm(realmId, { purpose: filter.purpose, scopeId: filter.scopeId }),
-    getWrappedKey: (realmId: string, kid: string) => keys.getWrappedForSigner(realmId, kid),
+    listKeys: (
+      realmId: string,
+      filter: { purpose: string; scopeId: string | null }
+    ) =>
+      keys.listByRealm(realmId, {
+        purpose: filter.purpose,
+        scopeId: filter.scopeId,
+      }),
+    getWrappedKey: (realmId: string, kid: string) =>
+      keys.getWrappedForSigner(realmId, kid),
     listPublicKeys: (realmId: string) => keys.listPublicByRealm(realmId),
     // The realm's configuration of the provider (#1073): the client id, and
     // the assertion issuer a preset's signed client secret names. A generic
@@ -76,7 +83,10 @@ export function createRepositorySignerKeyStore(db: DbClient): SignerKeyStore {
       if (client === undefined || found.length !== 1) return undefined;
       return client.assertionIssuer === undefined
         ? { clientId: client.clientId }
-        : { clientId: client.clientId, assertionIssuer: client.assertionIssuer };
+        : {
+            clientId: client.clientId,
+            assertionIssuer: client.assertionIssuer,
+          };
     },
   } satisfies SignerKeyStore);
 }
@@ -90,7 +100,8 @@ export function createRepositoryKekCanaryStore(db: DbClient): KekCanaryStore {
   const keys = createRealmKeysRepository(db);
   return Object.freeze({
     listKekCanaries: (limit: number) => keys.listKekCanaries(limit),
-    getWrappedKey: (realmId: string, kid: string) => keys.getWrappedForSigner(realmId, kid),
+    getWrappedKey: (realmId: string, kid: string) =>
+      keys.getWrappedForSigner(realmId, kid),
   } satisfies KekCanaryStore);
 }
 
@@ -108,8 +119,12 @@ export function createRepositoryPublishedKeyReader(
   options: { readonly keyDenylist?: KidDenylistView } = {}
 ): PublishedKeyReader {
   return createPublishedKeyReader(
-    { listPublicKeys: (realmId: string) => realmPublicKeys.listByRealm(realmId) },
-    options.keyDenylist === undefined ? {} : { keyDenylist: options.keyDenylist }
+    {
+      listPublicKeys: (realmId: string) => realmPublicKeys.listByRealm(realmId),
+    },
+    options.keyDenylist === undefined
+      ? {}
+      : { keyDenylist: options.keyDenylist }
   );
 }
 
@@ -146,7 +161,10 @@ export function createRepositoryKeyStore(
       identity: Readonly<Record<string, string>>,
       tx: DbClient
     ) => keys.anotherRealmPublishes(realmId, identity, tx),
-    async listPublicKeys(realmId: string, tx: DbClient): Promise<readonly StoredPublicKey[]> {
+    async listPublicKeys(
+      realmId: string,
+      tx: DbClient
+    ): Promise<readonly StoredPublicKey[]> {
       const rows = await keys.listPublicByRealm(realmId, tx);
       return rows.map(({ kid, purpose, status, publicJwk }) => ({
         kid,
@@ -164,15 +182,23 @@ export function createRepositoryKeyStore(
  * one read that returns wrapped material, and the conditional write of a
  * key's new wrap. The approval is consumed in a transaction on `db`.
  */
-export function createRepositoryKekRewrapStore(db: DbClient): KekRewrapStore<DbTransaction> {
+export function createRepositoryKekRewrapStore(
+  db: DbClient
+): KekRewrapStore<DbTransaction> {
   const keys = createRealmKeysRepository(db);
   return Object.freeze({
-    transaction: <T>(work: (tx: DbTransaction) => Promise<T>) => db.transaction(work),
+    transaction: <T>(work: (tx: DbTransaction) => Promise<T>) =>
+      db.transaction(work),
     countByKekRef: () => keys.countByKekRef(),
     listByKekRef: (kekRef: string, afterId: string | null, limit: number) =>
       keys.listByKekRef(kekRef, afterId, limit),
-    getWrappedKey: (realmId: string, kid: string) => keys.getWrappedForSigner(realmId, kid),
-    async replaceWrappedDek(realmId: string, kid: string, change: WrappedDekChange) {
+    getWrappedKey: (realmId: string, kid: string) =>
+      keys.getWrappedForSigner(realmId, kid),
+    async replaceWrappedDek(
+      realmId: string,
+      kid: string,
+      change: WrappedDekChange
+    ) {
       return (await keys.replaceWrappedDek(realmId, kid, change)) !== undefined;
     },
   } satisfies KekRewrapStore<DbTransaction>);

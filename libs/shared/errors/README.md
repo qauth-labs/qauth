@@ -18,7 +18,10 @@ The `@qauth-labs/shared-errors` library provides a comprehensive set of error cl
 This library is part of the QAuth monorepo and is automatically available to other projects within the workspace.
 
 ```typescript
-import { NotFoundError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 ```
 
 ## Usage
@@ -143,7 +146,10 @@ try {
 Utilities for identifying and extracting information from database errors.
 
 ```typescript
-import { isUniqueConstraintError, extractConstraintName } from '@qauth-labs/shared-errors';
+import {
+  isUniqueConstraintError,
+  extractConstraintName,
+} from '@qauth-labs/shared-errors';
 
 try {
   // Database operation
@@ -389,7 +395,9 @@ an error body itself:
 import { NotFoundError } from '@qauth-labs/shared-errors';
 
 fastify.get('/api/clients/:id', async (request) => {
-  const client = await fastify.repositories.oauthClients.findById(request.params.id);
+  const client = await fastify.repositories.oauthClients.findById(
+    request.params.id
+  );
   if (!client) throw new NotFoundError('OAuthClient', request.params.id);
   return client;
 });

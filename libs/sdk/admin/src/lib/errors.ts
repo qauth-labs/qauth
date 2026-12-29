@@ -23,7 +23,8 @@ const DOTTED_RUN = /[A-Za-z0-9_.-]+/g;
 
 /** Controls, line and paragraph separators, and bidirectional overrides and isolates. */
 // eslint-disable-next-line no-control-regex
-const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
+const UNPRINTABLE =
+  /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
 
 const REDACTED = '[redacted]';
 
@@ -52,15 +53,23 @@ function withoutJws(run: string): string {
  * `text` as an error may hold it: every value of `secrets` and every compact
  * JWS replaced, control characters escaped, and cut to a bounded length.
  */
-export function cleanServerText(text: string, secrets: readonly string[] = []): string {
+export function cleanServerText(
+  text: string,
+  secrets: readonly string[] = []
+): string {
   let clean = text;
   for (const secret of secrets) {
     if (secret.length >= 8) clean = clean.split(secret).join(REDACTED);
   }
   clean = clean
     .replace(DOTTED_RUN, withoutJws)
-    .replace(UNPRINTABLE, (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`);
-  return clean.length > MAX_SERVER_TEXT ? `${clean.slice(0, MAX_SERVER_TEXT)}…` : clean;
+    .replace(
+      UNPRINTABLE,
+      (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`
+    );
+  return clean.length > MAX_SERVER_TEXT
+    ? `${clean.slice(0, MAX_SERVER_TEXT)}…`
+    : clean;
 }
 
 /** The base of every error this package throws. */
@@ -151,8 +160,13 @@ export interface Problem {
   readonly errors: readonly ProblemField[];
 }
 
-const stringOf = (value: unknown, secrets: readonly string[]): string | undefined =>
-  typeof value === 'string' && value !== '' ? cleanServerText(value, secrets) : undefined;
+const stringOf = (
+  value: unknown,
+  secrets: readonly string[]
+): string | undefined =>
+  typeof value === 'string' && value !== ''
+    ? cleanServerText(value, secrets)
+    : undefined;
 
 /**
  * The problem an error answer describes. A body that is not a problem
@@ -189,7 +203,8 @@ export function problemOf(
   const title = stringOf(parsed['title'], secrets);
   const detail = stringOf(parsed['detail'], secrets);
   const traceId =
-    stringOf(parsed['trace_id'], secrets) ?? stringOf(headers.get('x-request-id'), secrets);
+    stringOf(parsed['trace_id'], secrets) ??
+    stringOf(headers.get('x-request-id'), secrets);
   return {
     status,
     errors,
@@ -223,7 +238,8 @@ export class AdminApiError extends AdminError {
       ...(problem.traceId === undefined ? [] : [`trace ${problem.traceId}`]),
     ];
     const fields = problem.errors.map(
-      ({ pointer, message }) => `${pointer === '' ? '(body)' : pointer}: ${message}`
+      ({ pointer, message }) =>
+        `${pointer === '' ? '(body)' : pointer}: ${message}`
     );
     super(
       `${operationId} was refused: ${said} (${tags.join(', ')})${
@@ -277,7 +293,12 @@ export class ApprovalError extends AdminError {
   readonly approvalId: string;
   readonly realmId: string;
 
-  constructor(reason: ApprovalErrorReason, approvalId: string, realmId: string, message: string) {
+  constructor(
+    reason: ApprovalErrorReason,
+    approvalId: string,
+    realmId: string,
+    message: string
+  ) {
     super(message);
     this.reason = reason;
     this.approvalId = approvalId;

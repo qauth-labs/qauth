@@ -13,7 +13,15 @@ import * as contract from '@qauth-labs/shared-account-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -58,23 +66,29 @@ import { buildMmdb } from '../testing/mmdb-writer';
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const ORIGIN = 'https://auth.example.com';
 const ACCOUNT_AUDIENCE = contract.ACCOUNT_API_AUDIENCE;
@@ -86,8 +100,10 @@ const RECEIVER_ADDRESS = '93.184.215.14';
 const BERLIN_ADDRESS = '192.0.2.10';
 /** An address the suite's location database holds nothing for. */
 const UNKNOWN_ADDRESS = '198.51.100.7';
-const BACKCHANNEL_LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
-const FIREFOX_ON_LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
+const BACKCHANNEL_LOGOUT_EVENT =
+  'http://schemas.openid.net/event/backchannel-logout';
+const FIREFOX_ON_LINUX =
+  'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
 const SAFARI_ON_IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 
@@ -115,7 +131,9 @@ describe('the account API’s sessions (#1110, real containers)', () => {
   let receiver: FixtureServer;
   let dockerUp = false;
   let realmId = '';
-  let signCookie: ((session: { sid: string; realmId: string }) => Promise<string>) | undefined;
+  let signCookie:
+    | ((session: { sid: string; realmId: string }) => Promise<string>)
+    | undefined;
   /** Sign-ins so far: each one's `auth_time` is its own, as its refresh families find it. */
   let signIns = 0;
   /** One base for them all: a clock read per sign-in could give two the same `auth_time`. */
@@ -156,7 +174,8 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     });
     // Imported after the boot, as the harness imports the app: the module
     // reads the environment the boot sets, and shares the app's instances.
-    const { signSessionCookie, SESSION_COOKIE_NAME } = await import('./helpers/session-cookie');
+    const { signSessionCookie, SESSION_COOKIE_NAME } =
+      await import('./helpers/session-cookie');
     const app = booted.app;
     signCookie = async (session) =>
       `${SESSION_COOKIE_NAME}=${await signSessionCookie(app, session)}`;
@@ -169,7 +188,8 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     await booted?.close();
     await net?.close();
     await infra?.teardown();
-    if (locationDir !== undefined) await rm(locationDir, { recursive: true, force: true });
+    if (locationDir !== undefined)
+      await rm(locationDir, { recursive: true, force: true });
   });
 
   beforeEach((ctx) => {
@@ -197,7 +217,10 @@ describe('the account API’s sessions (#1110, real containers)', () => {
 
   /** A verified password account. */
   function account(): Promise<string> {
-    return registerPasswordAccount(app(), `sessions-${randomUUID()}@example.test`);
+    return registerPasswordAccount(
+      app(),
+      `sessions-${randomUUID()}@example.test`
+    );
   }
 
   /**
@@ -240,7 +263,10 @@ describe('the account API’s sessions (#1110, real containers)', () => {
         amr: ['pwd'],
         ...(browser === null
           ? {}
-          : { sid: browser.sid, authTime: Math.floor(browser.authTime / 1000) * 1000 }),
+          : {
+              sid: browser.sid,
+              authTime: Math.floor(browser.authTime / 1000) * 1000,
+            }),
         ...(claims.act === undefined ? {} : { act: claims.act }),
       }
     );
@@ -266,7 +292,9 @@ describe('the account API’s sessions (#1110, real containers)', () => {
   }
 
   /** A relying party of the realm, with a back-channel logout URI if one is given. */
-  async function relyingParty(uri: string | null): Promise<{ id: string; clientId: string }> {
+  async function relyingParty(
+    uri: string | null
+  ): Promise<{ id: string; clientId: string }> {
     const clientId = `rp-${randomUUID()}`;
     const [row] = await query<{ id: string }>(
       `INSERT INTO oauth_clients
@@ -281,12 +309,15 @@ describe('the account API’s sessions (#1110, real containers)', () => {
   }
 
   /** The session served `clients`, as the code mint records it. */
-  async function served(sid: string, clients: readonly { id: string }[]): Promise<void> {
+  async function served(
+    sid: string,
+    clients: readonly { id: string }[]
+  ): Promise<void> {
     for (const client of clients) {
-      await query('INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)', [
-        sid,
-        client.id,
-      ]);
+      await query(
+        'INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)',
+        [sid, client.id]
+      );
     }
   }
 
@@ -316,11 +347,16 @@ describe('the account API’s sessions (#1110, real containers)', () => {
       url: '/.well-known/openid-configuration',
     });
     const { jwks_uri: jwksUri } = discovery.json<{ jwks_uri: string }>();
-    const jwks = await app().inject({ method: 'GET', url: new URL(jwksUri).pathname });
+    const jwks = await app().inject({
+      method: 'GET',
+      url: new URL(jwksUri).pathname,
+    });
     const keys = createLocalJWKSet(jwks.json<JSONWebKeySet>());
     const seen: string[] = [];
     for (const request of receiver.requests) {
-      const logoutToken = new URLSearchParams(request.body.toString('utf8')).get('logout_token');
+      const logoutToken = new URLSearchParams(
+        request.body.toString('utf8')
+      ).get('logout_token');
       const { payload } = await jwtVerify(logoutToken as string, keys, {
         issuer: ORIGIN,
         typ: 'logout+jwt',
@@ -353,8 +389,13 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     return row.id;
   }
 
-  async function revokedReasonOf(refreshTokenId: string): Promise<string | null> {
-    const [row] = await query<{ revoked: boolean; revoked_reason: string | null }>(
+  async function revokedReasonOf(
+    refreshTokenId: string
+  ): Promise<string | null> {
+    const [row] = await query<{
+      revoked: boolean;
+      revoked_reason: string | null;
+    }>(
       'SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1::uuid',
       [refreshTokenId]
     );
@@ -369,7 +410,9 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     return rows.map((row) => row.id);
   }
 
-  async function signedOutEventsOf(userId: string): Promise<Record<string, unknown>[]> {
+  async function signedOutEventsOf(
+    userId: string
+  ): Promise<Record<string, unknown>[]> {
     const rows = await query<{ data: Record<string, unknown> }>(
       'SELECT data FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
       ['urn:qauth:event:user.signed_out:v1-rc.0', userId]
@@ -401,9 +444,14 @@ describe('the account API’s sessions (#1110, real containers)', () => {
 
     expect(response.statusCode, response.body).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
-    const page = response.json<{ items: ListedSession[]; nextCursor: string | null }>();
+    const page = response.json<{
+      items: ListedSession[];
+      nextCursor: string | null;
+    }>();
     expect(page.nextCursor).toBeNull();
-    expect(page.items.map((item) => [item.id, item.current, item.device.label])).toEqual([
+    expect(
+      page.items.map((item) => [item.id, item.current, item.device.label])
+    ).toEqual([
       [laptop.sid, false, 'Firefox on Linux'],
       [phone.sid, true, 'Safari on iPhone'],
     ]);
@@ -425,7 +473,9 @@ describe('the account API’s sessions (#1110, real containers)', () => {
         ].sort()
       );
       expect(Date.parse(item.createdAt)).not.toBeNaN();
-      expect(Date.parse(item.lastSeenAt)).toBeGreaterThanOrEqual(Date.parse(item.createdAt));
+      expect(Date.parse(item.lastSeenAt)).toBeGreaterThanOrEqual(
+        Date.parse(item.createdAt)
+      );
     }
     // Never the address, nor the city the database does not hold.
     expect(response.body).not.toContain(BERLIN_ADDRESS);
@@ -434,12 +484,19 @@ describe('the account API’s sessions (#1110, real containers)', () => {
 
     // A page at a time, with the list's own cursor; another list's is refused.
     const first = await call('GET', '/sessions?limit=1', bearer);
-    const { items, nextCursor } = first.json<{ items: ListedSession[]; nextCursor: string }>();
+    const { items, nextCursor } = first.json<{
+      items: ListedSession[];
+      nextCursor: string;
+    }>();
     expect(items.map((item) => item.id)).toEqual([laptop.sid]);
-    const second = await call('GET', `/sessions?limit=1&cursor=${nextCursor}`, bearer);
-    expect(second.json<{ items: ListedSession[] }>().items.map((item) => item.id)).toEqual([
-      phone.sid,
-    ]);
+    const second = await call(
+      'GET',
+      `/sessions?limit=1&cursor=${nextCursor}`,
+      bearer
+    );
+    expect(
+      second.json<{ items: ListedSession[] }>().items.map((item) => item.id)
+    ).toEqual([phone.sid]);
     const foreign = await call(
       'GET',
       `/sessions?cursor=${Buffer.from('{"l":"account.passkeys"}').toString('base64url')}`,
@@ -450,14 +507,20 @@ describe('the account API’s sessions (#1110, real containers)', () => {
 
     // No `sid` on the token: no session is its own.
     const unnamed = await call('GET', '/sessions', await token(userId, null));
-    expect(unnamed.json<{ items: ListedSession[] }>().items.every((item) => !item.current)).toBe(
-      true
-    );
+    expect(
+      unnamed
+        .json<{ items: ListedSession[] }>()
+        .items.every((item) => !item.current)
+    ).toBe(true);
   });
 
   it('ends one session: its cookie stops working, its sign-in’s refresh families end, and each app with a back-channel logout URI gets one logout token', async () => {
-    const first = await relyingParty('https://rp.egress.test/backchannel/first');
-    const second = await relyingParty('https://rp.egress.test/backchannel/second');
+    const first = await relyingParty(
+      'https://rp.egress.test/backchannel/first'
+    );
+    const second = await relyingParty(
+      'https://rp.egress.test/backchannel/second'
+    );
     const silent = await relyingParty(null);
     await backChannelLogoutReady();
     const userId = await account();
@@ -469,7 +532,11 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     const consoleFamily = await refreshFamily(userId, first, own.authTime);
     expect(await isSignedIn(laptop)).toBe(true);
 
-    const response = await call('DELETE', `/sessions/${laptop.sid}`, await token(userId, own));
+    const response = await call(
+      'DELETE',
+      `/sessions/${laptop.sid}`,
+      await token(userId, own)
+    );
 
     expect(response.statusCode, response.body).toBe(204);
     expect(response.headers['cache-control']).toBe('no-store');
@@ -483,7 +550,10 @@ describe('the account API’s sessions (#1110, real containers)', () => {
       interval: 200,
     });
     expect(await logoutTokens()).toEqual(
-      [`${first.clientId} ${laptop.sid}`, `${second.clientId} ${laptop.sid}`].sort()
+      [
+        `${first.clientId} ${laptop.sid}`,
+        `${second.clientId} ${laptop.sid}`,
+      ].sort()
     );
     // The app without a URI is sent nothing; nor is any app twice.
     await new Promise((resolve) => setTimeout(resolve, 2_000));
@@ -491,7 +561,11 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     expect(await signedOutEventsOf(userId)).toEqual([{ sid: laptop.sid }]);
 
     // Ended, it is no session to end again.
-    const again = await call('DELETE', `/sessions/${laptop.sid}`, await token(userId, own));
+    const again = await call(
+      'DELETE',
+      `/sessions/${laptop.sid}`,
+      await token(userId, own)
+    );
     expect(again.statusCode, again.body).toBe(404);
     expect(again.json()).toMatchObject({ code: 'not_found' });
   });
@@ -524,14 +598,20 @@ describe('the account API’s sessions (#1110, real containers)', () => {
 
     // The path may name the session in capitals; the event names it as its
     // ID tokens' `sid` does, which a Shared Signals receiver matches on.
-    const upper = await call('DELETE', `/sessions/${mine.sid.toUpperCase()}`, bearer);
+    const upper = await call(
+      'DELETE',
+      `/sessions/${mine.sid.toUpperCase()}`,
+      bearer
+    );
     expect(upper.statusCode, upper.body).toBe(204);
     expect(await liveSessionsOf(userId)).toEqual([]);
     expect(await signedOutEventsOf(userId)).toEqual([{ sid: mine.sid }]);
   });
 
   it('signs out everywhere: every session ends, every refresh family is revoked, and the apps get back-channel logouts', async () => {
-    const rp = await relyingParty('https://rp.egress.test/backchannel/everywhere');
+    const rp = await relyingParty(
+      'https://rp.egress.test/backchannel/everywhere'
+    );
     await backChannelLogoutReady();
     const userId = await account();
     const own = await signedIn(userId);
@@ -555,7 +635,8 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     for (const browser of [own, phone]) {
       expect(await isSignedIn(browser)).toBe(false);
     }
-    for (const family of families) expect(await revokedReasonOf(family)).toBe('logout');
+    for (const family of families)
+      expect(await revokedReasonOf(family)).toBe('logout');
     expect(await liveSessionsOf(otherId)).toEqual([theirs.sid]);
     await vi.waitFor(() => expect(receiver.requests).toHaveLength(2), {
       timeout: 20_000,
@@ -592,9 +673,14 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     await served(laptop.sid, [rp]);
     const family = await refreshFamily(userId, rp, own.authTime);
 
-    const response = await call('POST', '/sessions/end-all', await token(userId, own), {
-      keepCurrent: true,
-    });
+    const response = await call(
+      'POST',
+      '/sessions/end-all',
+      await token(userId, own),
+      {
+        keepCurrent: true,
+      }
+    );
 
     expect(response.statusCode, response.body).toBe(204);
     expect(await liveSessionsOf(userId)).toEqual([own.sid]);
@@ -607,14 +693,21 @@ describe('the account API’s sessions (#1110, real containers)', () => {
     });
     expect(await logoutTokens()).toEqual([`${rp.clientId} ${laptop.sid}`]);
     // One sign-out per session it ended: a receiver ends those alone.
-    expect((await signedOutEventsOf(userId)).map((data) => String(data['sid'])).sort()).toEqual(
-      [laptop.sid, phone.sid].sort()
-    );
+    expect(
+      (await signedOutEventsOf(userId))
+        .map((data) => String(data['sid']))
+        .sort()
+    ).toEqual([laptop.sid, phone.sid].sort());
 
     // A body that is not the contract's is refused, and ends nothing.
-    const refused = await call('POST', '/sessions/end-all', await token(userId, own), {
-      keepCurrent: 'yes',
-    });
+    const refused = await call(
+      'POST',
+      '/sessions/end-all',
+      await token(userId, own),
+      {
+        keepCurrent: 'yes',
+      }
+    );
     expect(refused.statusCode, refused.body).toBe(400);
     expect(await liveSessionsOf(userId)).toEqual([own.sid]);
   });

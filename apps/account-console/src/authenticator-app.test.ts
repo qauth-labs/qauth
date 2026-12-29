@@ -20,7 +20,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * answers the account API's authenticator app as QAuth does.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -37,7 +39,10 @@ const PHONE: FakePasskey = {
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn() {
   const setup = await createSignedInApp();
@@ -47,7 +52,10 @@ async function signedIn() {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
       body: JSON.stringify({
-        csrf: csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? ''),
+        csrf: csrfValue(
+          TEST_SESSION_SECRET,
+          setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+        ),
         returnTo: PATH,
         ...body,
       }),
@@ -66,7 +74,8 @@ async function signedIn() {
   const enrol = async () => {
     const started = await post({ action: 'run', name: 'totp.enrol' });
     expect(started.body.kind).toBe('done');
-    return (started.body as { readonly data: { readonly secret: string } }).data.secret;
+    return (started.body as { readonly data: { readonly secret: string } }).data
+      .secret;
   };
   return { ...setup, post, page, enrol };
 }
@@ -77,7 +86,8 @@ function resumeIdOf(url: string): string {
   return new URL(back, CONSOLE_ORIGIN).searchParams.get('resume') ?? '';
 }
 
-const urlOf = (result: ActionResult) => (result as { readonly url: string }).url;
+const urlOf = (result: ActionResult) =>
+  (result as { readonly url: string }).url;
 
 describe('the authenticator app page', () => {
   it('offers a set-up when the account has no app, which needs JavaScript', async () => {
@@ -96,7 +106,10 @@ describe('the authenticator app page', () => {
 
   it('offers to remove the app the account has', async () => {
     const { page, realm } = await signedIn();
-    realm.setSignInMethods(PERSON_SUBJECT, { ...DEFAULT_SIGN_IN_METHODS, totp: { enabled: true } });
+    realm.setSignInMethods(PERSON_SUBJECT, {
+      ...DEFAULT_SIGN_IN_METHODS,
+      totp: { enabled: true },
+    });
     const { html } = await page();
     expect(html).toContain('data-totp-status="on"');
     expect(html).toContain('data-totp-remove');
@@ -122,11 +135,14 @@ describe('setting up an authenticator app', () => {
     // The secret is the action's answer alone, which no cache keeps.
     expect(started.cacheControl).toBe('no-store');
     expect(started.body).toMatchObject({ kind: 'done', name: 'totp.enrol' });
-    const data = (started.body as { readonly data: Record<string, unknown> }).data;
+    const data = (started.body as { readonly data: Record<string, unknown> })
+      .data;
     expect(data['secret']).toMatch(/^[A-Z2-7]{32}$/);
     expect(data['secret']).toBe(realm.totpEnrolmentOf(PERSON_SUBJECT));
     expect(data['qr']).toMatchObject({ size: expect.any(Number) });
-    expect((data['qr'] as { readonly path: string }).path).toMatch(/^(?:M\d+,\d+h\d+v1h-\d+z)+$/);
+    expect((data['qr'] as { readonly path: string }).path).toMatch(
+      /^(?:M\d+,\d+h\d+v1h-\d+z)+$/
+    );
     // The otpauth URI is drawn on the console's server: no URI, link or address carries it.
     expect(JSON.stringify(started.body)).not.toContain('otpauth://');
     expect(Object.keys(data).sort()).toEqual(['expiresAt', 'qr', 'secret']);
@@ -139,7 +155,13 @@ describe('setting up an authenticator app', () => {
     const right = fakeTotpCode(secret);
     const wrong = right === '000000' ? '111111' : '000000';
     expect(
-      (await post({ action: 'run', name: 'totp.confirm', input: { code: wrong } })).body
+      (
+        await post({
+          action: 'run',
+          name: 'totp.confirm',
+          input: { code: wrong },
+        })
+      ).body
     ).toEqual(
       expect.objectContaining({
         kind: 'refused',
@@ -151,10 +173,19 @@ describe('setting up an authenticator app', () => {
     expect(realm.changes()).toEqual([]);
     expect(realm.totpEnrolmentOf(PERSON_SUBJECT)).toBe(secret);
 
-    const confirmed = await post({ action: 'run', name: 'totp.confirm', input: { code: right } });
+    const confirmed = await post({
+      action: 'run',
+      name: 'totp.confirm',
+      input: { code: right },
+    });
     expect(confirmed.cacheControl).toBe('no-store');
-    expect(confirmed.body).toMatchObject({ kind: 'done', name: 'totp.confirm' });
-    const answer = (confirmed.body as { readonly data: Record<string, unknown> }).data;
+    expect(confirmed.body).toMatchObject({
+      kind: 'done',
+      name: 'totp.confirm',
+    });
+    const answer = (
+      confirmed.body as { readonly data: Record<string, unknown> }
+    ).data;
     expect(answer['enabledAt']).toEqual(expect.any(String));
     // The account's first second factor: its first recovery codes, once.
     expect(answer['recoveryCodes']).toEqual({
@@ -172,8 +203,15 @@ describe('setting up an authenticator app', () => {
     expect((await page()).html).toContain('data-totp-status="on"');
 
     // A second set-up of an account with an app is refused.
-    await expect(post({ action: 'run', name: 'totp.enrol' })).resolves.toMatchObject({
-      body: { kind: 'refused', status: 409, code: 'conflict', name: 'totp.enrol' },
+    await expect(
+      post({ action: 'run', name: 'totp.enrol' })
+    ).resolves.toMatchObject({
+      body: {
+        kind: 'refused',
+        status: 409,
+        code: 'conflict',
+        name: 'totp.enrol',
+      },
     });
   });
 
@@ -187,9 +225,9 @@ describe('setting up an authenticator app', () => {
       input: { code: fakeTotpCode(secret) },
     });
     expect(confirmed.body).toMatchObject({ kind: 'done' });
-    expect((confirmed.body as { readonly data: Record<string, unknown> }).data).not.toHaveProperty(
-      'recoveryCodes'
-    );
+    expect(
+      (confirmed.body as { readonly data: Record<string, unknown> }).data
+    ).not.toHaveProperty('recoveryCodes');
   });
 
   it('asks a sign-in with time left for the set-up first, then starts it on the resume', async () => {
@@ -205,12 +243,17 @@ describe('setting up an authenticator app', () => {
     expect(realm.totpEnrolmentOf(PERSON_SUBJECT)).toBeUndefined();
 
     await browser.signIn(url);
-    const resumed = await post({ action: 'resume', id: resumeIdOf(url), confirmed: true });
+    const resumed = await post({
+      action: 'resume',
+      id: resumeIdOf(url),
+      confirmed: true,
+    });
     expect(resumed.cacheControl).toBe('no-store');
     expect(resumed.body).toMatchObject({ kind: 'done', name: 'totp.enrol' });
-    expect((resumed.body as { readonly data: { readonly secret: string } }).data.secret).toBe(
-      realm.totpEnrolmentOf(PERSON_SUBJECT)
-    );
+    expect(
+      (resumed.body as { readonly data: { readonly secret: string } }).data
+        .secret
+    ).toBe(realm.totpEnrolmentOf(PERSON_SUBJECT));
   });
 
   it('gives a stale sign-in the account API’s challenge on the start', async () => {
@@ -218,7 +261,9 @@ describe('setting up an authenticator app', () => {
     realm.ageSignIn(600);
     const run = await post({ action: 'run', name: 'totp.enrol' });
     expect(run.body.kind).toBe('signInAgain');
-    expect(new URL(urlOf(run.body), CONSOLE_ORIGIN).searchParams.get('maxAge')).toBe('300');
+    expect(
+      new URL(urlOf(run.body), CONSOLE_ORIGIN).searchParams.get('maxAge')
+    ).toBe('300');
     expect(realm.totpEnrolmentOf(PERSON_SUBJECT)).toBeUndefined();
   });
 
@@ -227,7 +272,11 @@ describe('setting up an authenticator app', () => {
     const secret = await enrol();
     realm.ageSignIn(600);
     const code = fakeTotpCode(secret);
-    const refused = await post({ action: 'run', name: 'totp.confirm', input: { code } });
+    const refused = await post({
+      action: 'run',
+      name: 'totp.confirm',
+      input: { code },
+    });
     expect(refused.body).toEqual({
       kind: 'refused',
       status: 401,
@@ -244,7 +293,9 @@ describe('setting up an authenticator app', () => {
     const { post } = await signedIn();
     await expect(
       post({ action: 'run', name: 'totp.confirm', input: { code: '123456' } })
-    ).resolves.toMatchObject({ body: { kind: 'refused', status: 404, code: 'not_found' } });
+    ).resolves.toMatchObject({
+      body: { kind: 'refused', status: 404, code: 'not_found' },
+    });
   });
 
   it('takes the first code alone, as six digits, before any call', async () => {
@@ -287,7 +338,9 @@ describe('setting up an authenticator app', () => {
     for (const value of [secret, ...codes]) {
       expect(logged).not.toContain(value);
       expect(html).not.toContain(value);
-      expect(realm.requests.some((request) => request.url.includes(value))).toBe(false);
+      expect(
+        realm.requests.some((request) => request.url.includes(value))
+      ).toBe(false);
     }
   });
 });
@@ -295,7 +348,10 @@ describe('setting up an authenticator app', () => {
 describe('removing the authenticator app', () => {
   it('removes it after the recent sign-in the account API asks for, on the resume', async () => {
     const { post, realm, browser, page } = await signedIn();
-    realm.setSignInMethods(PERSON_SUBJECT, { ...DEFAULT_SIGN_IN_METHODS, totp: { enabled: true } });
+    realm.setSignInMethods(PERSON_SUBJECT, {
+      ...DEFAULT_SIGN_IN_METHODS,
+      totp: { enabled: true },
+    });
     realm.ageSignIn(600);
     const run = await post({ action: 'run', name: 'totp.remove' });
     expect(run.body.kind).toBe('signInAgain');
@@ -304,13 +360,21 @@ describe('removing the authenticator app', () => {
     expect(realm.changes()).toEqual([]);
 
     await browser.signIn(url);
-    expect((await post({ action: 'resume', id: resumeIdOf(url), confirmed: true })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: resumeIdOf(url), confirmed: true }))
+        .body
+    ).toEqual({
       kind: 'done',
       name: 'totp.remove',
       data: { removed: true },
     });
     expect(realm.changes()).toEqual([
-      { subject: PERSON_SUBJECT, method: 'DELETE', path: '/totp', body: undefined },
+      {
+        subject: PERSON_SUBJECT,
+        method: 'DELETE',
+        path: '/totp',
+        body: undefined,
+      },
     ]);
     expect((await page()).html).toContain('data-totp-status="off"');
   });
@@ -319,7 +383,10 @@ describe('removing the authenticator app', () => {
     // A sign-in left open elsewhere, too old for a removal, keeps one and
     // hands its link to the person, whose own fresh sign-in must not run it.
     const { post, realm, newBrowser } = await signedIn();
-    realm.setSignInMethods(PERSON_SUBJECT, { ...DEFAULT_SIGN_IN_METHODS, totp: { enabled: true } });
+    realm.setSignInMethods(PERSON_SUBJECT, {
+      ...DEFAULT_SIGN_IN_METHODS,
+      totp: { enabled: true },
+    });
     realm.ageSignIn(600);
     const run = await post({ action: 'run', name: 'totp.remove' });
     expect(run.body.kind).toBe('signInAgain');
@@ -331,7 +398,10 @@ describe('removing the authenticator app', () => {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
       body: JSON.stringify({
-        csrf: csrfValue(TEST_SESSION_SECRET, theirs.cookies.get(SESSION_COOKIE) ?? ''),
+        csrf: csrfValue(
+          TEST_SESSION_SECRET,
+          theirs.cookies.get(SESSION_COOKIE) ?? ''
+        ),
         returnTo: PATH,
         action: 'resume',
         confirmed: true,
@@ -344,7 +414,10 @@ describe('removing the authenticator app', () => {
 
   it('refuses the last second factor the realm requires, and says an app already gone', async () => {
     const { post, realm } = await signedIn();
-    realm.setSignInMethods(PERSON_SUBJECT, { ...DEFAULT_SIGN_IN_METHODS, totp: { enabled: true } });
+    realm.setSignInMethods(PERSON_SUBJECT, {
+      ...DEFAULT_SIGN_IN_METHODS,
+      totp: { enabled: true },
+    });
     realm.requireSecondFactor(PERSON_SUBJECT, true);
     expect((await post({ action: 'run', name: 'totp.remove' })).body).toEqual(
       expect.objectContaining({
@@ -357,7 +430,9 @@ describe('removing the authenticator app', () => {
     expect(realm.changes()).toEqual([]);
 
     realm.requireSecondFactor(PERSON_SUBJECT, false);
-    expect((await post({ action: 'run', name: 'totp.remove' })).body.kind).toBe('done');
+    expect((await post({ action: 'run', name: 'totp.remove' })).body.kind).toBe(
+      'done'
+    );
     expect((await post({ action: 'run', name: 'totp.remove' })).body).toEqual(
       expect.objectContaining({
         kind: 'refused',

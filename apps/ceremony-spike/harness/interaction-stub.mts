@@ -65,7 +65,11 @@ function problem(response: ServerResponse, status: number): void {
   response.end(JSON.stringify({ type: 'about:blank', status }));
 }
 
-function seeOther(response: ServerResponse, location: string, cookie?: string): void {
+function seeOther(
+  response: ServerResponse,
+  location: string,
+  cookie?: string
+): void {
   response.writeHead(303, {
     location,
     'cache-control': 'no-store',
@@ -106,7 +110,10 @@ export function createInteractionStub(options: StubOptions) {
     return origin !== undefined && options.realmOrigins.includes(origin);
   }
 
-  function holdsFlow(request: IncomingMessage, interaction: Interaction): boolean {
+  function holdsFlow(
+    request: IncomingMessage,
+    interaction: Interaction
+  ): boolean {
     return cookieOf(request, FLOW_COOKIE_NAME) === interaction.flow;
   }
 
@@ -134,7 +141,10 @@ export function createInteractionStub(options: StubOptions) {
     response: ServerResponse,
     interaction: Interaction
   ): Promise<void> {
-    if (request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
+    if (
+      request.headers['content-type']?.split(';')[0] !==
+      'application/x-www-form-urlencoded'
+    ) {
       problem(response, 415);
       return;
     }
@@ -147,7 +157,10 @@ export function createInteractionStub(options: StubOptions) {
       problem(response, 403);
       return;
     }
-    if (fields.get('type') !== interaction.step || interaction.finished !== undefined) {
+    if (
+      fields.get('type') !== interaction.step ||
+      interaction.finished !== undefined
+    ) {
       problem(response, 400);
       return;
     }
@@ -177,7 +190,10 @@ export function createInteractionStub(options: StubOptions) {
     problem(response, 400);
   }
 
-  async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  async function handle(
+    request: IncomingMessage,
+    response: ServerResponse
+  ): Promise<void> {
     const url = new URL(request.url ?? '/', 'http://stub.invalid');
     const path = url.pathname;
 
@@ -192,14 +208,20 @@ export function createInteractionStub(options: StubOptions) {
       interactions.set(interaction.id, interaction);
       seeOther(
         response,
-        wallet ? `/ui/wallet/${interaction.id}` : `${CEREMONY_PAGE_PREFIX}${interaction.id}`,
+        wallet
+          ? `/ui/wallet/${interaction.id}`
+          : `${CEREMONY_PAGE_PREFIX}${interaction.id}`,
         `${FLOW_COOKIE_NAME}=${interaction.flow}; Path=/; Secure; HttpOnly; SameSite=Lax`
       );
       return;
     }
 
     if (request.method === 'POST' && path === '/stub/echo') {
-      json(response, 200, Object.fromEntries(new URLSearchParams(await bodyOf(request))));
+      json(
+        response,
+        200,
+        Object.fromEntries(new URLSearchParams(await bodyOf(request)))
+      );
       return;
     }
 
@@ -238,7 +260,10 @@ export function createInteractionStub(options: StubOptions) {
       return;
     }
     if (request.method === 'GET' && operation === '/personal') {
-      if (request.headers['sec-fetch-site'] === 'cross-site' || !holdsFlow(request, interaction)) {
+      if (
+        request.headers['sec-fetch-site'] === 'cross-site' ||
+        !holdsFlow(request, interaction)
+      ) {
         return problem(response, 403);
       }
       json(response, 200, {
@@ -281,7 +306,10 @@ export function createInteractionStub(options: StubOptions) {
 }
 
 /** The client app the redirect after success lands on, on its own origin. */
-export function clientHandler(request: IncomingMessage, response: ServerResponse): void {
+export function clientHandler(
+  request: IncomingMessage,
+  response: ServerResponse
+): void {
   const url = new URL(request.url ?? '/', 'http://client.invalid');
   if (url.pathname !== '/callback') {
     response.writeHead(404).end();

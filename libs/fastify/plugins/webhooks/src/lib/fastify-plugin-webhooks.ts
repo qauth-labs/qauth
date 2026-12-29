@@ -1,6 +1,9 @@
 import { EGRESS_PLUGIN_NAME } from '@qauth-labs/fastify-plugin-egress';
 import type { DeliveryRoute } from '@qauth-labs/server-event-delivery';
-import { createWebhookRoute, type WebhookSubscriptionSource } from '@qauth-labs/server-webhooks';
+import {
+  createWebhookRoute,
+  type WebhookSubscriptionSource,
+} from '@qauth-labs/server-webhooks';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 

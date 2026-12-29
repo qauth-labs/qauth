@@ -40,7 +40,8 @@ export const UNSHOWABLE_REDIRECT_URI_SCAN_BUDGET_MS = 2_000;
  * How long the boot waits for the scan at most: its budget, and a second
  * for the page in flight when the budget runs out.
  */
-export const UNSHOWABLE_REDIRECT_URI_WAIT_MS = UNSHOWABLE_REDIRECT_URI_SCAN_BUDGET_MS + 1_000;
+export const UNSHOWABLE_REDIRECT_URI_WAIT_MS =
+  UNSHOWABLE_REDIRECT_URI_SCAN_BUDGET_MS + 1_000;
 
 /** How many clients the boot names one by one; the rest are counted. */
 export const UNSHOWABLE_REDIRECT_URI_CLIENTS_NAMED = 20;
@@ -62,7 +63,10 @@ export interface UnshowableRedirectUriWarningDependencies {
  * characters (ESC included), which a log read in a terminal must not receive
  * raw. JSON escapes those, not C1 or bidirectional characters.
  */
-export function unshowableRedirectUriWarning(realmName: string, clientId: string): string {
+export function unshowableRedirectUriWarning(
+  realmName: string,
+  clientId: string
+): string {
   return (
     `the client ${JSON.stringify(clientId)} of the realm ${JSON.stringify(realmName)} has a redirect URI the consent screen cannot show, ` +
     `which the screen refuses with invalid_request (#593); \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists every such client and how to replace its URIs`
@@ -74,7 +78,10 @@ export function unshowableRedirectUriWarning(realmName: string, clientId: string
  * screen can show, but whose query carries an authorization response
  * parameter (#929). Quoted as {@link unshowableRedirectUriWarning} quotes.
  */
-export function responseParameterRedirectUriWarning(realmName: string, clientId: string): string {
+export function responseParameterRedirectUriWarning(
+  realmName: string,
+  clientId: string
+): string {
   return (
     `the client ${JSON.stringify(clientId)} of the realm ${JSON.stringify(realmName)} has a redirect URI whose query carries an authorization response parameter, ` +
     `which registration refuses and a CIMD client's next document fetch fails on (#929); \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists every such client and how to replace its URIs`
@@ -98,7 +105,10 @@ export async function logUnshowableRedirectUris(
   scanning.catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waited = new Promise<typeof NOT_WAITED_FOR>((resolve) => {
-    timer = setTimeout(() => resolve(NOT_WAITED_FOR), UNSHOWABLE_REDIRECT_URI_WAIT_MS);
+    timer = setTimeout(
+      () => resolve(NOT_WAITED_FOR),
+      UNSHOWABLE_REDIRECT_URI_WAIT_MS
+    );
   });
   let scan;
   try {
@@ -122,7 +132,9 @@ export async function logUnshowableRedirectUris(
 
   const named = scan.clients.slice(0, UNSHOWABLE_REDIRECT_URI_CLIENTS_NAMED);
   for (const client of named) {
-    const warning = client.redirectUris.every((entry) => entry.reason === 'response_parameter')
+    const warning = client.redirectUris.every(
+      (entry) => entry.reason === 'response_parameter'
+    )
       ? responseParameterRedirectUriWarning
       : unshowableRedirectUriWarning;
     deps.log.warn(
@@ -145,7 +157,10 @@ export async function logUnshowableRedirectUris(
   }
   if (!scan.complete) {
     deps.log.warn(
-      { scanned: scan.scanned, budgetMs: UNSHOWABLE_REDIRECT_URI_SCAN_BUDGET_MS },
+      {
+        scanned: scan.scanned,
+        budgetMs: UNSHOWABLE_REDIRECT_URI_SCAN_BUDGET_MS,
+      },
       `the boot's check of the clients' redirect URIs stopped after ${scan.scanned} clients; \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` checks every client`
     );
   }

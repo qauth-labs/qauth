@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import {
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
 
 /**
  * TEST SUPPORT — `private_key_jwt` client authentication (RFC 7523 §2.2).
@@ -13,7 +19,8 @@ import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'j
  */
 
 /** The `client_assertion_type` of a JWT client assertion (RFC 7523 §2.2). */
-export const CLIENT_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+export const CLIENT_ASSERTION_TYPE =
+  'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 
 /** A client's signing key: the private key, and the public JWK its `jwks` lists. */
 export interface ClientAssertionKey {
@@ -22,13 +29,19 @@ export interface ClientAssertionKey {
 }
 
 /** A fresh ES256 client key, its public JWK named `kid`. */
-export async function clientAssertionKey(kid = 'client-key-1'): Promise<ClientAssertionKey> {
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+export async function clientAssertionKey(
+  kid = 'client-key-1'
+): Promise<ClientAssertionKey> {
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
   return { privateKey, jwk: { ...(await exportJWK(publicKey)), kid } };
 }
 
 /** The `jwks` column of a client that signs its assertions with `key`. */
-export function clientJwks(key: ClientAssertionKey): { keys: Record<string, unknown>[] } {
+export function clientJwks(key: ClientAssertionKey): {
+  keys: Record<string, unknown>[];
+} {
   return { keys: [key.jwk as Record<string, unknown>] };
 }
 

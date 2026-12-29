@@ -143,7 +143,12 @@ nodes:
     text:
       {
         oneOf:
-          [UserProfile.lost, UserProfile.signedOut, UserProfile.refusedChange, UserProfile.moved],
+          [
+            UserProfile.lost,
+            UserProfile.signedOut,
+            UserProfile.refusedChange,
+            UserProfile.moved,
+          ],
       }
     in: [previewFailed]
     source: apps/admin-console/src/components/realm-policy.tsx:399
@@ -205,7 +210,11 @@ nodes:
   fieldName:
     type: text
     component: Text
-    text: { key: UserProfile.fieldName, params: { label: row.label, name: row.name } }
+    text:
+      {
+        key: UserProfile.fieldName,
+        params: { label: row.label, name: row.name },
+      }
     repeat: profile.fields
     in:
       [
@@ -226,7 +235,8 @@ nodes:
     text:
       {
         key: UserProfile.fieldSummary,
-        params: { type: row.type, requirement: row.requirement, editor: row.editor },
+        params:
+          { type: row.type, requirement: row.requirement, editor: row.editor },
       }
     repeat: profile.fields
     in:
@@ -252,7 +262,17 @@ nodes:
     text: { key: UserProfile.edit }
     emits: EDIT_FIELD
     repeat: profile.fields
-    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    in:
+      [
+        editing,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
     disabledIn: [previewing, reviewing, saving, notMade]
     source: apps/admin-console/src/components/user-profile-settings.tsx:409
   moveUpButton:
@@ -264,7 +284,17 @@ nodes:
     text: { key: UserProfile.moveUp }
     emits: MOVE
     repeat: profile.fields
-    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    in:
+      [
+        editing,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
     disabledIn: [previewing, reviewing, saving, notMade]
     source: apps/admin-console/src/components/user-profile-settings.tsx:419
   moveDownButton:
@@ -276,7 +306,17 @@ nodes:
     text: { key: UserProfile.moveDown }
     emits: MOVE
     repeat: profile.fields
-    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    in:
+      [
+        editing,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
     disabledIn: [previewing, reviewing, saving, notMade]
     source: apps/admin-console/src/components/user-profile-settings.tsx:429
   removeButton:
@@ -288,7 +328,17 @@ nodes:
     text: { key: UserProfile.remove }
     emits: REMOVE
     repeat: profile.fields
-    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    in:
+      [
+        editing,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
     disabledIn: [previewing, reviewing, saving, notMade]
     source: apps/admin-console/src/components/user-profile-settings.tsx:441
   # In place of the field form, while none is open; disabled when the list is full.
@@ -300,7 +350,17 @@ nodes:
     name: { key: UserProfile.add }
     text: { key: UserProfile.add }
     emits: ADD
-    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    in:
+      [
+        editing,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
     disabledIn: [previewing, reviewing, saving, notMade]
     disabledWhen: 'not roomLeft'
     source: apps/admin-console/src/components/user-profile-settings.tsx:462
@@ -559,7 +619,8 @@ nodes:
   confirmBody:
     type: text
     component: Text
-    text: { oneOf: [UserProfile.confirmBodyStored, UserProfile.confirmBodyUnknown] }
+    text:
+      { oneOf: [UserProfile.confirmBodyStored, UserProfile.confirmBodyUnknown] }
     in: [confirmingRemoval]
     source: apps/admin-console/src/components/user-profile-settings.tsx:496
   phraseField:
@@ -602,7 +663,17 @@ nodes:
     name: { key: UserProfile.review }
     text: { key: UserProfile.review }
     emits: REVIEW
-    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    in:
+      [
+        editing,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
     disabledIn: [previewing, reviewing, saving, notMade, saved]
     disabledWhen: 'not reviewable'
     source: apps/admin-console/src/components/realm-policy.tsx:401
@@ -614,7 +685,17 @@ nodes:
     name: { key: UserProfile.reset }
     text: { key: UserProfile.reset }
     emits: RESET
-    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    in:
+      [
+        editing,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
     disabledIn: [previewing, reviewing, saving, notMade, saved]
     disabledWhen: 'not resettable'
     source: apps/admin-console/src/components/realm-policy.tsx:409

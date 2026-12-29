@@ -5,8 +5,11 @@ const WORKSPACE_ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 
 /** The one group of `pattern` in a file of this checkout. */
 function imageIn(file: string, pattern: RegExp): string {
-  const image = pattern.exec(readFileSync(join(WORKSPACE_ROOT, file), 'utf8'))?.[1];
-  if (image === undefined) throw new Error(`${file} names no image where ${pattern} looks for it`);
+  const image = pattern.exec(
+    readFileSync(join(WORKSPACE_ROOT, file), 'utf8')
+  )?.[1];
+  if (image === undefined)
+    throw new Error(`${file} names no image where ${pattern} looks for it`);
   return image;
 }
 
@@ -24,4 +27,7 @@ export const NGINX_IMAGE = imageIn(
  * Node for the stubs: the base the ceremony-app image is built on. The one it
  * runs on is distroless, whose entrypoint is node already.
  */
-export const NODE_IMAGE = imageIn('apps/ceremony-app/Dockerfile', /^FROM (\S+) AS builder$/m);
+export const NODE_IMAGE = imageIn(
+  'apps/ceremony-app/Dockerfile',
+  /^FROM (\S+) AS builder$/m
+);

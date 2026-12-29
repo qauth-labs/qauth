@@ -41,7 +41,10 @@ export const OTHER_KEY_ARN =
   'arn:aws:kms:eu-central-1:111122223333:key/0987dcba-09ba-87dc-65fe-0987654321ba';
 
 /** A KMS service exception by name, such as `ThrottlingException`, which the SDK does not model. */
-export function kmsError(name: string, fault: 'client' | 'server' = 'client'): KMSServiceException {
+export function kmsError(
+  name: string,
+  fault: 'client' | 'server' = 'client'
+): KMSServiceException {
   return new KMSServiceException({
     name,
     $fault: fault,
@@ -79,7 +82,11 @@ export interface KmsDouble extends KmsOperations {
   /** Disable or enable `keyArn`. */
   setEnabled(enabled: boolean, keyArn?: string): void;
   /** Make the next `times` calls of `operation` throw `error` instead. */
-  failNext(operation: 'encrypt' | 'decrypt', error: Error, times?: number): void;
+  failNext(
+    operation: 'encrypt' | 'decrypt',
+    error: Error,
+    times?: number
+  ): void;
 }
 
 /** What {@link createKmsDouble} takes. */
@@ -92,8 +99,13 @@ export interface KmsDoubleOptions {
 }
 
 /** The bytes GCM authenticates: the ciphertext header and the context, in key order. */
-function authenticatedData(header: Buffer, context: Record<string, string> | undefined): Buffer {
-  const pairs = Object.entries(context ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+function authenticatedData(
+  header: Buffer,
+  context: Record<string, string> | undefined
+): Buffer {
+  const pairs = Object.entries(context ?? {}).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0
+  );
   return Buffer.concat([header, Buffer.from(JSON.stringify(pairs), 'utf8')]);
 }
 
@@ -137,7 +149,8 @@ function newMaterialId(): string {
 export function createKmsDouble(options: KmsDoubleOptions = {}): KmsDouble {
   const reportsKeyMaterial = options.reportsKeyMaterial ?? true;
   const keys = new Map<string, DoubleKey>();
-  const failures: Array<{ operation: 'encrypt' | 'decrypt'; error: Error }> = [];
+  const failures: Array<{ operation: 'encrypt' | 'decrypt'; error: Error }> =
+    [];
   const requests: KmsDoubleRequest[] = [];
   const returnedPlaintexts: Uint8Array[] = [];
 
@@ -160,13 +173,18 @@ export function createKmsDouble(options: KmsDoubleOptions = {}): KmsDouble {
       });
     }
     if (!key.enabled) {
-      throw new DisabledException({ message: 'The key is disabled', $metadata: {} });
+      throw new DisabledException({
+        message: 'The key is disabled',
+        $metadata: {},
+      });
     }
     return key;
   }
 
   function injectedFailure(operation: 'encrypt' | 'decrypt'): void {
-    const failure = failures.find((injected) => injected.operation === operation);
+    const failure = failures.find(
+      (injected) => injected.operation === operation
+    );
     if (failure === undefined) return;
     failures.splice(failures.indexOf(failure), 1);
     throw failure.error;
@@ -179,7 +197,10 @@ export function createKmsDouble(options: KmsDoubleOptions = {}): KmsDouble {
   }
 
   const invalidCiphertext = () =>
-    new InvalidCiphertextException({ message: 'The ciphertext is invalid', $metadata: {} });
+    new InvalidCiphertextException({
+      message: 'The ciphertext is invalid',
+      $metadata: {},
+    });
 
   return {
     requests,
@@ -213,16 +234,26 @@ export function createKmsDouble(options: KmsDoubleOptions = {}): KmsDouble {
       const key = usableKey(input.KeyId);
       checkAlgorithm(input.EncryptionAlgorithm);
       const plaintext = input.Plaintext;
-      if (plaintext === undefined || plaintext.length === 0 || plaintext.length > 4096) {
+      if (
+        plaintext === undefined ||
+        plaintext.length === 0 ||
+        plaintext.length > 4096
+      ) {
         throw kmsError('ValidationException');
       }
       const head = header(input.KeyId as string, key.current);
       const iv = randomBytes(IV_BYTES);
-      const cipher = createCipheriv('aes-256-gcm', key.materials.get(key.current) as Buffer, iv);
+      const cipher = createCipheriv(
+        'aes-256-gcm',
+        key.materials.get(key.current) as Buffer,
+        iv
+      );
       cipher.setAAD(authenticatedData(head, input.EncryptionContext));
       const body = Buffer.concat([cipher.update(plaintext), cipher.final()]);
       return {
-        CiphertextBlob: new Uint8Array(Buffer.concat([head, iv, body, cipher.getAuthTag()])),
+        CiphertextBlob: new Uint8Array(
+          Buffer.concat([head, iv, body, cipher.getAuthTag()])
+        ),
         KeyId: input.KeyId,
         EncryptionAlgorithm: 'SYMMETRIC_DEFAULT',
         $metadata: {},
@@ -233,11 +264,15 @@ export function createKmsDouble(options: KmsDoubleOptions = {}): KmsDouble {
       requests.push({ operation: 'decrypt', input });
       injectedFailure('decrypt');
       checkAlgorithm(input.EncryptionAlgorithm);
-      const parts = input.CiphertextBlob === undefined ? undefined : parse(input.CiphertextBlob);
+      const parts =
+        input.CiphertextBlob === undefined
+          ? undefined
+          : parse(input.CiphertextBlob);
       if (parts === undefined) throw invalidCiphertext();
       if (input.KeyId !== undefined && input.KeyId !== parts.keyArn) {
         throw new IncorrectKeyException({
-          message: 'The ciphertext was not encrypted under the key in the request',
+          message:
+            'The ciphertext was not encrypted under the key in the request',
           $metadata: {},
         });
       }
@@ -249,7 +284,9 @@ export function createKmsDouble(options: KmsDoubleOptions = {}): KmsDouble {
       decipher.setAuthTag(parts.tag);
       let plaintext: Uint8Array;
       try {
-        plaintext = new Uint8Array(Buffer.concat([decipher.update(parts.body), decipher.final()]));
+        plaintext = new Uint8Array(
+          Buffer.concat([decipher.update(parts.body), decipher.final()])
+        );
       } catch {
         throw invalidCiphertext();
       }

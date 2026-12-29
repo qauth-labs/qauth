@@ -55,7 +55,8 @@ context:
       realm: 'realms.create: POST /admin/v1-rc.0/realms/{realmId}/realms'
       sandbox: 'realms.sandbox.create: POST /admin/v1-rc.0/realms/{realmId}/sandbox'
   caller:
-    values: [operatorSecurityAdmin, writeScopeOnly, noPermission, realmLocalAdmin]
+    values:
+      [operatorSecurityAdmin, writeScopeOnly, noPermission, realmLocalAdmin]
     initial: any
     say:
       operatorSecurityAdmin: >-

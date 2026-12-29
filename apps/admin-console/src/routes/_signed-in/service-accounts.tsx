@@ -1,9 +1,24 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Alert, Button, Card, Heading, Input, KeyValueList, Label, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Card,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { type ChangeEvent, type ReactNode, useCallback, useId, useState } from 'react';
+import {
+  type ChangeEvent,
+  type ReactNode,
+  useCallback,
+  useId,
+  useState,
+} from 'react';
 
 import {
   ChangeOutcome,
@@ -21,7 +36,11 @@ import {
   useGrantTarget,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { publicKeysOf } from '../../components/public-keys';
 import { previewOperation } from '../../components/step-up';
 import {
@@ -60,7 +79,14 @@ export const Route = createFileRoute('/_signed-in/service-accounts')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
     return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.service-accounts.title')) }],
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.service-accounts.title')
+          ),
+        },
+      ],
     };
   },
   component: ServiceAccountsPage,
@@ -72,7 +98,10 @@ function ServiceAccountsPage() {
   const data = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="service-accounts">
-      <section aria-labelledby="service-accounts-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="service-accounts-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="service-accounts-heading"
           heading={t('admin.service-accounts.heading')}
@@ -81,9 +110,14 @@ function ServiceAccountsPage() {
         {data.kind === 'shown' ? (
           <ServiceAccountsScreen data={data} view={view} />
         ) : data.kind === 'operator-only' ? (
-          <Alert variant="info">{t('admin.service-accounts.operator-only')}</Alert>
+          <Alert variant="info">
+            {t('admin.service-accounts.operator-only')}
+          </Alert>
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.service-accounts.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.service-accounts.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -112,8 +146,12 @@ function ServiceAccountsScreen({
   const time = useUtcTime();
   const targetOf = useGrantTarget(view);
   const realmId = data.realm.id;
-  const [accounts, setAccounts] = useState<readonly ServiceAccountRow[]>(data.serviceAccounts);
-  const [issuers, setIssuers] = useState<readonly WorkloadIssuer[] | null>(data.workloadIssuers);
+  const [accounts, setAccounts] = useState<readonly ServiceAccountRow[]>(
+    data.serviceAccounts
+  );
+  const [issuers, setIssuers] = useState<readonly WorkloadIssuer[] | null>(
+    data.workloadIssuers
+  );
   const [editing, setEditing] = useState<Editing | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -149,7 +187,9 @@ function ServiceAccountsScreen({
     );
   };
   const enabledText = (enabled: boolean) =>
-    enabled ? t('admin.service-accounts.enabled') : t('admin.service-accounts.disabled');
+    enabled
+      ? t('admin.service-accounts.enabled')
+      : t('admin.service-accounts.disabled');
 
   const reviewCreate = (request: ServiceAccountRequest) => {
     begin({
@@ -186,7 +226,9 @@ function ServiceAccountsScreen({
       apply: (result) => {
         const account = result.data as AdminSchemas.AdminServiceAccount;
         setAccounts((current) => [...current, { ...account, grants: [] }]);
-        return t('admin.service-accounts.created', { serviceAccount: account.name });
+        return t('admin.service-accounts.created', {
+          serviceAccount: account.name,
+        });
       },
     });
   };
@@ -195,7 +237,9 @@ function ServiceAccountsScreen({
     const held = (account.grants ?? []).map(grantText);
     begin({
       kind: 'review',
-      heading: t('admin.service-accounts.grant.review', { serviceAccount: account.name }),
+      heading: t('admin.service-accounts.grant.review', {
+        serviceAccount: account.name,
+      }),
       change: describedChange(
         'adminGrants.create',
         {
@@ -208,7 +252,9 @@ function ServiceAccountsScreen({
         [
           {
             path: 'grants',
-            label: t('admin.service-accounts.field.grants', { serviceAccount: account.name }),
+            label: t('admin.service-accounts.field.grants', {
+              serviceAccount: account.name,
+            }),
             before: held,
             after: [
               ...held,
@@ -228,7 +274,9 @@ function ServiceAccountsScreen({
             entry.id === account.id ? { ...entry, grants: admin.grants } : entry
           )
         );
-        return t('admin.service-accounts.granted', { serviceAccount: account.name });
+        return t('admin.service-accounts.granted', {
+          serviceAccount: account.name,
+        });
       },
     });
   };
@@ -238,11 +286,18 @@ function ServiceAccountsScreen({
     begin({
       kind: 'review',
       heading: disable
-        ? t('admin.service-accounts.disable.review', { serviceAccount: account.name })
-        : t('admin.service-accounts.enable.review', { serviceAccount: account.name }),
+        ? t('admin.service-accounts.disable.review', {
+            serviceAccount: account.name,
+          })
+        : t('admin.service-accounts.enable.review', {
+            serviceAccount: account.name,
+          }),
       change: describedChange(
         disable ? 'serviceAccounts.disable' : 'serviceAccounts.enable',
-        { path: { realmId, serviceAccountId: account.id }, headers: { 'if-match': '*' } },
+        {
+          path: { realmId, serviceAccountId: account.id },
+          headers: { 'if-match': '*' },
+        },
         data.security,
         [
           {
@@ -257,8 +312,12 @@ function ServiceAccountsScreen({
       apply: (result) => {
         updated(result);
         return disable
-          ? t('admin.service-accounts.disabled-done', { serviceAccount: account.name })
-          : t('admin.service-accounts.enabled-done', { serviceAccount: account.name });
+          ? t('admin.service-accounts.disabled-done', {
+              serviceAccount: account.name,
+            })
+          : t('admin.service-accounts.enabled-done', {
+              serviceAccount: account.name,
+            });
       },
     });
   };
@@ -266,10 +325,15 @@ function ServiceAccountsScreen({
   const reviewDelete = (account: ServiceAccountRow) => {
     begin({
       kind: 'review',
-      heading: t('admin.service-accounts.delete.review', { serviceAccount: account.name }),
+      heading: t('admin.service-accounts.delete.review', {
+        serviceAccount: account.name,
+      }),
       change: describedChange(
         'serviceAccounts.delete',
-        { path: { realmId, serviceAccountId: account.id }, headers: { 'if-match': '*' } },
+        {
+          path: { realmId, serviceAccountId: account.id },
+          headers: { 'if-match': '*' },
+        },
         data.security,
         [
           {
@@ -282,20 +346,33 @@ function ServiceAccountsScreen({
         ]
       ),
       apply: () => {
-        setAccounts((current) => current.filter((entry) => entry.id !== account.id));
-        return t('admin.service-accounts.deleted', { serviceAccount: account.name });
+        setAccounts((current) =>
+          current.filter((entry) => entry.id !== account.id)
+        );
+        return t('admin.service-accounts.deleted', {
+          serviceAccount: account.name,
+        });
       },
     });
   };
 
   /** Preview the workload issuers as `next`, then review the admin API's diff of it. */
-  const reviewIssuers = async (next: readonly WorkloadIssuer[], heading: string) => {
+  const reviewIssuers = async (
+    next: readonly WorkloadIssuer[],
+    heading: string
+  ) => {
     setPreviewError(null);
-    const request = { path: { realmId }, body: { admin: { workloadIssuers: [...next] } } };
+    const request = {
+      path: { realmId },
+      body: { admin: { workloadIssuers: [...next] } },
+    };
     setPreviewing(true);
     const answer = await previewOperation(
       { operation: 'realms.policies.update', request },
-      { csrf: view.csrf, returnTo: `${window.location.pathname}${window.location.search}` }
+      {
+        csrf: view.csrf,
+        returnTo: `${window.location.pathname}${window.location.search}`,
+      }
     ).finally(() => setPreviewing(false));
     if (answer === undefined) {
       setPreviewError(t('admin.step-up.lost'));
@@ -322,7 +399,9 @@ function ServiceAccountsScreen({
         // The save names the ETag the preview read: a realm changed since is refused, not overwritten.
         request: { ...request, headers: { 'if-match': preview.etag } },
         preview,
-        labels: { [WORKLOAD_ISSUERS_PATH]: t('admin.service-accounts.issuers.heading') },
+        labels: {
+          [WORKLOAD_ISSUERS_PATH]: t('admin.service-accounts.issuers.heading'),
+        },
       },
       apply: () => {
         setIssuers(next);
@@ -334,7 +413,9 @@ function ServiceAccountsScreen({
   return (
     <>
       {outcome === null ? null : <ChangeOutcome>{outcome}</ChangeOutcome>}
-      {previewError === null ? null : <Alert variant="error">{previewError}</Alert>}
+      {previewError === null ? null : (
+        <Alert variant="error">{previewError}</Alert>
+      )}
       {editing?.kind === 'review' ? (
         <ChangeReview
           heading={editing.heading}
@@ -345,7 +426,10 @@ function ServiceAccountsScreen({
         />
       ) : null}
       {editing?.kind === 'create' ? (
-        <ServiceAccountForm onReview={reviewCreate} onCancel={() => setEditing(null)} />
+        <ServiceAccountForm
+          onReview={reviewCreate}
+          onCancel={() => setEditing(null)}
+        />
       ) : null}
       {editing?.kind === 'grant' ? (
         <section
@@ -353,7 +437,9 @@ function ServiceAccountsScreen({
           className="rounded-surface border-border flex flex-col gap-4 border p-4"
         >
           <Heading level={2} id="service-account-grant-heading">
-            {t('admin.service-accounts.grant.heading', { serviceAccount: editing.account.name })}
+            {t('admin.service-accounts.grant.heading', {
+              serviceAccount: editing.account.name,
+            })}
           </Heading>
           <GrantFields
             view={view}
@@ -370,7 +456,10 @@ function ServiceAccountsScreen({
           previewing={previewing}
           onCancel={() => setEditing(null)}
           onReview={(issuer) =>
-            void reviewIssuers([...issuers, issuer], t('admin.service-accounts.issuers.add-review'))
+            void reviewIssuers(
+              [...issuers, issuer],
+              t('admin.service-accounts.issuers.add-review')
+            )
           }
         />
       ) : null}
@@ -381,7 +470,11 @@ function ServiceAccountsScreen({
         </Heading>
         {editing === null ? (
           <div>
-            <Button type="button" disabled={previewing} onClick={() => begin({ kind: 'create' })}>
+            <Button
+              type="button"
+              disabled={previewing}
+              onClick={() => begin({ kind: 'create' })}
+            >
               {t('admin.service-accounts.create.open')}
             </Button>
           </div>
@@ -394,8 +487,15 @@ function ServiceAccountsScreen({
               const headingId = `${listId}-${account.id}`;
               return (
                 <li key={account.id}>
-                  <Card className="flex flex-col gap-3 p-4" data-service-account={account.name}>
-                    <Heading level={3} id={headingId} className="font-mono text-base break-all">
+                  <Card
+                    className="flex flex-col gap-3 p-4"
+                    data-service-account={account.name}
+                  >
+                    <Heading
+                      level={3}
+                      id={headingId}
+                      className="font-mono text-base break-all"
+                    >
                       {account.name}
                     </Heading>
                     <KeyValueList
@@ -536,7 +636,10 @@ function ServiceAccountForm({
     const file = event.target.files?.[0];
     if (file === undefined) return;
     if (file.size > MAX_JWKS_BYTES) {
-      setErrors((current) => ({ ...current, keys: t('admin.service-accounts.keys.too-large') }));
+      setErrors((current) => ({
+        ...current,
+        keys: t('admin.service-accounts.keys.too-large'),
+      }));
       return;
     }
     setJwks(await file.text());
@@ -581,7 +684,9 @@ function ServiceAccountForm({
       body: {
         name,
         client_id: client,
-        ...(source === 'jwks' && keys !== undefined ? { jwks: keys } : { jwksUri: uri }),
+        ...(source === 'jwks' && keys !== undefined
+          ? { jwks: keys }
+          : { jwksUri: uri }),
       },
       keysText,
     });
@@ -599,7 +704,9 @@ function ServiceAccountForm({
       {input}
       <p
         id={`${id}-help`}
-        className={error ? 'text-destructive text-sm' : 'text-muted-foreground text-sm'}
+        className={
+          error ? 'text-destructive text-sm' : 'text-muted-foreground text-sm'
+        }
       >
         {error ?? help}
       </p>
@@ -651,7 +758,10 @@ function ServiceAccountForm({
       <NativeSelect
         label={t('admin.service-accounts.keys.source')}
         options={[
-          { value: 'jwks', label: t('admin.service-accounts.keys.source-jwks') },
+          {
+            value: 'jwks',
+            label: t('admin.service-accounts.keys.source-jwks'),
+          },
           { value: 'uri', label: t('admin.service-accounts.keys.source-uri') },
         ]}
         value={source}
@@ -676,7 +786,9 @@ function ServiceAccountForm({
             />
           )}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={fileId}>{t('admin.service-accounts.keys.upload')}</Label>
+            <Label htmlFor={fileId}>
+              {t('admin.service-accounts.keys.upload')}
+            </Label>
             <input
               id={fileId}
               type="file"
@@ -742,7 +854,9 @@ function WorkloadIssuers({
       </Heading>
       <Text>{t('admin.service-accounts.issuers.body')}</Text>
       {issuers === null ? (
-        <Alert variant="info">{t('admin.service-accounts.issuers.refused')}</Alert>
+        <Alert variant="info">
+          {t('admin.service-accounts.issuers.refused')}
+        </Alert>
       ) : (
         <>
           {busy ? null : (
@@ -757,8 +871,13 @@ function WorkloadIssuers({
           ) : (
             <ul className="flex flex-col gap-3">
               {issuers.map((issuer, index) => (
-                <li key={`${issuer.issuer} ${issuer.audience} ${issuer.subject}`}>
-                  <Card className="flex flex-col gap-3 p-4" data-workload-issuer={issuer.issuer}>
+                <li
+                  key={`${issuer.issuer} ${issuer.audience} ${issuer.subject}`}
+                >
+                  <Card
+                    className="flex flex-col gap-3 p-4"
+                    data-workload-issuer={issuer.issuer}
+                  >
                     <KeyValueList
                       aria-label={t('admin.service-accounts.issuers.entry', {
                         issuerUrl: issuer.issuer,
@@ -784,7 +903,9 @@ function WorkloadIssuers({
                         },
                         {
                           key: 'serviceAccount',
-                          label: t('admin.service-accounts.issuers.service-account'),
+                          label: t(
+                            'admin.service-accounts.issuers.service-account'
+                          ),
                           value: issuer.serviceAccount,
                           mono: true,
                         },
@@ -796,10 +917,13 @@ function WorkloadIssuers({
                         variant="outline"
                         size="sm"
                         disabled={busy}
-                        aria-label={t('admin.service-accounts.issuers.remove-label', {
-                          issuerUrl: issuer.issuer,
-                          subject: issuer.subject,
-                        })}
+                        aria-label={t(
+                          'admin.service-accounts.issuers.remove-label',
+                          {
+                            issuerUrl: issuer.issuer,
+                            subject: issuer.subject,
+                          }
+                        )}
                         onClick={() => onRemove(index)}
                       >
                         {t('admin.service-accounts.issuers.remove-open')}
@@ -837,10 +961,17 @@ function WorkloadIssuerForm({
   const [issuer, setIssuer] = useState('');
   const [audience, setAudience] = useState('');
   const [subject, setSubject] = useState('');
-  const [serviceAccount, setServiceAccount] = useState<string>(accounts[0]?.name ?? '');
+  const [serviceAccount, setServiceAccount] = useState<string>(
+    accounts[0]?.name ?? ''
+  );
   const [error, setError] = useState<string | undefined>();
   const review = () => {
-    if (issuer === '' || audience === '' || subject === '' || serviceAccount === '') {
+    if (
+      issuer === '' ||
+      audience === '' ||
+      subject === '' ||
+      serviceAccount === ''
+    ) {
       setError(t('admin.service-accounts.issuers.incomplete'));
       return;
     }
@@ -904,7 +1035,10 @@ function WorkloadIssuerForm({
       )}
       <NativeSelect
         label={t('admin.service-accounts.issuers.service-account')}
-        options={accounts.map((account) => ({ value: account.name, label: account.name }))}
+        options={accounts.map((account) => ({
+          value: account.name,
+          label: account.name,
+        }))}
         value={serviceAccount}
         onChange={setServiceAccount}
       />
@@ -917,7 +1051,12 @@ function WorkloadIssuerForm({
         <Button type="button" loading={previewing} onClick={review}>
           {t('admin.administration.review')}
         </Button>
-        <Button type="button" variant="outline" disabled={previewing} onClick={onCancel}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={previewing}
+          onClick={onCancel}
+        >
           {t('admin.administration.cancel')}
         </Button>
       </div>

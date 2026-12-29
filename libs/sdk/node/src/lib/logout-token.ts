@@ -1,4 +1,9 @@
-import { type CompactVerifyResult, errors, type JWTPayload, type JWTVerifyGetKey } from 'jose';
+import {
+  type CompactVerifyResult,
+  errors,
+  type JWTPayload,
+  type JWTVerifyGetKey,
+} from 'jose';
 
 import { LogoutTokenError, type LogoutTokenFailure } from './errors.js';
 import {
@@ -17,7 +22,8 @@ import {
  */
 
 /** The member of `events` that makes a JWT a logout token (§2.4). */
-export const BACKCHANNEL_LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
+export const BACKCHANNEL_LOGOUT_EVENT =
+  'http://schemas.openid.net/event/backchannel-logout';
 
 /** The claims of a verified logout token. */
 export interface LogoutTokenClaims extends JWTPayload {
@@ -47,7 +53,8 @@ export interface LogoutTokenExpectations {
   readonly clockTolerance: number;
 }
 
-const fail = (reason: LogoutTokenFailure) => new LogoutTokenError('logout_token_invalid', reason);
+const fail = (reason: LogoutTokenFailure) =>
+  new LogoutTokenError('logout_token_invalid', reason);
 
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -67,14 +74,20 @@ export async function validateLogoutToken(
   const parts = token.split('.');
   if (parts.length !== 3 || !JWS_PART.test(parts[2] ?? '') || parts[2] === '') {
     // An empty signature part is the unsecured JWS of `alg: none` (§2.6 step 3).
-    const header = parts.length === 3 ? decodeObject(parts[0] ?? '') : undefined;
+    const header =
+      parts.length === 3 ? decodeObject(parts[0] ?? '') : undefined;
     throw fail(header !== undefined && parts[2] === '' ? 'alg' : 'malformed');
   }
   const header = decodeObject(parts[0] ?? '');
-  if (header === undefined || decodeObject(parts[1] ?? '') === undefined) throw fail('malformed');
+  if (header === undefined || decodeObject(parts[1] ?? '') === undefined)
+    throw fail('malformed');
 
   const alg = header['alg'];
-  if (typeof alg !== 'string' || isForbiddenAlgorithm(alg) || !expected.algorithms.includes(alg)) {
+  if (
+    typeof alg !== 'string' ||
+    isForbiddenAlgorithm(alg) ||
+    !expected.algorithms.includes(alg)
+  ) {
     throw fail('alg');
   }
   // §2.4 and §4.1: a typed logout token is `logout+jwt`. An untyped one is
@@ -82,7 +95,10 @@ export async function validateLogoutToken(
   // token's `JWT` or an access token's `at+jwt`, is another kind of JWT.
   const typ = header['typ'];
   if (typ !== undefined) {
-    const type = typeof typ === 'string' ? typ.toLowerCase().replace(/^application\//, '') : '';
+    const type =
+      typeof typ === 'string'
+        ? typ.toLowerCase().replace(/^application\//, '')
+        : '';
     if (type !== 'logout+jwt') throw fail('typ');
   }
 
@@ -96,7 +112,10 @@ export async function validateLogoutToken(
     ) {
       throw fail('signature');
     }
-    if (error instanceof errors.JOSEAlgNotAllowed || error instanceof errors.JOSENotSupported) {
+    if (
+      error instanceof errors.JOSEAlgNotAllowed ||
+      error instanceof errors.JOSENotSupported
+    ) {
       throw fail('alg');
     }
     if (error instanceof errors.JWSInvalid) throw fail('malformed');
@@ -111,7 +130,10 @@ export async function validateLogoutToken(
 }
 
 /** The claim checks, in the order the vector file states. */
-function checkClaims(claims: Record<string, unknown>, expected: LogoutTokenExpectations): void {
+function checkClaims(
+  claims: Record<string, unknown>,
+  expected: LogoutTokenExpectations
+): void {
   const { now, clockTolerance: tolerance } = expected;
   // §2.6 step 4: iss, aud, iat and exp as for an ID token.
   if (claims['iss'] !== expected.issuer) throw fail('iss');
@@ -131,7 +153,8 @@ function checkClaims(claims: Record<string, unknown>, expected: LogoutTokenExpec
   if (!isNonEmptyString(claims['jti'])) throw fail('jti');
   // §2.6 step 6: the event that makes it a logout token, with an object value (§2.4).
   const events = claims['events'];
-  if (!isObject(events) || !isObject(events[BACKCHANNEL_LOGOUT_EVENT])) throw fail('events');
+  if (!isObject(events) || !isObject(events[BACKCHANNEL_LOGOUT_EVENT]))
+    throw fail('events');
   // §2.6 step 5: a sub, a sid or both, each a string when present.
   const { sub, sid } = claims;
   if (

@@ -222,7 +222,8 @@ main:
     ceremony: verified
     storing: stored
     result: enrolled
-  events: [START, DONE, DONE, DONE, DONE, DONE, READ, ANSWER, DONE, DONE, DONE, DONE]
+  events:
+    [START, DONE, DONE, DONE, DONE, DONE, READ, ANSWER, DONE, DONE, DONE, DONE]
 
 initial: idle
 states:

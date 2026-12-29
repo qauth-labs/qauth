@@ -33,12 +33,15 @@ const T0 = Date.UTC(2026, 11, 1, 12, 0, 0);
 
 const TX = { tx: true };
 
-function harness(options: { developerId?: string | null; clientRealm?: string } = {}) {
+function harness(
+  options: { developerId?: string | null; clientRealm?: string } = {}
+) {
   const client = {
     id: CLIENT,
     realmId: options.clientRealm ?? REALM,
     clientId: 'reports',
-    developerId: options.developerId === undefined ? OWNER : options.developerId,
+    developerId:
+      options.developerId === undefined ? OWNER : options.developerId,
   };
   const repositories = {
     oauthClients: {
@@ -50,14 +53,19 @@ function harness(options: { developerId?: string | null; clientRealm?: string } 
       ),
     },
     users: {
-      findProfileNames: vi.fn(async (_realmId: string, ids: readonly string[]) =>
-        ids.includes(USER) ? [{ id: USER, firstName: 'Ada', lastName: 'Lovelace' }] : []
+      findProfileNames: vi.fn(
+        async (_realmId: string, ids: readonly string[]) =>
+          ids.includes(USER)
+            ? [{ id: USER, firstName: 'Ada', lastName: 'Lovelace' }]
+            : []
       ),
     },
     // The user shared their profile with the client: their consent holds `profile`.
     oauthConsents: {
       listUsersGranting: vi.fn(
-        async (_realmId: string, _clientId: string, ids: readonly string[]) => [...ids]
+        async (_realmId: string, _clientId: string, ids: readonly string[]) => [
+          ...ids,
+        ]
       ),
     },
     refreshTokens: {
@@ -110,14 +118,25 @@ function harness(options: { developerId?: string | null; clientRealm?: string } 
         session: { id: SESSION, realmId: REALM, userId: USER, authTime: T0 },
         client: { sessionId: SESSION, oauthClientId: CLIENT, firstSeenAt: T0 },
       })),
-      endClientSessions: vi.fn(async () => ({ ended: [{}, {}], last: SESSION, selected: 2 })),
+      endClientSessions: vi.fn(async () => ({
+        ended: [{}, {}],
+        last: SESSION,
+        selected: 2,
+      })),
     },
     authorizationCodes: { invalidateForClient: vi.fn(async () => 0) },
-    events: { emit: vi.fn(async () => 'event-id'), emitInOwnTransaction: vi.fn() },
+    events: {
+      emit: vi.fn(async () => 'event-id'),
+      emitInOwnTransaction: vi.fn(),
+    },
   };
   const fastify = {
     repositories,
-    db: { transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work(TX)) },
+    db: {
+      transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) =>
+        work(TX)
+      ),
+    },
   } as unknown as FastifyInstance;
   const request = {
     server: fastify,
@@ -148,33 +167,41 @@ describe('who may act on a client’s sessions (#625)', () => {
     const { fastify, request, repositories } = harness();
     const stranger = developer(OTHER_DEVELOPER);
 
-    await expect(pageClientRefreshFamilies(fastify, stranger, PAGE)).rejects.toBeInstanceOf(
-      NotFoundError
-    );
-    await expect(pageClientSessions(fastify, stranger, PAGE)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      pageClientRefreshFamilies(fastify, stranger, PAGE)
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      pageClientSessions(fastify, stranger, PAGE)
+    ).rejects.toBeInstanceOf(NotFoundError);
     await expect(
       revokeClientRefreshFamily(fastify, request, stranger, FAMILY)
     ).rejects.toBeInstanceOf(NotFoundError);
-    await expect(endClientSession(fastify, request, stranger, SESSION)).rejects.toBeInstanceOf(
-      NotFoundError
-    );
+    await expect(
+      endClientSession(fastify, request, stranger, SESSION)
+    ).rejects.toBeInstanceOf(NotFoundError);
     await expect(
       revokeAllClientAccess(fastify, request, stranger, 'reports')
     ).rejects.toBeInstanceOf(NotFoundError);
-    expect(repositories.refreshTokens.pageLiveFamiliesOfClient).not.toHaveBeenCalled();
+    expect(
+      repositories.refreshTokens.pageLiveFamiliesOfClient
+    ).not.toHaveBeenCalled();
     expect(repositories.sessions.listForClient).not.toHaveBeenCalled();
-    expect(repositories.refreshTokens.revokeFamilyOfClient).not.toHaveBeenCalled();
+    expect(
+      repositories.refreshTokens.revokeFamilyOfClient
+    ).not.toHaveBeenCalled();
     expect(repositories.sessions.endClientSession).not.toHaveBeenCalled();
-    expect(repositories.refreshTokens.revokeAllForClient).not.toHaveBeenCalled();
+    expect(
+      repositories.refreshTokens.revokeAllForClient
+    ).not.toHaveBeenCalled();
     expect(repositories.events.emit).not.toHaveBeenCalled();
   });
 
   it('answers 404 for a client no developer owns, to a developer', async () => {
     const { fastify } = harness({ developerId: null });
 
-    await expect(pageClientSessions(fastify, developer(), PAGE)).rejects.toBeInstanceOf(
-      NotFoundError
-    );
+    await expect(
+      pageClientSessions(fastify, developer(), PAGE)
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('looks the client up in the target’s realm only: one of another realm is 404, to an admin too', async () => {
@@ -182,14 +209,22 @@ describe('who may act on a client’s sessions (#625)', () => {
       clientRealm: '0190a000-0000-7000-8000-000000000002',
     });
 
-    await expect(pageClientSessions(fastify, admin(), PAGE)).rejects.toBeInstanceOf(NotFoundError);
-    expect(repositories.oauthClients.findById).toHaveBeenCalledWith(REALM, CLIENT, TX);
+    await expect(
+      pageClientSessions(fastify, admin(), PAGE)
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(repositories.oauthClients.findById).toHaveBeenCalledWith(
+      REALM,
+      CLIENT,
+      TX
+    );
   });
 
   it('lets an admin act on a client of the realm whoever owns it', async () => {
     const { fastify } = harness({ developerId: OTHER_DEVELOPER });
 
-    await expect(pageClientSessions(fastify, admin(), PAGE)).resolves.toMatchObject({
+    await expect(
+      pageClientSessions(fastify, admin(), PAGE)
+    ).resolves.toMatchObject({
       items: [{ sessionId: SESSION }],
     });
   });
@@ -214,12 +249,9 @@ describe('what the lists show', () => {
       ],
       nextCursor: null,
     });
-    expect(repositories.refreshTokens.pageLiveFamiliesOfClient).toHaveBeenCalledWith(
-      REALM,
-      CLIENT,
-      { limit: 21 },
-      undefined
-    );
+    expect(
+      repositories.refreshTokens.pageLiveFamiliesOfClient
+    ).toHaveBeenCalledWith(REALM, CLIENT, { limit: 21 }, undefined);
     expect(JSON.stringify(page)).not.toMatch(/hash|token"/i);
   });
 
@@ -248,7 +280,11 @@ describe('what the lists show', () => {
     const { fastify, repositories } = harness();
     repositories.oauthConsents.listUsersGranting.mockResolvedValue([]);
 
-    const families = await pageClientRefreshFamilies(fastify, developer(), PAGE);
+    const families = await pageClientRefreshFamilies(
+      fastify,
+      developer(),
+      PAGE
+    );
     const sessions = await pageClientSessions(fastify, developer(), PAGE);
 
     expect(families.items[0]?.user).toEqual({ id: USER, displayName: null });
@@ -261,7 +297,11 @@ describe('what the lists show', () => {
       undefined
     );
     // The names of the others are never read.
-    expect(repositories.users.findProfileNames).toHaveBeenCalledWith(REALM, [], undefined);
+    expect(repositories.users.findProfileNames).toHaveBeenCalledWith(
+      REALM,
+      [],
+      undefined
+    );
   });
 
   it('shows an admin every user’s name, whatever they shared with the client', async () => {
@@ -270,7 +310,10 @@ describe('what the lists show', () => {
 
     const page = await pageClientRefreshFamilies(fastify, admin(), PAGE);
 
-    expect(page.items[0]?.user).toEqual({ id: USER, displayName: 'Ada Lovelace' });
+    expect(page.items[0]?.user).toEqual({
+      id: USER,
+      displayName: 'Ada Lovelace',
+    });
     expect(repositories.oauthConsents.listUsersGranting).not.toHaveBeenCalled();
   });
 
@@ -294,7 +337,10 @@ describe('what the lists show', () => {
       { ...row, session: { ...row.session, id: FAMILY } },
     ]);
 
-    const page = await pageClientSessions(fastify, developer(), { ...PAGE, limit: 1 });
+    const page = await pageClientSessions(fastify, developer(), {
+      ...PAGE,
+      limit: 1,
+    });
 
     expect(page.items).toHaveLength(1);
     expect(page.nextCursor).not.toBeNull();
@@ -313,7 +359,9 @@ describe('what a revocation does', () => {
 
     await revokeClientRefreshFamily(fastify, request, developer(), FAMILY);
 
-    expect(repositories.refreshTokens.revokeFamilyOfClient).toHaveBeenCalledWith(
+    expect(
+      repositories.refreshTokens.revokeFamilyOfClient
+    ).toHaveBeenCalledWith(
       REALM,
       CLIENT,
       FAMILY,
@@ -359,7 +407,9 @@ describe('what a revocation does', () => {
       'admin',
       TX
     );
-    expect(repositories.refreshTokens.revokeClientFamiliesOfSignIn).toHaveBeenCalledWith(
+    expect(
+      repositories.refreshTokens.revokeClientFamiliesOfSignIn
+    ).toHaveBeenCalledWith(
       USER,
       CLIENT,
       { sessionId: SESSION, authTime: T0 },
@@ -372,18 +422,25 @@ describe('what a revocation does', () => {
       TX,
       expect.objectContaining({
         actor: { type: 'user', id: OTHER_DEVELOPER },
-        data: { target: 'session', sid: SESSION, revokedRefreshCount: 1, endedSessionCount: 1 },
+        data: {
+          target: 'session',
+          sid: SESSION,
+          revokedRefreshCount: 1,
+          endedSessionCount: 1,
+        },
       })
     );
   });
 
   it('names a developer’s end of a session client_owner, and answers 404 for one not live for the client', async () => {
     const { fastify, request, repositories } = harness();
-    repositories.sessions.endClientSession.mockResolvedValueOnce(undefined as never);
-
-    await expect(endClientSession(fastify, request, developer(), SESSION)).rejects.toBeInstanceOf(
-      NotFoundError
+    repositories.sessions.endClientSession.mockResolvedValueOnce(
+      undefined as never
     );
+
+    await expect(
+      endClientSession(fastify, request, developer(), SESSION)
+    ).rejects.toBeInstanceOf(NotFoundError);
     expect(repositories.sessions.endClientSession).toHaveBeenCalledWith(
       REALM,
       SESSION,
@@ -391,7 +448,9 @@ describe('what a revocation does', () => {
       'client_owner',
       TX
     );
-    expect(repositories.refreshTokens.revokeClientFamiliesOfSignIn).not.toHaveBeenCalled();
+    expect(
+      repositories.refreshTokens.revokeClientFamiliesOfSignIn
+    ).not.toHaveBeenCalled();
   });
 
   it('refuses a developer’s revocation of all unless the confirmation is the client_id, and revokes nothing', async () => {
@@ -402,8 +461,12 @@ describe('what a revocation does', () => {
         revokeAllClientAccess(fastify, request, developer(), typed)
       ).rejects.toBeInstanceOf(BadRequestError);
     }
-    expect(repositories.authorizationCodes.invalidateForClient).not.toHaveBeenCalled();
-    expect(repositories.refreshTokens.revokeAllForClient).not.toHaveBeenCalled();
+    expect(
+      repositories.authorizationCodes.invalidateForClient
+    ).not.toHaveBeenCalled();
+    expect(
+      repositories.refreshTokens.revokeAllForClient
+    ).not.toHaveBeenCalled();
     expect(repositories.sessions.endClientSessions).not.toHaveBeenCalled();
   });
 
@@ -415,12 +478,23 @@ describe('what a revocation does', () => {
         last: SESSION,
         selected: 500,
       } as never)
-      .mockResolvedValueOnce({ ended: [{}], last: FAMILY, selected: 1 } as never);
+      .mockResolvedValueOnce({
+        ended: [{}],
+        last: FAMILY,
+        selected: 1,
+      } as never);
 
-    const revoked = await revokeAllClientAccess(fastify, request, developer(), 'reports');
+    const revoked = await revokeAllClientAccess(
+      fastify,
+      request,
+      developer(),
+      'reports'
+    );
 
     expect(revoked).toEqual({ revokedRefreshTokens: 7, endedSessions: 501 });
-    expect(repositories.authorizationCodes.invalidateForClient).toHaveBeenCalledWith(CLIENT, TX);
+    expect(
+      repositories.authorizationCodes.invalidateForClient
+    ).toHaveBeenCalledWith(CLIENT, TX);
     expect(repositories.refreshTokens.revokeAllForClient).toHaveBeenCalledWith(
       CLIENT,
       CLIENT_ACCESS_REVOKE_REASON,
@@ -434,18 +508,18 @@ describe('what a revocation does', () => {
     // client's token lock last, so no batch waits for a code whose
     // redemption waits for that lock.
     const order = [
-      repositories.oauthClients.findByIdForAdminUpdate.mock.invocationCallOrder[0],
-      repositories.authorizationCodes.invalidateForClient.mock.invocationCallOrder[0],
+      repositories.oauthClients.findByIdForAdminUpdate.mock
+        .invocationCallOrder[0],
+      repositories.authorizationCodes.invalidateForClient.mock
+        .invocationCallOrder[0],
       repositories.sessions.endClientSessions.mock.invocationCallOrder[0],
       repositories.sessions.endClientSessions.mock.invocationCallOrder[1],
       repositories.refreshTokens.revokeAllForClient.mock.invocationCallOrder[0],
     ];
     expect([...order].sort((a, b) => defined(a) - defined(b))).toEqual(order);
-    expect(repositories.oauthClients.findByIdForAdminUpdate).toHaveBeenCalledWith(
-      REALM,
-      CLIENT,
-      TX
-    );
+    expect(
+      repositories.oauthClients.findByIdForAdminUpdate
+    ).toHaveBeenCalledWith(REALM, CLIENT, TX);
     expect(repositories.events.emit).toHaveBeenCalledWith(
       TX,
       expect.objectContaining({
@@ -457,7 +531,9 @@ describe('what a revocation does', () => {
   it('takes no confirmation from an admin, whose call is approved instead', async () => {
     const { fastify, request } = harness();
 
-    await expect(revokeAllClientAccess(fastify, request, admin())).resolves.toEqual({
+    await expect(
+      revokeAllClientAccess(fastify, request, admin())
+    ).resolves.toEqual({
       revokedRefreshTokens: 7,
       endedSessions: 2,
     });

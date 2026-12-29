@@ -1,8 +1,15 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { type LocalHttpsFixture, startLocalHttpsFixture } from '../testing/loopback-fixture';
+import {
+  type LocalHttpsFixture,
+  startLocalHttpsFixture,
+} from '../testing/loopback-fixture';
 import { parseEgressAllowlist } from './allowlist';
-import { createEgressClient, createTestEgressClient, type EgressClient } from './egress-client';
+import {
+  createEgressClient,
+  createTestEgressClient,
+  type EgressClient,
+} from './egress-client';
 import { EgressError } from './errors';
 
 /*
@@ -42,7 +49,10 @@ async function refusal(call: Promise<unknown>): Promise<EgressError> {
 }
 
 /** Run `work` with NODE_ENV set to `value`, then put it back. */
-async function withNodeEnv<T>(value: string | undefined, work: () => T | Promise<T>): Promise<T> {
+async function withNodeEnv<T>(
+  value: string | undefined,
+  work: () => T | Promise<T>
+): Promise<T> {
   const before = process.env['NODE_ENV'];
   if (value === undefined) delete process.env['NODE_ENV'];
   else process.env['NODE_ENV'] = value;
@@ -55,7 +65,10 @@ async function withNodeEnv<T>(value: string | undefined, work: () => T | Promise
 
 describe('a localhost fixture', () => {
   it('is reachable through the test client', async () => {
-    const res = await get(createTestEgressClient(), `${fixture.origin}/doc.json`);
+    const res = await get(
+      createTestEgressClient(),
+      `${fixture.origin}/doc.json`
+    );
     expect(res.status).toBe(200);
     expect(res.body.toString()).toBe('local fixture');
     expect(fixture.requests.map(({ url }) => url)).toEqual(['/doc.json']);
@@ -63,7 +76,9 @@ describe('a localhost fixture', () => {
 
   it('is refused by the production client, by address and by name', async () => {
     const egress = createEgressClient();
-    const literal = await refusal(get(egress, `https://127.0.0.1:${fixture.port}/doc.json`));
+    const literal = await refusal(
+      get(egress, `https://127.0.0.1:${fixture.port}/doc.json`)
+    );
     expect(literal).toMatchObject({ reason: 'address', outcome: 'blocked' });
     // `localhost` either does not resolve in DNS or resolves to loopback;
     // either way the call never reaches the fixture.
@@ -73,7 +88,9 @@ describe('a localhost fixture', () => {
 
   it('is refused by the production client for every source, whatever the allowlist names', async () => {
     const egress = createEgressClient({
-      allowlist: parseEgressAllowlist({ entries: [{ host: 'localhost', realms: ['master'] }] }),
+      allowlist: parseEgressAllowlist({
+        entries: [{ host: 'localhost', realms: ['master'] }],
+      }),
     });
     for (const source of ['client', 'end_user', 'remote_document'] as const) {
       await refusal(
@@ -93,7 +110,9 @@ describe('a localhost fixture', () => {
 describe('the test client', () => {
   it('keeps every other check: https only, no private or metadata address', async () => {
     const egress = createTestEgressClient();
-    await expect(refusal(get(egress, `http://localhost:${fixture.port}/`))).resolves.toMatchObject({
+    await expect(
+      refusal(get(egress, `http://localhost:${fixture.port}/`))
+    ).resolves.toMatchObject({
       reason: 'scheme',
     });
     for (const url of [
@@ -106,7 +125,9 @@ describe('the test client', () => {
         outcome: 'blocked',
       });
     }
-    await expect(refusal(get(egress, 'https://0.0.0.0/'))).resolves.toMatchObject({
+    await expect(
+      refusal(get(egress, 'https://0.0.0.0/'))
+    ).resolves.toMatchObject({
       reason: 'address',
     });
   });
@@ -123,9 +144,14 @@ describe('the test client', () => {
   it('refuses every call once NODE_ENV is no longer test', async () => {
     const egress = createTestEgressClient();
     await withNodeEnv('production', async () => {
-      await expect(get(egress, `${fixture.origin}/`)).rejects.toThrow(/for tests only/);
+      await expect(get(egress, `${fixture.origin}/`)).rejects.toThrow(
+        /for tests only/
+      );
       await expect(
-        egress.validateDestination(`${fixture.origin}/`, { purpose: 'test', source: 'client' })
+        egress.validateDestination(`${fixture.origin}/`, {
+          purpose: 'test',
+          source: 'client',
+        })
       ).rejects.toThrow(/for tests only/);
     });
     expect(fixture.connections).toBe(0);

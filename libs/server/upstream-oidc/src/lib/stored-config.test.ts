@@ -1,4 +1,9 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+} from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -29,7 +34,11 @@ import {
  */
 
 const SECRET = 'a-client-secret-of-some-length';
-const OWNER = { realmId: 'realm-1', providerId: 'oidc_corp', caller: 'api' } as const;
+const OWNER = {
+  realmId: 'realm-1',
+  providerId: 'oidc_corp',
+  caller: 'api',
+} as const;
 const CONFIG = {
   issuer: 'https://idp.example.com',
   clientId: 'qauth-client',
@@ -54,17 +63,27 @@ function testCipher() {
       const gcm = createCipheriv('aes-256-gcm', key, iv).setAAD(
         Buffer.from(`${realmId}|${context}`)
       );
-      const sealed = Buffer.concat([gcm.update(plaintext), gcm.final(), gcm.getAuthTag()]);
+      const sealed = Buffer.concat([
+        gcm.update(plaintext),
+        gcm.final(),
+        gcm.getAuthTag(),
+      ]);
       return `v1.kid1.${iv.toString('base64url')}.${sealed.toString('base64url')}`;
     }),
-    decrypt: vi.fn(async (_caller: string, { realmId, ciphertext, context }) => {
-      const [, , iv, sealed] = ciphertext.split('.');
-      const bytes = Buffer.from(sealed, 'base64url');
-      const gcm = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'))
-        .setAAD(Buffer.from(`${realmId}|${context}`))
-        .setAuthTag(bytes.subarray(-16));
-      return Buffer.concat([gcm.update(bytes.subarray(0, -16)), gcm.final()]);
-    }),
+    decrypt: vi.fn(
+      async (_caller: string, { realmId, ciphertext, context }) => {
+        const [, , iv, sealed] = ciphertext.split('.');
+        const bytes = Buffer.from(sealed, 'base64url');
+        const gcm = createDecipheriv(
+          'aes-256-gcm',
+          key,
+          Buffer.from(iv, 'base64url')
+        )
+          .setAAD(Buffer.from(`${realmId}|${context}`))
+          .setAuthTag(bytes.subarray(-16));
+        return Buffer.concat([gcm.update(bytes.subarray(0, -16)), gcm.final()]);
+      }
+    ),
   };
   return cipher;
 }
@@ -106,7 +125,11 @@ describe('the stored config', () => {
     const cipher = testCipher();
     const stored = await sealUpstreamOidcConfig(cipher, OWNER, CONFIG);
     await expect(
-      openUpstreamOidcConfig(cipher, { ...OWNER, providerId: 'oidc_other' }, stored)
+      openUpstreamOidcConfig(
+        cipher,
+        { ...OWNER, providerId: 'oidc_other' },
+        stored
+      )
     ).rejects.toThrow();
     await expect(
       openUpstreamOidcConfig(cipher, { ...OWNER, realmId: 'realm-2' }, stored)
@@ -138,7 +161,9 @@ describe('the stored config', () => {
           },
         })
       );
-      await expect(openUpstreamOidcConfig(cipher, OWNER, changed)).resolves.toMatchObject({
+      await expect(
+        openUpstreamOidcConfig(cipher, OWNER, changed)
+      ).resolves.toMatchObject({
         clientAuthentication: { clientSecret: SECRET },
       });
     });
@@ -147,7 +172,10 @@ describe('the stored config', () => {
       [
         'a changed issuer',
         CONFIG,
-        (s: StoredUpstreamOidcConfig) => ({ ...s, issuer: 'https://evil.example.com' }),
+        (s: StoredUpstreamOidcConfig) => ({
+          ...s,
+          issuer: 'https://evil.example.com',
+        }),
       ],
       [
         'a changed token endpoint',
@@ -181,20 +209,29 @@ describe('the stored config', () => {
           return s;
         },
       ],
-    ])('refuses to open after %s, and decrypts nothing', async (_name, config, change) => {
-      const { cipher, changed } = await sealedThenChanged(config, change);
-      const error = await openUpstreamOidcConfig(cipher, OWNER, changed).catch(
-        (caught: unknown) => caught
-      );
-      expect(error).toBeInstanceOf(UpstreamClientSecretDestinationChangedError);
-      expect((error as Error).message).toMatch(/enter it again/);
-      expect(cipher.decrypt).not.toHaveBeenCalled();
-      // The view never decrypts, so it still answers.
-      expect(describeUpstreamOidcConfig(changed).clientAuthentication).toEqual({
-        method: 'client_secret_post',
-        clientSecretSet: true,
-      });
-    });
+    ])(
+      'refuses to open after %s, and decrypts nothing',
+      async (_name, config, change) => {
+        const { cipher, changed } = await sealedThenChanged(config, change);
+        const error = await openUpstreamOidcConfig(
+          cipher,
+          OWNER,
+          changed
+        ).catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(
+          UpstreamClientSecretDestinationChangedError
+        );
+        expect((error as Error).message).toMatch(/enter it again/);
+        expect(cipher.decrypt).not.toHaveBeenCalled();
+        // The view never decrypts, so it still answers.
+        expect(
+          describeUpstreamOidcConfig(changed).clientAuthentication
+        ).toEqual({
+          method: 'client_secret_post',
+          clientSecretSet: true,
+        });
+      }
+    );
 
     it('does not open when the recorded destination is edited to match: the context binds it', async () => {
       const { cipher, changed } = await sealedThenChanged(CONFIG, (s) => ({
@@ -210,12 +247,16 @@ describe('the stored config', () => {
           }),
         },
       }));
-      await expect(openUpstreamOidcConfig(cipher, OWNER, changed)).rejects.toThrow();
+      await expect(
+        openUpstreamOidcConfig(cipher, OWNER, changed)
+      ).rejects.toThrow();
       expect(cipher.decrypt).toHaveBeenCalledWith('api', {
         realmId: 'realm-1',
         ciphertext: expect.any(String),
         context: expect.stringMatching(
-          new RegExp(`:${upstreamClientSecretDestination({ issuer: 'https://evil.example.com' })}$`)
+          new RegExp(
+            `:${upstreamClientSecretDestination({ issuer: 'https://evil.example.com' })}$`
+          )
         ),
       });
     });
@@ -224,13 +265,24 @@ describe('the stored config', () => {
       const digests = new Set(
         [
           { issuer: 'https://idp.example.com' },
-          { issuer: 'https://idp.example.com', endpoints: { token: 'https://idp.example.com/t' } },
-          { issuer: 'https://idp.example.com","https://x', endpoints: { token: 'y' } },
-          { issuer: 'https://idp.example.com', endpoints: { token: 'https://x","y' } },
+          {
+            issuer: 'https://idp.example.com',
+            endpoints: { token: 'https://idp.example.com/t' },
+          },
+          {
+            issuer: 'https://idp.example.com","https://x',
+            endpoints: { token: 'y' },
+          },
+          {
+            issuer: 'https://idp.example.com',
+            endpoints: { token: 'https://x","y' },
+          },
         ].map((destination) => upstreamClientSecretDestination(destination))
       );
       expect(digests.size).toBe(4);
-      expect(upstreamClientSecretDestination({ issuer: CONFIG.issuer })).toBe(CONFIG_DESTINATION);
+      expect(upstreamClientSecretDestination({ issuer: CONFIG.issuer })).toBe(
+        CONFIG_DESTINATION
+      );
     });
   });
 
@@ -244,7 +296,8 @@ describe('the stored config', () => {
     const text = JSON.stringify(view);
     expect(text).not.toContain(SECRET);
     expect(text).not.toContain(
-      (stored.clientAuthentication as { clientSecretSealed: string }).clientSecretSealed
+      (stored.clientAuthentication as { clientSecretSealed: string })
+        .clientSecretSealed
     );
     expect(text).not.toContain(CONFIG_DESTINATION);
   });
@@ -253,7 +306,10 @@ describe('the stored config', () => {
     const cipher = testCipher();
     const stored = await sealUpstreamOidcConfig(cipher, OWNER, {
       ...CONFIG,
-      clientAuthentication: { method: 'private_key_jwt', signingAlgorithm: 'ES256' },
+      clientAuthentication: {
+        method: 'private_key_jwt',
+        signingAlgorithm: 'ES256',
+      },
     });
     expect(stored.clientAuthentication).toEqual({
       method: 'private_key_jwt',
@@ -274,15 +330,17 @@ describe('the stored config', () => {
     it('stores settings with no secret, says none is set, and does not open', async () => {
       const cipher = testCipher();
       const stored = storeUpstreamOidcSettings(SETTINGS);
-      expect(stored.clientAuthentication).toEqual({ method: 'client_secret_post' });
+      expect(stored.clientAuthentication).toEqual({
+        method: 'client_secret_post',
+      });
       expect(upstreamClientSecretMissing(stored)).toBe(true);
       expect(describeUpstreamOidcConfig(stored).clientAuthentication).toEqual({
         method: 'client_secret_post',
         clientSecretSet: false,
       });
-      await expect(openUpstreamOidcConfig(cipher, OWNER, stored)).rejects.toBeInstanceOf(
-        UpstreamClientSecretMissingError
-      );
+      await expect(
+        openUpstreamOidcConfig(cipher, OWNER, stored)
+      ).rejects.toBeInstanceOf(UpstreamClientSecretMissingError);
       expect(cipher.decrypt).not.toHaveBeenCalled();
     });
 
@@ -302,7 +360,9 @@ describe('the stored config', () => {
           clientSecretDestination: CONFIG_DESTINATION,
         },
       });
-      await expect(openUpstreamOidcConfig(cipher, OWNER, stored)).resolves.toMatchObject({
+      await expect(
+        openUpstreamOidcConfig(cipher, OWNER, stored)
+      ).resolves.toMatchObject({
         clientAuthentication: { clientSecret: SECRET },
       });
     });
@@ -326,12 +386,19 @@ describe('the stored config', () => {
     it.each([
       ['another issuer', { ...SETTINGS, issuer: 'https://evil.example.com' }],
       ['a token endpoint set by hand', { ...SETTINGS, endpoints: ENDPOINTS }],
-      ['private_key_jwt', { ...SETTINGS, clientAuthentication: { method: 'private_key_jwt' } }],
+      [
+        'private_key_jwt',
+        { ...SETTINGS, clientAuthentication: { method: 'private_key_jwt' } },
+      ],
     ])('drops the stored secret for %s', async (_name, settings) => {
       const stored = await sealUpstreamOidcConfig(testCipher(), OWNER, CONFIG);
       const next = storeUpstreamOidcSettings(settings, stored);
-      expect(next.clientAuthentication).not.toHaveProperty('clientSecretSealed');
-      expect(next.clientAuthentication).not.toHaveProperty('clientSecretDestination');
+      expect(next.clientAuthentication).not.toHaveProperty(
+        'clientSecretSealed'
+      );
+      expect(next.clientAuthentication).not.toHaveProperty(
+        'clientSecretDestination'
+      );
     });
 
     it('seals no secret for private_key_jwt', async () => {
@@ -340,39 +407,47 @@ describe('the stored config', () => {
         ...SETTINGS,
         clientAuthentication: { method: 'private_key_jwt' },
       });
-      await expect(sealUpstreamClientSecret(cipher, OWNER, stored, SECRET)).rejects.toBeInstanceOf(
-        UpstreamOidcConfigError
-      );
+      await expect(
+        sealUpstreamClientSecret(cipher, OWNER, stored, SECRET)
+      ).rejects.toBeInstanceOf(UpstreamOidcConfigError);
       expect(cipher.encrypt).not.toHaveBeenCalled();
     });
 
     it.each([
       ['empty', ''],
       ['too long', 'x'.repeat(1025)],
-    ])('refuses an %s secret, and does not repeat it', async (_name, secret) => {
-      const cipher = testCipher();
-      const sealing = sealUpstreamClientSecret(
-        cipher,
-        OWNER,
-        storeUpstreamOidcSettings(SETTINGS),
-        secret
-      );
-      await expect(sealing).rejects.toBeInstanceOf(UpstreamOidcConfigError);
-      await expect(sealing).rejects.not.toThrow(/xxx/);
-      expect(cipher.encrypt).not.toHaveBeenCalled();
-    });
+    ])(
+      'refuses an %s secret, and does not repeat it',
+      async (_name, secret) => {
+        const cipher = testCipher();
+        const sealing = sealUpstreamClientSecret(
+          cipher,
+          OWNER,
+          storeUpstreamOidcSettings(SETTINGS),
+          secret
+        );
+        await expect(sealing).rejects.toBeInstanceOf(UpstreamOidcConfigError);
+        await expect(sealing).rejects.not.toThrow(/xxx/);
+        expect(cipher.encrypt).not.toHaveBeenCalled();
+      }
+    );
 
     it('reads the settings back without the secret', async () => {
       const stored = await sealUpstreamOidcConfig(testCipher(), OWNER, CONFIG);
       expect(upstreamClientSecretMissing(stored)).toBe(false);
       const settings = upstreamOidcSettingsOf(stored);
-      expect(settings.clientAuthentication).toEqual({ method: 'client_secret_post' });
+      expect(settings.clientAuthentication).toEqual({
+        method: 'client_secret_post',
+      });
       expect(storeUpstreamOidcSettings(settings, stored)).toEqual(stored);
     });
 
     it('refuses a stored secret without its destination', async () => {
       const stored = await sealUpstreamOidcConfig(testCipher(), OWNER, CONFIG);
-      const authentication = { ...stored.clientAuthentication } as Record<string, unknown>;
+      const authentication = { ...stored.clientAuthentication } as Record<
+        string,
+        unknown
+      >;
       delete authentication['clientSecretDestination'];
       expect(
         storedUpstreamOidcConfigSchema.safeParse({
@@ -401,23 +476,33 @@ describe('the stored config', () => {
       issuer: `http://${SECRET}.example.com`,
     }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(UpstreamOidcConfigError);
-    expect(JSON.stringify((error as UpstreamOidcConfigError).issues)).not.toContain(SECRET);
-    expect((error as UpstreamOidcConfigError).issues).toEqual(['issuer: custom']);
+    expect(
+      JSON.stringify((error as UpstreamOidcConfigError).issues)
+    ).not.toContain(SECRET);
+    expect((error as UpstreamOidcConfigError).issues).toEqual([
+      'issuer: custom',
+    ]);
   });
 
   it('builds a context only from ids without a colon and a destination digest', () => {
-    expect(() => upstreamClientSecretContext('realm:1', 'oidc_corp', CONFIG_DESTINATION)).toThrow(
-      TypeError
-    );
-    expect(() => upstreamClientSecretContext('realm-1', 'oidc:corp', CONFIG_DESTINATION)).toThrow(
-      TypeError
-    );
-    for (const destination of ['', 'https://idp.example.com', CONFIG_DESTINATION.toUpperCase()]) {
-      expect(() => upstreamClientSecretContext('realm-1', 'oidc_corp', destination)).toThrow(
-        TypeError
-      );
+    expect(() =>
+      upstreamClientSecretContext('realm:1', 'oidc_corp', CONFIG_DESTINATION)
+    ).toThrow(TypeError);
+    expect(() =>
+      upstreamClientSecretContext('realm-1', 'oidc:corp', CONFIG_DESTINATION)
+    ).toThrow(TypeError);
+    for (const destination of [
+      '',
+      'https://idp.example.com',
+      CONFIG_DESTINATION.toUpperCase(),
+    ]) {
+      expect(() =>
+        upstreamClientSecretContext('realm-1', 'oidc_corp', destination)
+      ).toThrow(TypeError);
     }
-    expect(upstreamClientSecretContext('realm-1', 'oidc_corp', CONFIG_DESTINATION)).toBe(
+    expect(
+      upstreamClientSecretContext('realm-1', 'oidc_corp', CONFIG_DESTINATION)
+    ).toBe(
       `upstream-oidc:client-secret:realm-1:oidc_corp:${CONFIG_DESTINATION}`
     );
   });

@@ -6,7 +6,16 @@ import {
 } from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -48,23 +57,29 @@ import {
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
 // The production client's network edges: the fixture network while a test
 // sets one, the real ones otherwise.
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const real = actual['NODE_TRANSPORT'] as EgressTransport;
-  const current = (): EgressTransport => network.current ?? real;
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const real = actual['NODE_TRANSPORT'] as EgressTransport;
+    const current = (): EgressTransport => network.current ?? real;
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 /** The environment's seed of the dynamic registration allowlist. */
 const SEEDED_SCOPES = 'openid profile email offline_access';
@@ -105,7 +120,9 @@ describe('client registration read from the realm row (#534, real containers)', 
   let dockerUp = false;
 
   /** The suite's deployment: the environment seeds {@link SEEDED_SCOPES} and CIMD on. */
-  function environment(overrides: Record<string, string> = {}): Record<string, string> {
+  function environment(
+    overrides: Record<string, string> = {}
+  ): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     return {
       ...baseEnvironment(infra, jwt),
@@ -145,7 +162,10 @@ describe('client registration read from the realm row (#534, real containers)', 
     net.dns.set(CIMD_HOST, [CIMD_ADDRESS]);
     documentHost.requests.length = 0;
     documentHost.handler = (_req, _body, res) => {
-      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'max-age=600' });
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'cache-control': 'max-age=600',
+      });
       res.end(
         JSON.stringify({
           client_id: CIMD_ID,
@@ -175,14 +195,21 @@ describe('client registration read from the realm row (#534, real containers)', 
     return booted.app;
   }
 
-  async function realmIdOf(app: FastifyInstance, name: string): Promise<string> {
+  async function realmIdOf(
+    app: FastifyInstance,
+    name: string
+  ): Promise<string> {
     const realm = await app.repositories.realms.findByName(name);
     if (!realm) throw new Error(`no realm ${name}`);
     return realm.id;
   }
 
   /** A second realm on its own host, with its own keys (#491), seeded from the environment. */
-  async function createRealm(app: FastifyInstance, name: string, host: string): Promise<string> {
+  async function createRealm(
+    app: FastifyInstance,
+    name: string,
+    host: string
+  ): Promise<string> {
     const { realm } = await app.repositories.realms.createWithPrimaryHost(
       { name, issuer: `https://${host}`, enabled: true },
       host
@@ -202,7 +229,8 @@ describe('client registration read from the realm row (#534, real containers)', 
     patch: Record<string, unknown>
   ): Promise<number> {
     const current = await app.policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
     expect(current.hasPolicies).toBe(true);
     const updated = await app.policyStore.update(realmId, patch, {
       expectedVersion: current.version,
@@ -242,7 +270,10 @@ describe('client registration read from the realm row (#534, real containers)', 
   ): Promise<{ scopes: string[]; version: number }> {
     const row = await app.repositories.realms.findById(realmId);
     if (!row) throw new Error(`no realm ${realmId}`);
-    return { scopes: [...row.dynamicRegistrationAllowedScopes], version: row.policiesVersion };
+    return {
+      scopes: [...row.dynamicRegistrationAllowedScopes],
+      version: row.policiesVersion,
+    };
   }
 
   /** `GET /oauth/authorize` without a session, for `clientId`, at `host`. */
@@ -264,21 +295,33 @@ describe('client registration read from the realm row (#534, real containers)', 
   /** The authorize request went on to sign the user in: the client resolved. */
   function expectResolved(response: LightMyRequestResponse): void {
     expect(response.statusCode, response.body).toBe(302);
-    expect(interactionIdOf(response, 'the authorize request')).toEqual(expect.any(String));
+    expect(interactionIdOf(response, 'the authorize request')).toEqual(
+      expect.any(String)
+    );
   }
 
   /** The authorize request was refused in place: no client of the realm (RFC 6749 §4.1.2.1). */
-  function refusal(response: LightMyRequestResponse): { error: string; description: string } {
+  function refusal(response: LightMyRequestResponse): {
+    error: string;
+    description: string;
+  } {
     expect(response.statusCode, response.body).toBe(400);
     expect(response.headers['location']).toBeUndefined();
     const body = response.json<{ error: string; error_description: string }>();
     return { error: body.error, description: body.error_description };
   }
 
-  async function discovery(app: FastifyInstance, host: string): Promise<Record<string, unknown>[]> {
+  async function discovery(
+    app: FastifyInstance,
+    host: string
+  ): Promise<Record<string, unknown>[]> {
     return Promise.all(
       DISCOVERY_DOCUMENTS.map(async (url) => {
-        const response = await app.inject({ method: 'GET', url, headers: { host } });
+        const response = await app.inject({
+          method: 'GET',
+          url,
+          headers: { host },
+        });
         expect(response.statusCode, response.body).toBe(200);
         return response.json<Record<string, unknown>>();
       })
@@ -290,15 +333,18 @@ describe('client registration read from the realm row (#534, real containers)', 
       const app = server();
       const realmId = await realmIdOf(app, E2E_REALM_NAME);
       // The realm was seeded with the environment's list.
-      expect((await storedList(app, realmId)).scopes).toEqual(SEEDED_SCOPES.split(' '));
+      expect((await storedList(app, realmId)).scopes).toEqual(
+        SEEDED_SCOPES.split(' ')
+      );
 
       const narrowed = await updatePolicies(app, realmId, {
-        registration: { dynamicRegistrationAllowedScopes: ['openid', 'profile'] },
+        registration: {
+          dynamicRegistrationAllowedScopes: ['openid', 'profile'],
+        },
       });
-      expect(grantedScopes(await register(app, HOST_A, 'openid email profile'))).toEqual([
-        'openid',
-        'profile',
-      ]);
+      expect(
+        grantedScopes(await register(app, HOST_A, 'openid email profile'))
+      ).toEqual(['openid', 'profile']);
       expect(await storedList(app, realmId)).toEqual({
         scopes: ['openid', 'profile'],
         version: narrowed,
@@ -308,8 +354,13 @@ describe('client registration read from the realm row (#534, real containers)', 
       const emptied = await updatePolicies(app, realmId, {
         registration: { dynamicRegistrationAllowedScopes: [] },
       });
-      expect(grantedScopes(await register(app, HOST_A, 'openid email'))).toEqual([]);
-      expect(await storedList(app, realmId)).toEqual({ scopes: [], version: emptied });
+      expect(
+        grantedScopes(await register(app, HOST_A, 'openid email'))
+      ).toEqual([]);
+      expect(await storedList(app, realmId)).toEqual({
+        scopes: [],
+        version: emptied,
+      });
     });
 
     it('gives two realms with different lists different scopes, each client in its own realm', async () => {
@@ -317,7 +368,9 @@ describe('client registration read from the realm row (#534, real containers)', 
       const realmA = await realmIdOf(app, E2E_REALM_NAME);
       const realmB = await createRealm(app, 'beta', HOST_B);
       await updatePolicies(app, realmA, {
-        registration: { dynamicRegistrationAllowedScopes: ['openid', 'profile'] },
+        registration: {
+          dynamicRegistrationAllowedScopes: ['openid', 'profile'],
+        },
       });
       await updatePolicies(app, realmB, {
         registration: { dynamicRegistrationAllowedScopes: ['openid', 'email'] },
@@ -344,23 +397,31 @@ describe('client registration read from the realm row (#534, real containers)', 
       const realmA = await realmIdOf(app, E2E_REALM_NAME);
       const realmB = await createRealm(app, 'beta', HOST_B);
       await updatePolicies(app, realmB, {
-        registration: { cimd: { trustPolicy: 'allowlist', trustedDomains: [] } },
+        registration: {
+          cimd: { trustPolicy: 'allowlist', trustedDomains: [] },
+        },
       });
 
       // Refused before any fetch: a CIMD client the realm's trust policy
       // refuses is invalid_client (CIMD -03 §5, §6.1, #1178).
-      expect(refusal(await authorize(app, HOST_B, CIMD_ID)).error).toBe('invalid_client');
+      expect(refusal(await authorize(app, HOST_B, CIMD_ID)).error).toBe(
+        'invalid_client'
+      );
       expect(documentHost.requests).toHaveLength(0);
 
       // The default realm keeps the seeded policy: any HTTPS host.
       expectResolved(await authorize(app, HOST_A, CIMD_ID));
-      expect(documentHost.requests.map(({ url }) => url)).toEqual(['/client.json']);
+      expect(documentHost.requests.map(({ url }) => url)).toEqual([
+        '/client.json',
+      ]);
       await expect(
         app.repositories.oauthClients.findByClientId(realmA, CIMD_ID)
       ).resolves.toMatchObject({ metadata: { registrationType: 'cimd' } });
 
       // The document realm A cached does not let it into realm B.
-      expect(refusal(await authorize(app, HOST_B, CIMD_ID)).error).toBe('invalid_client');
+      expect(refusal(await authorize(app, HOST_B, CIMD_ID)).error).toBe(
+        'invalid_client'
+      );
       expect(documentHost.requests).toHaveLength(1);
       await expect(
         app.repositories.oauthClients.findByClientId(realmB, CIMD_ID)
@@ -376,7 +437,9 @@ describe('client registration read from the realm row (#534, real containers)', 
     it('treats a URL client_id as unknown in a realm with CIMD switched off, and does not advertise CIMD there', async () => {
       const app = server();
       const realmB = await createRealm(app, 'beta', HOST_B);
-      await updatePolicies(app, realmB, { registration: { cimd: { enabled: false } } });
+      await updatePolicies(app, realmB, {
+        registration: { cimd: { enabled: false } },
+      });
 
       const cimd = refusal(await authorize(app, HOST_B, CIMD_ID));
       const unknown = refusal(await authorize(app, HOST_B, 'no-such-client'));
@@ -388,7 +451,9 @@ describe('client registration read from the realm row (#534, real containers)', 
       ).resolves.toBeUndefined();
 
       for (const document of await discovery(app, HOST_B)) {
-        expect(document).not.toHaveProperty('client_id_metadata_document_supported');
+        expect(document).not.toHaveProperty(
+          'client_id_metadata_document_supported'
+        );
       }
       // The default realm is untouched.
       for (const document of await discovery(app, HOST_A)) {
@@ -400,7 +465,9 @@ describe('client registration read from the realm row (#534, real containers)', 
     it('keeps a stored policy over a node that boots with CIMD_ENABLED=false, which seeds only the realms it creates', async () => {
       const app = server();
       const realmA = await realmIdOf(app, E2E_REALM_NAME);
-      const second = await bootAuthServer(environment({ CIMD_ENABLED: 'false' }));
+      const second = await bootAuthServer(
+        environment({ CIMD_ENABLED: 'false' })
+      );
       others.push(second);
 
       // The default realm has its policies: the second node's key changes nothing.
@@ -422,7 +489,9 @@ describe('client registration read from the realm row (#534, real containers)', 
       });
       for (const node of [app, second.app]) {
         node.realmHostCache.clear();
-        expect(refusal(await authorize(node, HOST_C, CIMD_ID)).error).toBe('invalid_request');
+        expect(refusal(await authorize(node, HOST_C, CIMD_ID)).error).toBe(
+          'invalid_request'
+        );
       }
       expect(documentHost.requests).toHaveLength(1);
     });

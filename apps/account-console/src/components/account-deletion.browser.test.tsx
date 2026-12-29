@@ -27,7 +27,9 @@ const refused = (status: number, code: string): ActionResult => ({
   name: 'account.delete',
 });
 
-beforeEach(() => window.history.replaceState(null, '', '/security/delete-account'));
+beforeEach(() =>
+  window.history.replaceState(null, '', '/security/delete-account')
+);
 
 /** The action route answering each post with the next of `results`, and what it was sent. */
 function answering(...results: ActionResult[]) {
@@ -46,19 +48,31 @@ function answering(...results: ActionResult[]) {
   return bodies;
 }
 
-const inEnglish = (node: React.ReactNode) => <I18nProvider locale="en">{node}</I18nProvider>;
+const inEnglish = (node: React.ReactNode) => (
+  <I18nProvider locale="en">{node}</I18nProvider>
+);
 
 const pageOf = (deletion: AccountDeletion) =>
   inEnglish(<AccountDeletionPage deletion={deletion} csrf="check" />);
 
-const renderPage = async (deletion: AccountDeletion = DELETION) => await render(pageOf(deletion));
+const renderPage = async (deletion: AccountDeletion = DELETION) =>
+  await render(pageOf(deletion));
 
-const field = page.getByLabelText(en.t('account.deletion.form.label', { word: 'delete' }));
-const opener = page.getByRole('button', { name: en.t('account.deletion.form.submit') });
+const field = page.getByLabelText(
+  en.t('account.deletion.form.label', { word: 'delete' })
+);
+const opener = page.getByRole('button', {
+  name: en.t('account.deletion.form.submit'),
+});
 const dialog = page.getByRole('alertdialog');
-const cancelButton = dialog.getByRole('button', { name: en.t('account.deletion.dialog.cancel') });
-const confirmButton = dialog.getByRole('button', { name: en.t('account.deletion.dialog.confirm') });
-const answerOf = () => document.querySelector<HTMLElement>('[data-deletion-answer]');
+const cancelButton = dialog.getByRole('button', {
+  name: en.t('account.deletion.dialog.cancel'),
+});
+const confirmButton = dialog.getByRole('button', {
+  name: en.t('account.deletion.dialog.confirm'),
+});
+const answerOf = () =>
+  document.querySelector<HTMLElement>('[data-deletion-answer]');
 
 /** Type `text` and press the form's button. */
 async function ask(text: string) {
@@ -67,7 +81,9 @@ async function ask(text: string) {
 }
 
 const focusInDialog = () =>
-  expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
+  expect
+    .poll(() => dialog.element().contains(document.activeElement))
+    .toBe(true);
 
 describe('the typed confirmation', () => {
   it('opens no dialog for another word, and says which one under the field', async () => {
@@ -78,7 +94,9 @@ describe('the typed confirmation', () => {
     await expect.element(field).toHaveFocus();
     await expect
       .element(field)
-      .toHaveAccessibleDescription(en.t('account.deletion.form.mistyped', { word: 'delete' }));
+      .toHaveAccessibleDescription(
+        en.t('account.deletion.form.mistyped', { word: 'delete' })
+      );
     await expect.element(dialog).not.toBeInTheDocument();
 
     await ask(' Delete ');
@@ -90,7 +108,9 @@ describe('the typed confirmation', () => {
   it('shows a developer’s apps and keys, and nobody else theirs', async () => {
     const screen = await renderPage();
     const { container } = screen;
-    expect(container.textContent).not.toContain(en.t('account.deletion.goes.api-keys'));
+    expect(container.textContent).not.toContain(
+      en.t('account.deletion.goes.api-keys')
+    );
     expect(container.textContent).toContain('3 browsers and devices');
     expect(container.textContent).toContain('None');
     await screen.rerender(pageOf({ ...DELETION, clients: 1, apiKeys: 2 }));
@@ -106,8 +126,12 @@ describe('the confirm dialog', () => {
     const bodies = answering(refused(500, 'internal_error'));
     await renderPage();
     await ask('delete');
-    await expect.element(dialog).toMatchTextContent(en.t('account.deletion.dialog.title'));
-    await expect.element(dialog).toMatchTextContent(en.t('account.deletion.dialog.sign-in'));
+    await expect
+      .element(dialog)
+      .toMatchTextContent(en.t('account.deletion.dialog.title'));
+    await expect
+      .element(dialog)
+      .toMatchTextContent(en.t('account.deletion.dialog.sign-in'));
     await focusInDialog();
     await userEvent.click(cancelButton);
     await expect.element(dialog).not.toBeInTheDocument();
@@ -133,7 +157,9 @@ describe('the confirm dialog', () => {
     await userEvent.click(confirmButton);
     await expect
       .poll(() => held)
-      .toEqual([{ type: 'push', url: '/signed-out?deleted=true', formData: null }]);
+      .toEqual([
+        { type: 'push', url: '/signed-out?deleted=true', formData: null },
+      ]);
     expect(bodies).toEqual([
       {
         csrf: 'check',
@@ -149,27 +175,41 @@ describe('the confirm dialog', () => {
   });
 
   it('follows the sign-in the account API asks for', async () => {
-    answering({ kind: 'signInAgain', url: '/auth/login?maxAge=300&returnTo=%2F' });
+    answering({
+      kind: 'signInAgain',
+      url: '/auth/login?maxAge=300&returnTo=%2F',
+    });
     const held = holdNavigations();
     await renderPage();
     await ask('delete');
     await userEvent.click(confirmButton);
     await expect
       .poll(() => held)
-      .toEqual([{ type: 'push', url: '/auth/login?maxAge=300&returnTo=%2F', formData: null }]);
+      .toEqual([
+        {
+          type: 'push',
+          url: '/auth/login?maxAge=300&returnTo=%2F',
+          formData: null,
+        },
+      ]);
     await expect.element(dialog).toBeVisible();
   });
 });
 
 describe('a deletion that did not go through', () => {
   it('is said on the page, which takes the focus, and can be tried again', async () => {
-    const bodies = answering(refused(429, 'too_many_requests'), refused(502, 'unknown'));
+    const bodies = answering(
+      refused(429, 'too_many_requests'),
+      refused(502, 'unknown')
+    );
     await renderPage();
     await ask('delete');
     await userEvent.click(confirmButton);
     await expect
       .poll(() => answerOf()?.textContent)
-      .toBe(en.t('account.deletion.refused', { errorCode: 'too_many_requests' }));
+      .toBe(
+        en.t('account.deletion.refused', { errorCode: 'too_many_requests' })
+      );
     await expect.element(dialog).not.toBeInTheDocument();
     await expect.poll(() => document.activeElement).toBe(answerOf());
 
@@ -194,7 +234,9 @@ describe('a deletion that did not go through', () => {
         .poll(() => blocked()?.textContent, { message: code })
         .toBe(en.t('account.deletion.blocked'));
       await expect.element(field).not.toBeInTheDocument();
-      await expect.poll(() => document.activeElement, { message: code }).toBe(blocked());
+      await expect
+        .poll(() => document.activeElement, { message: code })
+        .toBe(blocked());
       await screen.unmount();
     }
   });
@@ -202,7 +244,11 @@ describe('a deletion that did not go through', () => {
 
 describe('a deletion resumed after a new sign-in', () => {
   async function resume(result: ActionResult) {
-    window.history.replaceState(null, '', '/security/delete-account?resume=abc');
+    window.history.replaceState(
+      null,
+      '',
+      '/security/delete-account?resume=abc'
+    );
     const navigate = vi.fn();
     const post = vi.fn(async () => result);
     await render(
@@ -221,17 +267,25 @@ describe('a deletion resumed after a new sign-in', () => {
       name: 'account.delete',
       url: '/signed-out?deleted=true',
     });
-    await expect.poll(() => navigate.mock.calls).toEqual([['/signed-out?deleted=true']]);
+    await expect
+      .poll(() => navigate.mock.calls)
+      .toEqual([['/signed-out?deleted=true']]);
     const said = () => document.querySelector('[data-resumed-action]');
-    await expect.poll(() => said()?.textContent).toContain(en.t('account.deletion.done'));
-    expect(said()?.querySelector('a')?.getAttribute('href')).toBe('/signed-out?deleted=true');
+    await expect
+      .poll(() => said()?.textContent)
+      .toContain(en.t('account.deletion.done'));
+    expect(said()?.querySelector('a')?.getAttribute('href')).toBe(
+      '/signed-out?deleted=true'
+    );
   });
 
   it('says a refusal on the page, in place of the shell', async () => {
     const navigate = await resume(refused(429, 'too_many_requests'));
     await expect
       .poll(() => answerOf()?.textContent)
-      .toBe(en.t('account.deletion.refused', { errorCode: 'too_many_requests' }));
+      .toBe(
+        en.t('account.deletion.refused', { errorCode: 'too_many_requests' })
+      );
     await expect.poll(() => document.activeElement).toBe(answerOf());
     expect(navigate).not.toHaveBeenCalled();
     expect(document.querySelector('[data-resumed-action]')).toBeNull();

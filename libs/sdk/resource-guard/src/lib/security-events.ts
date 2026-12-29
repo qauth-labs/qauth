@@ -28,10 +28,14 @@ import { IntrospectionError, InvalidTokenError } from './errors.js';
 import { DeniedKidError, type JwksCache } from './jwks-cache.js';
 import type { KidDenylist } from './kid-denylist.js';
 import type { PqcPolicy } from './pqc.js';
-import { type PqcSignatureReference, signingInputDigest } from './pqc-signature-reference.js';
+import {
+  type PqcSignatureReference,
+  signingInputDigest,
+} from './pqc-signature-reference.js';
 
 /** The identifier of QAuth's key-retirement security event (its SSF event reference). */
-export const KEY_EMERGENCY_RETIRED_EVENT = 'urn:qauth:secevent:key-emergency-retired:v1-rc.0';
+export const KEY_EMERGENCY_RETIRED_EVENT =
+  'urn:qauth:secevent:key-emergency-retired:v1-rc.0';
 
 /** The explicit type of a Security Event Token (RFC 8417 §2.3). */
 const SECEVENT_TYP = 'secevent+jwt';
@@ -104,7 +108,10 @@ export interface SecurityEventPushResponse {
   /** `Content-Type` of the body, when there is one. */
   readonly contentType?: 'application/json';
   /** RFC 8935 §2.3 error object, on a 400. */
-  readonly body?: { readonly err: SecurityEventErrorCode; readonly description: string };
+  readonly body?: {
+    readonly err: SecurityEventErrorCode;
+    readonly description: string;
+  };
 }
 
 export interface SecurityEventReceiverOptions {
@@ -138,7 +145,9 @@ export class SecurityEventReceiver {
   constructor(options: SecurityEventReceiverOptions) {
     this.#options = options;
     this.#authorization =
-      options.authorization === undefined ? undefined : UTF8.encode(options.authorization);
+      options.authorization === undefined
+        ? undefined
+        : UTF8.encode(options.authorization);
   }
 
   /**
@@ -148,8 +157,15 @@ export class SecurityEventReceiver {
    * @throws {SecurityEventError} when the SET is refused; nothing changed.
    */
   async receive(set: string): Promise<ReceivedSecurityEvent> {
-    if (typeof set !== 'string' || set.length === 0 || set.length > SECURITY_EVENT_MAX_BYTES) {
-      throw new SecurityEventError('invalid_request', 'the body is not a compact SET');
+    if (
+      typeof set !== 'string' ||
+      set.length === 0 ||
+      set.length > SECURITY_EVENT_MAX_BYTES
+    ) {
+      throw new SecurityEventError(
+        'invalid_request',
+        'the body is not a compact SET'
+      );
     }
     const payload = await this.#verify(set.trim());
     const events = eventsOf(payload);
@@ -158,7 +174,10 @@ export class SecurityEventReceiver {
       if (type !== KEY_EMERGENCY_RETIRED_EVENT) continue;
       const kid = members['kid'];
       if (typeof kid !== 'string' || kid.length === 0) {
-        throw new SecurityEventError('invalid_request', 'the key retirement event names no kid');
+        throw new SecurityEventError(
+          'invalid_request',
+          'the key retirement event names no kid'
+        );
       }
       retiredKids.push(kid);
     }
@@ -177,7 +196,9 @@ export class SecurityEventReceiver {
    * refused. Checks the `Authorization` header first when one is configured,
    * and the media type.
    */
-  async handlePush(request: SecurityEventPushRequest): Promise<SecurityEventPushResponse> {
+  async handlePush(
+    request: SecurityEventPushRequest
+  ): Promise<SecurityEventPushResponse> {
     try {
       if (!this.#authorized(request.authorization)) {
         throw new SecurityEventError(
@@ -249,7 +270,10 @@ export class SecurityEventReceiver {
         // The transmitter's JWKS could not be fetched for a post-quantum key:
         // no verdict on the SET, so the transmitter is asked to retry.
         if (error.jwksUnavailable) {
-          throw new SecurityEventError(undefined, 'the transmitter key set is unavailable');
+          throw new SecurityEventError(
+            undefined,
+            'the transmitter key set is unavailable'
+          );
         }
         throw new SecurityEventError(
           'invalid_key',
@@ -258,7 +282,10 @@ export class SecurityEventReceiver {
       }
       // The reference endpoint could not be asked: no verdict either.
       if (error instanceof IntrospectionError) {
-        throw new SecurityEventError(undefined, 'the SET post-quantum signature is unavailable');
+        throw new SecurityEventError(
+          undefined,
+          'the SET post-quantum signature is unavailable'
+        );
       }
       throw error;
     }
@@ -266,18 +293,30 @@ export class SecurityEventReceiver {
 }
 
 /** The SET's events (RFC 8417 §2.2): a JSON object of event types to member objects. */
-function eventsOf(payload: JWTPayload): Array<[string, Record<string, unknown>]> {
+function eventsOf(
+  payload: JWTPayload
+): Array<[string, Record<string, unknown>]> {
   const events = payload['events'];
   if (typeof events !== 'object' || events === null || Array.isArray(events)) {
-    throw new SecurityEventError('invalid_request', 'the SET carries no events object');
+    throw new SecurityEventError(
+      'invalid_request',
+      'the SET carries no events object'
+    );
   }
   const entries = Object.entries(events as Record<string, unknown>);
   if (entries.length === 0) {
     throw new SecurityEventError('invalid_request', 'the SET carries no event');
   }
   return entries.map(([type, members]) => {
-    if (typeof members !== 'object' || members === null || Array.isArray(members)) {
-      throw new SecurityEventError('invalid_request', 'an event of the SET is not an object');
+    if (
+      typeof members !== 'object' ||
+      members === null ||
+      Array.isArray(members)
+    ) {
+      throw new SecurityEventError(
+        'invalid_request',
+        'an event of the SET is not an object'
+      );
     }
     return [type, members as Record<string, unknown>];
   });
@@ -292,15 +331,27 @@ function refusalOf(error: unknown): SecurityEventError {
   }
   if (error instanceof joseErrors.JWTClaimValidationFailed) {
     if (error.claim === 'iss') {
-      return new SecurityEventError('invalid_issuer', 'the SET is not from the expected issuer');
+      return new SecurityEventError(
+        'invalid_issuer',
+        'the SET is not from the expected issuer'
+      );
     }
     if (error.claim === 'aud') {
-      return new SecurityEventError('invalid_audience', 'the SET is not for this receiver');
+      return new SecurityEventError(
+        'invalid_audience',
+        'the SET is not for this receiver'
+      );
     }
     if (error.claim === 'typ') {
-      return new SecurityEventError('invalid_request', 'the token is not a SET (typ)');
+      return new SecurityEventError(
+        'invalid_request',
+        'the token is not a SET (typ)'
+      );
     }
-    return new SecurityEventError('invalid_request', 'a claim of the SET is invalid');
+    return new SecurityEventError(
+      'invalid_request',
+      'a claim of the SET is invalid'
+    );
   }
   if (
     error instanceof DeniedKidError ||
@@ -309,18 +360,27 @@ function refusalOf(error: unknown): SecurityEventError {
     error instanceof joseErrors.JWKSMultipleMatchingKeys ||
     error instanceof joseErrors.JOSEAlgNotAllowed
   ) {
-    return new SecurityEventError('invalid_key', 'the SET signature does not verify');
+    return new SecurityEventError(
+      'invalid_key',
+      'the SET signature does not verify'
+    );
   }
   if (
     error instanceof joseErrors.JWSInvalid ||
     error instanceof joseErrors.JWTInvalid ||
     error instanceof joseErrors.JOSENotSupported
   ) {
-    return new SecurityEventError('invalid_request', 'the body is not a valid SET');
+    return new SecurityEventError(
+      'invalid_request',
+      'the body is not a valid SET'
+    );
   }
   // The transmitter's JWKS could not be fetched or read: no verdict on the
   // SET, so the transmitter is asked to retry.
-  return new SecurityEventError(undefined, 'the transmitter key set is unavailable');
+  return new SecurityEventError(
+    undefined,
+    'the transmitter key set is unavailable'
+  );
 }
 
 /** Whether a `Content-Type` value is `application/secevent+jwt`, parameters aside. */
@@ -338,7 +398,10 @@ const UTF8 = new TextEncoder();
  * leaks. Hand-written rather than `node:crypto`'s `timingSafeEqual`, so the
  * core stays free of Node built-ins, as the introspection client is.
  */
-function constantTimeEqual(presented: Uint8Array, expected: Uint8Array): boolean {
+function constantTimeEqual(
+  presented: Uint8Array,
+  expected: Uint8Array
+): boolean {
   if (presented.length !== expected.length) return false;
   let difference = 0;
   for (let index = 0; index < expected.length; index += 1) {

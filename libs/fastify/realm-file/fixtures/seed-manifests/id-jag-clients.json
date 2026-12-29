@@ -8,7 +8,10 @@
       "scopes": ["chat.read"],
       "token_endpoint_auth_method": "client_secret_basic",
       "is_agent": true,
-      "id_jag_targets": ["https://auth.partner.example", "https://mcp.partner.example/mcp"]
+      "id_jag_targets": [
+        "https://auth.partner.example",
+        "https://mcp.partner.example/mcp"
+      ]
     },
     {
       "client_id": "enterprise-mcp-client",

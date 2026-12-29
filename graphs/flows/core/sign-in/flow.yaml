@@ -274,7 +274,8 @@ context:
   # The checks of rules 3 to 5 run in a fixed order and each refuses on its own, so one variable says which of them a
   # round fails first, if any; the ladder's check is the last before the password is verified.
   gate:
-    values: [open, switchClosed, limited, requestRefused, botChallengeDue, lockedOut]
+    values:
+      [open, switchClosed, limited, requestRefused, botChallengeDue, lockedOut]
     initial: any
     say:
       open: >-
@@ -455,7 +456,14 @@ failures:
     store: [unavailable]
   checkingBreachList:
     from: breachList
-    lookup: [not_configured, list_not_loaded, lookup_blocked, lookup_failed, bad_response]
+    lookup:
+      [
+        not_configured,
+        list_not_loaded,
+        lookup_blocked,
+        lookup_failed,
+        bad_response,
+      ]
   confirmingMailbox:
     from: core.account-verification
     throttled: [sendCapped, lockedOut, throttled]
@@ -464,7 +472,14 @@ failures:
     store: [unavailable]
   checkingNewBreachList:
     from: breachList
-    lookup: [not_configured, list_not_loaded, lookup_blocked, lookup_failed, bad_response]
+    lookup:
+      [
+        not_configured,
+        list_not_loaded,
+        lookup_blocked,
+        lookup_failed,
+        bad_response,
+      ]
   writingPassword:
     from: passwordUpdates
     ended: [account_disabled, subject_mismatch]
@@ -1383,7 +1398,10 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:4265
     response:
       kind: continue
-      body: { next: "the first step of the realm's allowed methods, from rule 6; else a redirect" }
+      body:
+        {
+          next: "the first step of the realm's allowed methods, from rule 6; else a redirect",
+        }
 
   methodTurnedOff:
     type: final
@@ -1395,7 +1413,12 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:3684
     response:
       kind: refused
-      body: { reason: transaction_ended, transaction: null, cause: method_not_allowed }
+      body:
+        {
+          reason: transaction_ended,
+          transaction: null,
+          cause: method_not_allowed,
+        }
 
   secondFactorOwed:
     type: final
@@ -1432,7 +1455,12 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:4125
     response:
       kind: refused
-      body: { reason: transaction_ended, transaction: null, cause: subject_mismatch }
+      body:
+        {
+          reason: transaction_ended,
+          transaction: null,
+          cause: subject_mismatch,
+        }
 
   verificationThrottled:
     type: final

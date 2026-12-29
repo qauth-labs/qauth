@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { API_ORIGIN, createTestApp, INTERACTION_ID, json, TRACE_ID } from '../testing/render';
+import {
+  API_ORIGIN,
+  createTestApp,
+  INTERACTION_ID,
+  json,
+  TRACE_ID,
+} from '../testing/render';
 import { qauthCookieNames } from './cookies';
 import { createCeremonyHandler, MAX_REQUEST_BODY_BYTES } from './handler';
 
@@ -29,7 +35,9 @@ describe('a request that carries a QAuth cookie', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(response.headers.get('content-type')).toBe(
+      'text/html; charset=utf-8'
+    );
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
     expect(html).toContain('Sign-in is not available');
@@ -86,10 +94,9 @@ describe('qauthCookieNames', () => {
     expect(qauthCookieNames(undefined)).toEqual([]);
     expect(qauthCookieNames('')).toEqual([]);
     expect(qauthCookieNames('a=__Host-qauth_session')).toEqual([]);
-    expect(qauthCookieNames(' __Host-qauth_session=a ;b=c; __Host-qauth_flow=d')).toEqual([
-      '__Host-qauth_session',
-      '__Host-qauth_flow',
-    ]);
+    expect(
+      qauthCookieNames(' __Host-qauth_session=a ;b=c; __Host-qauth_flow=d')
+    ).toEqual(['__Host-qauth_session', '__Host-qauth_flow']);
   });
 });
 
@@ -125,7 +132,13 @@ describe('the request rules', () => {
 
   it('serves nothing outside /ui/', async () => {
     const app = createTestApp();
-    for (const path of ['/', '/ui', '/interaction/x', '/uix/interaction/x', '/assets/a.css']) {
+    for (const path of [
+      '/',
+      '/ui',
+      '/interaction/x',
+      '/uix/interaction/x',
+      '/assets/a.css',
+    ]) {
       expect((await app.fetch(path)).status, path).toBe(404);
     }
   });
@@ -139,11 +152,19 @@ describe('the request rules', () => {
   });
 
   it('hands /ui/assets/ to the asset server, and pages to the renderer', async () => {
-    const assets = vi.fn(() => new Response('body{}', { headers: { 'cache-control': 'x' } }));
+    const assets = vi.fn(
+      () => new Response('body{}', { headers: { 'cache-control': 'x' } })
+    );
     const render = vi.fn(() => new Response('<p>page</p>'));
-    const handler = createCeremonyHandler({ assets, render, log: () => undefined });
+    const handler = createCeremonyHandler({
+      assets,
+      render,
+      log: () => undefined,
+    });
 
-    const asset = await handler(new Request('https://realm.example/ui/assets/app-abcdefgh.css'));
+    const asset = await handler(
+      new Request('https://realm.example/ui/assets/app-abcdefgh.css')
+    );
     expect(asset.headers.get('cache-control')).toBe('x');
     expect(assets).toHaveBeenCalledOnce();
     expect(render).not.toHaveBeenCalled();
@@ -161,7 +182,9 @@ describe('the request rules', () => {
       log: (...line) => logged.push(line),
       newTraceId: () => TRACE_ID,
     });
-    const response = await handler(new Request(`https://realm.example${START_PAGE}?q=1`));
+    const response = await handler(
+      new Request(`https://realm.example${START_PAGE}?q=1`)
+    );
     expect(response.status).toBe(500);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.text()).toContain(TRACE_ID);
@@ -169,7 +192,11 @@ describe('the request rules', () => {
       [
         'error',
         'a page failed to render',
-        { traceId: TRACE_ID, route: '/ui/interaction/{id}', error: 'Error: the renderer failed' },
+        {
+          traceId: TRACE_ID,
+          route: '/ui/interaction/{id}',
+          error: 'Error: the renderer failed',
+        },
       ],
     ]);
   });
@@ -181,14 +208,18 @@ describe('the request rules', () => {
       render,
       log: () => undefined,
     });
-    const css = await handler(new Request('https://realm.example/ui/brand/1d4ed8-default.css'));
+    const css = await handler(
+      new Request('https://realm.example/ui/brand/1d4ed8-default.css')
+    );
     expect(css.status).toBe(200);
     expect(css.headers.get('content-type')).toBe('text/css; charset=utf-8');
     expect(css.headers.get('cache-control')).toBe('no-store');
     expect(await css.text()).toContain('--primary: #1d4ed8;');
 
     const head = await handler(
-      new Request('https://realm.example/ui/brand/1d4ed8-default.css', { method: 'HEAD' })
+      new Request('https://realm.example/ui/brand/1d4ed8-default.css', {
+        method: 'HEAD',
+      })
     );
     expect(head.status).toBe(200);
     expect(await head.text()).toBe('');
@@ -212,7 +243,15 @@ describe('the request rules', () => {
           headers: dest === undefined ? {} : { 'sec-fetch-dest': dest },
         })
       );
-    for (const dest of ['image', 'iframe', 'frame', 'empty', 'script', 'style', 'object']) {
+    for (const dest of [
+      'image',
+      'iframe',
+      'frame',
+      'empty',
+      'script',
+      'style',
+      'object',
+    ]) {
       const refused = await page(dest);
       expect(refused.status, dest).toBe(400);
       expect(refused.headers.get('cache-control')).toBe('no-store');
@@ -251,7 +290,9 @@ describe('the request rules', () => {
     for (const dest of ['iframe', undefined]) {
       const response = await frame(dest);
       expect(response.status, dest).toBe(200);
-      expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      expect(response.headers.get('content-type')).toBe(
+        'text/html; charset=utf-8'
+      );
       expect(response.headers.get('cache-control')).toBe('no-store');
       const html = await response.text();
       expect(html).toContain(
@@ -260,7 +301,9 @@ describe('the request rules', () => {
       expect(html).toContain('<div data-challenge-widget></div>');
       expect(html).toContain('<html lang="en">');
     }
-    expect(await (await frame('iframe', '/ui/challenge/', 'HEAD')).text()).toBe('');
+    expect(await (await frame('iframe', '/ui/challenge/', 'HEAD')).text()).toBe(
+      ''
+    );
     // A top-level navigation, an image, a fetch: not a frame.
     for (const dest of ['document', 'image', 'empty', 'script']) {
       expect((await frame(dest)).status, dest).toBe(400);
@@ -296,8 +339,14 @@ describe('the request rules', () => {
       render,
       log: () => undefined,
     });
-    for (const path of ['/ui/_serverFn', '/ui/_serverFn/', '/ui/_serverFn/abc']) {
-      const response = await handler(new Request(`https://realm.example${path}`));
+    for (const path of [
+      '/ui/_serverFn',
+      '/ui/_serverFn/',
+      '/ui/_serverFn/abc',
+    ]) {
+      const response = await handler(
+        new Request(`https://realm.example${path}`)
+      );
       expect(response.status, path).toBe(404);
       expect(response.headers.get('cache-control')).toBe('no-store');
     }
@@ -313,11 +362,14 @@ describe('the request rules', () => {
     });
     for (let i = 0; i < 3; i += 1) {
       const html = await (
-        await handler(new Request('https://realm.example/ui/assets/missing-abcdefgh.css'))
+        await handler(
+          new Request('https://realm.example/ui/assets/missing-abcdefgh.css')
+        )
       ).text();
-      const traceId = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/.exec(
-        html
-      )?.[0];
+      const traceId =
+        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/.exec(
+          html
+        )?.[0];
       expect(traceId).toBeDefined();
       seen.add(traceId ?? '');
     }

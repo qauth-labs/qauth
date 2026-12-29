@@ -44,9 +44,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { clientSecretsStub } from '../../../testing/client-secrets';
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
-  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
 });
 
 vi.mock('../../helpers/timing', () => ({
@@ -231,24 +235,27 @@ describe('real EdDSA signature verification — token-consuming endpoints', () =
     const other = await buildApp(realm.id);
     try {
       // Minted on the OTHER server (different key); THIS server must not trust it.
-      const foreignToken = await other.app.jwtUtils.signAccessToken(other.realm, {
-        sub: USER_ID,
-        clientId: CLIENT_ID,
-        email: 'user@example.com',
-        email_verified: true,
-        scope: 'openid',
-      });
+      const foreignToken = await other.app.jwtUtils.signAccessToken(
+        other.realm,
+        {
+          sub: USER_ID,
+          clientId: CLIENT_ID,
+          email: 'user@example.com',
+          email_verified: true,
+          scope: 'openid',
+        }
+      );
       // And one with no `kid`, which is tried only against the key a key
       // variable imported (#491): this server names none, so no key is tried.
       const forged = forgeKidlessToken({ sub: USER_ID, scope: 'openid' });
       // Each is refused on the key: the first names one the realm does not
       // publish, the second names none and no imported key is listed.
-      await expect(app.jwtUtils.verifyAccessToken(realm, foreignToken)).rejects.toThrow(
-        /no key of this realm verifies it/
-      );
-      await expect(app.jwtUtils.verifyAccessToken(realm, forged)).rejects.toThrow(
-        /no key of this realm verifies it/
-      );
+      await expect(
+        app.jwtUtils.verifyAccessToken(realm, foreignToken)
+      ).rejects.toThrow(/no key of this realm verifies it/);
+      await expect(
+        app.jwtUtils.verifyAccessToken(realm, forged)
+      ).rejects.toThrow(/no key of this realm verifies it/);
 
       for (const token of [foreignToken, forged]) {
         const res = await introspect(app, token);
@@ -271,12 +278,14 @@ describe('real EdDSA signature verification — token-consuming endpoints', () =
         clientId: CLIENT_ID,
         scope: 'openid',
       });
-      await expect(app.jwtUtils.verifyAccessToken(otherRealm, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyAccessToken(otherRealm, token)
+      ).resolves.toMatchObject({
         iss: OTHER_ISSUER,
       });
-      await expect(app.jwtUtils.verifyAccessToken(realm, token)).rejects.toThrow(
-        /no key of this realm verifies it/
-      );
+      await expect(
+        app.jwtUtils.verifyAccessToken(realm, token)
+      ).rejects.toThrow(/no key of this realm verifies it/);
 
       const res = await introspect(app, token);
       expect(res.statusCode).toBe(200);
@@ -319,7 +328,11 @@ describe('real EdDSA signature verification — token-consuming endpoints', () =
       const res = await introspect(app, token);
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ active: true, client_id: CLIENT_ID, iss: ISSUER });
+      expect(res.json()).toMatchObject({
+        active: true,
+        client_id: CLIENT_ID,
+        iss: ISSUER,
+      });
     } finally {
       await app.close();
     }
@@ -329,13 +342,16 @@ describe('real EdDSA signature verification — token-consuming endpoints', () =
     const { app, realm } = await buildApp();
     const other = await buildApp(realm.id);
     try {
-      const foreignToken = await other.app.jwtUtils.signAccessToken(other.realm, {
-        sub: USER_ID,
-        clientId: CLIENT_ID,
-        email: 'user@example.com',
-        email_verified: true,
-        scope: 'openid email',
-      });
+      const foreignToken = await other.app.jwtUtils.signAccessToken(
+        other.realm,
+        {
+          sub: USER_ID,
+          clientId: CLIENT_ID,
+          email: 'user@example.com',
+          email_verified: true,
+          scope: 'openid email',
+        }
+      );
       const forged = forgeKidlessToken({ sub: USER_ID, scope: 'openid email' });
 
       for (const token of [foreignToken, forged]) {
@@ -352,7 +368,9 @@ describe('real EdDSA signature verification — token-consuming endpoints', () =
         });
       }
       // The user lookup must never run when the signature is untrusted.
-      const usersRepo = app.repositories.users as unknown as { findById: ReturnType<typeof vi.fn> };
+      const usersRepo = app.repositories.users as unknown as {
+        findById: ReturnType<typeof vi.fn>;
+      };
       expect(usersRepo.findById).not.toHaveBeenCalled();
     } finally {
       await app.close();
@@ -378,8 +396,13 @@ describe('real EdDSA signature verification — token-consuming endpoints', () =
       });
 
       expect(res.statusCode).toBe(401);
-      expect(res.json()).toEqual({ error: 'invalid_token', error_description: expect.any(String) });
-      const usersRepo = app.repositories.users as unknown as { findById: ReturnType<typeof vi.fn> };
+      expect(res.json()).toEqual({
+        error: 'invalid_token',
+        error_description: expect.any(String),
+      });
+      const usersRepo = app.repositories.users as unknown as {
+        findById: ReturnType<typeof vi.fn>;
+      };
       expect(usersRepo.findById).not.toHaveBeenCalled();
     } finally {
       await app.close();
@@ -428,9 +451,14 @@ describe('real EdDSA signature verification — token-consuming endpoints', () =
       });
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ sub: USER_ID, email: 'user@example.com' });
+      expect(res.json()).toMatchObject({
+        sub: USER_ID,
+        email: 'user@example.com',
+      });
       // The subject is looked up in the request's realm (#489).
-      const usersRepo = app.repositories.users as unknown as { findById: ReturnType<typeof vi.fn> };
+      const usersRepo = app.repositories.users as unknown as {
+        findById: ReturnType<typeof vi.fn>;
+      };
       expect(usersRepo.findById).toHaveBeenCalledWith(realm.id, USER_ID);
     } finally {
       await app.close();
@@ -457,7 +485,9 @@ describe('real EdDSA signature verification — token-consuming endpoints', () =
       });
 
       expect(res.statusCode).toBe(401);
-      expect(res.headers['www-authenticate']).toContain('error="invalid_token"');
+      expect(res.headers['www-authenticate']).toContain(
+        'error="invalid_token"'
+      );
       expect(res.json()).toMatchObject({ error: 'invalid_token' });
       expect(res.json()).not.toHaveProperty('email');
     } finally {
@@ -482,7 +512,10 @@ describe('real EdDSA signature verification — token-consuming endpoints', () =
       });
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ sub: USER_ID, email: 'user@example.com' });
+      expect(res.json()).toMatchObject({
+        sub: USER_ID,
+        email: 'user@example.com',
+      });
     } finally {
       await app.close();
     }

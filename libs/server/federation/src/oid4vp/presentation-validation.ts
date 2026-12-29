@@ -36,11 +36,17 @@
  * both can refuse. See `validated-credential.ts`.
  */
 
-import type { CredentialFormatAdapterRegistry, PresentedCredential } from './credential-format';
+import type {
+  CredentialFormatAdapterRegistry,
+  PresentedCredential,
+} from './credential-format';
 import { resolveCredentialFormatAdapter } from './credential-format';
 import type { DcqlCredentialQuery, DcqlQuery } from './dcql';
 import { rejectPresentation } from './presentation-rejection';
-import type { PresentationValidationContext, ValidatedCredential } from './validated-credential';
+import type {
+  PresentationValidationContext,
+  ValidatedCredential,
+} from './validated-credential';
 
 /**
  * Validate every Presentation in a structurally-parsed `vp_token`.
@@ -110,7 +116,9 @@ export async function validatePresentations(
       );
     }
 
-    validated.push(await adapter.validatePresentation(presented, credentialQuery, context));
+    validated.push(
+      await adapter.validatePresentation(presented, credentialQuery, context)
+    );
   }
 
   return validated;

@@ -1,5 +1,9 @@
 import { noticesSwitchedOff } from '@qauth-labs/fastify-plugin-email';
-import { NOTICE_NAMES, type NoticeName, NOTICES } from '@qauth-labs/shared-account-contract';
+import {
+  NOTICE_NAMES,
+  type NoticeName,
+  NOTICES,
+} from '@qauth-labs/shared-account-contract';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -31,7 +35,9 @@ const noticePreferenceSchema = z.strictObject({
   mandatory: z.boolean().meta({
     description: 'Whether it always goes out: no setting switches it off.',
   }),
-  enabled: z.boolean().meta({ description: 'Whether the account receives it now.' }),
+  enabled: z
+    .boolean()
+    .meta({ description: 'Whether the account receives it now.' }),
 });
 
 /** The preferences, as the contract's `NotificationPreferences` states them. */
@@ -45,7 +51,9 @@ const notificationPreferencesSchema = z.strictObject({
     .meta({ description: 'Every notice the server sends, in a fixed order.' }),
 });
 
-export function registerAccountNotificationPreferenceRoutes(fastify: FastifyInstance): void {
+export function registerAccountNotificationPreferenceRoutes(
+  fastify: FastifyInstance
+): void {
   const read = accountOperation({
     operationId: 'account.notificationPreferences.get',
     operationClass: 'read',
@@ -70,7 +78,11 @@ export function registerAccountNotificationPreferenceRoutes(fastify: FastifyInst
     handler: async (request) => {
       const realm = requestRealm(request);
       const off = noticesSwitchedOff(accountPoliciesOf(fastify, realm).notices);
-      const address = await noticeAddressOf(fastify, realm.id, tokenUserIdOf(request));
+      const address = await noticeAddressOf(
+        fastify,
+        realm.id,
+        tokenUserIdOf(request)
+      );
       return {
         delivery: address === undefined ? 'security_log' : 'email',
         notices: NOTICE_NAMES.map((notice) => ({

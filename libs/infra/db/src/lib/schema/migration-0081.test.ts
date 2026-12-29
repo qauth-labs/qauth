@@ -45,9 +45,13 @@ describe('migration 0081 (the protected resources of a realm)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0080', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0080_users_delete_account');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0080_users_delete_account'
+    );
   });
 
   it('creates one new table and its realm foreign key, and touches no other table', () => {
@@ -65,9 +69,13 @@ describe('migration 0081 (the protected resources of a realm)', () => {
     expect(statements[0]).toContain(
       'CONSTRAINT "protected_resources_realm_resource" UNIQUE("realm_id","resource")'
     );
-    expect(statements[0]).toContain('CONSTRAINT "protected_resources_any_client_lists_none"');
+    expect(statements[0]).toContain(
+      'CONSTRAINT "protected_resources_any_client_lists_none"'
+    );
     // 0081's one key, the realm's; 0116 (#605) added the owner's, to users.
     const config = getTableConfig(protectedResources);
-    expect(config.foreignKeys.map((fk) => fk.reference().foreignTable)).toHaveLength(2);
+    expect(
+      config.foreignKeys.map((fk) => fk.reference().foreignTable)
+    ).toHaveLength(2);
   });
 });

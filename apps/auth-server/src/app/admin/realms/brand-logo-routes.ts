@@ -1,10 +1,16 @@
-import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  PreconditionFailedError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { rfc3339 } from '../../api-conventions/time';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { ContentTooLargeError } from '../../helpers/interaction-errors';
 import { requestClassification } from '../../plugins/admin-operations';
@@ -23,7 +29,10 @@ import {
   decodeLogoUpload,
   reencodeLogoAside,
 } from './brand-logo-image';
-import { BRAND_LOGO_OPERATION_IDS, NO_BRAND_LOGO_VERSION } from './brand-logo-operations';
+import {
+  BRAND_LOGO_OPERATION_IDS,
+  NO_BRAND_LOGO_VERSION,
+} from './brand-logo-operations';
 
 /**
  * THE BRAND LOGO ROUTES OF THE ADMIN API (#695), under
@@ -75,7 +84,8 @@ export const BRAND_LOGO_UPLOAD_BODY_LIMIT = MAX_UPLOAD_BASE64_LENGTH + 1024;
 const realmParams = z.object({ realmId: pathIdSchema });
 
 const schemeSchema = z.enum(['light', 'dark']).meta({
-  description: 'The colour scheme the logo is for, as the Interaction API’s Brand.logo names it.',
+  description:
+    'The colour scheme the logo is for, as the Interaction API’s Brand.logo names it.',
 });
 
 const logoParams = realmParams.extend({ scheme: schemeSchema });
@@ -98,7 +108,10 @@ export const brandLogoSchema = z
       .min(1)
       .max(BRAND_LOGO_MAX_DIMENSION)
       .meta({ description: 'Its height, in pixels.' }),
-    size: z.int().min(1).meta({ description: 'The stored image’s length, in bytes.' }),
+    size: z
+      .int()
+      .min(1)
+      .meta({ description: 'The stored image’s length, in bytes.' }),
     sha256: z
       .string()
       .regex(/^[0-9a-f]{64}$/)
@@ -110,8 +123,12 @@ export const brandLogoSchema = z
 /** The realm's logos, by scheme. */
 const brandLogosSchema = z
   .object({
-    light: brandLogoSchema.nullable().meta({ description: 'The logo for light mode, or null.' }),
-    dark: brandLogoSchema.nullable().meta({ description: 'The logo for dark mode, or null.' }),
+    light: brandLogoSchema
+      .nullable()
+      .meta({ description: 'The logo for light mode, or null.' }),
+    dark: brandLogoSchema
+      .nullable()
+      .meta({ description: 'The logo for dark mode, or null.' }),
   })
   .meta({ id: 'AdminBrandLogos' });
 
@@ -142,11 +159,10 @@ const logoIfMatchHeaders = z.looseObject({
 /** A logo's `ETag`: its SHA-256, quoted. */
 const etagOf = (sha256: string) => `"${sha256}"`;
 
-const emptyBody = z
-  .strictObject({})
-  .nullable()
-  .optional()
-  .meta({ id: 'AdminBrandLogoDeleteRequest', description: 'No body, or an empty object.' });
+const emptyBody = z.strictObject({}).nullable().optional().meta({
+  id: 'AdminBrandLogoDeleteRequest',
+  description: 'No body, or an empty object.',
+});
 
 /** The columns of a stored logo the API shows. */
 interface StoredLogo {
@@ -187,7 +203,8 @@ export function auditedLogo(logo: StoredLogo): Record<string, unknown> {
 /** A refusal of the image check as the admin API answers it. */
 export function logoRefusal(error: unknown): unknown {
   if (!(error instanceof PngImageError)) return error;
-  if (error.reason === 'too_large') return new ContentTooLargeError(error.message);
+  if (error.reason === 'too_large')
+    return new ContentTooLargeError(error.message);
   return new UnprocessableContentError(
     [{ pointer: '/image', message: error.message }],
     'The logo cannot be stored.'
@@ -207,21 +224,29 @@ async function reencodeUpload(request: FastifyRequest): Promise<void> {
   const { image } = request.body as z.infer<typeof uploadBodySchema>;
   try {
     const { id } = requestAdminCaller(request).targetRealm;
-    reencoded.set(request, await reencodeLogoAside(id, decodeLogoUpload(image)));
+    reencoded.set(
+      request,
+      await reencodeLogoAside(id, decodeLogoUpload(image))
+    );
   } catch (error) {
     throw logoRefusal(error);
   }
 }
 
 /** The brand logo operations, by their key in {@link BRAND_LOGO_OPERATION_IDS}. */
-type BrandLogoOperations = Record<keyof typeof BRAND_LOGO_OPERATION_IDS, AdminOperation>;
+type BrandLogoOperations = Record<
+  keyof typeof BRAND_LOGO_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The operations in the pipeline's registry, or `undefined` when it holds
  * none: a test registry built from fixture operations alone serves none of
  * these routes, and the server's own registry holds them all.
  */
-function brandLogoOperations(fastify: FastifyInstance): BrandLogoOperations | undefined {
+function brandLogoOperations(
+  fastify: FastifyInstance
+): BrandLogoOperations | undefined {
   const entries = Object.entries(BRAND_LOGO_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -230,7 +255,12 @@ function brandLogoOperations(fastify: FastifyInstance): BrandLogoOperations | un
   if (missing.length > 0) {
     throw new Error(
       `The admin operation registry holds only some brand logo operations; it lacks ${missing
-        .map(([key]) => BRAND_LOGO_OPERATION_IDS[key as keyof typeof BRAND_LOGO_OPERATION_IDS])
+        .map(
+          ([key]) =>
+            BRAND_LOGO_OPERATION_IDS[
+              key as keyof typeof BRAND_LOGO_OPERATION_IDS
+            ]
+        )
         .join(', ')}`
     );
   }
@@ -265,10 +295,11 @@ export async function brandLogoRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
-      const logos = await request.server.repositories.realmBrandLogos.listByRealm(
-        realmId,
-        adminTransaction(request)
-      );
+      const logos =
+        await request.server.repositories.realmBrandLogos.listByRealm(
+          realmId,
+          adminTransaction(request)
+        );
       const of = (scheme: 'light' | 'dark') => {
         const logo = logos.find((entry) => entry.scheme === scheme);
         return logo === undefined ? null : representation(logo);
@@ -331,7 +362,9 @@ export async function brandLogoRoutes(fastify: FastifyInstance): Promise<void> {
       const { scheme } = request.params;
       const logo = reencoded.get(request);
       if (logo === undefined) {
-        throw new Error('An upload is stored only once its preHandler re-encoded it');
+        throw new Error(
+          'An upload is stored only once its preHandler re-encoded it'
+        );
       }
       reencoded.delete(request);
       const tx = adminTransaction(request);
@@ -340,14 +373,18 @@ export async function brandLogoRoutes(fastify: FastifyInstance): Promise<void> {
       // conditional on it, so a logo stored in between is 412. `*` asks for
       // no particular logo: the upload replaces whatever is stored then.
       const { stateVersion } = requestClassification(request);
-      if (stateVersion === null) throw new Error('An upload is classified against its logo');
+      if (stateVersion === null)
+        throw new Error('An upload is classified against its logo');
       const anyLogo = request.headers['if-match']?.trim() === '*';
-      const expectedSha256 = stateVersion === NO_BRAND_LOGO_VERSION ? null : stateVersion;
+      const expectedSha256 =
+        stateVersion === NO_BRAND_LOGO_VERSION ? null : stateVersion;
       const before = (await repository.listByRealm(realmId, tx)).find(
         (entry) => entry.scheme === scheme
       );
       if (!anyLogo && (before?.sha256 ?? null) !== expectedSha256) {
-        throw new PreconditionFailedError({ operation: BRAND_LOGO_OPERATION_IDS.put });
+        throw new PreconditionFailedError({
+          operation: BRAND_LOGO_OPERATION_IDS.put,
+        });
       }
       const stored = await repository.put(
         {
@@ -363,7 +400,9 @@ export async function brandLogoRoutes(fastify: FastifyInstance): Promise<void> {
         tx
       );
       if (stored === undefined) {
-        throw new PreconditionFailedError({ operation: BRAND_LOGO_OPERATION_IDS.put });
+        throw new PreconditionFailedError({
+          operation: BRAND_LOGO_OPERATION_IDS.put,
+        });
       }
       recordAdminChange(request, {
         change: {
@@ -390,7 +429,9 @@ export async function brandLogoRoutes(fastify: FastifyInstance): Promise<void> {
         'x-qauth-errors': [400, 401, 403, 404],
         params: logoParams,
         body: emptyBody,
-        response: { 204: z.null().meta({ description: 'The logo is deleted.' }) },
+        response: {
+          204: z.null().meta({ description: 'The logo is deleted.' }),
+        },
       },
     },
     async (request, reply) => {

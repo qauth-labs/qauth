@@ -55,7 +55,11 @@ export type FakePolicyDiff =
       /** Apply the patch. */
       apply(): void;
     }
-  | { readonly kind: 'refused'; readonly status: number; readonly code: string };
+  | {
+      readonly kind: 'refused';
+      readonly status: number;
+      readonly code: string;
+    };
 
 export interface FakeRealmPolicies {
   /** The realm's policies as the admin API represents them: every setting, each secret as `<name>Set`. */
@@ -85,7 +89,9 @@ const BY_PATH: ReadonlyMap<string, FakeSetting> = new Map(
 const GROUPS: ReadonlySet<string> = new Set(
   SETTINGS.flatMap((setting) => {
     const segments = setting.path.split('.');
-    return segments.slice(1).map((_, index) => segments.slice(0, index + 1).join('.'));
+    return segments
+      .slice(1)
+      .map((_, index) => segments.slice(0, index + 1).join('.'));
   })
 );
 
@@ -99,7 +105,11 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 function canonical(value: unknown): string {
   return JSON.stringify(value ?? null, (_key, member: unknown) =>
     isPlainObject(member)
-      ? Object.fromEntries(Object.entries(member).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      ? Object.fromEntries(
+          Object.entries(member).sort(([a], [b]) =>
+            a < b ? -1 : a > b ? 1 : 0
+          )
+        )
       : member
   );
 }
@@ -119,22 +129,35 @@ const isSubsetOf = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
  * API's `compareDirection` places it: fail closed, so a change it cannot place (a number to or
  * from `null`, a value of the wrong type) loosens.
  */
-function directionOf(setting: FakeSetting, before: unknown, after: unknown): FakeChangeDirection {
+function directionOf(
+  setting: FakeSetting,
+  before: unknown,
+  after: unknown
+): FakeChangeDirection {
   switch (setting.direction) {
     case 'opaque':
       return 'neutral';
     case 'lower-is-stricter':
     case 'higher-is-stricter': {
-      if (!isNumber(before) || !isNumber(after) || before === after) return 'loosening';
+      if (!isNumber(before) || !isNumber(after) || before === after)
+        return 'loosening';
       const lower = after < before;
-      return lower === (setting.direction === 'lower-is-stricter') ? 'tightening' : 'loosening';
+      return lower === (setting.direction === 'lower-is-stricter')
+        ? 'tightening'
+        : 'loosening';
     }
     case 'true-is-stricter':
     case 'false-is-stricter': {
-      if (typeof before !== 'boolean' || typeof after !== 'boolean' || before === after) {
+      if (
+        typeof before !== 'boolean' ||
+        typeof after !== 'boolean' ||
+        before === after
+      ) {
         return 'loosening';
       }
-      return after === (setting.direction === 'true-is-stricter') ? 'tightening' : 'loosening';
+      return after === (setting.direction === 'true-is-stricter')
+        ? 'tightening'
+        : 'loosening';
     }
     case 'ordered': {
       const order = setting.order ?? [];
@@ -149,7 +172,9 @@ function directionOf(setting: FakeSetting, before: unknown, after: unknown): Fak
       const b = entriesOf(after);
       if (a === undefined || b === undefined) return 'loosening';
       const tightens =
-        setting.direction === 'subset-is-stricter' ? isSubsetOf(b, a) : isSubsetOf(a, b);
+        setting.direction === 'subset-is-stricter'
+          ? isSubsetOf(b, a)
+          : isSubsetOf(a, b);
       return tightens ? 'tightening' : 'loosening';
     }
     default:
@@ -158,7 +183,10 @@ function directionOf(setting: FakeSetting, before: unknown, after: unknown): Fak
 }
 
 /** The class of one change, as the admin API's `changeClassOf` gives it. */
-function classOf(setting: FakeSetting, direction: FakeChangeDirection): 'write' | 'security' {
+function classOf(
+  setting: FakeSetting,
+  direction: FakeChangeDirection
+): 'write' | 'security' {
   if (setting.securityWhen === 'never') return 'write';
   if (setting.securityWhen === 'loosening')
     return direction === 'tightening' ? 'write' : 'security';
@@ -174,7 +202,11 @@ function valueAt(document: unknown, path: string): unknown {
   return node;
 }
 
-function setAt(document: Record<string, unknown>, path: string, value: unknown): void {
+function setAt(
+  document: Record<string, unknown>,
+  path: string,
+  value: unknown
+): void {
   const segments = path.split('.');
   let node = document;
   for (const segment of segments.slice(0, -1)) {
@@ -187,7 +219,9 @@ function setAt(document: Record<string, unknown>, path: string, value: unknown):
 /** RFC 7396 JSON Merge Patch of `target` with `patch`: a copy. */
 function mergePatch(target: unknown, patch: unknown): unknown {
   if (!isPlainObject(patch)) return structuredClone(patch);
-  const result: Record<string, unknown> = isPlainObject(target) ? structuredClone(target) : {};
+  const result: Record<string, unknown> = isPlainObject(target)
+    ? structuredClone(target)
+    : {};
   for (const [name, value] of Object.entries(patch)) {
     if (value === null) delete result[name];
     else result[name] = mergePatch(result[name], value);
@@ -199,13 +233,17 @@ function mergePatch(target: unknown, patch: unknown): unknown {
 function defaults(): Record<string, unknown> {
   const document: Record<string, unknown> = {};
   for (const setting of SETTINGS) {
-    if (!setting.secret) setAt(document, setting.path, structuredClone(setting.default));
+    if (!setting.secret)
+      setAt(document, setting.path, structuredClone(setting.default));
   }
   return document;
 }
 
 /** A member of the patch outside the realm policies' groups and settings; `undefined` when none. */
-function unknownMember(patch: Record<string, unknown>, prefix = ''): string | undefined {
+function unknownMember(
+  patch: Record<string, unknown>,
+  prefix = ''
+): string | undefined {
   for (const [name, value] of Object.entries(patch)) {
     const path = prefix === '' ? name : `${prefix}.${name}`;
     if (name === '__proto__') return path;
@@ -228,14 +266,27 @@ function contrast(a: string, b: string): number {
   const luminance = (hex: string) =>
     [1, 3, 5]
       .map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255)
-      .map((channel) => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4))
-      .reduce((sum, channel, index) => sum + channel * ([0.2126, 0.7152, 0.0722][index] ?? 0), 0);
+      .map((channel) =>
+        channel <= 0.04045
+          ? channel / 12.92
+          : ((channel + 0.055) / 1.055) ** 2.4
+      )
+      .reduce(
+        (sum, channel, index) =>
+          sum + channel * ([0.2126, 0.7152, 0.0722][index] ?? 0),
+        0
+      );
   const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
 }
 
 /** The sign-in methods a realm may allow. */
-const SIGN_IN_METHODS: ReadonlySet<string> = new Set(['password', 'passkey', 'wallet', 'upstream']);
+const SIGN_IN_METHODS: ReadonlySet<string> = new Set([
+  'password',
+  'passkey',
+  'wallet',
+  'upstream',
+]);
 
 /** A CIMD domain entry, in lower case: a host of two labels or more, or `*.` and one. */
 const DOMAIN =
@@ -286,15 +337,30 @@ const SERVER_SET_CLAIMS: ReadonlySet<string> = new Set(
  * pair and its contrast, an https footer link, an override's key. `known` names the security
  * operations the two-admin set may hold.
  */
-function valid(document: Record<string, unknown>, known: ReadonlySet<string>): boolean {
+function valid(
+  document: Record<string, unknown>,
+  known: ReadonlySet<string>
+): boolean {
   const mandatory = valueAt(document, 'admin.twoAdminMandatoryOperations');
-  if (!Array.isArray(mandatory) || !mandatory.every((entry) => known.has(entry as string))) {
+  if (
+    !Array.isArray(mandatory) ||
+    !mandatory.every((entry) => known.has(entry as string))
+  ) {
     return false;
   }
-  const integer = (path: string, min: number, max: number, nullable = false) => {
+  const integer = (
+    path: string,
+    min: number,
+    max: number,
+    nullable = false
+  ) => {
     const value = valueAt(document, path);
     if (nullable && value === null) return true;
-    return Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+    return (
+      Number.isInteger(value) &&
+      (value as number) >= min &&
+      (value as number) <= max
+    );
   };
   const bounds: [string, number, number, boolean?][] = [
     ['tokens.accessTokenLifespanSeconds', 1, 86_400],
@@ -314,7 +380,11 @@ function valid(document: Record<string, unknown>, known: ReadonlySet<string>): b
     ['botChallenge.difficulty', 1, 32],
     ['signIn.stepUp.freshSignInSeconds', 60, 3_600],
   ];
-  if (!bounds.every(([path, min, max, nullable]) => integer(path, min, max, nullable))) {
+  if (
+    !bounds.every(([path, min, max, nullable]) =>
+      integer(path, min, max, nullable)
+    )
+  ) {
     return false;
   }
   const methods = valueAt(document, 'signIn.methods');
@@ -326,26 +396,44 @@ function valid(document: Record<string, unknown>, known: ReadonlySet<string>): b
   ) {
     return false;
   }
-  for (const path of ['registration.cimd.trustedDomains', 'registration.cimd.deniedDomains']) {
+  for (const path of [
+    'registration.cimd.trustedDomains',
+    'registration.cimd.deniedDomains',
+  ]) {
     const domains = valueAt(document, path);
     if (!Array.isArray(domains) || domains.length > 100) return false;
-    if (!domains.every((entry) => typeof entry === 'string' && DOMAIN.test(entry))) return false;
+    if (
+      !domains.every((entry) => typeof entry === 'string' && DOMAIN.test(entry))
+    )
+      return false;
   }
-  const scopes = valueAt(document, 'registration.dynamicRegistrationAllowedScopes');
+  const scopes = valueAt(
+    document,
+    'registration.dynamicRegistrationAllowedScopes'
+  );
   if (!Array.isArray(scopes) || scopes.length > 100) return false;
-  if (!scopes.every((entry) => typeof entry === 'string' && OPEN_SCOPE.test(entry))) return false;
+  if (
+    !scopes.every(
+      (entry) => typeof entry === 'string' && OPEN_SCOPE.test(entry)
+    )
+  )
+    return false;
   for (const mode of ['light', 'dark']) {
     const pair = valueAt(document, `brand.colors.${mode}`);
     if (pair === null) continue;
     if (!isPlainObject(pair) || Object.keys(pair).length !== 2) return false;
     const { primary, background } = pair;
     if (typeof primary !== 'string' || !BRAND_COLOR.test(primary)) return false;
-    if (typeof background !== 'string' || !BRAND_COLOR.test(background)) return false;
+    if (typeof background !== 'string' || !BRAND_COLOR.test(background))
+      return false;
     if (contrast(primary, background) < 4.5) return false;
   }
   for (const link of ['terms', 'privacy', 'help']) {
     const value = valueAt(document, `brand.links.${link}`);
-    if (value !== null && (typeof value !== 'string' || !value.startsWith('https://'))) {
+    if (
+      value !== null &&
+      (typeof value !== 'string' || !value.startsWith('https://'))
+    ) {
       return false;
     }
   }
@@ -354,7 +442,8 @@ function valid(document: Record<string, unknown>, known: ReadonlySet<string>): b
   for (const messages of Object.values(overrides)) {
     if (!isPlainObject(messages)) return false;
     for (const [key, text] of Object.entries(messages)) {
-      if (!OVERRIDE_KEY.test(key) || typeof text !== 'string' || text === '') return false;
+      if (!OVERRIDE_KEY.test(key) || typeof text !== 'string' || text === '')
+        return false;
     }
   }
   // #697: the profile schema's fields, each with a name of its own that no server-set claim takes.
@@ -364,8 +453,10 @@ function valid(document: Record<string, unknown>, known: ReadonlySet<string>): b
   for (const field of fields) {
     if (!isPlainObject(field)) return false;
     const { name, editor } = field;
-    if (typeof name !== 'string' || !PROFILE_FIELD_NAME.test(name)) return false;
-    if (SERVER_SET_CLAIMS.has(name.toLowerCase().replaceAll('_', ''))) return false;
+    if (typeof name !== 'string' || !PROFILE_FIELD_NAME.test(name))
+      return false;
+    if (SERVER_SET_CLAIMS.has(name.toLowerCase().replaceAll('_', '')))
+      return false;
     if (names.has(name.toLowerCase())) return false;
     names.add(name.toLowerCase());
     if (editor !== 'user' && editor !== 'admin') return false;
@@ -380,7 +471,9 @@ export interface FakeRealmPoliciesOptions {
 }
 
 /** Every realm's policies at their defaults, until a realm's seed or a patch changes them. */
-export function createFakeRealmPolicies(options: FakeRealmPoliciesOptions): FakeRealmPolicies {
+export function createFakeRealmPolicies(
+  options: FakeRealmPoliciesOptions
+): FakeRealmPolicies {
   const documents = new Map<string, Record<string, unknown>>(
     options.realmIds.map((realmId) => [realmId, defaults()])
   );
@@ -412,13 +505,15 @@ export function createFakeRealmPolicies(options: FakeRealmPoliciesOptions): Fake
     const document = structuredClone(documentOf(realmId));
     const set = secretsOf(realmId);
     for (const setting of SETTINGS) {
-      if (setting.secret) setAt(document, `${setting.path}Set`, set.has(setting.path));
+      if (setting.secret)
+        setAt(document, `${setting.path}Set`, set.has(setting.path));
     }
     return document;
   }
 
   function diff(realmId: string, patch: unknown): FakePolicyDiff {
-    if (!isPlainObject(patch)) return { kind: 'refused', status: 400, code: 'invalid_request' };
+    if (!isPlainObject(patch))
+      return { kind: 'refused', status: 400, code: 'invalid_request' };
     if (unknownMember(patch) !== undefined) {
       return { kind: 'refused', status: 422, code: 'invalid_policy' };
     }
@@ -430,7 +525,9 @@ export function createFakeRealmPolicies(options: FakeRealmPoliciesOptions): Fake
       const value = valueAt(rest, setting.path);
       if (value === undefined) continue;
       if (value !== null) {
-        const opens = isPlainObject(value) ? sealed.get(String(value['sealed'])) : undefined;
+        const opens = isPlainObject(value)
+          ? sealed.get(String(value['sealed']))
+          : undefined;
         const member = `/${setting.path.replaceAll('.', '/')}`;
         if (opens !== `${realmId} ${POLICY_UPDATE} ${member}`) {
           return { kind: 'refused', status: 422, code: 'invalid_sealed_value' };
@@ -439,7 +536,8 @@ export function createFakeRealmPolicies(options: FakeRealmPoliciesOptions): Fake
       secretsAfter.set(setting.path, value !== null);
       const segments = setting.path.split('.');
       const parent = valueAt(rest, segments.slice(0, -1).join('.'));
-      if (isPlainObject(parent)) delete parent[segments[segments.length - 1] as string];
+      if (isPlainObject(parent))
+        delete parent[segments[segments.length - 1] as string];
     }
     const before = documentOf(realmId);
     const after = mergePatch(before, rest) as Record<string, unknown>;
@@ -449,7 +547,8 @@ export function createFakeRealmPolicies(options: FakeRealmPoliciesOptions): Fake
         setAt(after, setting.path, structuredClone(setting.default));
       }
     }
-    if (!valid(after, known)) return { kind: 'refused', status: 422, code: 'invalid_policy' };
+    if (!valid(after, known))
+      return { kind: 'refused', status: 422, code: 'invalid_policy' };
     const setBefore = secretsOf(realmId);
     const changes: FakePolicyChange[] = [];
     for (const setting of SETTINGS) {
@@ -493,7 +592,9 @@ export function createFakeRealmPolicies(options: FakeRealmPoliciesOptions): Fake
     return {
       kind: 'diff',
       changes,
-      class: changes.some((change) => change.class === 'security') ? 'security' : 'write',
+      class: changes.some((change) => change.class === 'security')
+        ? 'security'
+        : 'write',
       apply() {
         documents.set(realmId, after);
         for (const [path, set] of secretsAfter) {
@@ -506,8 +607,10 @@ export function createFakeRealmPolicies(options: FakeRealmPoliciesOptions): Fake
 
   return {
     representation,
-    valueOf: (realmId, path) => structuredClone(valueAt(documentOf(realmId), path)),
-    seed: (realmId, path, value) => setAt(documentOf(realmId), path, structuredClone(value)),
+    valueOf: (realmId, path) =>
+      structuredClone(valueAt(documentOf(realmId), path)),
+    seed: (realmId, path, value) =>
+      setAt(documentOf(realmId), path, structuredClone(value)),
     diff,
     seal(realmId, operation, member) {
       const value = `v1.fake-sealed-${crypto.randomUUID()}`;

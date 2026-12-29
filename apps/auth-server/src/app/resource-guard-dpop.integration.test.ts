@@ -9,7 +9,13 @@ import Fastify, {
   type FastifyRequest,
   type preHandlerHookHandler,
 } from 'fastify';
-import { calculateJwkThumbprint, CompactSign, exportJWK, generateKeyPair, type JWK } from 'jose';
+import {
+  calculateJwkThumbprint,
+  CompactSign,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+} from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -78,9 +84,15 @@ interface DpopKey {
 }
 
 async function dpopKey(): Promise<DpopKey> {
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
   const jwk = await exportJWK(publicKey);
-  return { privateKey, jwk, thumbprint: await calculateJwkThumbprint(jwk, 'sha256') };
+  return {
+    privateKey,
+    jwk,
+    thumbprint: await calculateJwkThumbprint(jwk, 'sha256'),
+  };
 }
 
 /** A fresh DPoP proof for one request to `url` (RFC 9449 §4.2), with `ath` when a token rides along. */
@@ -117,7 +129,10 @@ describe('resource-guard accepts a real DPoP-bound token (#667)', () => {
     infra = await startE2eInfrastructure();
     jwt = await generateJwtPem();
     plugin = await loadResourceGuardPlugin();
-    booted = await bootAuthServer({ ...baseEnvironment(infra, jwt), DPOP_ENABLED: 'true' });
+    booted = await bootAuthServer({
+      ...baseEnvironment(infra, jwt),
+      DPOP_ENABLED: 'true',
+    });
     await resetE2eState(booted.app);
     await seedClients(booted.app);
   }, 240_000);
@@ -143,7 +158,8 @@ describe('resource-guard accepts a real DPoP-bound token (#667)', () => {
     await server.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: MACHINE_ID,
-      clientSecretHash: await server.passwordHasher.hashPassword(MACHINE_SECRET),
+      clientSecretHash:
+        await server.passwordHasher.hashPassword(MACHINE_SECRET),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'Guard DPoP test machine',
       redirectUris: [],
@@ -172,7 +188,10 @@ describe('resource-guard accepts a real DPoP-bound token (#667)', () => {
     const response = await app().inject({
       method: 'POST',
       url: '/oauth/token',
-      headers: { ...FORM, dpop: await proof(key, 'POST', `${ISSUER}/oauth/token`) },
+      headers: {
+        ...FORM,
+        dpop: await proof(key, 'POST', `${ISSUER}/oauth/token`),
+      },
       payload: new URLSearchParams({
         grant_type: 'client_credentials',
         client_id: MACHINE_ID,
@@ -190,10 +209,15 @@ describe('resource-guard accepts a real DPoP-bound token (#667)', () => {
   function fetchThrough(server: FastifyInstance) {
     return async (
       input: string | URL,
-      init?: { method?: string; headers?: Record<string, string>; body?: string }
+      init?: {
+        method?: string;
+        headers?: Record<string, string>;
+        body?: string;
+      }
     ) => {
       const url = new URL(String(input));
-      if (url.origin !== ISSUER) throw new Error(`the guard fetched ${url.href}`);
+      if (url.origin !== ISSUER)
+        throw new Error(`the guard fetched ${url.href}`);
       const response = await server.inject({
         method: init?.method === 'POST' ? 'POST' : 'GET',
         url: `${url.pathname}${url.search}`,
@@ -210,7 +234,9 @@ describe('resource-guard accepts a real DPoP-bound token (#667)', () => {
   }
 
   /** A resource server: one route behind the guard, which answers with the token's `cnf.jkt`. */
-  async function resourceServer(options: Record<string, unknown>): Promise<FastifyInstance> {
+  async function resourceServer(
+    options: Record<string, unknown>
+  ): Promise<FastifyInstance> {
     const rs = Fastify();
     await rs.register(plugin.resourceGuardPlugin, {
       resource: RESOURCE,
@@ -222,10 +248,13 @@ describe('resource-guard accepts a real DPoP-bound token (#667)', () => {
     });
     // The plugin's decorators, typed here: its type augmentation of Fastify
     // comes with a static import, which this suite does not make.
-    const { requireBearer } = rs as unknown as { requireBearer: preHandlerHookHandler };
+    const { requireBearer } = rs as unknown as {
+      requireBearer: preHandlerHookHandler;
+    };
     rs.get('/notes', { preHandler: requireBearer }, async (request) => ({
-      jkt: (request as FastifyRequest & { tokenClaims?: { cnf?: { jkt: string } } }).tokenClaims
-        ?.cnf?.jkt,
+      jkt: (
+        request as FastifyRequest & { tokenClaims?: { cnf?: { jkt: string } } }
+      ).tokenClaims?.cnf?.jkt,
     }));
     await rs.ready();
     return rs;
@@ -284,7 +313,9 @@ describe('resource-guard accepts a real DPoP-bound token (#667)', () => {
         error: 'invalid_dpop_proof',
         error_description: 'Invalid DPoP proof',
       });
-      expect(otherKey.headers['www-authenticate']).toContain('DPoP error="invalid_dpop_proof"');
+      expect(otherKey.headers['www-authenticate']).toContain(
+        'DPoP error="invalid_dpop_proof"'
+      );
     } finally {
       await rs.close();
     }

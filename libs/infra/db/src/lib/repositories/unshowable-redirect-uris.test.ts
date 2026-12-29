@@ -14,7 +14,11 @@ import {
  * scripts' integration suite.
  */
 
-function row(id: string, redirectUris: unknown, extra: Partial<RedirectUriScanRow> = {}) {
+function row(
+  id: string,
+  redirectUris: unknown,
+  extra: Partial<RedirectUriScanRow> = {}
+) {
   return {
     id,
     realmId: 'r1',
@@ -32,7 +36,9 @@ function row(id: string, redirectUris: unknown, extra: Partial<RedirectUriScanRo
 function pages(rows: RedirectUriScanRow[]) {
   const sorted = [...rows].sort((a, b) => (a.id < b.id ? -1 : 1));
   return vi.fn(async (after: string | undefined, limit: number) =>
-    sorted.filter((candidate) => after === undefined || candidate.id > after).slice(0, limit)
+    sorted
+      .filter((candidate) => after === undefined || candidate.id > after)
+      .slice(0, limit)
   );
 }
 
@@ -66,7 +72,10 @@ describe('unshowableRedirectUris (#914)', () => {
         'https://my_app.example.com/cb?iss=x',
       ])
     ).toEqual([
-      { uri: 'https://app.example.com/cb?code=1', reason: 'response_parameter' },
+      {
+        uri: 'https://app.example.com/cb?code=1',
+        reason: 'response_parameter',
+      },
       { uri: 'http://127.0.0.1:4000/cb?state=a', reason: 'response_parameter' },
       { uri: 'com.example.app:/cb?error=e', reason: 'response_parameter' },
       { uri: 'https://my_app.example.com/cb?iss=x', reason: 'host' },
@@ -74,16 +83,26 @@ describe('unshowableRedirectUris (#914)', () => {
   });
 
   it('reads nothing from a stored value that is not a list of strings', () => {
-    expect(unshowableRedirectUris({ uri: 'https://my_app.example.com/cb' })).toEqual([]);
+    expect(
+      unshowableRedirectUris({ uri: 'https://my_app.example.com/cb' })
+    ).toEqual([]);
     expect(unshowableRedirectUris(null)).toEqual([]);
-    expect(unshowableRedirectUris([42, 'https://ok.example.com/cb'])).toEqual([]);
+    expect(unshowableRedirectUris([42, 'https://ok.example.com/cb'])).toEqual(
+      []
+    );
   });
 });
 
 describe('redirectUriSource (#914)', () => {
   it('says who can change the redirect URIs, the CIMD mark first', () => {
-    const base = { metadata: null, provisionedByOperator: false, developerId: null };
-    expect(redirectUriSource({ ...base, metadata: { registrationType: 'cimd' } })).toBe('cimd');
+    const base = {
+      metadata: null,
+      provisionedByOperator: false,
+      developerId: null,
+    };
+    expect(
+      redirectUriSource({ ...base, metadata: { registrationType: 'cimd' } })
+    ).toBe('cimd');
     expect(
       redirectUriSource({
         ...base,
@@ -91,11 +110,13 @@ describe('redirectUriSource (#914)', () => {
         provisionedByOperator: true,
       })
     ).toBe('cimd');
-    expect(redirectUriSource({ ...base, provisionedByOperator: true })).toBe('operator');
-    expect(redirectUriSource({ ...base, developerId: 'u1' })).toBe('developer');
-    expect(redirectUriSource({ ...base, metadata: { registrationType: 'dynamic' } })).toBe(
-      'dynamic'
+    expect(redirectUriSource({ ...base, provisionedByOperator: true })).toBe(
+      'operator'
     );
+    expect(redirectUriSource({ ...base, developerId: 'u1' })).toBe('developer');
+    expect(
+      redirectUriSource({ ...base, metadata: { registrationType: 'dynamic' } })
+    ).toBe('dynamic');
     expect(redirectUriSource(base)).toBe('other');
   });
 });
@@ -133,7 +154,9 @@ describe('scanUnshowableRedirectUris (#914)', () => {
           realmName: 'acme',
           clientId: 'alpha',
           source: 'operator',
-          redirectUris: [{ uri: 'https://under_score.example/cb', reason: 'host' }],
+          redirectUris: [
+            { uri: 'https://under_score.example/cb', reason: 'host' },
+          ],
         },
         {
           id: '02',
@@ -141,7 +164,9 @@ describe('scanUnshowableRedirectUris (#914)', () => {
           realmName: 'acme',
           clientId: 'zeta',
           source: 'developer',
-          redirectUris: [{ uri: 'https://bad_host.example.com/cb', reason: 'host' }],
+          redirectUris: [
+            { uri: 'https://bad_host.example.com/cb', reason: 'host' },
+          ],
         },
         {
           id: '03',
@@ -149,7 +174,9 @@ describe('scanUnshowableRedirectUris (#914)', () => {
           realmName: 'master',
           clientId: 'beta',
           source: 'dynamic',
-          redirectUris: [{ uri: 'https://[2001:db8::2]/cb', reason: 'ip_literal' }],
+          redirectUris: [
+            { uri: 'https://[2001:db8::2]/cb', reason: 'ip_literal' },
+          ],
         },
       ],
       scanned: 5,
@@ -188,13 +215,21 @@ describe('scanUnshowableRedirectUris (#914)', () => {
 
     expect(scan.complete).toBe(false);
     expect(scan.scanned).toBe(4);
-    expect(scan.clients.map((client) => client.clientId)).toEqual(['client-01']);
+    expect(scan.clients.map((client) => client.clientId)).toEqual([
+      'client-01',
+    ]);
     expect(page).toHaveBeenCalledTimes(2);
   });
 
   it('reads nothing once the deadline has passed', async () => {
-    const page = vi.fn(async () => [row('01', ['https://bad_host.example/cb'])]);
-    const scan = await scanUnshowableRedirectUris({ page, deadline: 5, now: () => 5 });
+    const page = vi.fn(async () => [
+      row('01', ['https://bad_host.example/cb']),
+    ]);
+    const scan = await scanUnshowableRedirectUris({
+      page,
+      deadline: 5,
+      now: () => 5,
+    });
     expect(scan).toEqual({ clients: [], scanned: 0, complete: false });
     expect(page).not.toHaveBeenCalled();
   });

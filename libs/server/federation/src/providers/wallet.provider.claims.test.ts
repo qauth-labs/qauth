@@ -46,15 +46,37 @@ describe('extractWalletAttributes (#235)', () => {
     });
 
     expect(extractWalletAttributes(credential)).toEqual([
-      { source: 'wallet', attrKey: 'given_name', attrValue: 'Alice', verified: true },
-      { source: 'wallet', attrKey: 'family_name', attrValue: 'Doe', verified: true },
-      { source: 'wallet', attrKey: 'birthdate', attrValue: '1990-01-01', verified: true },
-      { source: 'wallet', attrKey: 'nationality', attrValue: 'DE', verified: true },
+      {
+        source: 'wallet',
+        attrKey: 'given_name',
+        attrValue: 'Alice',
+        verified: true,
+      },
+      {
+        source: 'wallet',
+        attrKey: 'family_name',
+        attrValue: 'Doe',
+        verified: true,
+      },
+      {
+        source: 'wallet',
+        attrKey: 'birthdate',
+        attrValue: '1990-01-01',
+        verified: true,
+      },
+      {
+        source: 'wallet',
+        attrKey: 'nationality',
+        attrValue: 'DE',
+        verified: true,
+      },
     ]);
   });
 
   it("stamps source='wallet' — the top of ADR-002's trust order", async () => {
-    const credential = await validatedFixtureCredential({ claims: { given_name: 'Alice' } });
+    const credential = await validatedFixtureCredential({
+      claims: { given_name: 'Alice' },
+    });
 
     for (const attribute of extractWalletAttributes(credential)) {
       expect(attribute.source).toBe(WALLET_SOURCE);
@@ -63,12 +85,26 @@ describe('extractWalletAttributes (#235)', () => {
 
   it('marks rows verified because the ISSUER signed them and #236 accepted the issuer', async () => {
     const credential = await validatedFixtureCredential({
-      claims: { email: 'alice@example.com', email_verified: true, given_name: 'Alice' },
+      claims: {
+        email: 'alice@example.com',
+        email_verified: true,
+        given_name: 'Alice',
+      },
     });
 
     expect(extractWalletAttributes(credential)).toEqual([
-      { source: 'wallet', attrKey: EMAIL_ATTR_KEY, attrValue: 'alice@example.com', verified: true },
-      { source: 'wallet', attrKey: 'given_name', attrValue: 'Alice', verified: true },
+      {
+        source: 'wallet',
+        attrKey: EMAIL_ATTR_KEY,
+        attrValue: 'alice@example.com',
+        verified: true,
+      },
+      {
+        source: 'wallet',
+        attrKey: 'given_name',
+        attrValue: 'Alice',
+        verified: true,
+      },
     ]);
   });
 
@@ -77,7 +113,11 @@ describe('extractWalletAttributes (#235)', () => {
   // resolveEmailClaims would emit email_verified: true downstream.
   it('writes the email row UNVERIFIED when the issuer itself signed email_verified: false', async () => {
     const credential = await validatedFixtureCredential({
-      claims: { email: 'alice@example.com', email_verified: false, given_name: 'Alice' },
+      claims: {
+        email: 'alice@example.com',
+        email_verified: false,
+        given_name: 'Alice',
+      },
     });
 
     expect(extractWalletAttributes(credential)).toEqual([
@@ -88,7 +128,12 @@ describe('extractWalletAttributes (#235)', () => {
         verified: false,
       },
       // Only the email row: the flag says nothing about any other claim.
-      { source: 'wallet', attrKey: 'given_name', attrValue: 'Alice', verified: true },
+      {
+        source: 'wallet',
+        attrKey: 'given_name',
+        attrValue: 'Alice',
+        verified: true,
+      },
     ]);
   });
 
@@ -126,7 +171,10 @@ describe('extractWalletAttributes (#235)', () => {
     const [emailDisclosure] = issued.disclosures;
     assert.isDefined(emailDisclosure);
     const nonce = 'nonce-withheld-email-verified';
-    const presentation = await presentSdJwtVc(issued, { nonce, disclosures: [emailDisclosure] });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce,
+      disclosures: [emailDisclosure],
+    });
 
     const credential = await validateSdJwtVcPresentation(
       presentation,
@@ -156,7 +204,9 @@ describe('extractWalletAttributes (#235)', () => {
       });
 
       expect(
-        extractWalletAttributes(credential, undefined, { issuerVouchesForEmail: true })
+        extractWalletAttributes(credential, undefined, {
+          issuerVouchesForEmail: true,
+        })
       ).toEqual([
         {
           source: 'wallet',
@@ -173,7 +223,9 @@ describe('extractWalletAttributes (#235)', () => {
       });
 
       expect(
-        extractWalletAttributes(credential, undefined, { issuerVouchesForEmail: true })
+        extractWalletAttributes(credential, undefined, {
+          issuerVouchesForEmail: true,
+        })
       ).toEqual([
         {
           source: 'wallet',
@@ -196,18 +248,24 @@ describe('extractWalletAttributes (#235)', () => {
 
       expect(attributes).toHaveLength(2);
       for (const attribute of attributes) {
-        expect(attribute.expiresAt).toEqual(new Date(FAR_FUTURE_SECONDS * 1000));
+        expect(attribute.expiresAt).toEqual(
+          new Date(FAR_FUTURE_SECONDS * 1000)
+        );
       }
     });
 
     it('omits expiry entirely when the credential carries none', async () => {
-      const credential = await validatedFixtureCredential({ claims: { given_name: 'Alice' } });
+      const credential = await validatedFixtureCredential({
+        claims: { given_name: 'Alice' },
+      });
 
       // Absent, never null: `UserAttribute.expiresAt` is optional and the
       // register-path conversion (`attr.expiresAt ? getTime() : null`) turns
       // absence into the DB's NULL, which `selectTrustedAttribute` reads as
       // "never expires".
-      expect(extractWalletAttributes(credential)[0]).not.toHaveProperty('expiresAt');
+      expect(extractWalletAttributes(credential)[0]).not.toHaveProperty(
+        'expiresAt'
+      );
     });
   });
 
@@ -220,7 +278,9 @@ describe('extractWalletAttributes (#235)', () => {
       // Present, normalized, and UNVERIFIED: no `email_verified: true` was
       // disclosed alongside it, so the row must not reach `resolveEmailClaims`.
       expect(
-        extractWalletAttributes(credential).find((attr) => attr.attrKey === EMAIL_ATTR_KEY)
+        extractWalletAttributes(credential).find(
+          (attr) => attr.attrKey === EMAIL_ATTR_KEY
+        )
       ).toEqual({
         source: 'wallet',
         attrKey: 'email',
@@ -238,7 +298,10 @@ describe('extractWalletAttributes (#235)', () => {
 
       const attributes = extractWalletAttributes(credential);
 
-      expect(attributes.map((attr) => attr.attrKey)).toEqual(['given_name', 'family_name']);
+      expect(attributes.map((attr) => attr.attrKey)).toEqual([
+        'given_name',
+        'family_name',
+      ]);
     });
   });
 
@@ -246,21 +309,30 @@ describe('extractWalletAttributes (#235)', () => {
     // An age-attestation EAA is a legitimate login that carries no identity
     // attribute. Empty is the honest answer here — and it is reachable ONLY
     // through a real credential, never from a malformed input (see below).
-    const credential = await validatedFixtureCredential({ claims: { age_over_18: true } });
+    const credential = await validatedFixtureCredential({
+      claims: { age_over_18: true },
+    });
 
     expect(extractWalletAttributes(credential)).toEqual([]);
   });
 
   it('throws rather than returning [] for a malformed source', () => {
-    expect(() => extractWalletAttributes(null as never)).toThrow(/validated credential/);
+    expect(() => extractWalletAttributes(null as never)).toThrow(
+      /validated credential/
+    );
   });
 });
 
 describe('buildWalletVerifiedIdentity (#235 consumes #300’s external_sub)', () => {
   it('carries the resolved external_sub through unchanged', async () => {
-    const credential = await validatedFixtureCredential({ claims: { given_name: 'Alice' } });
+    const credential = await validatedFixtureCredential({
+      claims: { given_name: 'Alice' },
+    });
 
-    const identity = buildWalletVerifiedIdentity(credential, 'alice@example.com');
+    const identity = buildWalletVerifiedIdentity(
+      credential,
+      'alice@example.com'
+    );
 
     expect(identity.externalSub).toBe('alice@example.com');
     // ADR-003: 'low' emits no `acr`. #237 supplies a higher level; this
@@ -269,15 +341,23 @@ describe('buildWalletVerifiedIdentity (#235 consumes #300’s external_sub)', ()
   });
 
   it('refuses to invent an external_sub when none was resolved', async () => {
-    const credential = await validatedFixtureCredential({ claims: { given_name: 'Alice' } });
+    const credential = await validatedFixtureCredential({
+      claims: { given_name: 'Alice' },
+    });
 
-    expect(() => buildWalletVerifiedIdentity(credential, '')).toThrow(/SubjectResolutionStrategy/);
+    expect(() => buildWalletVerifiedIdentity(credential, '')).toThrow(
+      /SubjectResolutionStrategy/
+    );
   });
 
   it('derives NOTHING from wallet cryptography (ADR-009, OID4VP §15.5–§15.6)', async () => {
-    const credential = await validatedFixtureCredential({ claims: { given_name: 'Alice' } });
+    const credential = await validatedFixtureCredential({
+      claims: { given_name: 'Alice' },
+    });
 
-    const surface = JSON.stringify(buildWalletVerifiedIdentity(credential, 'alice@example.com'));
+    const surface = JSON.stringify(
+      buildWalletVerifiedIdentity(credential, 'alice@example.com')
+    );
 
     expect(surface).not.toContain('cnf');
     expect(surface).not.toContain('"kty"');
@@ -286,15 +366,17 @@ describe('buildWalletVerifiedIdentity (#235 consumes #300’s external_sub)', ()
   });
 
   it('refuses a credential whose issuer is not the branded ValidatedIssuer', async () => {
-    const credential = await validatedFixtureCredential({ claims: { given_name: 'Alice' } });
+    const credential = await validatedFixtureCredential({
+      claims: { given_name: 'Alice' },
+    });
     const forged = {
       ...credential,
       issuer: { identifier: 'https://evil.example', keyResolution: 'x5c' },
     };
 
-    expect(() => buildWalletVerifiedIdentity(forged as never, 'alice@example.com')).toThrow(
-      /ValidatedIssuer/
-    );
+    expect(() =>
+      buildWalletVerifiedIdentity(forged as never, 'alice@example.com')
+    ).toThrow(/ValidatedIssuer/);
   });
 
   it('round-trips through WalletProvider.extractAttributes to the same rows', async () => {
@@ -303,7 +385,10 @@ describe('buildWalletVerifiedIdentity (#235 consumes #300’s external_sub)', ()
       issue: { exp: FAR_FUTURE_SECONDS },
     });
 
-    const identity = buildWalletVerifiedIdentity(credential, 'alice@example.com');
+    const identity = buildWalletVerifiedIdentity(
+      credential,
+      'alice@example.com'
+    );
 
     expect(createWalletProvider().extractAttributes(identity)).toEqual(
       extractWalletAttributes(credential)
@@ -317,7 +402,10 @@ describe('buildWalletCredentialData (#235 writes the wallet credential row)', ()
       claims: { given_name: 'Alice', family_name: 'Doe' },
       issue: { exp: FAR_FUTURE_SECONDS },
     });
-    const binding = deriveWalletBinding(credential, ['family_name', 'given_name']);
+    const binding = deriveWalletBinding(credential, [
+      'family_name',
+      'given_name',
+    ]);
 
     const data = buildWalletCredentialData({
       credential,
@@ -356,7 +444,9 @@ describe('buildWalletCredentialData (#235 writes the wallet credential row)', ()
   });
 
   it('refuses a credential whose issuer is not the branded ValidatedIssuer', async () => {
-    const credential = await validatedFixtureCredential({ claims: { given_name: 'Alice' } });
+    const credential = await validatedFixtureCredential({
+      claims: { given_name: 'Alice' },
+    });
     const forged = {
       ...credential,
       issuer: { identifier: 'https://evil.example', keyResolution: 'x5c' },
@@ -373,13 +463,19 @@ describe('buildWalletCredentialData (#235 writes the wallet credential row)', ()
 
   it('stores no claim VALUES, no holder key and no DID (ADR-009 Finding 2)', async () => {
     const credential = await validatedFixtureCredential({
-      claims: { given_name: 'Alice', family_name: 'Doe', personal_administrative_number: 'PA-42' },
+      claims: {
+        given_name: 'Alice',
+        family_name: 'Doe',
+        personal_administrative_number: 'PA-42',
+      },
     });
 
     const surface = JSON.stringify(
       buildWalletCredentialData({
         credential,
-        walletBinding: deriveWalletBinding(credential, ['family_name']) as string,
+        walletBinding: deriveWalletBinding(credential, [
+          'family_name',
+        ]) as string,
         subjectResolution: 'asserted-lookup',
       })
     );
@@ -393,7 +489,9 @@ describe('buildWalletCredentialData (#235 writes the wallet credential row)', ()
   });
 
   it('records null expiry for a credential with no exp', async () => {
-    const credential = await validatedFixtureCredential({ claims: { given_name: 'Alice' } });
+    const credential = await validatedFixtureCredential({
+      claims: { given_name: 'Alice' },
+    });
 
     expect(
       buildWalletCredentialData({

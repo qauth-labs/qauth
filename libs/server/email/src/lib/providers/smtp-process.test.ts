@@ -1,4 +1,9 @@
-import { type AddressInfo, createServer, type Server, type Socket } from 'node:net';
+import {
+  type AddressInfo,
+  createServer,
+  type Server,
+  type Socket,
+} from 'node:net';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -53,7 +58,11 @@ function slowFlight(count: number): Buffer {
     message(2, serverHello),
     message(11, Buffer.concat([uint(list.length, 3), list])),
   ]);
-  return Buffer.concat([Buffer.from([22, 3, 3]), uint(handshake.length, 2), handshake]);
+  return Buffer.concat([
+    Buffer.from([22, 3, 3]),
+    uint(handshake.length, 2),
+    handshake,
+  ]);
 }
 
 const servers: Server[] = [];
@@ -62,7 +71,12 @@ const sockets = new Set<Socket>();
 afterEach(async () => {
   for (const socket of sockets) socket.destroy();
   await Promise.all(
-    servers.splice(0).map((server) => new Promise<void>((resolve) => server.close(() => resolve())))
+    servers
+      .splice(0)
+      .map(
+        (server) =>
+          new Promise<void>((resolve) => server.close(() => resolve()))
+      )
   );
 });
 
@@ -113,7 +127,11 @@ describe('the SMTP processes', () => {
         if (flightSent) return;
         received = Buffer.concat([received, bytes]);
         // The whole ClientHello record, then the flight, once.
-        if (received.length < 5 || received.length < 5 + received.readUInt16BE(3)) return;
+        if (
+          received.length < 5 ||
+          received.length < 5 + received.readUInt16BE(3)
+        )
+          return;
         flightSent = true;
         socket.write(flight);
       });
@@ -133,7 +151,8 @@ describe('the SMTP processes', () => {
       expect(flightSent).toBe(true);
       expect(result).toEqual({
         success: false,
-        error: 'SMTP connection error: ETIMEDOUT: the mail was not sent within 6 s',
+        error:
+          'SMTP connection error: ETIMEDOUT: the mail was not sent within 6 s',
       });
     } finally {
       clearInterval(ticks);
@@ -160,13 +179,19 @@ describe('the SMTP processes', () => {
     expect(processes.stats()).toEqual({ processes: 2, waiting: 1 });
 
     // Its queue is full: refused at once.
-    expect(await providerFor('d.stalled.example', silent, processes).sendEmail(MAIL)).toEqual({
+    expect(
+      await providerFor('d.stalled.example', silent, processes).sendEmail(MAIL)
+    ).toEqual({
       success: false,
       error: 'too many mails are waiting to be sent',
     });
 
     const refusing = await listen((socket) => socket.end('554 no service\r\n'));
-    const other = await providerFor('relay.other.example', refusing, processes).sendEmail(MAIL);
+    const other = await providerFor(
+      'relay.other.example',
+      refusing,
+      processes
+    ).sendEmail(MAIL);
     expect(other.error).toMatch(/554/);
     expect(connections).toBe(2);
 
@@ -188,6 +213,8 @@ describe('the SMTP processes', () => {
     const missing = await providerFor('nowhere.invalid', refusing, processes, {
       resolve: false,
     }).sendEmail(MAIL);
-    expect(missing.error).toMatch(/getaddrinfo (?:ENOTFOUND|EAI_AGAIN) nowhere\.invalid/);
+    expect(missing.error).toMatch(
+      /getaddrinfo (?:ENOTFOUND|EAI_AGAIN) nowhere\.invalid/
+    );
   }, 30_000);
 });

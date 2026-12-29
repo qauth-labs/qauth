@@ -24,7 +24,13 @@ describe('sessionsOf', () => {
   it('reads each session, with its location when there is one, and whether there are more', () => {
     expect(
       sessionsOf({
-        items: [item(A, { current: true, location: { country: 'DE', region: 'Berlin' } }), item(B)],
+        items: [
+          item(A, {
+            current: true,
+            location: { country: 'DE', region: 'Berlin' },
+          }),
+          item(B),
+        ],
         nextCursor: 'next',
       })
     ).toEqual({
@@ -50,19 +56,30 @@ describe('sessionsOf', () => {
   });
 
   it('keeps only what the page shows', () => {
-    const read = sessionsOf({ items: [item(A, { ipAddress: '192.0.2.1' })], nextCursor: null });
+    const read = sessionsOf({
+      items: [item(A, { ipAddress: '192.0.2.1' })],
+      nextCursor: null,
+    });
     expect(JSON.stringify(read)).not.toContain('192.0.2.1');
   });
 
   it('marks the console’s own session when the API marks none, and trusts the API’s mark', () => {
     const unmarked = { items: [item(A), item(B)], nextCursor: null };
-    expect(sessionsOf(unmarked, B.toUpperCase())?.items.map((s) => s.current)).toEqual([
+    expect(
+      sessionsOf(unmarked, B.toUpperCase())?.items.map((s) => s.current)
+    ).toEqual([false, true]);
+    expect(sessionsOf(unmarked)?.items.map((s) => s.current)).toEqual([
       false,
-      true,
+      false,
     ]);
-    expect(sessionsOf(unmarked)?.items.map((s) => s.current)).toEqual([false, false]);
-    const marked = { items: [item(A, { current: true }), item(B)], nextCursor: null };
-    expect(sessionsOf(marked, B)?.items.map((s) => s.current)).toEqual([true, false]);
+    const marked = {
+      items: [item(A, { current: true }), item(B)],
+      nextCursor: null,
+    };
+    expect(sessionsOf(marked, B)?.items.map((s) => s.current)).toEqual([
+      true,
+      false,
+    ]);
   });
 
   it('refuses an answer that is not the contract’s', () => {
@@ -74,14 +91,25 @@ describe('sessionsOf', () => {
       { items: [item(A, { current: 'yes' })], nextCursor: null },
       { items: [item(A, { createdAt: 'yesterday' })], nextCursor: null },
       { items: [item(A, { device: { label: '' } })], nextCursor: null },
-      { items: [item(A, { device: { label: 'x'.repeat(97) } })], nextCursor: null },
-      { items: [item(A, { location: { country: 'de' } })], nextCursor: null },
-      { items: [item(A, { location: { region: 'Berlin' } })], nextCursor: null },
       {
-        items: [item(A, { location: { country: 'DE', region: 'x'.repeat(65) } })],
+        items: [item(A, { device: { label: 'x'.repeat(97) } })],
         nextCursor: null,
       },
-      { items: [item(A, { current: true }), item(B, { current: true })], nextCursor: null },
+      { items: [item(A, { location: { country: 'de' } })], nextCursor: null },
+      {
+        items: [item(A, { location: { region: 'Berlin' } })],
+        nextCursor: null,
+      },
+      {
+        items: [
+          item(A, { location: { country: 'DE', region: 'x'.repeat(65) } }),
+        ],
+        nextCursor: null,
+      },
+      {
+        items: [item(A, { current: true }), item(B, { current: true })],
+        nextCursor: null,
+      },
       { items: Array.from({ length: 101 }, () => item(A)), nextCursor: null },
     ]) {
       expect(sessionsOf(answer)).toBeUndefined();
@@ -93,7 +121,9 @@ describe('sessionEndInputOf', () => {
   it('takes a session id alone', () => {
     expect(sessionEndInputOf({ sessionId: A })).toEqual({ sessionId: A });
     expect(sessionEndInputOf({ sessionId: A.toUpperCase() })).toBeUndefined();
-    expect(sessionEndInputOf({ sessionId: '../password/change' })).toBeUndefined();
+    expect(
+      sessionEndInputOf({ sessionId: '../password/change' })
+    ).toBeUndefined();
     expect(sessionEndInputOf({ sessionId: A, other: true })).toBeUndefined();
     expect(sessionEndInputOf([A])).toBeUndefined();
   });

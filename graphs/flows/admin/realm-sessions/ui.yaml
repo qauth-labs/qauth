@@ -74,7 +74,10 @@ nodes:
   progressBody:
     type: text
     component: Text
-    text: { oneOf: [RealmSessions.progressRunning, RealmSessions.progressCompleted] }
+    text:
+      {
+        oneOf: [RealmSessions.progressRunning, RealmSessions.progressCompleted],
+      }
     when: "signOut in ['running', 'completed']"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/realm-sessions.tsx:575
@@ -160,7 +163,15 @@ nodes:
   listEmpty:
     type: text
     component: Text
-    text: { oneOf: [RealmSessions.emptyLive, RealmSessions.emptyEnded, RealmSessions.emptyPage] }
+    text:
+      {
+        oneOf:
+          [
+            RealmSessions.emptyLive,
+            RealmSessions.emptyEnded,
+            RealmSessions.emptyPage,
+          ],
+      }
     when: "sessions == 'none'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/realm-sessions.tsx:143
@@ -186,7 +197,8 @@ nodes:
   endedAt:
     type: text
     component: Text
-    text: { key: RealmSessions.endedAt, params: { time: time, reason: endReason } }
+    text:
+      { key: RealmSessions.endedAt, params: { time: time, reason: endReason } }
     when: "tab == 'ended' and sessions != 'none'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/realm-sessions.tsx:268

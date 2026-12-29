@@ -1,4 +1,7 @@
-import type { CimdFinding, CimdFindingSeverity } from '@qauth-labs/shared-validation';
+import type {
+  CimdFinding,
+  CimdFindingSeverity,
+} from '@qauth-labs/shared-validation';
 
 import { printable } from '../../text';
 import type { CimdValidation } from './validate';
@@ -11,13 +14,19 @@ import type { CimdValidation } from './validate';
  * terminal is never handed a control character.
  */
 
-const GROUPS: readonly { readonly severity: CimdFindingSeverity; readonly title: string }[] = [
+const GROUPS: readonly {
+  readonly severity: CimdFindingSeverity;
+  readonly title: string;
+}[] = [
   { severity: 'error', title: 'Errors' },
   { severity: 'warning', title: 'Warnings' },
   { severity: 'info', title: 'Notes' },
 ];
 
-function verdictLine(validation: CimdValidation, throughRealm: boolean): string {
+function verdictLine(
+  validation: CimdValidation,
+  throughRealm: boolean
+): string {
   switch (validation.verdict) {
     case 'accepted':
       return throughRealm
@@ -53,7 +62,9 @@ export function validationText(
     );
   }
   for (const group of GROUPS) {
-    const found = validation.findings.filter((finding) => finding.severity === group.severity);
+    const found = validation.findings.filter(
+      (finding) => finding.severity === group.severity
+    );
     if (found.length === 0) continue;
     lines.push('', `${group.title} (${found.length})`);
     for (const finding of found) lines.push(...findingLines(finding));

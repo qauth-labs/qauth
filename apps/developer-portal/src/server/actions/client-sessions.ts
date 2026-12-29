@@ -21,7 +21,9 @@ const CURSOR_MAX = 1024;
 
 function stringMember(data: unknown, name: string): string {
   const value =
-    typeof data === 'object' && data !== null ? (data as Record<string, unknown>)[name] : undefined;
+    typeof data === 'object' && data !== null
+      ? (data as Record<string, unknown>)[name]
+      : undefined;
   if (typeof value !== 'string' || value.length === 0) {
     throw new Error(`Invalid input: expected ${name} as text`);
   }
@@ -29,30 +31,55 @@ function stringMember(data: unknown, name: string): string {
 }
 
 /** A list's input: the client, and the cursor of the page after the first. */
-export function normalizeListInput(data: unknown): { clientId: string; cursor?: string } {
+export function normalizeListInput(data: unknown): {
+  clientId: string;
+  cursor?: string;
+} {
   const clientId = stringMember(data, 'clientId');
   const cursor = (data as { cursor?: unknown }).cursor;
   if (cursor === undefined || cursor === null) return { clientId };
-  if (typeof cursor !== 'string' || cursor.length === 0 || cursor.length > CURSOR_MAX) {
+  if (
+    typeof cursor !== 'string' ||
+    cursor.length === 0 ||
+    cursor.length > CURSOR_MAX
+  ) {
     throw new Error('Invalid input: expected cursor as text');
   }
   return { clientId, cursor };
 }
 
-export function normalizeRevokeFamilyInput(data: unknown): { clientId: string; familyId: string } {
-  return { clientId: stringMember(data, 'clientId'), familyId: stringMember(data, 'familyId') };
+export function normalizeRevokeFamilyInput(data: unknown): {
+  clientId: string;
+  familyId: string;
+} {
+  return {
+    clientId: stringMember(data, 'clientId'),
+    familyId: stringMember(data, 'familyId'),
+  };
 }
 
-export function normalizeEndSessionInput(data: unknown): { clientId: string; sessionId: string } {
-  return { clientId: stringMember(data, 'clientId'), sessionId: stringMember(data, 'sessionId') };
+export function normalizeEndSessionInput(data: unknown): {
+  clientId: string;
+  sessionId: string;
+} {
+  return {
+    clientId: stringMember(data, 'clientId'),
+    sessionId: stringMember(data, 'sessionId'),
+  };
 }
 
 /**
  * A revocation of all: the client, and its `client_id` as the developer typed
  * it, sent as typed. The developer API compares it with the client's.
  */
-export function normalizeRevokeAllInput(data: unknown): { clientId: string; confirm: string } {
-  return { clientId: stringMember(data, 'clientId'), confirm: stringMember(data, 'confirm') };
+export function normalizeRevokeAllInput(data: unknown): {
+  clientId: string;
+  confirm: string;
+} {
+  return {
+    clientId: stringMember(data, 'clientId'),
+    confirm: stringMember(data, 'confirm'),
+  };
 }
 
 export const listClientRefreshFamiliesFn = createServerFn({ method: 'GET' })

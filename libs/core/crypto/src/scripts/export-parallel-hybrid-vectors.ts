@@ -17,7 +17,12 @@
  * committed, by id, and writes only the cases the file lacks. To change a
  * case, give it a new id and delete the old one by hand.
  */
-import { createECDH, createHash, createPrivateKey, createPublicKey } from 'node:crypto';
+import {
+  createECDH,
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+} from 'node:crypto';
 
 import { slh_dsa_sha2_128f } from '@noble/post-quantum/slh-dsa.js';
 
@@ -77,7 +82,11 @@ async function ed25519Key() {
     Buffer.from('302e020100300506032b657004220420', 'hex'),
     seedOf('parallel-hybrid ed25519 key 1'),
   ]);
-  const keyObject = createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
+  const keyObject = createPrivateKey({
+    key: pkcs8,
+    format: 'der',
+    type: 'pkcs8',
+  });
   const pem = keyObject.export({ format: 'pem', type: 'pkcs8' }).toString();
   const { kty, crv, x } = createPublicKey(keyObject).export({ format: 'jwk' });
   return {
@@ -107,13 +116,28 @@ async function p384Key() {
   const pem = keyObject.export({ format: 'pem', type: 'pkcs8' }).toString();
   return {
     privateKey: await importPrivateSigningKey(pem, 'ES384'),
-    jwk: { kty: 'EC', crv: 'P-384', x, y, kid: EC_KID, use: 'sig', alg: 'ES384' },
+    jwk: {
+      kty: 'EC',
+      crv: 'P-384',
+      x,
+      y,
+      kid: EC_KID,
+      use: 'sig',
+      alg: 'ES384',
+    },
   };
 }
 
-function mlDsaKey(label: string, kid: string, alg: MlDsaAlgorithm = PQC_ALG_ML_DSA_65) {
+function mlDsaKey(
+  label: string,
+  kid: string,
+  alg: MlDsaAlgorithm = PQC_ALG_ML_DSA_65
+) {
   const backend = backendOf(alg);
-  const privateKey = backend.importKey(seedOf(label).toString('base64url'), 'private');
+  const privateKey = backend.importKey(
+    seedOf(label).toString('base64url'),
+    'private'
+  );
   const pub = backend.exportKey(deriveMlDsaPublicKey(privateKey));
   return { privateKey, jwk: { kty: 'AKP', alg, pub, kid, use: 'sig' } };
 }
@@ -125,23 +149,41 @@ function mlDsaKey(label: string, kid: string, alg: MlDsaAlgorithm = PQC_ALG_ML_D
  * `node:crypto` backend imports it and signs with it.
  */
 function slhDsaKey(label: string, kid: string) {
-  const seed = createHash('sha384').update(`qauth test-vectors throwaway ${label}`).digest();
+  const seed = createHash('sha384')
+    .update(`qauth test-vectors throwaway ${label}`)
+    .digest();
   const { secretKey, publicKey } = slh_dsa_sha2_128f.keygen(seed);
-  const privateKey = slhBackend.importKey(Buffer.from(secretKey).toString('base64url'), 'private');
+  const privateKey = slhBackend.importKey(
+    Buffer.from(secretKey).toString('base64url'),
+    'private'
+  );
   const pub = Buffer.from(publicKey).toString('base64url');
   return {
     privateKey,
-    jwk: { kty: 'AKP', alg: PQC_HBS_ALG_SLH_DSA_SHA2_128F, pub, kid, use: 'sig' },
+    jwk: {
+      kty: 'AKP',
+      alg: PQC_HBS_ALG_SLH_DSA_SHA2_128F,
+      pub,
+      kid,
+      use: 'sig',
+    },
   };
 }
 
-const b64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const b64url = (value: unknown) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
 const payloadOf = (token: string): Record<string, unknown> =>
-  JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'));
+  JSON.parse(
+    Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')
+  );
 const pqcSign = (key: MlDsaKey, token: string) =>
-  Buffer.from(backendOf(key.alg).sign(key, extractJwsSigningInput(token))).toString('base64url');
+  Buffer.from(
+    backendOf(key.alg).sign(key, extractJwsSigningInput(token))
+  ).toString('base64url');
 const hbsSign = async (key: SlhDsaKey, token: string) =>
-  Buffer.from(await slhBackend.sign(key, extractJwsSigningInput(token))).toString('base64url');
+  Buffer.from(
+    await slhBackend.sign(key, extractJwsSigningInput(token))
+  ).toString('base64url');
 
 interface CaseInput {
   token: string;
@@ -183,7 +225,11 @@ async function cases(): Promise<VectorCase[]> {
   const ec = await p384Key();
   const ml1 = mlDsaKey('parallel-hybrid ml-dsa-65 key 1', ML1_KID);
   const ml2 = mlDsaKey('parallel-hybrid ml-dsa-65 key 2', ML2_KID);
-  const ml87 = mlDsaKey('parallel-hybrid ml-dsa-87 key 1', ML87_KID, PQC_ALG_ML_DSA_87);
+  const ml87 = mlDsaKey(
+    'parallel-hybrid ml-dsa-87 key 1',
+    ML87_KID,
+    PQC_ALG_ML_DSA_87
+  );
   const slh1 = slhDsaKey('parallel-hybrid slh-dsa-sha2-128f key 1', SLH1_KID);
   const slh2 = slhDsaKey('parallel-hybrid slh-dsa-sha2-128f key 2', SLH2_KID);
   const jwks = { keys: [ed.jwk, ml1.jwk] };
@@ -197,7 +243,9 @@ async function cases(): Promise<VectorCase[]> {
   const jwksHbs = { keys: [ec.jwk, ml1.jwk, ml87.jwk, slh1.jwk] };
   const jwksHbsTwoKeys = { keys: [ec.jwk, ml87.jwk, slh1.jwk, slh2.jwk] };
   // Two SLH-DSA keys under one kid: the verifier does not try them in turn.
-  const jwksHbsSameKid = { keys: [ec.jwk, ml87.jwk, slh1.jwk, { ...slh2.jwk, kid: SLH1_KID }] };
+  const jwksHbsSameKid = {
+    keys: [ec.jwk, ml87.jwk, slh1.jwk, { ...slh2.jwk, kid: SLH1_KID }],
+  };
   // The SLH-DSA key under the signed pqc_hbs_kid, its pub one byte short.
   const jwksHbsMalformedKey = {
     keys: [
@@ -205,7 +253,9 @@ async function cases(): Promise<VectorCase[]> {
       ml87.jwk,
       {
         ...slh1.jwk,
-        pub: Buffer.from(slh1.jwk.pub, 'base64url').subarray(0, 31).toString('base64url'),
+        pub: Buffer.from(slh1.jwk.pub, 'base64url')
+          .subarray(0, 31)
+          .toString('base64url'),
       },
     ],
   };
@@ -215,20 +265,39 @@ async function cases(): Promise<VectorCase[]> {
     client_id: 'throwaway-test-client',
     jti: `throwaway-test-token-${n}`,
   });
-  const signOptions = { issuer: ISSUER, audience: AUDIENCE, expiresIn: LIFETIME, typ: 'at+jwt' };
+  const signOptions = {
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    expiresIn: LIFETIME,
+    typ: 'at+jwt',
+  };
   const hybrid = (n: number) =>
     signHybrid(
       claims(n),
-      { ed: ed.privateKey, mlDsa: ml1.privateKey, edKid: ED_KID, mlDsaKid: ML1_KID },
+      {
+        ed: ed.privateKey,
+        mlDsa: ml1.privateKey,
+        edKid: ED_KID,
+        mlDsaKid: ML1_KID,
+      },
       { ...signOptions, enabledSignatureAlgorithms: ENABLED }
     );
   const hybrid87 = (n: number) =>
     signHybrid(
       claims(n),
-      { ed: ed.privateKey, mlDsa: ml87.privateKey, edKid: ED_KID, mlDsaKid: ML87_KID },
+      {
+        ed: ed.privateKey,
+        mlDsa: ml87.privateKey,
+        edKid: ED_KID,
+        mlDsaKid: ML87_KID,
+      },
       { ...signOptions, enabledSignatureAlgorithms: ENABLED }
     );
-  const hybridEs384 = (n: number, mlDsa: { privateKey: MlDsaKey }, mlDsaKid: string) =>
+  const hybridEs384 = (
+    n: number,
+    mlDsa: { privateKey: MlDsaKey },
+    mlDsaKid: string
+  ) =>
     signHybrid(
       claims(n),
       {
@@ -256,7 +325,11 @@ async function cases(): Promise<VectorCase[]> {
     return { token, pqcSignature: pqcSign(signer, token) };
   };
   /** The three keys of a v1-rc.1 token: P-384, an ML-DSA partner and SLH-DSA key 1. */
-  const hybridHbs = (n: number, mlDsa: { privateKey: MlDsaKey }, mlDsaKid: string) =>
+  const hybridHbs = (
+    n: number,
+    mlDsa: { privateKey: MlDsaKey },
+    mlDsaKid: string
+  ) =>
     signHybrid(
       claims(n),
       {
@@ -301,7 +374,10 @@ async function cases(): Promise<VectorCase[]> {
     require_pqc: extra.require_pqc ?? false,
   });
   /** The input of a #1247 case: the policy names require_pqc_hbs too. */
-  const hbsInput = (token: string, extra: Partial<CaseInput> = {}): CaseInput => ({
+  const hbsInput = (
+    token: string,
+    extra: Partial<CaseInput> = {}
+  ): CaseInput => ({
     ...input(token, { jwks: jwksHbs, ...extra }),
     require_pqc_hbs: extra.require_pqc_hbs ?? false,
   });
@@ -326,13 +402,19 @@ async function cases(): Promise<VectorCase[]> {
     pqc_alg: PQC_ALG_ML_DSA_65,
     pqc_kid: ED_KID,
   });
-  const noVersion = await withHeader(7, { pqc_alg: PQC_ALG_ML_DSA_65, pqc_kid: ML1_KID });
+  const noVersion = await withHeader(7, {
+    pqc_alg: PQC_ALG_ML_DSA_65,
+    pqc_kid: ML1_KID,
+  });
   const otherVersion = await withHeader(8, {
     pqc_ver: UNASSIGNED_VERSION,
     pqc_alg: PQC_ALG_ML_DSA_65,
     pqc_kid: ML1_KID,
   });
-  const noAlg = await withHeader(9, { pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0, pqc_kid: ML1_KID });
+  const noAlg = await withHeader(9, {
+    pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+    pqc_kid: ML1_KID,
+  });
   const otherAlg = await withHeader(10, {
     pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
     pqc_alg: 'ML-DSA-87',
@@ -349,7 +431,11 @@ async function cases(): Promise<VectorCase[]> {
   // its pqc_kid names is ML-DSA-87, which made the signature.
   const alg65Key87 = await withHeader(
     13,
-    { pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0, pqc_alg: PQC_ALG_ML_DSA_65, pqc_kid: ML87_KID },
+    {
+      pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+      pqc_alg: PQC_ALG_ML_DSA_65,
+      pqc_kid: ML87_KID,
+    },
     ml87.privateKey
   );
   const otherAlg44 = await withHeader(14, {
@@ -398,14 +484,16 @@ async function cases(): Promise<VectorCase[]> {
   const tHbs65 = await hybridHbs(22, ml1, ML1_KID);
   const tHbsOther = await hybridHbs(23, ml87, ML87_KID);
   const hbsSignatureOf = (hybrid: { pqcHbsSignature?: string }): string => {
-    if (hybrid.pqcHbsSignature === undefined) throw new Error('no hash-based signature');
+    if (hybrid.pqcHbsSignature === undefined)
+      throw new Error('no hash-based signature');
     return hybrid.pqcHbsSignature;
   };
   const tHbsSignature = hbsSignatureOf(tHbs);
   /** The same bytes in base64's standard alphabet, which a lenient decoder also reads. */
   const standardBase64 = (signature: string): string => {
     const respelled = signature.replaceAll('-', '+').replaceAll('_', '/');
-    if (respelled === signature) throw new Error('the signature has no URL-safe character');
+    if (respelled === signature)
+      throw new Error('the signature has no URL-safe character');
     return respelled;
   };
   const tHbsDelivered = {
@@ -421,9 +509,18 @@ async function cases(): Promise<VectorCase[]> {
   const [hHbs, , sHbs] = tHbs.token.split('.');
   const tamperedHbs = `${hHbs}.${b64url({ ...payloadOf(tHbs.token), sub: 'throwaway-test-other-subject' })}.${sHbs}`;
   const ml87Header = { pqc_alg: PQC_ALG_ML_DSA_87, pqc_kid: ML87_KID };
-  const hbsHeader = { pqc_hbs_alg: PQC_HBS_ALG_SLH_DSA_SHA2_128F, pqc_hbs_kid: SLH1_KID };
-  const rc1WithoutHbs = await withHbsHeader(24, { pqc_ver: PQC_PARALLEL_HYBRID_ID, ...ml87Header });
-  const rc0 = await withHbsHeader(25, { pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0, ...ml87Header });
+  const hbsHeader = {
+    pqc_hbs_alg: PQC_HBS_ALG_SLH_DSA_SHA2_128F,
+    pqc_hbs_kid: SLH1_KID,
+  };
+  const rc1WithoutHbs = await withHbsHeader(24, {
+    pqc_ver: PQC_PARALLEL_HYBRID_ID,
+    ...ml87Header,
+  });
+  const rc0 = await withHbsHeader(25, {
+    pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+    ...ml87Header,
+  });
   const rc0WithHbs = await withHbsHeader(26, {
     pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
     ...ml87Header,
@@ -481,9 +578,13 @@ async function cases(): Promise<VectorCase[]> {
   return [
     {
       id: 'hybrid',
-      input: input(t1.token, { pqc_signature: t1.pqcSignature, pqc_alg: t1.pqcAlg }),
+      input: input(t1.token, {
+        pqc_signature: t1.pqcSignature,
+        pqc_alg: t1.pqcAlg,
+      }),
       expected: { valid: true },
-      notes: 'A token as QAuth issues it, with its detached signature and the transport pqc_alg.',
+      notes:
+        'A token as QAuth issues it, with its detached signature and the transport pqc_alg.',
     },
     {
       id: 'hybrid-pqc-required',
@@ -493,25 +594,29 @@ async function cases(): Promise<VectorCase[]> {
         require_pqc: true,
       }),
       expected: { valid: true },
-      notes: 'The same token at a verifier whose policy requires the post-quantum signature.',
+      notes:
+        'The same token at a verifier whose policy requires the post-quantum signature.',
     },
     {
       id: 'hybrid-without-transport-alg',
       input: input(t1.token, { pqc_signature: t1.pqcSignature }),
       expected: { valid: true },
-      notes: 'The transport pqc_alg is optional: the signed header names the algorithm.',
+      notes:
+        'The transport pqc_alg is optional: the signed header names the algorithm.',
     },
     {
       id: 'classical',
       input: input(classical),
       expected: { valid: true },
-      notes: 'A token with no PQC member: an ordinary JWS, valid where the policy allows it.',
+      notes:
+        'A token with no PQC member: an ordinary JWS, valid where the policy allows it.',
     },
     {
       id: 'classical-pqc-required',
       input: input(classical, { require_pqc: true }),
       expected: { valid: false, reason: 'pqc-required' },
-      notes: 'A token with no PQC member at a verifier whose policy requires one.',
+      notes:
+        'A token with no PQC member at a verifier whose policy requires one.',
     },
     {
       id: 'classical-unvouched-signature',
@@ -531,7 +636,8 @@ async function cases(): Promise<VectorCase[]> {
         require_pqc: true,
       }),
       expected: { valid: false, reason: 'pqc-required' },
-      notes: 'An unvouched signature cannot satisfy a policy that requires one.',
+      notes:
+        'An unvouched signature cannot satisfy a policy that requires one.',
     },
     {
       id: 'stripped-signature',
@@ -542,14 +648,20 @@ async function cases(): Promise<VectorCase[]> {
     },
     {
       id: 'signature-of-another-token',
-      input: input(t1.token, { pqc_signature: t2.pqcSignature, pqc_alg: t2.pqcAlg }),
+      input: input(t1.token, {
+        pqc_signature: t2.pqcSignature,
+        pqc_alg: t2.pqcAlg,
+      }),
       expected: { valid: false, reason: 'pqc-signature' },
       notes:
         'Mixing: a valid signature by the same key over another token of the same issuer does not verify over this one.',
     },
     {
       id: 'signature-bit-flipped',
-      input: input(t1.token, { pqc_signature: flipped.toString('base64url'), pqc_alg: t1.pqcAlg }),
+      input: input(t1.token, {
+        pqc_signature: flipped.toString('base64url'),
+        pqc_alg: t1.pqcAlg,
+      }),
       expected: { valid: false, reason: 'pqc-signature' },
       notes: 'One bit of the detached signature flipped (byte 100).',
     },
@@ -566,9 +678,13 @@ async function cases(): Promise<VectorCase[]> {
     },
     {
       id: 'tampered-payload',
-      input: input(tamperedPayload, { pqc_signature: t1.pqcSignature, pqc_alg: t1.pqcAlg }),
+      input: input(tamperedPayload, {
+        pqc_signature: t1.pqcSignature,
+        pqc_alg: t1.pqcAlg,
+      }),
       expected: { valid: false, reason: 'classical' },
-      notes: 'The payload changed after signing: the classical signature fails first.',
+      notes:
+        'The payload changed after signing: the classical signature fails first.',
     },
     {
       id: 'expired',
@@ -578,13 +694,18 @@ async function cases(): Promise<VectorCase[]> {
         now: Number(payloadOf(t1.token)['exp']),
       }),
       expected: { valid: false, reason: 'classical' },
-      notes: 'now is the token exp: the classical JWT checks fail before any post-quantum one.',
+      notes:
+        'now is the token exp: the classical JWT checks fail before any post-quantum one.',
     },
     {
       id: 'no-pqc-kid-one-key',
-      input: input(noKid.token, { pqc_signature: noKid.pqcSignature, pqc_alg: PQC_ALG_ML_DSA_65 }),
+      input: input(noKid.token, {
+        pqc_signature: noKid.pqcSignature,
+        pqc_alg: PQC_ALG_ML_DSA_65,
+      }),
       expected: { valid: true },
-      notes: 'No pqc_kid: the key set holds exactly one ML-DSA-65 key, and it is used.',
+      notes:
+        'No pqc_kid: the key set holds exactly one ML-DSA-65 key, and it is used.',
     },
     {
       id: 'no-pqc-kid-two-keys',
@@ -594,7 +715,8 @@ async function cases(): Promise<VectorCase[]> {
         jwks: jwksTwoMlDsa,
       }),
       expected: { valid: false, reason: 'key' },
-      notes: 'No pqc_kid and two ML-DSA-65 keys: the verifier does not try them in turn.',
+      notes:
+        'No pqc_kid and two ML-DSA-65 keys: the verifier does not try them in turn.',
     },
     {
       id: 'pqc-kid-names-another-ml-dsa-key',
@@ -623,7 +745,8 @@ async function cases(): Promise<VectorCase[]> {
         pqc_alg: PQC_ALG_ML_DSA_65,
       }),
       expected: { valid: false, reason: 'key' },
-      notes: 'The signed pqc_kid names the Ed25519 key: the key must be an AKP key for pqc_alg.',
+      notes:
+        'The signed pqc_kid names the Ed25519 key: the key must be an AKP key for pqc_alg.',
     },
     {
       id: 'no-pqc-ver',
@@ -713,7 +836,8 @@ async function cases(): Promise<VectorCase[]> {
         jwks: jwksBothSets,
       }),
       expected: { valid: false, reason: 'transport-alg' },
-      notes: 'The transport reports ML-DSA-65 for a token whose signed pqc_alg is ML-DSA-87.',
+      notes:
+        'The transport reports ML-DSA-65 for a token whose signed pqc_alg is ML-DSA-87.',
     },
     {
       id: 'no-pqc-kid-ml-dsa-87',
@@ -750,7 +874,10 @@ async function cases(): Promise<VectorCase[]> {
     },
     {
       id: 'transport-alg-mismatch',
-      input: input(t1.token, { pqc_signature: t1.pqcSignature, pqc_alg: 'ML-DSA-44' }),
+      input: input(t1.token, {
+        pqc_signature: t1.pqcSignature,
+        pqc_alg: 'ML-DSA-44',
+      }),
       expected: { valid: false, reason: 'transport-alg' },
       notes: 'The transport pqc_alg contradicts the signed one.',
     },
@@ -774,7 +901,8 @@ async function cases(): Promise<VectorCase[]> {
         require_pqc: true,
       }),
       expected: { valid: true },
-      notes: 'The same ES384 token at a verifier whose policy requires the post-quantum signature.',
+      notes:
+        'The same ES384 token at a verifier whose policy requires the post-quantum signature.',
     },
     {
       id: 'hybrid-es384-ml-dsa-87',
@@ -784,7 +912,8 @@ async function cases(): Promise<VectorCase[]> {
         jwks: jwksP384,
       }),
       expected: { valid: true },
-      notes: 'An ES384 token with an ML-DSA-87 partner, the pair of the ecdsa-p384+ml-dsa-87 mode.',
+      notes:
+        'An ES384 token with an ML-DSA-87 partner, the pair of the ecdsa-p384+ml-dsa-87 mode.',
     },
     {
       id: 'hybrid-es384-both-classical-keys',
@@ -808,7 +937,8 @@ async function cases(): Promise<VectorCase[]> {
       id: 'classical-es384-pqc-required',
       input: input(classicalEc, { jwks: jwksP384, require_pqc: true }),
       expected: { valid: false, reason: 'pqc-required' },
-      notes: 'An ES384 token with no PQC member at a verifier whose policy requires one.',
+      notes:
+        'An ES384 token with no PQC member at a verifier whose policy requires one.',
     },
     {
       id: 'es384-stripped-signature',
@@ -824,7 +954,8 @@ async function cases(): Promise<VectorCase[]> {
         jwks: jwksP384,
       }),
       expected: { valid: false, reason: 'pqc-signature' },
-      notes: 'One bit of the detached signature of an ES384 token flipped (byte 100).',
+      notes:
+        'One bit of the detached signature of an ES384 token flipped (byte 100).',
     },
     {
       id: 'es384-tampered-payload',
@@ -864,7 +995,11 @@ async function cases(): Promise<VectorCase[]> {
     },
     {
       id: 'hbs-es384-ml-dsa-87-hbs-required',
-      input: hbsInput(tHbs.token, { ...tHbsDelivered, require_pqc: true, require_pqc_hbs: true }),
+      input: hbsInput(tHbs.token, {
+        ...tHbsDelivered,
+        require_pqc: true,
+        require_pqc_hbs: true,
+      }),
       expected: { valid: true },
       notes:
         'The same token at a verifier whose policy requires the post-quantum and the hash-based signatures.',
@@ -918,7 +1053,8 @@ async function cases(): Promise<VectorCase[]> {
         require_pqc_hbs: true,
       }),
       expected: { valid: false, reason: 'hbs-required' },
-      notes: 'A v1-rc.0 token, which has no hash-based signature, where the policy requires one.',
+      notes:
+        'A v1-rc.0 token, which has no hash-based signature, where the policy requires one.',
     },
     {
       id: 'v1-rc-0-unvouched-hbs-signature',
@@ -942,7 +1078,8 @@ async function cases(): Promise<VectorCase[]> {
         require_pqc_hbs: true,
       }),
       expected: { valid: false, reason: 'hbs-required' },
-      notes: 'An unvouched hash-based signature cannot satisfy a policy that requires one.',
+      notes:
+        'An unvouched hash-based signature cannot satisfy a policy that requires one.',
     },
     {
       id: 'classical-hbs-required',
@@ -1007,7 +1144,8 @@ async function cases(): Promise<VectorCase[]> {
         pqc_hbs_signature: hbsNoKid.pqcHbsSignature,
       }),
       expected: { valid: false, reason: 'hbs-algorithm' },
-      notes: 'pqc_hbs_alg without pqc_hbs_kid: the assertion needs both members.',
+      notes:
+        'pqc_hbs_alg without pqc_hbs_kid: the assertion needs both members.',
     },
     {
       id: 'hbs-no-pqc-hbs-alg',
@@ -1016,7 +1154,8 @@ async function cases(): Promise<VectorCase[]> {
         pqc_hbs_signature: hbsNoAlg.pqcHbsSignature,
       }),
       expected: { valid: false, reason: 'hbs-algorithm' },
-      notes: 'pqc_hbs_kid without pqc_hbs_alg: the assertion needs both members.',
+      notes:
+        'pqc_hbs_kid without pqc_hbs_alg: the assertion needs both members.',
     },
     {
       id: 'hbs-unsupported-alg-slh-dsa-sha2-128s',
@@ -1030,7 +1169,10 @@ async function cases(): Promise<VectorCase[]> {
     },
     {
       id: 'hbs-stripped-signature',
-      input: hbsInput(tHbs.token, { pqc_signature: tHbs.pqcSignature, pqc_alg: tHbs.pqcAlg }),
+      input: hbsInput(tHbs.token, {
+        pqc_signature: tHbs.pqcSignature,
+        pqc_alg: tHbs.pqcAlg,
+      }),
       expected: { valid: false, reason: 'hbs-signature-missing' },
       notes:
         'Stripping: the header asserts the hash-based signature, so its absence fails the token even where the policy does not require one.',
@@ -1044,7 +1186,8 @@ async function cases(): Promise<VectorCase[]> {
           .toString('base64url'),
       }),
       expected: { valid: false, reason: 'hbs-signature' },
-      notes: 'The hash-based signature without its last byte: 17087 bytes, not 17088.',
+      notes:
+        'The hash-based signature without its last byte: 17087 bytes, not 17088.',
     },
     {
       id: 'hbs-signature-standard-base64',
@@ -1058,14 +1201,20 @@ async function cases(): Promise<VectorCase[]> {
     },
     {
       id: 'hbs-signature-trailing-character',
-      input: hbsInput(tHbs.token, { ...tHbsDelivered, pqc_hbs_signature: `${tHbsSignature}A` }),
+      input: hbsInput(tHbs.token, {
+        ...tHbsDelivered,
+        pqc_hbs_signature: `${tHbsSignature}A`,
+      }),
       expected: { valid: false, reason: 'hbs-signature' },
       notes:
         'The valid hash-based signature with one character more, 22785 in all: a lenient decoder drops the dangling character and reads the same 17088 bytes, but it is not unpadded base64url.',
     },
     {
       id: 'hbs-transport-alg-mismatch',
-      input: hbsInput(tHbs.token, { ...tHbsDelivered, pqc_hbs_alg: UNSUPPORTED_HBS_ALG }),
+      input: hbsInput(tHbs.token, {
+        ...tHbsDelivered,
+        pqc_hbs_alg: UNSUPPORTED_HBS_ALG,
+      }),
       expected: { valid: false, reason: 'hbs-transport-alg' },
       notes: 'The transport pqc_hbs_alg contradicts the signed one.',
     },
@@ -1097,7 +1246,10 @@ async function cases(): Promise<VectorCase[]> {
     },
     {
       id: 'hbs-kid-names-malformed-key',
-      input: hbsInput(tHbs.token, { ...tHbsDelivered, jwks: jwksHbsMalformedKey }),
+      input: hbsInput(tHbs.token, {
+        ...tHbsDelivered,
+        jwks: jwksHbsMalformedKey,
+      }),
       expected: { valid: false, reason: 'hbs-key' },
       notes:
         'The one SLH-DSA key under the signed pqc_hbs_kid has a pub of 31 bytes, not 32: a key the set cannot hold is a key fault, not a signature fault.',
@@ -1166,9 +1318,14 @@ const SOURCE = [
 ].join(' ');
 
 async function main(): Promise<void> {
-  writeVectorFile(ID, { description: DESCRIPTION, source: SOURCE }, await cases(), {
-    schema: FORMAT,
-  });
+  writeVectorFile(
+    ID,
+    { description: DESCRIPTION, source: SOURCE },
+    await cases(),
+    {
+      schema: FORMAT,
+    }
+  );
 }
 
 main().catch((error: unknown) => {

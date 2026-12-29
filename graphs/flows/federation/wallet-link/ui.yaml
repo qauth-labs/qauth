@@ -164,7 +164,14 @@ nodes:
   resultPage:
     type: page
     component: Page
-    in: [sayingLinked, sayingConflict, sayingRejected, sayingExpired, sayingUnavailable]
+    in:
+      [
+        sayingLinked,
+        sayingConflict,
+        sayingRejected,
+        sayingExpired,
+        sayingUnavailable,
+      ]
     script: optional
     frame: never
     source: apps/ceremony-app/src/screens/wallet/result-screen.tsx

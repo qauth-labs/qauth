@@ -119,23 +119,32 @@ export function developerClientEntityTag(client: DeveloperClient): string {
 function changeOfPatch(patch: DeveloperClientPatch): ClientSettingsChange {
   if (patch.client_name === null) {
     throw new UnprocessableContentError([
-      { pointer: '/client_name', message: 'client_name is required and has no default' },
+      {
+        pointer: '/client_name',
+        message: 'client_name is required and has no default',
+      },
     ]);
   }
   const change: ClientSettingsChange = {};
   if (patch.client_name !== undefined) change.name = patch.client_name;
   if (patch.description !== undefined) change.description = patch.description;
-  if (patch.redirect_uris !== undefined) change.redirectUris = patch.redirect_uris ?? [];
+  if (patch.redirect_uris !== undefined)
+    change.redirectUris = patch.redirect_uris ?? [];
   if (patch.scopes !== undefined) change.scopes = patch.scopes ?? [];
   if (patch.grant_types !== undefined) {
-    change.grantTypes = patch.grant_types ?? [...NEW_CLIENT_DEFAULTS.grantTypes];
+    change.grantTypes = patch.grant_types ?? [
+      ...NEW_CLIENT_DEFAULTS.grantTypes,
+    ];
   }
   if (patch.response_types !== undefined) {
-    change.responseTypes = patch.response_types ?? [...NEW_CLIENT_DEFAULTS.responseTypes];
+    change.responseTypes = patch.response_types ?? [
+      ...NEW_CLIENT_DEFAULTS.responseTypes,
+    ];
   }
   if (patch.token_endpoint_auth_method !== undefined) {
     change.tokenEndpointAuthMethod =
-      patch.token_endpoint_auth_method ?? NEW_CLIENT_DEFAULTS.tokenEndpointAuthMethod;
+      patch.token_endpoint_auth_method ??
+      NEW_CLIENT_DEFAULTS.tokenEndpointAuthMethod;
   }
   if (patch.enabled !== undefined) change.enabled = patch.enabled ?? true;
   return change;
@@ -194,13 +203,21 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
           list: 'developer.clients',
           limit: request.query.limit,
           cursor: request.query.cursor,
-          position: (row: OAuthClientRow) => ({ at: row.createdAt, id: row.id }),
+          position: (row: OAuthClientRow) => ({
+            at: row.createdAt,
+            id: row.id,
+          }),
           item: (row: OAuthClientRow) => row,
         },
-        (keyset) => fastify.repositories.oauthClients.pageByDeveloper(realmId, developerId, keyset)
+        (keyset) =>
+          fastify.repositories.oauthClients.pageByDeveloper(
+            realmId,
+            developerId,
+            keyset
+          )
       );
-      const items = (await withClientPolicies(fastify, page.items)).map(({ client, policy }) =>
-        toDeveloperClient(client, policy)
+      const items = (await withClientPolicies(fastify, page.items)).map(
+        ({ client, policy }) => toDeveloperClient(client, policy)
       );
       reply.header('Cache-Control', 'no-store');
       return reply.send({ items, nextCursor: page.nextCursor });
@@ -238,8 +255,12 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
           description: body.description ?? null,
           redirectUris: body.redirect_uris,
           scopes: body.scopes,
-          ...(body.grant_types === undefined ? {} : { grantTypes: body.grant_types }),
-          ...(body.response_types === undefined ? {} : { responseTypes: body.response_types }),
+          ...(body.grant_types === undefined
+            ? {}
+            : { grantTypes: body.grant_types }),
+          ...(body.response_types === undefined
+            ? {}
+            : { responseTypes: body.response_types }),
           ...(body.token_endpoint_auth_method === undefined
             ? {}
             : { tokenEndpointAuthMethod: body.token_endpoint_auth_method }),
@@ -251,7 +272,10 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
         .header('Cache-Control', 'no-store')
         .header('Pragma', 'no-cache')
         .header('ETag', developerClientEntityTag(representation))
-        .header('Location', `${API_FAMILY_PREFIXES.developer}/clients/${client.id}`);
+        .header(
+          'Location',
+          `${API_FAMILY_PREFIXES.developer}/clients/${client.id}`
+        );
       return reply.code(201).send({
         ...representation,
         ...(clientSecret === undefined ? {} : { client_secret: clientSecret }),
@@ -285,7 +309,10 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
         developerId,
         request.params.clientId
       );
-      const representation = toDeveloperClient(client, await resolveClientPolicy(fastify, client));
+      const representation = toDeveloperClient(
+        client,
+        await resolveClientPolicy(fastify, client)
+      );
       reply
         .header('Cache-Control', 'no-store')
         .header('ETag', developerClientEntityTag(representation));
@@ -328,7 +355,13 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
       // lands between the version `If-Match` names and this write. Every read
       // in it goes through `tx`, so it never waits for a second connection.
       const { client, fields } = await fastify.db.transaction(async (tx) => {
-        const existing = await resolveOwnedClient(fastify, request, developerId, clientId, tx);
+        const existing = await resolveOwnedClient(
+          fastify,
+          request,
+          developerId,
+          clientId,
+          tx
+        );
         const current = toDeveloperClient(
           existing,
           await resolveClientPolicy(fastify, existing, tx)
@@ -345,7 +378,10 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
       });
       await recordClientUpdated(fastify, request, developerId, client, fields);
 
-      const representation = toDeveloperClient(client, await resolveClientPolicy(fastify, client));
+      const representation = toDeveloperClient(
+        client,
+        await resolveClientPolicy(fastify, client)
+      );
       reply
         .header('Cache-Control', 'no-store')
         .header('ETag', developerClientEntityTag(representation));
@@ -373,7 +409,12 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
     },
     async (request, reply) => {
       const developerId = requireDeveloperId(request);
-      await deleteDeveloperClient(fastify, request, developerId, request.params.clientId);
+      await deleteDeveloperClient(
+        fastify,
+        request,
+        developerId,
+        request.params.clientId
+      );
       reply.code(204);
       return reply.send(null);
     }
@@ -411,7 +452,10 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
         request.params.clientId,
         { retireOlder: request.body?.retireOlder !== false }
       );
-      const representation = toDeveloperClient(client, await resolveClientPolicy(fastify, client));
+      const representation = toDeveloperClient(
+        client,
+        await resolveClientPolicy(fastify, client)
+      );
       reply
         .header('Cache-Control', 'no-store')
         .header('Pragma', 'no-cache')

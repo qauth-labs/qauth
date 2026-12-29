@@ -51,8 +51,15 @@ describe('the reserved qauth: scope namespace (#507)', () => {
 
   it('picks the reserved entries out of a list, in order', () => {
     expect(
-      reservedQauthScopesIn(['openid', 'qauth:admin:write', 'admin:org', 'QAUTH:admin:read'])
+      reservedQauthScopesIn([
+        'openid',
+        'qauth:admin:write',
+        'admin:org',
+        'QAUTH:admin:read',
+      ])
     ).toEqual(['qauth:admin:write', 'QAUTH:admin:read']);
-    expect(reservedQauthScopesIn(new Set(['openid', 'admin:read']))).toEqual([]);
+    expect(reservedQauthScopesIn(new Set(['openid', 'admin:read']))).toEqual(
+      []
+    );
   });
 });

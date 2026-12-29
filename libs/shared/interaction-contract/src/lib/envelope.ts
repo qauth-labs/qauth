@@ -92,8 +92,18 @@ export const BRAND_FONTS = [
 export const assetSchema = object(
   {
     url: sameOriginPath('Where the realm origin serves the image.'),
-    width: { type: 'integer', minimum: 1, maximum: 2048, description: 'Its width in pixels.' },
-    height: { type: 'integer', minimum: 1, maximum: 2048, description: 'Its height in pixels.' },
+    width: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 2048,
+      description: 'Its width in pixels.',
+    },
+    height: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 2048,
+      description: 'Its height in pixels.',
+    },
   },
   ['url', 'width', 'height'],
   'An image an admin uploaded, re-encoded by the server and served from the realm origin. Never a URL a client supplied (ADR-019 Decision 6).'
@@ -116,7 +126,11 @@ export const brandStringsSchema = object(
       'The service’s display name, in headings and as the logo’s text alternative.'
     ),
     title: displayText('realm', 120, 'The sign-in page heading.'),
-    footer: displayText('realm', 280, 'A short notice at the foot of every page.'),
+    footer: displayText(
+      'realm',
+      280,
+      'A short notice at the foot of every page.'
+    ),
   },
   [],
   'The realm’s own strings for one locale. A string left out keeps the ceremony app’s text.'
@@ -179,7 +193,8 @@ export const brandSchema = object(
  * A message key of the pages the Interaction API serves: of the sign-in pages (`ceremony.`) or
  * of the components they share with the other apps (`ui.`).
  */
-export const TEXT_OVERRIDE_KEY_PATTERN = '^(?:ceremony|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$';
+export const TEXT_OVERRIDE_KEY_PATTERN =
+  '^(?:ceremony|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$';
 
 /** The longest message key. */
 export const TEXT_OVERRIDE_KEY_MAX_LENGTH = 128;
@@ -301,7 +316,8 @@ export const clientDisplaySchema = object(
     logo: { $ref: '#/components/schemas/Asset' },
     newClient: {
       type: 'boolean',
-      description: 'Whether the client registered itself recently: the screen shows a badge.',
+      description:
+        'Whether the client registered itself recently: the screen shows a badge.',
     },
   },
   ['kind', 'newClient'],
@@ -358,7 +374,11 @@ const traceId = (description: string): JsonSchema => ({
  * may grow within the major version, so it is published as an extensible
  * enum.
  */
-export const RESTART_NOTICES = ['code_burned', 'subject_mismatch', 'expired'] as const;
+export const RESTART_NOTICES = [
+  'code_burned',
+  'subject_mismatch',
+  'expired',
+] as const;
 
 export type RestartNotice = (typeof RESTART_NOTICES)[number];
 
@@ -385,7 +405,11 @@ export type RefusalNotice = (typeof REFUSAL_NOTICES)[number];
  * Published as an extensible enum, so the set may grow within the major
  * version.
  */
-export const STEP_NOTICES = [...RESTART_NOTICES, 'recovery_code_used', ...REFUSAL_NOTICES] as const;
+export const STEP_NOTICES = [
+  ...RESTART_NOTICES,
+  'recovery_code_used',
+  ...REFUSAL_NOTICES,
+] as const;
 
 export type StepNotice = (typeof STEP_NOTICES)[number];
 
@@ -439,7 +463,8 @@ export const interactionSchema = object(
     textOverrides: { $ref: '#/components/schemas/TextOverrides' },
     uiLocales: {
       type: 'array',
-      description: 'The `ui_locales` of the authorization request, validated, in order.',
+      description:
+        'The `ui_locales` of the authorization request, validated, in order.',
       minItems: 0,
       maxItems: 8,
       items: localeTag,
@@ -454,7 +479,8 @@ export const interactionSchema = object(
       type: 'string',
       minLength: 2,
       maxLength: 2048,
-      pattern: '^(?:[a-z][a-z0-9+.-]*://[A-Za-z0-9.\\-\\[\\]:]+|[a-z][a-z0-9+.-]*:)$',
+      pattern:
+        '^(?:[a-z][a-z0-9+.-]*://[A-Za-z0-9.\\-\\[\\]:]+|[a-z][a-z0-9+.-]*:)$',
       description:
         "Where an answer that finishes the authorization leads: the origin of the client’s `redirect_uri` (`https://app.example.com`), or a native app’s scheme (`com.example.app:`), as a CSP source. A page that answers this interaction with a form need not allow it in `form-action`: a JSON answer’s page navigates there itself, and a form answer whose redirect leaves the realm origin gets a page of the realm origin that leads on there (#619), since Chromium and WebKit apply `form-action` to the redirects after a form post, so a policy that allows only `'self'` works. A page may still allow it. Present on an authorization’s interaction; absent when every answer stays on the realm origin.",
     },
@@ -483,7 +509,10 @@ export const interactionSchema = object(
 
 export const nextStepResultSchema = object(
   {
-    result: { const: 'step', description: 'Another step comes next, or the same one again.' },
+    result: {
+      const: 'step',
+      description: 'Another step comes next, or the same one again.',
+    },
     interaction: { $ref: '#/components/schemas/Interaction' },
   },
   ['result', 'interaction'],
@@ -582,7 +611,8 @@ export const problemSchema = openObject(
     instance: { ...NEVER, description: 'Never sent.' },
     errors: {
       ...NEVER,
-      description: 'Never sent: a refused answer comes back as its step’s `error`.',
+      description:
+        'Never sent: a refused answer comes back as its step’s `error`.',
     },
   },
   ['type', 'title', 'status', 'code', 'trace_id'],
@@ -595,17 +625,26 @@ export const problemSchema = openObject(
 
 export const EXAMPLE_CSRF = 'cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE';
 
-export const EXAMPLE_INTERACTION_ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
+export const EXAMPLE_INTERACTION_ID =
+  'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
 
 export const EXAMPLE_TRACE_ID = '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b';
 
 export const EXAMPLE_EXPIRES_AT = '2026-10-26T10:00:00Z';
 
 export const EXAMPLE_BRAND = {
-  logo: { light: { url: '/ui/assets/logo-3f9a1c2e.svg', width: 160, height: 40 } },
-  colors: { light: { primary: '#1f5fbf' }, dark: { primary: '#7aa7ef', background: '#10141a' } },
+  logo: {
+    light: { url: '/ui/assets/logo-3f9a1c2e.svg', width: 160, height: 40 },
+  },
+  colors: {
+    light: { primary: '#1f5fbf' },
+    dark: { primary: '#7aa7ef', background: '#10141a' },
+  },
   font: 'inter',
-  links: { privacy: 'https://example.com/privacy', help: 'https://example.com/help' },
+  links: {
+    privacy: 'https://example.com/privacy',
+    help: 'https://example.com/help',
+  },
   strings: { en: { name: 'Example', title: 'Sign in to Example' } },
   darkMode: 'enabled',
 } as const;

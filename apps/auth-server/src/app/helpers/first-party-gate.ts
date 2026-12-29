@@ -1,4 +1,7 @@
-import { type FirstPartyFlow, resolveFirstPartyProfile } from '@qauth-labs/shared-validation';
+import {
+  type FirstPartyFlow,
+  resolveFirstPartyProfile,
+} from '@qauth-labs/shared-validation';
 
 import { firstPartyFieldsOf, type OAuthClientLike } from './client-auth';
 import { isClientUsable } from './client-status';
@@ -34,7 +37,8 @@ export function firstPartyGateRefusal(
   flow: FirstPartyFlow | null
 ): FirstPartyGateRefusal | null {
   if (!isClientUsable(client)) return 'client_disabled';
-  if (client.firstPartyProfile === 'web_redirect') return 'profile_not_native_backend';
+  if (client.firstPartyProfile === 'web_redirect')
+    return 'profile_not_native_backend';
   if (
     client.firstPartyProfile === 'native_backend' &&
     !client.grantTypes.includes('authorization_code')
@@ -53,8 +57,10 @@ export function firstPartyGateRefusal(
   const fields = firstPartyFieldsOf(client);
   const resolved = fields === null ? null : resolveFirstPartyProfile(fields);
   if (resolved === null) return 'not_first_party';
-  if (resolved.profile !== 'native_backend') return 'profile_not_native_backend';
-  if (flow !== null && !resolved.policy.flows.includes(flow)) return 'flow_not_allowed';
+  if (resolved.profile !== 'native_backend')
+    return 'profile_not_native_backend';
+  if (flow !== null && !resolved.policy.flows.includes(flow))
+    return 'flow_not_allowed';
   return null;
 }
 
@@ -66,5 +72,9 @@ export function firstPartyFlowAllowed(
   client: FirstPartyGateClient | null | undefined,
   flow: FirstPartyFlow
 ): boolean {
-  return client !== null && client !== undefined && firstPartyGateRefusal(client, flow) === null;
+  return (
+    client !== null &&
+    client !== undefined &&
+    firstPartyGateRefusal(client, flow) === null
+  );
 }

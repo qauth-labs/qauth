@@ -96,10 +96,13 @@ const overrideText = z
       'is one line of text with no control or format character, no padding, and no < or > but in the tags of QAuth’s messages',
   });
 
-const overrideKey = z.string().max(OVERRIDE_KEY_MAX_LENGTH).regex(OVERRIDE_KEY_PATTERN, {
-  message:
-    'is a message key of the sign-in pages (ceremony.), the account console (account.) or their components (ui.), and not one a person judges another party by: of the consent, sign-out, approval or device confirmation screen, of who runs a connected app and what it may do, or of the confirmation of a security change',
-});
+const overrideKey = z
+  .string()
+  .max(OVERRIDE_KEY_MAX_LENGTH)
+  .regex(OVERRIDE_KEY_PATTERN, {
+    message:
+      'is a message key of the sign-in pages (ceremony.), the account console (account.) or their components (ui.), and not one a person judges another party by: of the consent, sign-out, approval or device confirmation screen, of who runs a connected app and what it may do, or of the confirmation of a security change',
+  });
 
 /** At most `max` members. */
 const atMost = (max: number) => (record: Record<string, unknown>) =>
@@ -126,16 +129,22 @@ export const LOCALIZATION_POLICY_GROUP = {
     z
       .record(
         POLICY_LOCALE_TAG,
-        z.record(overrideKey, overrideText).refine(atMost(OVERRIDE_MAX_MESSAGES), {
-          message: `overrides at most ${OVERRIDE_MAX_MESSAGES} messages`,
-        })
+        z
+          .record(overrideKey, overrideText)
+          .refine(atMost(OVERRIDE_MAX_MESSAGES), {
+            message: `overrides at most ${OVERRIDE_MAX_MESSAGES} messages`,
+          })
       )
       .refine(atMost(OVERRIDE_MAX_LOCALES), {
         message: `names at most ${OVERRIDE_MAX_LOCALES} locales`,
       })
-      .refine((overrides) => JSON.stringify(overrides).length <= OVERRIDE_MAX_TOTAL_LENGTH, {
-        message: `are at most ${OVERRIDE_MAX_TOTAL_LENGTH} characters long together, as JSON`,
-      }),
+      .refine(
+        (overrides) =>
+          JSON.stringify(overrides).length <= OVERRIDE_MAX_TOTAL_LENGTH,
+        {
+          message: `are at most ${OVERRIDE_MAX_TOTAL_LENGTH} characters long together, as JSON`,
+        }
+      ),
     {
       seedEnv: null,
       default: {},

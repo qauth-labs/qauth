@@ -26,13 +26,20 @@
 
 import { readFileSync } from 'node:fs';
 
-import { broughtAdvisories, parseReport, renderChange, renderUnread, ReportError } from './lib.mjs';
+import {
+  broughtAdvisories,
+  parseReport,
+  renderChange,
+  renderUnread,
+  ReportError,
+} from './lib.mjs';
 
 const EXIT_OK = 0;
 const EXIT_BROUGHT = 1;
 const EXIT_INPUT = 2;
 
-const USAGE = 'usage: node scripts/dependency-audit/gate.mjs <change.json> [<base.json>...]';
+const USAGE =
+  'usage: node scripts/dependency-audit/gate.mjs <change.json> [<base.json>...]';
 
 /** A value from the registry as the message of a workflow command, which ends at a line break. */
 const commandData = (value) =>
@@ -51,8 +58,12 @@ function main(args) {
       reports.push(parseReport(readFileSync(path, 'utf8')));
     } catch (error) {
       const reason =
-        error instanceof ReportError ? error.message : `cannot be read (${error.code ?? error})`;
-      console.error(`::${compared ? 'error' : 'warning'}::dependency-audit: ${path} ${reason}`);
+        error instanceof ReportError
+          ? error.message
+          : `cannot be read (${error.code ?? error})`;
+      console.error(
+        `::${compared ? 'error' : 'warning'}::dependency-audit: ${path} ${reason}`
+      );
       process.stdout.write(renderUnread(reason));
       return compared ? EXIT_INPUT : EXIT_OK;
     }

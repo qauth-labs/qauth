@@ -1,7 +1,11 @@
 import { randomBytes } from 'node:crypto';
 
 import { Client } from 'pg';
-import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
+import {
+  GenericContainer,
+  type StartedTestContainer,
+  Wait,
+} from 'testcontainers';
 
 import { composeImage } from './compose-image';
 import { applyQauthMigrations } from './drizzle-migrations';
@@ -72,7 +76,8 @@ const POSTGRES_DB = 'qauth_test';
 export const SHARED_POSTGRES_URLS_ENV = 'QAUTH_TEST_SHARED_POSTGRES_URLS';
 
 /** The environment variable that names the migrated template database on those servers. */
-export const SHARED_POSTGRES_TEMPLATE_ENV = 'QAUTH_TEST_SHARED_POSTGRES_TEMPLATE';
+export const SHARED_POSTGRES_TEMPLATE_ENV =
+  'QAUTH_TEST_SHARED_POSTGRES_TEMPLATE';
 
 /** The migrated template's name on a shared server. */
 const TEMPLATE_DATABASE = 'qauth_template';
@@ -90,23 +95,36 @@ const SHARED_SERVER_SETTINGS: readonly string[] = [
 async function startServer(
   database: string,
   settings: readonly string[] = []
-): Promise<{ container: StartedTestContainer; url: (database: string) => string }> {
+): Promise<{
+  container: StartedTestContainer;
+  url: (database: string) => string;
+}> {
   let builder = new GenericContainer(composeImage('postgres'))
-    .withEnvironment({ POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB: database })
+    .withEnvironment({
+      POSTGRES_USER,
+      POSTGRES_PASSWORD,
+      POSTGRES_DB: database,
+    })
     .withExposedPorts(5432)
     // Postgres logs "ready to accept connections" twice (init + final boot);
     // wait for the second so we connect only once it is genuinely ready.
-    .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
+    .withWaitStrategy(
+      Wait.forLogMessage(/database system is ready to accept connections/, 2)
+    )
     .withStartupTimeout(120_000);
   if (settings.length > 0) {
-    builder = builder.withCommand(['postgres', ...settings.flatMap((setting) => ['-c', setting])]);
+    builder = builder.withCommand([
+      'postgres',
+      ...settings.flatMap((setting) => ['-c', setting]),
+    ]);
   }
   const container = await builder.start();
   const host = container.getHost();
   const port = container.getMappedPort(5432);
   return {
     container,
-    url: (name) => `postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${host}:${port}/${name}`,
+    url: (name) =>
+      `postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${host}:${port}/${name}`,
   };
 }
 
@@ -122,7 +140,10 @@ function uniqueDatabaseName(): string {
   return `qauth_${randomBytes(8).toString('hex')}`;
 }
 
-async function runStatements(connectionString: string, statements: readonly string[]) {
+async function runStatements(
+  connectionString: string,
+  statements: readonly string[]
+) {
   const client = new Client({ connectionString });
   await client.connect();
   try {
@@ -133,8 +154,14 @@ async function runStatements(connectionString: string, statements: readonly stri
 }
 
 /** One shared server: a container with a migrated template database. */
-async function startSharedServer(): Promise<{ admin: string; stop(): Promise<void> }> {
-  const { container, url } = await startServer('postgres', SHARED_SERVER_SETTINGS);
+async function startSharedServer(): Promise<{
+  admin: string;
+  stop(): Promise<void>;
+}> {
+  const { container, url } = await startServer(
+    'postgres',
+    SHARED_SERVER_SETTINGS
+  );
   try {
     const admin = url('postgres');
     await runStatements(admin, [`CREATE DATABASE ${TEMPLATE_DATABASE}`]);
@@ -186,7 +213,9 @@ export async function startSharedPostgres(count: number): Promise<{
   }
   return {
     env: {
-      [SHARED_POSTGRES_URLS_ENV]: servers.map((server) => server.admin).join(','),
+      [SHARED_POSTGRES_URLS_ENV]: servers
+        .map((server) => server.admin)
+        .join(','),
       [SHARED_POSTGRES_TEMPLATE_ENV]: TEMPLATE_DATABASE,
     },
     stop,
@@ -198,10 +227,14 @@ export async function startSharedPostgres(count: number): Promise<{
  * or `undefined` when no shared server was started.
  */
 function sharedServerOfThisWorker(): string | undefined {
-  const urls = (process.env[SHARED_POSTGRES_URLS_ENV] ?? '').split(',').filter(Boolean);
+  const urls = (process.env[SHARED_POSTGRES_URLS_ENV] ?? '')
+    .split(',')
+    .filter(Boolean);
   if (urls.length === 0) return undefined;
   const slot = Number(process.env['VITEST_POOL_ID'] ?? '1');
-  return urls[((Number.isInteger(slot) && slot > 0 ? slot : 1) - 1) % urls.length];
+  return urls[
+    ((Number.isInteger(slot) && slot > 0 ? slot : 1) - 1) % urls.length
+  ];
 }
 
 /** A suite's databases on a shared server, `admin` being its maintenance database URL. */
@@ -212,14 +245,18 @@ async function createSharedDatabase(
   const name = uniqueDatabaseName();
   // template0 for an empty database: like the migrated template it takes no
   // connections, so no session on it can make the copy fail.
-  await runStatements(admin, [`CREATE DATABASE ${name} TEMPLATE ${template ?? 'template0'}`]);
+  await runStatements(admin, [
+    `CREATE DATABASE ${name} TEMPLATE ${template ?? 'template0'}`,
+  ]);
   const owned = [name];
   return {
     connectionString: databaseUrl(admin, name),
     port: Number(new URL(admin).port),
     async createDatabase(): Promise<string> {
       const further = uniqueDatabaseName();
-      await runStatements(admin, [`CREATE DATABASE ${further} TEMPLATE template0`]);
+      await runStatements(admin, [
+        `CREATE DATABASE ${further} TEMPLATE template0`,
+      ]);
       owned.push(further);
       return databaseUrl(admin, further);
     },
@@ -227,13 +264,17 @@ async function createSharedDatabase(
       // FORCE ends whatever session the suite left open on them.
       await runStatements(
         admin,
-        owned.splice(0).map((database) => `DROP DATABASE IF EXISTS ${database} WITH (FORCE)`)
+        owned
+          .splice(0)
+          .map((database) => `DROP DATABASE IF EXISTS ${database} WITH (FORCE)`)
       );
     },
   };
 }
 
-async function startPrivatePostgres(schema: 'empty' | 'migrated'): Promise<StartedPostgres> {
+async function startPrivatePostgres(
+  schema: 'empty' | 'migrated'
+): Promise<StartedPostgres> {
   const { container, url } = await startServer(POSTGRES_DB);
   const connectionString = url(POSTGRES_DB);
   try {
@@ -245,7 +286,8 @@ async function startPrivatePostgres(schema: 'empty' | 'migrated'): Promise<Start
   return {
     connectionString,
     port: container.getMappedPort(5432),
-    createDatabase: () => createPostgresDatabase(connectionString, uniqueDatabaseName()),
+    createDatabase: () =>
+      createPostgresDatabase(connectionString, uniqueDatabaseName()),
     async stop(): Promise<void> {
       await container.stop();
     },
@@ -285,7 +327,10 @@ export async function startPostgresContainer(
   if (options.privateContainer === true || admin === undefined || !template) {
     return startPrivatePostgres(schema);
   }
-  return createSharedDatabase(admin, schema === 'migrated' ? template : undefined);
+  return createSharedDatabase(
+    admin,
+    schema === 'migrated' ? template : undefined
+  );
 }
 
 /**
@@ -300,7 +345,8 @@ export async function createPostgresDatabase(
   connectionString: string,
   name: string
 ): Promise<string> {
-  if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error(`not a plain database name: ${name}`);
+  if (!/^[a-z_][a-z0-9_]*$/.test(name))
+    throw new Error(`not a plain database name: ${name}`);
   await runStatements(connectionString, [`CREATE DATABASE ${name}`]);
   return databaseUrl(connectionString, name);
 }

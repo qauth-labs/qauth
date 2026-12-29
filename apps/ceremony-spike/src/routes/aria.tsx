@@ -60,7 +60,10 @@ function AriaPage() {
             </ListBox>
           </Popover>
         </Select>
-        <button type="submit" className="bg-primary text-primary-foreground h-9 px-4 text-sm">
+        <button
+          type="submit"
+          className="bg-primary text-primary-foreground h-9 px-4 text-sm"
+        >
           Save
         </button>
       </form>

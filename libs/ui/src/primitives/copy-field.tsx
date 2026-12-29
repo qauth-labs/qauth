@@ -1,4 +1,11 @@
-import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { useTranslator } from '../i18n/context';
 import { cn } from '../lib/utils';
@@ -26,13 +33,16 @@ const COPIED_FOR_MS = 2000;
  * again when the value or the element's size changes. A region that scrolls takes the focus, so
  * that a keyboard can scroll it (WCAG 2.1.1; axe's `scrollable-region-focusable`).
  */
-function useScrollsSideways<T extends HTMLElement>(value: string): [RefObject<T | null>, boolean] {
+function useScrollsSideways<T extends HTMLElement>(
+  value: string
+): [RefObject<T | null>, boolean] {
   const ref = useRef<T>(null);
   const [scrolls, setScrolls] = useState(false);
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const measure = () => setScrolls(element.scrollWidth > element.clientWidth + 1);
+    const measure = () =>
+      setScrolls(element.scrollWidth > element.clientWidth + 1);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
@@ -59,7 +69,12 @@ function useScrollsSideways<T extends HTMLElement>(value: string): [RefObject<T 
  *
  * **States:** default; focus (on the button). It has no disabled, invalid or loading state.
  */
-export function CopyField({ value, label, mono = true, multiline = false }: CopyFieldProps) {
+export function CopyField({
+  value,
+  label,
+  mono = true,
+  multiline = false,
+}: CopyFieldProps) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const labelId = useId();
@@ -83,11 +98,20 @@ export function CopyField({ value, label, mono = true, multiline = false }: Copy
   }
 
   return (
-    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1.5">
+    <div
+      role="group"
+      aria-labelledby={labelId}
+      className="flex flex-col gap-1.5"
+    >
       <span id={labelId} className="text-body text-sm font-medium">
         {label}
       </span>
-      <div className={cn('flex gap-2', multiline ? 'flex-col-reverse items-end' : 'items-stretch')}>
+      <div
+        className={cn(
+          'flex gap-2',
+          multiline ? 'flex-col-reverse items-end' : 'items-stretch'
+        )}
+      >
         {multiline ? (
           <pre
             ref={block}

@@ -41,14 +41,18 @@ const PEER_ROLES = internalListenerEnvSchema.parse({
 
 /** INTERNAL_PEER_ROLES naming a metrics scraper only (#500). */
 const METRICS_PEERS = internalListenerEnvSchema.parse({
-  INTERNAL_PEER_ROLES: JSON.stringify({ 'spiffe://qauth.test/prometheus': 'metrics' }),
+  INTERNAL_PEER_ROLES: JSON.stringify({
+    'spiffe://qauth.test/prometheus': 'metrics',
+  }),
 }).INTERNAL_PEER_ROLES;
 
 /**
  * The settings of a process with `roles` that reaches the signer service, and
  * serves its metrics to a scraper on the internal listener (#500).
  */
-function splitSettings(roles: ServiceRoleSettings['SERVICE_ROLES']): ServiceRoleSettings {
+function splitSettings(
+  roles: ServiceRoleSettings['SERVICE_ROLES']
+): ServiceRoleSettings {
   return {
     SERVICE_ROLES: roles,
     SIGNER_URL: 'https://signer.internal:3443',
@@ -60,7 +64,9 @@ function splitSettings(roles: ServiceRoleSettings['SERVICE_ROLES']): ServiceRole
 }
 
 /** A split process holding the signer, with its internal listener's mutual TLS. */
-function signerSettings(roles: ServiceRoleSettings['SERVICE_ROLES']): ServiceRoleSettings {
+function signerSettings(
+  roles: ServiceRoleSettings['SERVICE_ROLES']
+): ServiceRoleSettings {
   return {
     SERVICE_ROLES: roles,
     INTERNAL_TLS_CERT_PATH: '/run/secrets/signer.crt',
@@ -75,18 +81,30 @@ describe('the route-to-role check', () => {
 
   it('passes a route that names a role of the process', () => {
     expect(
-      routeRolesProblem({ ...route, config: { serviceRoles: ['api'] } }, SERVICE_ROLE_NAMES)
+      routeRolesProblem(
+        { ...route, config: { serviceRoles: ['api'] } },
+        SERVICE_ROLE_NAMES
+      )
     ).toBeUndefined();
     expect(
-      routeRolesProblem({ ...route, config: { serviceRoles: ['web', 'api'] } }, ['api'])
+      routeRolesProblem(
+        { ...route, config: { serviceRoles: ['web', 'api'] } },
+        ['api']
+      )
     ).toBeUndefined();
     expect(
-      routeRolesProblem({ ...route, config: { serviceRoles: SERVICE_ROLE_NAMES } }, ['signer'])
+      routeRolesProblem(
+        { ...route, config: { serviceRoles: SERVICE_ROLE_NAMES } },
+        ['signer']
+      )
     ).toBe(undefined);
   });
 
   it('fails a route whose roles the process does not hold, naming them', () => {
-    const problem = routeRolesProblem({ ...route, config: { serviceRoles: ['admin'] } }, ['web']);
+    const problem = routeRolesProblem(
+      { ...route, config: { serviceRoles: ['admin'] } },
+      ['web']
+    );
     expect(problem).toContain('GET /oauth/example');
     expect(problem).toContain('belongs to admin');
     expect(problem).toContain('SERVICE_ROLES=web');
@@ -94,7 +112,10 @@ describe('the route-to-role check', () => {
 
   it('fails a route with no role, and names the route and the manifest', () => {
     for (const config of [undefined, {}, { serviceRoles: undefined }]) {
-      const problem = routeRolesProblem({ ...route, config }, SERVICE_ROLE_NAMES);
+      const problem = routeRolesProblem(
+        { ...route, config },
+        SERVICE_ROLE_NAMES
+      );
       expect(problem).toContain('GET /oauth/example');
       expect(problem).toContain('route-manifest.ts');
     }
@@ -102,13 +123,22 @@ describe('the route-to-role check', () => {
 
   it('fails an empty or unknown role list', () => {
     expect(
-      routeRolesProblem({ ...route, config: { serviceRoles: [] } }, SERVICE_ROLE_NAMES)
+      routeRolesProblem(
+        { ...route, config: { serviceRoles: [] } },
+        SERVICE_ROLE_NAMES
+      )
     ).toContain('GET /oauth/example');
     expect(
-      routeRolesProblem({ ...route, config: { serviceRoles: ['frontend'] } }, SERVICE_ROLE_NAMES)
+      routeRolesProblem(
+        { ...route, config: { serviceRoles: ['frontend'] } },
+        SERVICE_ROLE_NAMES
+      )
     ).toContain('no known service role');
     expect(
-      routeRolesProblem({ ...route, config: { serviceRoles: 'api' } }, SERVICE_ROLE_NAMES)
+      routeRolesProblem(
+        { ...route, config: { serviceRoles: 'api' } },
+        SERVICE_ROLE_NAMES
+      )
     ).toBeDefined();
   });
 });
@@ -212,7 +242,13 @@ describe('what each role loads (the boot-time list)', () => {
     // a client the admin API registers gets its secret hashed (#632); a
     // webhook subscription's URL is checked through the egress client (#537).
     // The mail sender mails an invited account its set-up link (#1322).
-    expect([...pluginsFor(['admin'])]).toEqual(['dpop', 'jwt', 'password', 'email', 'egress']);
+    expect([...pluginsFor(['admin'])]).toEqual([
+      'dpop',
+      'jwt',
+      'password',
+      'email',
+      'egress',
+    ]);
   });
 
   it('gives delivery the event store, the SSF streams, the back-channel logout clients and the webhook destinations, and no identity data', () => {
@@ -229,12 +265,21 @@ describe('what each role loads (the boot-time list)', () => {
     ]);
     // The egress client, with the deployment's allowlist, for the logout
     // tokens' POSTs (#624).
-    expect([...pluginsFor(['delivery'])]).toEqual(['ssf', 'eventDelivery', 'egress']);
+    expect([...pluginsFor(['delivery'])]).toEqual([
+      'ssf',
+      'eventDelivery',
+      'egress',
+    ]);
   });
 
   it('keeps the API-only stores out of web', () => {
     const web = repositoriesFor(['web']);
-    for (const name of ['apiKeys', 'eventDeliveries', 'eventRetention', 'ssfStreams'] as const) {
+    for (const name of [
+      'apiKeys',
+      'eventDeliveries',
+      'eventRetention',
+      'ssfStreams',
+    ] as const) {
       expect(web).not.toContain(name);
     }
     expect(web).toContain('sessions');
@@ -280,7 +325,9 @@ describe('what each role loads (the boot-time list)', () => {
     // The account API's password change is the one place left (#711): the
     // sign-in engine web runs has the ladder of its own.
     for (const role of SERVICE_ROLE_NAMES) {
-      expect(pluginsFor([role]).has('failureLadder'), role).toBe(role === 'api');
+      expect(pluginsFor([role]).has('failureLadder'), role).toBe(
+        role === 'api'
+      );
     }
     // Its hard action writes the password's disabled mark, in the repository
     // the route it serves reads anyway.
@@ -302,7 +349,9 @@ describe('what each role loads (the boot-time list)', () => {
 
 describe('the jobs of each role', () => {
   it('places purge-expired and the SSF subject sweep on api, event retention on delivery, the approval expiry, the approval purge and the realm sign-out on admin, the interaction sweep and the session expiry and purge on web, and the key rotation and the webhook secret overlap on signer', () => {
-    expect(Object.fromEntries(SERVER_JOBS.map((job) => [job.name, job.role]))).toEqual({
+    expect(
+      Object.fromEntries(SERVER_JOBS.map((job) => [job.name, job.role]))
+    ).toEqual({
       'purge-expired': 'api',
       'event-retention': 'delivery',
       'ssf-subject-sweep': 'api',
@@ -349,8 +398,13 @@ describe('the jobs of each role', () => {
       repositories: { events: {}, realms: {} },
       metrics: {},
     } as unknown as FastifyInstance;
-    expect(() => serverJobs(withAudit, {}, ['signer'])).toThrow('fastify.keyRotation');
-    const withRotation = { ...withAudit, keyRotation: { run: async () => undefined } };
+    expect(() => serverJobs(withAudit, {}, ['signer'])).toThrow(
+      'fastify.keyRotation'
+    );
+    const withRotation = {
+      ...withAudit,
+      keyRotation: { run: async () => undefined },
+    };
     // The webhook secret overlap job (#537) runs through the signer plugin's
     // webhook secrets too, and refuses to be built without them.
     expect(() =>
@@ -370,9 +424,9 @@ describe('the jobs of each role', () => {
       db: {},
     };
     expect(
-      serverJobs(withWebhookSecrets as unknown as FastifyInstance, {}, ['signer']).map(
-        (job) => job.name
-      )
+      serverJobs(withWebhookSecrets as unknown as FastifyInstance, {}, [
+        'signer',
+      ]).map((job) => job.name)
     ).toEqual(['key-rotation', 'webhook-secret-overlap']);
     // The session jobs read no repository: they run through the session
     // service, and refuse to be built without it.
@@ -381,18 +435,23 @@ describe('the jobs of each role', () => {
       redis: {},
       metrics: {},
     } as unknown as FastifyInstance;
-    expect(() => serverJobs(withEvents, {}, ['web'])).toThrow('fastify.sessionService');
-    const withSessions = { ...withEvents, sessionService: {} } as unknown as FastifyInstance;
-    expect(serverJobs(withSessions, {}, ['web']).map((job) => job.name)).toEqual([
-      'interaction-expiry',
-      'session-expiry',
-      'session-purge',
-    ]);
+    expect(() => serverJobs(withEvents, {}, ['web'])).toThrow(
+      'fastify.sessionService'
+    );
+    const withSessions = {
+      ...withEvents,
+      sessionService: {},
+    } as unknown as FastifyInstance;
+    expect(
+      serverJobs(withSessions, {}, ['web']).map((job) => job.name)
+    ).toEqual(['interaction-expiry', 'session-expiry', 'session-purge']);
     expect(serverJobs(fastify, {}, ['api']).map((job) => job.name)).toEqual([
       'purge-expired',
       'ssf-subject-sweep',
     ]);
-    expect(() => serverJobs(fastify, {}, ['delivery'])).toThrow('read eventRetention');
+    expect(() => serverJobs(fastify, {}, ['delivery'])).toThrow(
+      'read eventRetention'
+    );
     expect(() => serverJobs(fastify, {}, ['web'])).toThrow('read events');
   });
 });
@@ -483,7 +542,10 @@ describe('checkServiceRoles', () => {
       {}
     );
     expect(check.problems).toEqual([]);
-    expect(check.warnings.map((warning) => warning.variable)).toEqual(['SIGNER_URL', 'SIGNER_SAN']);
+    expect(check.warnings.map((warning) => warning.variable)).toEqual([
+      'SIGNER_URL',
+      'SIGNER_SAN',
+    ]);
   });
 
   it('refuses each key variable on a process without the signer, by name', () => {
@@ -499,11 +561,16 @@ describe('checkServiceRoles', () => {
       'KEK',
       'OID4VP_VERIFIER_SIGNING_KEY',
     ]);
-    expect(check.problems[1]?.message).toMatch(/^KEK is set, but SERVICE_ROLES=api/);
+    expect(check.problems[1]?.message).toMatch(
+      /^KEK is set, but SERVICE_ROLES=api/
+    );
   });
 
   it('requires SIGNER_URL and the internal TLS files without the signer', () => {
-    const check = checkServiceRoles({ SERVICE_ROLES: ['delivery'], METRICS_ENABLED: false }, {});
+    const check = checkServiceRoles(
+      { SERVICE_ROLES: ['delivery'], METRICS_ENABLED: false },
+      {}
+    );
     expect(check.problems.map((problem) => problem.variable)).toEqual([
       'SIGNER_URL',
       'INTERNAL_TLS_CERT_PATH',
@@ -527,16 +594,21 @@ describe('checkServiceRoles', () => {
 
   it('needs no public key variable where tokens are verified: the published keys verify them (#491)', () => {
     for (const roles of [['api'], ['web'], ['delivery']] as const) {
-      expect(checkServiceRoles(splitSettings(roles), {}).problems, roles.join()).toEqual([]);
+      expect(
+        checkServiceRoles(splitSettings(roles), {}).problems,
+        roles.join()
+      ).toEqual([]);
     }
   });
 
   it('signs through the signer service without a warning, one role to a process (#497)', () => {
     for (const roles of [['web'], ['api'], ['delivery'], ['admin']] as const) {
-      expect(checkServiceRoles(splitSettings(roles), {}), roles.join()).toEqual({
-        problems: [],
-        warnings: [],
-      });
+      expect(checkServiceRoles(splitSettings(roles), {}), roles.join()).toEqual(
+        {
+          problems: [],
+          warnings: [],
+        }
+      );
     }
   });
 
@@ -554,7 +626,9 @@ describe('checkServiceRoles', () => {
   });
 
   it("knows the signer's certificate by SIGNER_SAN, or by SIGNER_URL's host name", () => {
-    expect(signerServerSan({ SIGNER_URL: 'https://signer.internal:3443' })).toBe('signer.internal');
+    expect(
+      signerServerSan({ SIGNER_URL: 'https://signer.internal:3443' })
+    ).toBe('signer.internal');
     expect(
       signerServerSan({
         SIGNER_URL: 'https://signer.internal:3443',
@@ -564,11 +638,20 @@ describe('checkServiceRoles', () => {
     expect(signerServerSan({})).toBeUndefined();
     for (const url of ['https://10.0.0.5:3443', 'https://[fd00::5]:3443']) {
       expect(signerServerSan({ SIGNER_URL: url }), url).toBeUndefined();
-      const check = checkServiceRoles({ ...splitSettings(['api']), SIGNER_URL: url }, {});
-      expect(check.problems.map((problem) => problem.variable)).toEqual(['SIGNER_SAN']);
+      const check = checkServiceRoles(
+        { ...splitSettings(['api']), SIGNER_URL: url },
+        {}
+      );
+      expect(check.problems.map((problem) => problem.variable)).toEqual([
+        'SIGNER_SAN',
+      ]);
       expect(
         checkServiceRoles(
-          { ...splitSettings(['api']), SIGNER_URL: url, SIGNER_SAN: 'signer.internal' },
+          {
+            ...splitSettings(['api']),
+            SIGNER_URL: url,
+            SIGNER_SAN: 'signer.internal',
+          },
           {}
         ).problems
       ).toEqual([]);
@@ -581,12 +664,17 @@ describe('checkServiceRoles', () => {
       keyPath: '/run/secrets/internal.key',
       caPath: '/run/secrets/internal-ca.crt',
     });
-    expect(signerClientTlsFiles(signerSettings(['api', 'signer']))).toBeUndefined();
+    expect(
+      signerClientTlsFiles(signerSettings(['api', 'signer']))
+    ).toBeUndefined();
     expect(
       signerClientTlsFiles({ ...splitSettings(['api']), SIGNER_URL: undefined })
     ).toBeUndefined();
     expect(
-      signerClientTlsFiles({ ...splitSettings(['api']), INTERNAL_TLS_CA_PATH: undefined })
+      signerClientTlsFiles({
+        ...splitSettings(['api']),
+        INTERNAL_TLS_CA_PATH: undefined,
+      })
     ).toBeUndefined();
   });
 
@@ -612,13 +700,27 @@ describe('the internal listener (#496)', () => {
     ] as const) {
       expect(servesInternalListener(roles, []), roles.join()).toBe(true);
     }
-    for (const roles of [['web'], ['api'], ['admin'], ['delivery'], ['web', 'api']] as const) {
+    for (const roles of [
+      ['web'],
+      ['api'],
+      ['admin'],
+      ['delivery'],
+      ['web', 'api'],
+    ] as const) {
       expect(servesInternalListener(roles, []), roles.join()).toBe(false);
     }
     expect(
-      internalListenerPlan({ SERVICE_ROLES: SERVICE_ROLE_NAMES, METRICS_ENABLED: false })
+      internalListenerPlan({
+        SERVICE_ROLES: SERVICE_ROLE_NAMES,
+        METRICS_ENABLED: false,
+      })
     ).toEqual({ serves: false });
-    expect(internalListenerPlan({ ...splitSettings(['web']), METRICS_ENABLED: false })).toEqual({
+    expect(
+      internalListenerPlan({
+        ...splitSettings(['web']),
+        METRICS_ENABLED: false,
+      })
+    ).toEqual({
       serves: false,
     });
   });
@@ -652,15 +754,31 @@ describe('the internal listener (#496)', () => {
       { ...splitSettings(['web']), INTERNAL_PEER_ROLES: undefined },
       {}
     );
-    expect(check.problems.map((problem) => problem.variable)).toEqual(['INTERNAL_PEER_ROLES']);
-    expect(check.problems[0]?.message).toContain('serves its metrics on the internal listener');
-    expect(check.problems[0]?.message).toContain('or set METRICS_ENABLED=false');
+    expect(check.problems.map((problem) => problem.variable)).toEqual([
+      'INTERNAL_PEER_ROLES',
+    ]);
+    expect(check.problems[0]?.message).toContain(
+      'serves its metrics on the internal listener'
+    );
+    expect(check.problems[0]?.message).toContain(
+      'or set METRICS_ENABLED=false'
+    );
   });
 
   it('serves the metrics of a single process in plain HTTP on a loopback address without the TLS files (#500)', () => {
-    for (const host of [undefined, '127.0.0.1', '127.0.0.2', 'localhost', '::1', '[::1]']) {
+    for (const host of [
+      undefined,
+      '127.0.0.1',
+      '127.0.0.2',
+      'localhost',
+      '::1',
+      '[::1]',
+    ]) {
       expect(
-        internalListenerPlan({ SERVICE_ROLES: SERVICE_ROLE_NAMES, INTERNAL_HOST: host }),
+        internalListenerPlan({
+          SERVICE_ROLES: SERVICE_ROLE_NAMES,
+          INTERNAL_HOST: host,
+        }),
         String(host)
       ).toEqual({
         serves: true,
@@ -673,10 +791,14 @@ describe('the internal listener (#496)', () => {
     }
     // Any other address needs mutual TLS.
     for (const host of ['0.0.0.0', '::', '10.0.0.5', 'metrics.internal']) {
-      const plan = internalListenerPlan({ SERVICE_ROLES: SERVICE_ROLE_NAMES, INTERNAL_HOST: host });
-      expect(plan.serves && plan.problems.map((problem) => problem.variable), host).toEqual([
-        'INTERNAL_HOST',
-      ]);
+      const plan = internalListenerPlan({
+        SERVICE_ROLES: SERVICE_ROLE_NAMES,
+        INTERNAL_HOST: host,
+      });
+      expect(
+        plan.serves && plan.problems.map((problem) => problem.variable),
+        host
+      ).toEqual(['INTERNAL_HOST']);
     }
     // With the TLS files, mutual TLS on any address, and no plain HTTP.
     const plan = internalListenerPlan({
@@ -706,11 +828,16 @@ describe('the internal listener (#496)', () => {
         caPath: '/run/secrets/internal-ca.crt',
       },
     });
-    expect(checkServiceRoles(signerSettings(['signer']), {}).problems).toEqual([]);
+    expect(checkServiceRoles(signerSettings(['signer']), {}).problems).toEqual(
+      []
+    );
   });
 
   it('may bind another address with mutual TLS', () => {
-    const plan = internalListenerPlan({ ...signerSettings(['signer']), INTERNAL_HOST: '0.0.0.0' });
+    const plan = internalListenerPlan({
+      ...signerSettings(['signer']),
+      INTERNAL_HOST: '0.0.0.0',
+    });
     expect(plan.serves && plan.problems).toEqual([]);
   });
 
@@ -730,7 +857,11 @@ describe('the internal listener (#496)', () => {
 
   it('refuses plain HTTP on loopback too while the roles are split', () => {
     const check = checkServiceRoles(
-      { SERVICE_ROLES: ['signer'], INTERNAL_HOST: '127.0.0.1', INTERNAL_PEER_ROLES: PEER_ROLES },
+      {
+        SERVICE_ROLES: ['signer'],
+        INTERNAL_HOST: '127.0.0.1',
+        INTERNAL_PEER_ROLES: PEER_ROLES,
+      },
       {}
     );
     expect(check.problems.map((problem) => problem.variable)).toEqual([
@@ -741,15 +872,23 @@ describe('the internal listener (#496)', () => {
   });
 
   it('names the TLS files missing beside the others', () => {
-    const settings = { ...signerSettings(['signer']), INTERNAL_TLS_KEY_PATH: undefined };
+    const settings = {
+      ...signerSettings(['signer']),
+      INTERNAL_TLS_KEY_PATH: undefined,
+    };
     const check = checkServiceRoles(settings, {});
-    expect(check.problems.map((problem) => problem.variable)).toEqual(['INTERNAL_TLS_KEY_PATH']);
-    expect(check.problems[0]?.message).toContain('needs all three internal TLS files');
+    expect(check.problems.map((problem) => problem.variable)).toEqual([
+      'INTERNAL_TLS_KEY_PATH',
+    ]);
+    expect(check.problems[0]?.message).toContain(
+      'needs all three internal TLS files'
+    );
     // Every missing setting in one boot.
     expect(
-      checkServiceRoles({ ...settings, INTERNAL_PEER_ROLES: new Map() }, {}).problems.map(
-        (problem) => problem.variable
-      )
+      checkServiceRoles(
+        { ...settings, INTERNAL_PEER_ROLES: new Map() },
+        {}
+      ).problems.map((problem) => problem.variable)
     ).toEqual(['INTERNAL_TLS_KEY_PATH', 'INTERNAL_PEER_ROLES']);
   });
 
@@ -758,13 +897,21 @@ describe('the internal listener (#496)', () => {
       { ...signerSettings(['signer']), INTERNAL_PEER_ROLES: new Map() },
       {}
     );
-    expect(check.problems.map((problem) => problem.variable)).toEqual(['INTERNAL_PEER_ROLES']);
+    expect(check.problems.map((problem) => problem.variable)).toEqual([
+      'INTERNAL_PEER_ROLES',
+    ]);
     expect(check.problems[0]?.message).toContain('refuses every peer');
   });
 
   it('refuses the public port and the admin listener port', () => {
-    const settings = { ...signerSettings(['admin', 'signer']), INTERNAL_PORT: 3000, PORT: 3000 };
-    expect(checkServiceRoles(settings, {}).problems.map((problem) => problem.message)).toEqual([
+    const settings = {
+      ...signerSettings(['admin', 'signer']),
+      INTERNAL_PORT: 3000,
+      PORT: 3000,
+    };
+    expect(
+      checkServiceRoles(settings, {}).problems.map((problem) => problem.message)
+    ).toEqual([
       expect.stringContaining('INTERNAL_PORT must differ from PORT (3000)'),
     ]);
     expect(
@@ -778,7 +925,9 @@ describe('the internal listener (#496)', () => {
         },
         {}
       ).problems.map((problem) => problem.message)
-    ).toEqual([expect.stringContaining('INTERNAL_PORT must differ from ADMIN_API_PORT')]);
+    ).toEqual([
+      expect.stringContaining('INTERNAL_PORT must differ from ADMIN_API_PORT'),
+    ]);
     // The admin listener off, its port is free.
     expect(
       checkServiceRoles(
@@ -816,14 +965,22 @@ describe('the internal listener (#496)', () => {
     expect(servesInternalListener(SERVICE_ROLE_NAMES, modules)).toBe(false);
     for (const host of [undefined, '127.0.0.1', '0.0.0.0']) {
       expect(
-        internalListenerPlan({ SERVICE_ROLES: SERVICE_ROLE_NAMES, INTERNAL_HOST: host }, modules),
+        internalListenerPlan(
+          { SERVICE_ROLES: SERVICE_ROLE_NAMES, INTERNAL_HOST: host },
+          modules
+        ),
         String(host)
       ).toEqual({ serves: false });
     }
     // Split, a process whose roles serve a module runs it, over mutual TLS only.
     expect(servesInternalListener(['web', 'api'], modules)).toBe(true);
-    const plan = internalListenerPlan({ SERVICE_ROLES: ['web', 'api'] }, modules);
-    expect(plan.serves && plan.problems.map((problem) => problem.variable)).toEqual([
+    const plan = internalListenerPlan(
+      { SERVICE_ROLES: ['web', 'api'] },
+      modules
+    );
+    expect(
+      plan.serves && plan.problems.map((problem) => problem.variable)
+    ).toEqual([
       'INTERNAL_TLS_CERT_PATH',
       'INTERNAL_TLS_KEY_PATH',
       'INTERNAL_TLS_CA_PATH',
@@ -833,7 +990,12 @@ describe('the internal listener (#496)', () => {
 
   it('runs a listener on a process without the signer for its metrics only (#500)', () => {
     expect(checkServiceRoles(splitSettings(['web']), {}).problems).toEqual([]);
-    expect(internalListenerPlan({ ...splitSettings(['web']), METRICS_ENABLED: false })).toEqual({
+    expect(
+      internalListenerPlan({
+        ...splitSettings(['web']),
+        METRICS_ENABLED: false,
+      })
+    ).toEqual({
       serves: false,
     });
   });
@@ -872,7 +1034,9 @@ describe('the database plugin under a repository list', () => {
     const app = Fastify({ logger: false });
     // Never dialled: building a repository sends no query.
     await app.register(databasePlugin, {
-      config: { connectionString: 'postgres://qauth:qauth@127.0.0.1:1/unreachable' },
+      config: {
+        connectionString: 'postgres://qauth:qauth@127.0.0.1:1/unreachable',
+      },
       ...(repositories === undefined ? {} : { repositories }),
     });
     return app;
@@ -892,7 +1056,9 @@ describe('the database plugin under a repository list', () => {
     expect(hasRepository(app.repositories, 'users')).toBe(false);
     expect(Object.keys(app.repositories).sort()).toEqual(['events', 'realms']);
     expect(typeof app.repositories.realms.findByHost).toBe('function');
-    expect(() => app.repositories.users).toThrow(/The users repository is not loaded/);
+    expect(() => app.repositories.users).toThrow(
+      /The users repository is not loaded/
+    );
     await app.close();
   });
 });
@@ -900,7 +1066,10 @@ describe('the database plugin under a repository list', () => {
 describe('the signer of a process without the signer role', () => {
   it('refuses every operation with a 503', async () => {
     const signer = createUnavailableSigner('https://signer.internal');
-    const operations = Object.entries(signer) as [string, () => Promise<unknown>][];
+    const operations = Object.entries(signer) as [
+      string,
+      () => Promise<unknown>,
+    ][];
     expect(operations).toHaveLength(13);
     for (const [name, operation] of operations) {
       await expect(operation(), name).rejects.toMatchObject({

@@ -1,4 +1,8 @@
-import { type EgressClient, type EgressLimits, isEgressError } from '@qauth-labs/server-egress';
+import {
+  type EgressClient,
+  type EgressLimits,
+  isEgressError,
+} from '@qauth-labs/server-egress';
 import type {
   DeliveryOutcome,
   DeliveryRoute,
@@ -86,7 +90,10 @@ const dropped = (errorClass: string): DeliveryOutcome => ({
 });
 
 /** A string member of the event's data, if it has one. */
-function stringMember(data: Readonly<Record<string, unknown>>, name: string): string | undefined {
+function stringMember(
+  data: Readonly<Record<string, unknown>>,
+  name: string
+): string | undefined {
   const value = data[name];
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
@@ -149,25 +156,36 @@ export function createBackchannelLogoutRoute(
     },
 
     async deliver(delivery, event, context): Promise<DeliveryOutcome> {
-      const client = await options.clients.findForDelivery(delivery.destinationId);
+      const client = await options.clients.findForDelivery(
+        delivery.destinationId
+      );
       if (client === undefined) return dropped('client_deleted');
-      if (client.realmId !== delivery.realmId || event.realm !== client.realmId) {
+      if (
+        client.realmId !== delivery.realmId ||
+        event.realm !== client.realmId
+      ) {
         return dropped('realm_mismatch');
       }
       // The fan-out wrote this row only for the event's own client; checked
       // again, so a row written under other rules never reaches another one.
-      if (event.type !== CLIENT_SESSION_ENDED_EVENT || event.client?.id !== client.clientId) {
+      if (
+        event.type !== CLIENT_SESSION_ENDED_EVENT ||
+        event.client?.id !== client.clientId
+      ) {
         return dropped('event_not_offered');
       }
       if (!client.active) return dropped('client_inactive');
       if (client.uri === null) return dropped('logout_uri_removed');
 
-      const subject = event.subject?.type === 'user' ? event.subject.id : undefined;
+      const subject =
+        event.subject?.type === 'user' ? event.subject.id : undefined;
       const sid = stringMember(event.data, 'sid');
       // Back-Channel Logout 1.0 §2.2: a client that registered
       // `backchannel_logout_session_required` gets no token without `sid`.
-      if (client.sessionRequired && sid === undefined) return dropped('sid_unavailable');
-      if (subject === undefined && sid === undefined) return dropped('event_not_offered');
+      if (client.sessionRequired && sid === undefined)
+        return dropped('sid_unavailable');
+      if (subject === undefined && sid === undefined)
+        return dropped('event_not_offered');
 
       // #1241: signed as the client's ID tokens are, in its own algorithm
       // when it registered one; the signer refuses one the realm holds no
@@ -216,7 +234,8 @@ export function createBackchannelLogoutRoute(
         return { ok: false, errorClass: error.reason };
       }
 
-      if (status >= 200 && status < 300) return { ok: true, statusCode: status };
+      if (status >= 200 && status < 300)
+        return { ok: true, statusCode: status };
       return {
         ok: false,
         statusCode: status,

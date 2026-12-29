@@ -101,19 +101,25 @@ writeFileSync(keyFile, JSON.stringify(privateJwk), { mode: 0o600 });
 
 // ── The fake operator realm, over HTTP ───────────────────────────────────────
 
-async function requestOf(incoming: IncomingMessage, origin: string): Promise<Request> {
+async function requestOf(
+  incoming: IncomingMessage,
+  origin: string
+): Promise<Request> {
   const chunks: Buffer[] = [];
   for await (const chunk of incoming) chunks.push(chunk as Buffer);
   const headers = new Headers();
   for (const [name, value] of Object.entries(incoming.headers)) {
     if (typeof value === 'string') headers.set(name, value);
-    else if (Array.isArray(value)) for (const item of value) headers.append(name, item);
+    else if (Array.isArray(value))
+      for (const item of value) headers.append(name, item);
   }
   const method = incoming.method ?? 'GET';
   return new Request(new URL(incoming.url ?? '/', origin), {
     method,
     headers,
-    ...(method === 'GET' || method === 'HEAD' ? {} : { body: Buffer.concat(chunks) }),
+    ...(method === 'GET' || method === 'HEAD'
+      ? {}
+      : { body: Buffer.concat(chunks) }),
   });
 }
 
@@ -152,7 +158,11 @@ const SESSION_KEY_COOKIE = 'qauth-checks-session';
  * The admins a check may sign in as: the first, Acme's security admin (#680), and the operator
  * realm's second security admin, who is listed the operator realm alone (#1505).
  */
-const ADMINS = new Set([ADMIN_SUBJECT, ACME_ADMIN_SUBJECT, SECOND_ADMIN_SUBJECT]);
+const ADMINS = new Set([
+  ADMIN_SUBJECT,
+  ACME_ADMIN_SUBJECT,
+  SECOND_ADMIN_SUBJECT,
+]);
 
 /**
  * The cookie that names the admin a browser signed in as through the front. The fake realm's
@@ -164,10 +174,17 @@ const ADMIN_COOKIE = APPROVER_COOKIE;
  * One request to the console, with the cookies given, from the browser at
  * `address` as the front, a proxy the console trusts, reports it.
  */
-async function consoleFetch(path: string, address: string, cookie?: string): Promise<Response> {
+async function consoleFetch(
+  path: string,
+  address: string,
+  cookie?: string
+): Promise<Response> {
   return fetch(`${CONSOLE}${path}`, {
     redirect: 'manual',
-    headers: { 'x-forwarded-for': address, ...(cookie === undefined ? {} : { cookie }) },
+    headers: {
+      'x-forwarded-for': address,
+      ...(cookie === undefined ? {} : { cookie }),
+    },
   });
 }
 
@@ -193,16 +210,24 @@ async function signIn(subject: string = ADMIN_SUBJECT): Promise<Session> {
   const address = nextBrowserAddress();
   const start = await consoleFetch('/auth/login', address);
   const location = start.headers.get('location');
-  if (start.status !== 302 || location === null) throw new Error(`sign-in: ${start.status}`);
+  if (start.status !== 302 || location === null)
+    throw new Error(`sign-in: ${start.status}`);
   const login = pairsOf(start).join('; ');
   // The realm issues its code to the admin it signs in next; nothing awaits in between.
   realm.signInAs(subject);
   const authorized = realm.authorize(location);
   realm.signInAs(ADMIN_SUBJECT);
   const callback = new URL(authorized);
-  const done = await consoleFetch(`${callback.pathname}${callback.search}`, address, login);
-  const session = pairsOf(done).find((pair) => pair.startsWith('qauth-session='));
-  if (done.status !== 303 || session === undefined) throw new Error(`callback: ${done.status}`);
+  const done = await consoleFetch(
+    `${callback.pathname}${callback.search}`,
+    address,
+    login
+  );
+  const session = pairsOf(done).find((pair) =>
+    pair.startsWith('qauth-session=')
+  );
+  if (done.status !== 303 || session === undefined)
+    throw new Error(`callback: ${done.status}`);
   return { subject, cookie: session };
 }
 
@@ -252,12 +277,19 @@ const front = createServer((request, response) => {
     request.resume();
     response
       .writeHead(200, { 'content-type': 'application/json' })
-      .end(JSON.stringify(realm.pageSettingsOf(url.searchParams.get('realm') ?? '')));
+      .end(
+        JSON.stringify(
+          realm.pageSettingsOf(url.searchParams.get('realm') ?? '')
+        )
+      );
     return;
   }
   if (request.method === 'POST' && url.pathname === FRESH_SIGN_IN_PATH) {
     request.resume();
-    const subject = url.searchParams.get('as') ?? sessionOf(request)?.subject ?? ADMIN_SUBJECT;
+    const subject =
+      url.searchParams.get('as') ??
+      sessionOf(request)?.subject ??
+      ADMIN_SUBJECT;
     if (!ADMINS.has(subject)) {
       response.writeHead(400).end();
       return;
@@ -290,12 +322,20 @@ const front = createServer((request, response) => {
   // console trusts, so it drops any X-Forwarded-* the browser sent.
   const headers = {
     ...Object.fromEntries(
-      Object.entries(request.headers).filter(([name]) => !name.startsWith('x-forwarded-'))
+      Object.entries(request.headers).filter(
+        ([name]) => !name.startsWith('x-forwarded-')
+      )
     ),
     cookie: sessionCookie,
   };
   const upstream = httpRequest(
-    { host: HOST, port: CONSOLE_PORT, method: request.method, path: request.url, headers },
+    {
+      host: HOST,
+      port: CONSOLE_PORT,
+      method: request.method,
+      path: request.url,
+      headers,
+    },
     (answer) => {
       response.writeHead(answer.statusCode ?? 502, answer.headers);
       answer.pipe(response);
@@ -311,22 +351,26 @@ const front = createServer((request, response) => {
 realmServer.listen(REALM_PORT, HOST);
 front.listen(FRONT_PORT, HOST);
 
-const app = spawn(process.execPath, ['../../dist/apps/admin-console/server/index.mjs'], {
-  cwd: join(import.meta.dirname, '..'),
-  env: {
-    ...process.env,
-    PORT: String(CONSOLE_PORT),
-    HOST,
-    ADMIN_CONSOLE_SESSION_SECRET: randomBytes(48).toString('base64'),
-    ADMIN_CONSOLE_ISSUER: REALM,
-    ADMIN_CONSOLE_REALM_ID: OPERATOR_REALM_ID,
-    ADMIN_CONSOLE_CLIENT_KEY_FILE: keyFile,
-    ADMIN_CONSOLE_URL: FRONT,
-    ADMIN_CONSOLE_ADMIN_API_URL: REALM,
-    ADMIN_CONSOLE_TRUST_PROXY: HOST,
-  },
-  stdio: ['ignore', 'inherit', 'inherit'],
-});
+const app = spawn(
+  process.execPath,
+  ['../../dist/apps/admin-console/server/index.mjs'],
+  {
+    cwd: join(import.meta.dirname, '..'),
+    env: {
+      ...process.env,
+      PORT: String(CONSOLE_PORT),
+      HOST,
+      ADMIN_CONSOLE_SESSION_SECRET: randomBytes(48).toString('base64'),
+      ADMIN_CONSOLE_ISSUER: REALM,
+      ADMIN_CONSOLE_REALM_ID: OPERATOR_REALM_ID,
+      ADMIN_CONSOLE_CLIENT_KEY_FILE: keyFile,
+      ADMIN_CONSOLE_URL: FRONT,
+      ADMIN_CONSOLE_ADMIN_API_URL: REALM,
+      ADMIN_CONSOLE_TRUST_PROXY: HOST,
+    },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  }
+);
 
 function stop(): void {
   app.kill('SIGTERM');

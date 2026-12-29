@@ -43,9 +43,9 @@ describe('#233 safety boundary — the transport authenticates nobody', () => {
   it('WalletProvider.verify() STILL throws after the transport layer landed', async () => {
     const provider = createWalletProvider();
 
-    await expect(provider.verify({ anything: 'a structurally valid response' })).rejects.toThrow(
-      /not implemented/
-    );
+    await expect(
+      provider.verify({ anything: 'a structurally valid response' })
+    ).rejects.toThrow(/not implemented/);
   });
 
   it('WalletProvider.extractAttributes() refuses anything the transport produced', () => {
@@ -53,12 +53,17 @@ describe('#233 safety boundary — the transport authenticates nobody', () => {
     // `buildWalletVerifiedIdentity` builds, from a credential #234 validated.
     // Nothing this transport layer produces is such an envelope, so handing it
     // a round-tripped response still yields no attributes at all.
-    expect(() => createWalletProvider().extractAttributes({} as never)).toThrow();
+    expect(() =>
+      createWalletProvider().extractAttributes({} as never)
+    ).toThrow();
     expect(() =>
       createWalletProvider().extractAttributes({
         externalSub: 'anything',
         assuranceLevel: 'low',
-        rawClaims: { vp_token: { pid: ['eyJhbGciOiJFUzI1NiJ9.e30.c2ln~'] }, state: 'abc123' },
+        rawClaims: {
+          vp_token: { pid: ['eyJhbGciOiJFUzI1NiJ9.e30.c2ln~'] },
+          state: 'abc123',
+        },
       })
     ).toThrow(/buildWalletVerifiedIdentity did not produce/);
   });
@@ -70,14 +75,20 @@ describe('#233 safety boundary — the transport authenticates nobody', () => {
       profile: VERIFIER_PROFILES['oid4vp-1.0-base'],
       responseUri: 'https://auth.example.com/oid4vp/response',
       credentials: [
-        { id: 'pid', format: 'dc+sd-jwt', typeValues: ['https://credentials.example.com/pid'] },
+        {
+          id: 'pid',
+          format: 'dc+sd-jwt',
+          typeValues: ['https://credentials.example.com/pid'],
+        },
       ],
       state,
       nonce,
     });
 
     const presentations = parseVpToken(
-      JSON.stringify({ pid: ['eyJhbGciOiJFUzI1NiJ9.eyJ2Y3QiOiJwaWQifQ.c2ln~'] }),
+      JSON.stringify({
+        pid: ['eyJhbGciOiJFUzI1NiJ9.eyJ2Y3QiOiJwaWQifQ.c2ln~'],
+      }),
       request.dcql_query,
       VERIFIER_PROFILES['oid4vp-1.0-base'].credentialFormats
     );
@@ -92,7 +103,11 @@ describe('#233 safety boundary — the transport authenticates nobody', () => {
     expect(surface).not.toContain('userId');
 
     for (const presented of presentations) {
-      expect(Object.keys(presented).sort()).toEqual(['format', 'presentation', 'queryId']);
+      expect(Object.keys(presented).sort()).toEqual([
+        'format',
+        'presentation',
+        'queryId',
+      ]);
     }
   });
 
@@ -110,7 +125,12 @@ describe('#233 safety boundary — the transport authenticates nobody', () => {
 
     expect(sources.length).toBeGreaterThan(0);
 
-    const forbidden = [/externalSub\s*[:=]/, /external_sub\s*[:=]/, /thumbprint/i, /\bdid:/];
+    const forbidden = [
+      /externalSub\s*[:=]/,
+      /external_sub\s*[:=]/,
+      /thumbprint/i,
+      /\bdid:/,
+    ];
 
     for (const file of sources) {
       const contents = readFileSync(path.join(dir, file), 'utf8');
@@ -173,7 +193,9 @@ describe('#234 safety boundary — a VALID credential authenticates nobody', () 
     const validated = await validatePresentations(
       parsed,
       request.dcql_query,
-      fixtureValidationContext(issued, request.nonce, { clientId: request.client_id })
+      fixtureValidationContext(issued, request.nonce, {
+        clientId: request.client_id,
+      })
     );
 
     return { validated, presentation, issued };
@@ -310,7 +332,10 @@ describe('#234 safety boundary — a VALID credential authenticates nobody', () 
     );
 
     for (const file of sources) {
-      const code = readFileSync(path.join(dir, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      const code = readFileSync(path.join(dir, file), 'utf8').replace(
+        /\/\*[\s\S]*?\*\//g,
+        ''
+      );
 
       expect(
         /VerifiedIdentity/.test(code),

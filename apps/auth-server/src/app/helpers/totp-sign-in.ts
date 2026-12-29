@@ -61,7 +61,9 @@ export function totpSecretContext(realmId: string, userId: string): string {
 const TOTP_SIGNER_CALLER = 'api' as const;
 
 /** The TOTP cipher over the process's signer. */
-export function totpCipher(fastify: Pick<FastifyInstance, 'signer'>): TotpCipher {
+export function totpCipher(
+  fastify: Pick<FastifyInstance, 'signer'>
+): TotpCipher {
   const cipher: TotpCipher = {
     seal: ({ realmId, userId, secret }) =>
       fastify.signer.encrypt(TOTP_SIGNER_CALLER, {
@@ -159,7 +161,11 @@ export interface ServerTotpDependencies {
    */
   readonly nameNewBinding?: (
     request: FastifyRequest,
-    binding: { readonly realmId: string; readonly userId: string; readonly credentialId: string },
+    binding: {
+      readonly realmId: string;
+      readonly userId: string;
+      readonly credentialId: string;
+    },
     tx: EventTransaction
   ) => Promise<boolean>;
   /** Whether passkey sign-in is on, so a passkey is a usable second factor. */
@@ -173,8 +179,18 @@ export function createServerTotp(
 ): TotpCredentials {
   const credentials = fastify.repositories.userCredentials;
   const disable = recordedDisable(fastify, 'totp');
-  const mail = async (realmId: string, userId: string, notice: EngineMail): Promise<void> =>
-    tellAccount(fastify, deps.mailer, await deps.realmOf(realmId), userId, notice);
+  const mail = async (
+    realmId: string,
+    userId: string,
+    notice: EngineMail
+  ): Promise<void> =>
+    tellAccount(
+      fastify,
+      deps.mailer,
+      await deps.realmOf(realmId),
+      userId,
+      notice
+    );
   const report = (error: unknown, what: string) =>
     fastify.log.error(
       { err: error, step: what },
@@ -203,19 +219,32 @@ export function createServerTotp(
         const status = await deps.recoveryCodes.status({ realmId, userId });
         if (status.confirmed && status.unused > 0) return true;
         if (!deps.passkeys) return false;
-        const passkeys = await credentials.findAllByUserIdAndType(userId, WEBAUTHN_PROVIDER_TYPE);
+        const passkeys = await credentials.findAllByUserIdAndType(
+          userId,
+          WEBAUTHN_PROVIDER_TYPE
+        );
         return passkeys.some(
           (row) =>
-            row.realmId === realmId && (row.disabledAt === undefined || row.disabledAt === null)
+            row.realmId === realmId &&
+            (row.disabledAt === undefined || row.disabledAt === null)
         );
       },
       // A removal of the account's credentials holds the same lock.
       signInStands: async ({ realmId, userId }, tx) => {
         const request = deps.requestOf();
-        if (!(await fastify.repositories.userCredentials.lockUser(realmId, userId, tx))) {
+        if (
+          !(await fastify.repositories.userCredentials.lockUser(
+            realmId,
+            userId,
+            tx
+          ))
+        ) {
           return false;
         }
-        return request === undefined || !(await roundOvertaken(request, realmId, userId));
+        return (
+          request === undefined ||
+          !(await roundOvertaken(request, realmId, userId))
+        );
       },
       // The binding's record commits with it (ADR-019 Decision 8).
       async recorded({ realmId, userId, credentialId, newUntil }, tx) {
@@ -226,7 +255,11 @@ export function createServerTotp(
         if (
           newUntil !== undefined &&
           deps.nameNewBinding !== undefined &&
-          !(await deps.nameNewBinding(request, { realmId, userId, credentialId }, tx))
+          !(await deps.nameNewBinding(
+            request,
+            { realmId, userId, credentialId },
+            tx
+          ))
         ) {
           throw new Error('a new TOTP whose sign-in session could not name it');
         }
@@ -239,7 +272,9 @@ export function createServerTotp(
             tx,
             realmId,
             userId,
-            ...(deps.clientIdOf === undefined ? {} : { clientId: deps.clientIdOf(request) }),
+            ...(deps.clientIdOf === undefined
+              ? {}
+              : { clientId: deps.clientIdOf(request) }),
             actor: 'user',
           }
         );

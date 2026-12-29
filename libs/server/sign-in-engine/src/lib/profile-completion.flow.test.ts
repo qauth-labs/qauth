@@ -44,13 +44,16 @@ const details = (nickname: string): RoundAnswer => ({
 });
 
 /** The world at the round whose end the profile details are, and the answer of that round. */
-async function atLastStep(
-  given: Given
-): Promise<{ readonly world: FlowWorld; readonly lastStep: RoundAnswer | null }> {
+async function atLastStep(given: Given): Promise<{
+  readonly world: FlowWorld;
+  readonly lastStep: RoundAnswer | null;
+}> {
   const world = flowWorld();
   const { profiles, context } = world;
   if (given['schemaAsks'] !== false) {
-    profiles.schema = [{ ...FIELD, required: given['requiredMissing'] === true }];
+    profiles.schema = [
+      { ...FIELD, required: given['requiredMissing'] === true },
+    ];
   }
   if (given['stepServed'] === false) {
     world.context = { ...context, serves: servedWithout('profile', 'captcha') };
@@ -59,11 +62,17 @@ async function atLastStep(
     world.context = { ...world.context, flow: 'register' };
     await world.round(answer('identifier', { login_hint: IDENTIFIER }));
     await world.round(answer('email_code', { otp: world.sender.last }));
-    return { world, lastStep: answer('new_password', { new_password: NEW_PASSWORD }) };
+    return {
+      world,
+      lastStep: answer('new_password', { new_password: NEW_PASSWORD }),
+    };
   }
   world.directory.accounts.set(
     IDENTIFIER,
-    account({ requiredActions: given['profileOwed'] === true ? ['complete_profile'] : [] })
+    account({
+      requiredActions:
+        given['profileOwed'] === true ? ['complete_profile'] : [],
+    })
   );
   if (given['account'] === 'upstream') {
     world.settings.providers = [PROVIDER];
@@ -71,7 +80,13 @@ async function atLastStep(
     await world.round(answer('upstream', { provider: PROVIDER.provider }));
     return { world, lastStep: null };
   }
-  return { world, lastStep: answer('password', { password: PASSWORD, login_hint: IDENTIFIER }) };
+  return {
+    world,
+    lastStep: answer('password', {
+      password: PASSWORD,
+      login_hint: IDENTIFIER,
+    }),
+  };
 }
 
 const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
@@ -101,7 +116,8 @@ const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
         },
       };
       const last = await play(world, row, plays, { meanwhile: row.meanwhile });
-      if (row.reason !== undefined) expect(world.records.at(-1)?.reason).toBe(row.reason);
+      if (row.reason !== undefined)
+        expect(world.records.at(-1)?.reason).toBe(row.reason);
       row.check?.(world);
       if (row.ends === 'continued') expect(last.kind).toBe('complete');
       return flowAnswer(last);
@@ -110,9 +126,12 @@ const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
 };
 
 const ASKED = ['STEPS_DONE', 'DONE'] as const;
-const nothingSaved = ({ profiles }: FlowWorld) => expect(profiles.saved).toEqual([]);
+const nothingSaved = ({ profiles }: FlowWorld) =>
+  expect(profiles.saved).toEqual([]);
 const purpose = (name: string) => (world: FlowWorld) =>
-  expect(world.last).toMatchObject({ offer: { current: { params: { purpose: name } } } });
+  expect(world.last).toMatchObject({
+    offer: { current: { params: { purpose: name } } },
+  });
 
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, whether the details are asked for`, () => {
@@ -145,7 +164,11 @@ describe(`${id}, whether the details are asked for`, () => {
       ends: 'redirected',
     },
     'is no, for a new account where the step cannot be served': {
-      given: { stepServed: false, account: 'registered', requiredMissing: false },
+      given: {
+        stepServed: false,
+        account: 'registered',
+        requiredMissing: false,
+      },
       events: ['STEPS_DONE'],
       ends: 'continued',
     },

@@ -4,7 +4,10 @@ import { join, relative } from 'node:path';
 
 import { SsfRequestError } from '@qauth-labs/fastify-plugin-ssf';
 import * as sharedErrors from '@qauth-labs/shared-errors';
-import { InvalidDpopProofError, UseDpopNonceError } from '@qauth-labs/shared-errors';
+import {
+  InvalidDpopProofError,
+  UseDpopNonceError,
+} from '@qauth-labs/shared-errors';
 
 import { ApprovalRequiredError } from '../helpers/approval-required';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
@@ -30,7 +33,10 @@ type ErrorClass = new (...args: never[]) => Error;
 const EXPORTED_CLASSES: [string, ErrorClass][] = Object.entries(
   sharedErrors as Record<string, unknown>
 )
-  .filter(([, value]) => typeof value === 'function' && value.prototype instanceof Error)
+  .filter(
+    ([, value]) =>
+      typeof value === 'function' && value.prototype instanceof Error
+  )
   .map(([name, value]) => [name, value as ErrorClass]);
 
 /** An instance of `errorClass`, built the way the server builds it. */
@@ -51,27 +57,38 @@ describe('the error registry (#513)', () => {
   });
 
   it.each(EXPORTED_CLASSES)('has an entry for %s', (_name, errorClass) => {
-    expect(ERROR_CLASSES.filter((entry) => entry.errorClass === errorClass)).toHaveLength(1);
+    expect(
+      ERROR_CLASSES.filter((entry) => entry.errorClass === errorClass)
+    ).toHaveLength(1);
   });
 
   it('lists no class the package does not export', () => {
-    const exported = new Set<unknown>(EXPORTED_CLASSES.map(([, errorClass]) => errorClass));
-    for (const entry of ERROR_CLASSES) expect(exported.has(entry.errorClass)).toBe(true);
+    const exported = new Set<unknown>(
+      EXPORTED_CLASSES.map(([, errorClass]) => errorClass)
+    );
+    for (const entry of ERROR_CLASSES)
+      expect(exported.has(entry.errorClass)).toBe(true);
   });
 
-  it.each(EXPORTED_CLASSES)('sends %s with the status the class declares', (_name, errorClass) => {
-    const error = instanceOf(errorClass) as Error & { statusCode: number };
-    const entry = errorClassEntryOf(error);
+  it.each(EXPORTED_CLASSES)(
+    'sends %s with the status the class declares',
+    (_name, errorClass) => {
+      const error = instanceOf(errorClass) as Error & { statusCode: number };
+      const entry = errorClassEntryOf(error);
 
-    if (entry === undefined) throw new Error('no entry');
-    expect(entry.errorClass).toBe(errorClass);
-    expect(PROBLEM_CODES[entry.code].status).toBe(error.statusCode);
-  });
+      if (entry === undefined) throw new Error('no entry');
+      expect(entry.errorClass).toBe(errorClass);
+      expect(PROBLEM_CODES[entry.code].status).toBe(error.statusCode);
+    }
+  );
 
   it.each(EXPORTED_CLASSES)(
     "publishes %s's own code, lower-cased, unless it is a server-side failure",
     (_name, errorClass) => {
-      const error = instanceOf(errorClass) as Error & { code: string; statusCode: number };
+      const error = instanceOf(errorClass) as Error & {
+        code: string;
+        statusCode: number;
+      };
       const code = errorClassEntryOf(error)?.code;
 
       if (error.statusCode >= 500) {
@@ -93,7 +110,9 @@ describe('the error registry (#513)', () => {
 
   it('gives every code a type URI under the problem types page and a title', () => {
     const slugs = new Set<string>();
-    for (const code of Object.keys(PROBLEM_CODES) as (keyof typeof PROBLEM_CODES)[]) {
+    for (const code of Object.keys(
+      PROBLEM_CODES
+    ) as (keyof typeof PROBLEM_CODES)[]) {
       const { type, title, status } = describeProblem(code);
       const slug = type.slice(PROBLEM_TYPE_BASE.length);
 
@@ -108,17 +127,24 @@ describe('the error registry (#513)', () => {
   });
 
   it('lists no app class twice, and none the package exports', () => {
-    const exported = new Set<unknown>(EXPORTED_CLASSES.map(([, errorClass]) => errorClass));
+    const exported = new Set<unknown>(
+      EXPORTED_CLASSES.map(([, errorClass]) => errorClass)
+    );
     const listed = APP_ERROR_CLASSES.map((entry) => entry.errorClass);
 
     expect(new Set(listed).size).toBe(listed.length);
-    for (const errorClass of listed) expect(exported.has(errorClass)).toBe(false);
+    for (const errorClass of listed)
+      expect(exported.has(errorClass)).toBe(false);
   });
 
-  it.each(APP_ERROR_CLASSES.map((entry) => [entry.errorClass.name, entry] as const))(
+  it.each(
+    APP_ERROR_CLASSES.map((entry) => [entry.errorClass.name, entry] as const)
+  )(
     'sends the app class %s with a code published for the status it carries',
     (_name, entry) => {
-      const error = new (entry.errorClass as new () => Error & { statusCode: number })();
+      const error = new (entry.errorClass as new () => Error & {
+        statusCode: number;
+      })();
 
       expect(errorClassEntryOf(error)).toBe(entry);
       expect(PROBLEM_CODES[entry.code].status).toBe(error.statusCode);
@@ -155,7 +181,9 @@ describe('the error registry (#513)', () => {
         if (statSync(path).isDirectory()) return sources(path);
         return name.endsWith('.ts') && !name.endsWith('.test.ts') ? [path] : [];
       });
-    const listed = new Set(APP_ERROR_CLASSES.map((entry) => entry.errorClass.name));
+    const listed = new Set(
+      APP_ERROR_CLASSES.map((entry) => entry.errorClass.name)
+    );
     // A class body: empty on its line, or up to the brace that closes it at
     // the start of a line.
     const declaration = /class (\w+) extends Error \{(\}|[\s\S]*?\n\})/g;
@@ -163,7 +191,9 @@ describe('the error registry (#513)', () => {
     const missing: string[] = [];
     let found = 0;
     for (const path of sources(APP_DIR)) {
-      for (const [, name, body] of readFileSync(path, 'utf8').matchAll(declaration)) {
+      for (const [, name, body] of readFileSync(path, 'utf8').matchAll(
+        declaration
+      )) {
         if (!/\bstatusCode\b/.test(body ?? '')) continue;
         found += 1;
         if (!listed.has(name ?? '')) {
@@ -178,7 +208,9 @@ describe('the error registry (#513)', () => {
 
   it('reads a subclass by its own entry when it has one, else by its parent', () => {
     class LocalNotFound extends sharedErrors.NotFoundError {}
-    expect(errorClassEntryOf(new LocalNotFound('Thing', 'x'))?.code).toBe('not_found');
+    expect(errorClassEntryOf(new LocalNotFound('Thing', 'x'))?.code).toBe(
+      'not_found'
+    );
     expect(errorClassEntryOf(new Error('plain'))).toBeUndefined();
     expect(errorClassEntryOf({ statusCode: 400 })).toBeUndefined();
   });

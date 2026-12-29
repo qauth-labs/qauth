@@ -49,7 +49,8 @@ const USES_ELSEWHERE = /(?:^|[\s{,?])["']?uses["']?\s*:(?:\s|$)/;
 
 const PIN = 'name an exact release (@v1.2.3) or a full commit SHA';
 const PIN_IMAGE = 'pin a version tag (:1.2.3) or a sha256 digest';
-const UNREADABLE = 'cannot be read as one plain or quoted reference on this line';
+const UNREADABLE =
+  'cannot be read as one plain or quoted reference on this line';
 
 /**
  * What is wrong with one `uses:` reference, or `null` when it is pinned.
@@ -67,7 +68,8 @@ export function referenceProblem(reference) {
   const ref = at === -1 ? '' : reference.slice(at + 1);
   if (EXACT_RELEASE.test(ref) || COMMIT_SHA.test(ref)) return null;
   if (ref === '') return `names no ref; ${PIN}`;
-  if (ref === 'latest') return `names "latest", which moves with every release; ${PIN}`;
+  if (ref === 'latest')
+    return `names "latest", which moves with every release; ${PIN}`;
   if (MOVING_TAG.test(ref)) {
     return `names ${ref}, which moves with every release under it; ${PIN}`;
   }
@@ -86,7 +88,8 @@ function imageProblem(image) {
   const colon = name.lastIndexOf(':');
   const tag = colon === -1 ? '' : name.slice(colon + 1);
   if (DOCKER_VERSION.test(tag)) return null;
-  if (tag === '') return `names no image tag, which means "latest"; ${PIN_IMAGE}`;
+  if (tag === '')
+    return `names no image tag, which means "latest"; ${PIN_IMAGE}`;
   return `names the image tag "${tag}", which is not a version; ${PIN_IMAGE}`;
 }
 
@@ -132,15 +135,27 @@ export function workflowReferences(text) {
     if (match === null) {
       // Only the text before a comment: `name: Build # uses: x@main` has no key.
       if (USES_ELSEWHERE.test(content.split(/(?:^|\s)#/, 1)[0])) {
-        references.push({ line: index + 1, uses: content.trim(), problem: UNREADABLE });
+        references.push({
+          line: index + 1,
+          uses: content.trim(),
+          problem: UNREADABLE,
+        });
       }
       continue;
     }
     const reference = readReference(match[1] ?? '');
     if (reference === null) {
-      references.push({ line: index + 1, uses: content.trim(), problem: UNREADABLE });
+      references.push({
+        line: index + 1,
+        uses: content.trim(),
+        problem: UNREADABLE,
+      });
     } else {
-      references.push({ line: index + 1, uses: reference, problem: referenceProblem(reference) });
+      references.push({
+        line: index + 1,
+        uses: reference,
+        problem: referenceProblem(reference),
+      });
     }
   }
   return references;

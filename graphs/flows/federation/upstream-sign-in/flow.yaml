@@ -201,7 +201,8 @@ effects:
 failures:
   starting: { from: authMethodStart, rejected: [upstream_unavailable] }
   keepingPending: { from: upstreamSignInStore, store: [upstream_unavailable] }
-  lookingUpCredential: { from: UserCredential.findByRealmProviderSub, server: [5xx] }
+  lookingUpCredential:
+    { from: UserCredential.findByRealmProviderSub, server: [5xx] }
   completingStep: { from: signInEngine, unavailable: [unavailable] }
   refreshingAttributes: { from: claimMappers, server: [5xx] }
 

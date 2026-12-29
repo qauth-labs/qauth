@@ -1,6 +1,15 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   clientAssertionFields,
@@ -175,7 +184,12 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
           }),
         ]
       );
-      await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+      await app.repositories.oauthConsents.upsertGrant(
+        realm.id,
+        userId,
+        client.id,
+        SCOPES
+      );
     }
   }
 
@@ -245,7 +259,10 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
       method: 'POST',
       url: '/oauth/token',
       headers: FORM,
-      payload: new URLSearchParams({ ...form, ...(await asClient(clientId)) }).toString(),
+      payload: new URLSearchParams({
+        ...form,
+        ...(await asClient(clientId)),
+      }).toString(),
     });
   }
 
@@ -255,7 +272,11 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
     code: string,
     extra: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    return tokenRequest(clientId, { grant_type: 'authorization_code', code, ...extra });
+    return tokenRequest(clientId, {
+      grant_type: 'authorization_code',
+      code,
+      ...extra,
+    });
   }
 
   /** The decoded tokens of a successful token response. */
@@ -268,15 +289,25 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
     };
     return {
       access: decodeJwtClaims(body.access_token),
-      ...(body.id_token === undefined ? {} : { id: decodeJwtClaims(body.id_token) }),
-      ...(body.refresh_token === undefined ? {} : { refreshToken: body.refresh_token }),
+      ...(body.id_token === undefined
+        ? {}
+        : { id: decodeJwtClaims(body.id_token) }),
+      ...(body.refresh_token === undefined
+        ? {}
+        : { refreshToken: body.refresh_token }),
     };
   }
 
   /** A refresh of `clientId`'s `refreshToken`. */
-  async function refresh(clientId: string, refreshToken: string): Promise<IssuedTokens> {
+  async function refresh(
+    clientId: string,
+    refreshToken: string
+  ): Promise<IssuedTokens> {
     return tokensOf(
-      await tokenRequest(clientId, { grant_type: 'refresh_token', refresh_token: refreshToken })
+      await tokenRequest(clientId, {
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      })
     );
   }
 
@@ -287,7 +318,9 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
   }
 
   /** The stored row of `code`. */
-  async function codeRow(code: string): Promise<Record<string, unknown> | undefined> {
+  async function codeRow(
+    code: string
+  ): Promise<Record<string, unknown> | undefined> {
     const { rows } = await server().dbPool.query(
       'SELECT * FROM authorization_codes WHERE code = $1',
       [code]
@@ -302,7 +335,9 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
       const stale = pkcePair();
       const lateCode = await mint(challengeGrant(NATIVE_ID, stale.challenge));
       const timely = pkcePair();
-      const timelyCode = await mint(challengeGrant(NATIVE_ID, timely.challenge));
+      const timelyCode = await mint(
+        challengeGrant(NATIVE_ID, timely.challenge)
+      );
       const browser = await mint({
         ...challengeGrant(NATIVE_ID, pkcePair().challenge),
         issuedVia: 'authorize',
@@ -311,17 +346,31 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
       } as AuthorizationCodeGrant);
 
       const late = await codeRow(lateCode);
-      expect(late).toMatchObject({ issued_via: 'authorization_challenge', redirect_uri: null });
+      expect(late).toMatchObject({
+        issued_via: 'authorization_challenge',
+        redirect_uri: null,
+      });
       expect(Number(late?.['expires_at'])).toBe(start + 60_000);
       const browserRow = await codeRow(browser);
-      expect(browserRow).toMatchObject({ issued_via: 'authorize', redirect_uri: CALLBACK });
-      expect(Number(browserRow?.['expires_at'])).toBe(start + AUTHORIZATION_CODE_TTL_MS);
+      expect(browserRow).toMatchObject({
+        issued_via: 'authorize',
+        redirect_uri: CALLBACK,
+      });
+      expect(Number(browserRow?.['expires_at'])).toBe(
+        start + AUTHORIZATION_CODE_TTL_MS
+      );
 
       vi.setSystemTime(start + 59_000);
-      tokensOf(await exchange(NATIVE_ID, timelyCode, { code_verifier: timely.verifier }));
+      tokensOf(
+        await exchange(NATIVE_ID, timelyCode, {
+          code_verifier: timely.verifier,
+        })
+      );
 
       vi.setSystemTime(start + 60_001);
-      expectInvalidGrant(await exchange(NATIVE_ID, lateCode, { code_verifier: stale.verifier }));
+      expectInvalidGrant(
+        await exchange(NATIVE_ID, lateCode, { code_verifier: stale.verifier })
+      );
     });
   });
 
@@ -330,7 +379,9 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
       const pkce = pkcePair();
       const code = await mint(challengeGrant(NATIVE_ID, pkce.challenge));
 
-      tokensOf(await exchange(NATIVE_ID, code, { code_verifier: pkce.verifier }));
+      tokensOf(
+        await exchange(NATIVE_ID, code, { code_verifier: pkce.verifier })
+      );
     });
 
     it.each([
@@ -349,24 +400,36 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
           })
         );
         // Refused before it was spent: the right request still redeems it.
-        tokensOf(await exchange(NATIVE_ID, code, { code_verifier: pkce.verifier }));
+        tokensOf(
+          await exchange(NATIVE_ID, code, { code_verifier: pkce.verifier })
+        );
       }
     );
 
     it('takes the challenge request’s own redirect_uri absent or identical, and refuses any other', async () => {
       const grant = { challengeRedirectUri: APP_CALLBACK };
       const absent = pkcePair();
-      const absentCode = await mint(challengeGrant(NATIVE_ID, absent.challenge, grant));
+      const absentCode = await mint(
+        challengeGrant(NATIVE_ID, absent.challenge, grant)
+      );
       const same = pkcePair();
-      const sameCode = await mint(challengeGrant(NATIVE_ID, same.challenge, grant));
+      const sameCode = await mint(
+        challengeGrant(NATIVE_ID, same.challenge, grant)
+      );
       const other = pkcePair();
-      const otherCode = await mint(challengeGrant(NATIVE_ID, other.challenge, grant));
+      const otherCode = await mint(
+        challengeGrant(NATIVE_ID, other.challenge, grant)
+      );
       expect(await codeRow(absentCode)).toMatchObject({
         redirect_uri: null,
         challenge_redirect_uri: APP_CALLBACK,
       });
 
-      tokensOf(await exchange(NATIVE_ID, absentCode, { code_verifier: absent.verifier }));
+      tokensOf(
+        await exchange(NATIVE_ID, absentCode, {
+          code_verifier: absent.verifier,
+        })
+      );
       tokensOf(
         await exchange(NATIVE_ID, sameCode, {
           code_verifier: same.verifier,
@@ -390,7 +453,9 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
         codeChallengeMethod: 'S256',
       } as AuthorizationCodeGrant);
 
-      const refused = await exchange(NATIVE_ID, code, { code_verifier: pkce.verifier });
+      const refused = await exchange(NATIVE_ID, code, {
+        code_verifier: pkce.verifier,
+      });
       expect(refused.statusCode, refused.body).toBe(400);
       expect(refused.json()).toEqual({
         error: 'invalid_grant',
@@ -398,7 +463,10 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
       });
 
       tokensOf(
-        await exchange(NATIVE_ID, code, { code_verifier: pkce.verifier, redirect_uri: CALLBACK })
+        await exchange(NATIVE_ID, code, {
+          code_verifier: pkce.verifier,
+          redirect_uri: CALLBACK,
+        })
       );
     });
   });
@@ -408,7 +476,9 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
       const pkce = pkcePair();
       const code = await mint(challengeGrant(NATIVE_ID, pkce.challenge));
 
-      const issued = tokensOf(await exchange(NATIVE_ID, code, { code_verifier: pkce.verifier }));
+      const issued = tokensOf(
+        await exchange(NATIVE_ID, code, { code_verifier: pkce.verifier })
+      );
 
       const claims = { sub: userId, auth_time: AUTH_TIME_CLAIM, amr: ['pwd'] };
       expect(issued.id).toMatchObject(claims);
@@ -439,16 +509,24 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
             },
           })
         );
-        expect(await codeRow(code)).toMatchObject({ auth_time: null, amr: null });
+        expect(await codeRow(code)).toMatchObject({
+          auth_time: null,
+          amr: null,
+        });
 
-        const issued = tokensOf(await exchange(NATIVE_ID, code, { code_verifier: pkce.verifier }));
+        const issued = tokensOf(
+          await exchange(NATIVE_ID, code, { code_verifier: pkce.verifier })
+        );
 
         for (const token of [issued.id, issued.access]) {
           expect(token).toMatchObject({ sub: userId });
           expect(token).not.toHaveProperty('amr');
           expect(token).not.toHaveProperty('auth_time');
         }
-        const refreshed = await refresh(NATIVE_ID, issued.refreshToken as string);
+        const refreshed = await refresh(
+          NATIVE_ID,
+          issued.refreshToken as string
+        );
         expect(refreshed.access).not.toHaveProperty('amr');
         expect(refreshed.access).not.toHaveProperty('auth_time');
       }
@@ -466,7 +544,11 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
       // Another client holding the code gets nothing for it.
       expectInvalidGrant(await exchange(NATIVE_ID, code));
       // A verifier against a code with no challenge is a downgrade.
-      expectInvalidGrant(await exchange(PKCE_OFF_ID, code, { code_verifier: pkcePair().verifier }));
+      expectInvalidGrant(
+        await exchange(PKCE_OFF_ID, code, {
+          code_verifier: pkcePair().verifier,
+        })
+      );
 
       const issued = tokensOf(await exchange(PKCE_OFF_ID, code));
       expect(issued.access).toMatchObject({ sub: userId, amr: ['pwd'] });
@@ -476,8 +558,11 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
 
     it('gets no code without PKCE for a client that keeps it, and nothing is written', async () => {
       const count = async () =>
-        (await server().dbPool.query('SELECT count(*)::int AS n FROM authorization_codes'))
-          .rows[0] as { n: number };
+        (
+          await server().dbPool.query(
+            'SELECT count(*)::int AS n FROM authorization_codes'
+          )
+        ).rows[0] as { n: number };
       const before = await count();
 
       await expect(
@@ -504,7 +589,9 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
         redirectUri: CALLBACK,
         codeChallengeMethod: 'S256',
       } as AuthorizationCodeGrant);
-      const challenge = await mint(challengeGrant(PKCE_OFF_ID, pkcePair().challenge));
+      const challenge = await mint(
+        challengeGrant(PKCE_OFF_ID, pkcePair().challenge)
+      );
 
       for (const [code, extra] of [
         [browser, { redirect_uri: CALLBACK }],
@@ -513,7 +600,10 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
       ] as const) {
         const refused = await exchange(PKCE_OFF_ID, code, extra);
         expect(refused.statusCode, refused.body).toBe(400);
-        const body = refused.json() as { error: string; error_description?: string };
+        const body = refused.json() as {
+          error: string;
+          error_description?: string;
+        };
         expect(body.error).toBe('invalid_request');
         expect(body.error_description).toContain('code_verifier');
       }
@@ -529,7 +619,14 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
       });
 
       const warnings = lines
-        .map((line) => JSON.parse(line) as { level: number; msg: string; clientId?: string })
+        .map(
+          (line) =>
+            JSON.parse(line) as {
+              level: number;
+              msg: string;
+              clientId?: string;
+            }
+        )
         .filter((entry) => entry.msg.includes('pkce_required false'));
       expect(warnings).toEqual([
         expect.objectContaining({
@@ -540,7 +637,9 @@ describe('codes of the authorization challenge endpoint (#664, real containers)'
         }),
       ]);
       // DPOP_ENABLED is off here, so the DPoP warning names both clients (#716).
-      const others = lines.filter((line) => !line.includes('is not DPoP-bound'));
+      const others = lines.filter(
+        (line) => !line.includes('is not DPoP-bound')
+      );
       expect(others.join('\n')).not.toContain(`"${NATIVE_ID}"`);
     });
   });

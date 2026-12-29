@@ -34,7 +34,8 @@ const GRAPH_LIMIT = 60_000;
 const SUMMARY_LIMIT = 1_000_000;
 
 const run = promisify(execFile);
-const git = (...args) => execFileSync('git', args, { cwd: REPOSITORY, encoding: 'utf8' });
+const git = (...args) =>
+  execFileSync('git', args, { cwd: REPOSITORY, encoding: 'utf8' });
 
 function existsAt(revision, path) {
   try {
@@ -51,16 +52,31 @@ function existsAt(revision, path) {
 async function diffOf(folder, base, until) {
   const here = existsSync(join(REPOSITORY, folder));
   if (!here) return `### \`${folder}\`\n\nRemoved.\n`;
-  const file = ['flow.yaml', 'nav.yaml'].find((name) => existsSync(join(REPOSITORY, folder, name)));
-  if (folder !== DOMAIN && (file === undefined || !existsAt(base, `${folder}/${file}`))) {
+  const file = ['flow.yaml', 'nav.yaml'].find((name) =>
+    existsSync(join(REPOSITORY, folder, name))
+  );
+  if (
+    folder !== DOMAIN &&
+    (file === undefined || !existsAt(base, `${folder}/${file}`))
+  ) {
     return `### \`${folder}\`\n\nA new graph: \`pnpm exec delurio page ${folder}\` draws it.\n`;
   }
   const timeout = Math.min(DIFF_TIMEOUT_MS, until - Date.now());
   try {
-    if (timeout <= 0) throw new Error('the graphs before it took all the time there is for this');
+    if (timeout <= 0)
+      throw new Error(
+        'the graphs before it took all the time there is for this'
+      );
     const { stdout } = await run(
       process.execPath,
-      [DELURIO, 'diff', folder, '--base', base, ...(folder === DOMAIN ? [] : ['--without-domain'])],
+      [
+        DELURIO,
+        'diff',
+        folder,
+        '--base',
+        base,
+        ...(folder === DOMAIN ? [] : ['--without-domain']),
+      ],
       { cwd: REPOSITORY, timeout, maxBuffer: 64 * 1024 * 1024 }
     );
     return shortened(stdout, GRAPH_LIMIT);
@@ -76,13 +92,23 @@ async function main() {
   const { base } = parseArgs({ options: { base: { type: 'string' } } }).values;
   if (!base) throw new Error('usage: diff.mjs --base <revision>');
   const trees = GRAPHS_FOLDERS.map((folder) => relative(ROOT, folder));
-  const files = git('diff', '--name-only', '--no-renames', '-z', base, '--', ...trees)
+  const files = git(
+    'diff',
+    '--name-only',
+    '--no-renames',
+    '-z',
+    base,
+    '--',
+    ...trees
+  )
     .split('\0')
     .filter((path) => path !== '');
   const isGraph = (folder) =>
     folder === DOMAIN ||
     ['flow.yaml', 'nav.yaml'].some(
-      (name) => existsSync(join(REPOSITORY, folder, name)) || existsAt(base, `${folder}/${name}`)
+      (name) =>
+        existsSync(join(REPOSITORY, folder, name)) ||
+        existsAt(base, `${folder}/${name}`)
     );
   const parts = ['## What the change does to the graphs\n'];
   const folders = changedGraphs(files, isGraph);
@@ -92,7 +118,8 @@ async function main() {
   for (const folder of folders) parts.push(await diffOf(folder, base, until));
   const summary = shortened(`${parts.join('\n')}\n`, SUMMARY_LIMIT);
   process.stdout.write(summary);
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 }
 
 await main();

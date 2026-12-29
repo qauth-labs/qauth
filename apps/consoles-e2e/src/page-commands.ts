@@ -7,7 +7,9 @@ export interface PageStep {
 }
 
 /** A Markdown heading's level and text, or undefined for any other line. */
-function headingOf(line: string): { readonly level: number; readonly text: string } | undefined {
+function headingOf(
+  line: string
+): { readonly level: number; readonly text: string } | undefined {
   const [, marks, text] = /^(#{1,6}) (.+)$/.exec(line) ?? [];
   return marks === undefined || text === undefined
     ? undefined
@@ -27,7 +29,9 @@ export function stepsOf(markdown: string, section: string): PageStep[] {
   const steps: { title: string; commands: string[] }[] = [];
   let inSection = false;
   let found = false;
-  let fence: { readonly language: string; readonly lines: string[] } | undefined;
+  let fence:
+    | { readonly language: string; readonly lines: string[] }
+    | undefined;
 
   for (const line of markdown.split('\n')) {
     if (fence !== undefined) {
@@ -37,10 +41,13 @@ export function stepsOf(markdown: string, section: string): PageStep[] {
       }
       if (inSection) {
         if (fence.language !== 'bash') {
-          throw new Error(`"${section}" has a code block marked "${fence.language}", not bash`);
+          throw new Error(
+            `"${section}" has a code block marked "${fence.language}", not bash`
+          );
         }
         const step = steps.at(-1);
-        if (step === undefined) throw new Error(`"${section}" has a bash block before its steps`);
+        if (step === undefined)
+          throw new Error(`"${section}" has a bash block before its steps`);
         step.commands.push(fence.lines.join('\n'));
       }
       fence = undefined;
@@ -59,7 +66,8 @@ export function stepsOf(markdown: string, section: string): PageStep[] {
       steps.push({ title: heading.text, commands: [] });
     }
   }
-  if (fence !== undefined) throw new Error('the page has a code block that is not closed');
+  if (fence !== undefined)
+    throw new Error('the page has a code block that is not closed');
   if (!found) throw new Error(`the page has no section "${section}"`);
   return steps;
 }

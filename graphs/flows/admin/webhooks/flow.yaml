@@ -136,14 +136,18 @@ states:
     title: Open a webhook's page
     source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:87
     response:
-      body: { outcome: "opened: the webhook's page loads (flows/admin/webhook)" }
+      body:
+        { outcome: "opened: the webhook's page loads (flows/admin/webhook)" }
 
   formOpened:
     type: final
     title: Open the form of a new webhook
     source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:119
     response:
-      body: { outcome: 'opened: the form of a new webhook loads (flows/admin/webhook-create)' }
+      body:
+        {
+          outcome: 'opened: the form of a new webhook loads (flows/admin/webhook-create)',
+        }
 
   left:
     type: final

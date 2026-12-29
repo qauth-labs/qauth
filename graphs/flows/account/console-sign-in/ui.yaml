@@ -48,7 +48,12 @@ nodes:
     script: optional
     frame: never
     in:
-      [signed_out_page, signed_out_page.failed, signed_out_page.deleted, signed_out_page.not_set_up]
+      [
+        signed_out_page,
+        signed_out_page.failed,
+        signed_out_page.deleted,
+        signed_out_page.not_set_up,
+      ]
     source: apps/account-console/src/routes/signed-out.tsx:41
   shellPage:
     type: page

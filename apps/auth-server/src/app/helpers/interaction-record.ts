@@ -128,7 +128,10 @@ export function interactionIdHash(id: string): string {
 const stepNameSchema = z
   .string()
   .max(96)
-  .refine((name) => stepByUrn(name) !== undefined, 'not a step of the Interaction API');
+  .refine(
+    (name) => stepByUrn(name) !== undefined,
+    'not a step of the Interaction API'
+  );
 
 /**
  * A JSON object a step carries: its params or its personal data. Their shape
@@ -157,19 +160,31 @@ export const interactionStepSchema = z
   })
   .superRefine((step, context) => {
     if (step.alternatives.includes(step.name)) {
-      context.addIssue({ code: 'custom', message: 'the current step is not its own alternative' });
+      context.addIssue({
+        code: 'custom',
+        message: 'the current step is not its own alternative',
+      });
     }
     if (new Set(step.alternatives).size !== step.alternatives.length) {
-      context.addIssue({ code: 'custom', message: 'an alternative is listed twice' });
+      context.addIssue({
+        code: 'custom',
+        message: 'an alternative is listed twice',
+      });
     }
     for (const name of Object.keys(step.alternativeParams ?? {})) {
       if (!step.alternatives.includes(name)) {
-        context.addIssue({ code: 'custom', message: 'params of a step that is no alternative' });
+        context.addIssue({
+          code: 'custom',
+          message: 'params of a step that is no alternative',
+        });
       }
     }
     const errors = stepByUrn(step.name)?.errors ?? [];
     if (step.error !== undefined && !errors.includes(step.error)) {
-      context.addIssue({ code: 'custom', message: 'the error is not one of the step’s errors' });
+      context.addIssue({
+        code: 'custom',
+        message: 'the error is not one of the step’s errors',
+      });
     }
   });
 
@@ -204,11 +219,16 @@ const KEPT_PROFILE_VALUES_MAX_BYTES = 8 * 1024;
  * (`shownProfileStep`).
  */
 export function keptStep(step: InteractionStep): InteractionStep {
-  return step.name === PROFILE_STEP ? { ...step, params: { ...step.params, fields: [] } } : step;
+  return step.name === PROFILE_STEP
+    ? { ...step, params: { ...step.params, fields: [] } }
+    : step;
 }
 
 /** What a record never keeps of the set-up step's personal data: the secret and its URI. */
-const UNKEPT_TOTP_SETUP_DATA: ReadonlySet<string> = new Set(['secret', 'otpauth_uri']);
+const UNKEPT_TOTP_SETUP_DATA: ReadonlySet<string> = new Set([
+  'secret',
+  'otpauth_uri',
+]);
 
 /**
  * What a record keeps of a step's personal data: all of it, but for the TOTP
@@ -226,7 +246,8 @@ export function keptPersonalData(
     const { values, ...rest } = personal;
     return values !== undefined &&
       step.params['rejected'] !== undefined &&
-      Buffer.byteLength(JSON.stringify(values), 'utf8') <= KEPT_PROFILE_VALUES_MAX_BYTES
+      Buffer.byteLength(JSON.stringify(values), 'utf8') <=
+        KEPT_PROFILE_VALUES_MAX_BYTES
       ? { ...rest, values }
       : rest;
   }
@@ -273,7 +294,9 @@ export const interactionTransactionSchema = z.strictObject({
   sessionEpoch: z.int().nonnegative().optional(),
 });
 
-export type InteractionTransaction = z.infer<typeof interactionTransactionSchema>;
+export type InteractionTransaction = z.infer<
+  typeof interactionTransactionSchema
+>;
 
 /**
  * The browser session an interaction started for (#964): the one the
@@ -354,10 +377,13 @@ export type KeptUpstreamAttribute = z.infer<typeof keptAttributeSchema>;
  * more (an empty value, any number of attributes), so a provider's answer
  * that does not fit offers no new account rather than failing the write.
  */
-export function keepsUpstreamAttributes(attributes: readonly KeptUpstreamAttribute[]): boolean {
+export function keepsUpstreamAttributes(
+  attributes: readonly KeptUpstreamAttribute[]
+): boolean {
   return (
     keptAttributesSchema.safeParse(attributes).success &&
-    Buffer.byteLength(JSON.stringify(attributes), 'utf8') <= UPSTREAM_LINK_ATTRIBUTES_MAX_BYTES
+    Buffer.byteLength(JSON.stringify(attributes), 'utf8') <=
+      UPSTREAM_LINK_ATTRIBUTES_MAX_BYTES
   );
 }
 
@@ -379,7 +405,9 @@ const keptMappedAttributeSchema = z.strictObject({
  * The mapped attributes a link keeps: one per profile field at most. Joined
  * version 2 without a new version: a record without them maps none.
  */
-const keptMappedAttributesSchema = z.array(keptMappedAttributeSchema).max(PROFILE_MAX_FIELDS);
+const keptMappedAttributesSchema = z
+  .array(keptMappedAttributeSchema)
+  .max(PROFILE_MAX_FIELDS);
 
 export type KeptMappedAttribute = z.infer<typeof keptMappedAttributeSchema>;
 
@@ -395,11 +423,13 @@ export function keptMappedAttributes(
   mapped: readonly KeptMappedAttribute[]
 ): KeptMappedAttribute[] {
   let left =
-    UPSTREAM_LINK_ATTRIBUTES_MAX_BYTES - Buffer.byteLength(JSON.stringify(attributes), 'utf8');
+    UPSTREAM_LINK_ATTRIBUTES_MAX_BYTES -
+    Buffer.byteLength(JSON.stringify(attributes), 'utf8');
   const kept: KeptMappedAttribute[] = [];
   for (const { attribute, value } of mapped) {
     // The comma or bracket beside it is the one byte more.
-    const size = Buffer.byteLength(JSON.stringify({ attribute, value }), 'utf8') + 1;
+    const size =
+      Buffer.byteLength(JSON.stringify({ attribute, value }), 'utf8') + 1;
     if (size > left) continue;
     left -= size;
     kept.push({ attribute, value });
@@ -424,7 +454,10 @@ export function keptMappedAttributes(
  * browser; only the server writes it.
  */
 export const upstreamLinkSchema = z.discriminatedUnion('state', [
-  z.strictObject({ state: z.literal('requested'), provider: upstreamProviderTypeSchema }),
+  z.strictObject({
+    state: z.literal('requested'),
+    provider: upstreamProviderTypeSchema,
+  }),
   z.strictObject({
     state: z.literal('choosing'),
     ...linkedIdentityFields,
@@ -533,7 +566,11 @@ const recordFields = {
    * step read shows it as `trace_id` while the step holds its `error`; a
    * next state drops it, and writes its own.
    */
-  traceId: z.string().max(TRACE_ID_MAX_LENGTH).regex(new RegExp(TRACE_ID_PATTERN)).optional(),
+  traceId: z
+    .string()
+    .max(TRACE_ID_MAX_LENGTH)
+    .regex(new RegExp(TRACE_ID_PATTERN))
+    .optional(),
   /**
    * The language the person chose for the interaction's pages (#1365), as
    * the Interaction API's language choice took it: one BCP 47 tag in the
@@ -541,7 +578,11 @@ const recordFields = {
    * It answers no step, so writing it keeps the revision; the interaction
    * that continues the same request takes it over.
    */
-  locale: z.string().max(LOCALE_TAG_MAX_LENGTH).regex(new RegExp(LOCALE_TAG_PATTERN)).optional(),
+  locale: z
+    .string()
+    .max(LOCALE_TAG_MAX_LENGTH)
+    .regex(new RegExp(LOCALE_TAG_PATTERN))
+    .optional(),
   /**
    * The wallet presentation the current step shows (#620), by the handle of
    * its flow record (`wallet-login-flow.ts`), which holds the request and ends
@@ -757,16 +798,22 @@ export const accountSetupRequestSchema = z
       .optional(),
     reset: z.literal(true).optional(),
   })
-  .refine((held) => (held.ceremony === undefined) === (held.userHandle === undefined), {
-    message: 'a passkey ceremony holds both its key and its user handle',
-  })
+  .refine(
+    (held) => (held.ceremony === undefined) === (held.userHandle === undefined),
+    {
+      message: 'a passkey ceremony holds both its key and its user handle',
+    }
+  )
   .refine((held) => held.address !== undefined || held.ceremony !== undefined, {
     message: 'a set-up offers a password or a passkey',
   })
   .refine(
-    (held) => held.reset !== true || (held.address !== undefined && held.ceremony === undefined),
+    (held) =>
+      held.reset !== true ||
+      (held.address !== undefined && held.ceremony === undefined),
     {
-      message: 'a reset sets a new password for the address the password signs in with',
+      message:
+        'a reset sets a new password for the address the password signs in with',
     }
   );
 
@@ -885,13 +932,22 @@ export type AuthorizationInteractionRecord = Extract<
 >;
 
 /** A record of a logout confirmation's interaction (#675). */
-export type LogoutInteractionRecord = Extract<InteractionRecord, { purpose: 'logout' }>;
+export type LogoutInteractionRecord = Extract<
+  InteractionRecord,
+  { purpose: 'logout' }
+>;
 
 /** A record of an interaction a mailed pass link opened (#637). */
-export type MailedPassInteractionRecord = Extract<InteractionRecord, { purpose: 'mailed_pass' }>;
+export type MailedPassInteractionRecord = Extract<
+  InteractionRecord,
+  { purpose: 'mailed_pass' }
+>;
 
 /** A record of an account interaction, which no app's request started (#844). */
-export type AccountInteractionRecord = Extract<InteractionRecord, { purpose: 'account' }>;
+export type AccountInteractionRecord = Extract<
+  InteractionRecord,
+  { purpose: 'account' }
+>;
 
 /** A record of an admin enrolment's interaction (#621). */
 export type AdminEnrolmentInteractionRecord = Extract<
@@ -906,10 +962,16 @@ export type AccountSetupInteractionRecord = Extract<
 >;
 
 /** A record of an approval's interaction (#617). */
-export type ApprovalInteractionRecord = Extract<InteractionRecord, { purpose: 'approval' }>;
+export type ApprovalInteractionRecord = Extract<
+  InteractionRecord,
+  { purpose: 'approval' }
+>;
 
 /** A record of a device code entry's interaction (#660). */
-export type DeviceInteractionRecord = Extract<InteractionRecord, { purpose: 'device' }>;
+export type DeviceInteractionRecord = Extract<
+  InteractionRecord,
+  { purpose: 'device' }
+>;
 
 /** What {@link requestClientIdOf} reads: a record's request, or one shaped like it. */
 type RequestHolder = {
@@ -969,7 +1031,10 @@ export const MAILED_PASS_ENGINE_CLIENT_ID = 'urn:qauth:mailed-pass';
  * longer than an event carries.
  */
 export function eventClientIdOfEngineClient(clientId: string): string | null {
-  if (clientId === ACCOUNT_PAGES_ENGINE_CLIENT_ID || clientId === MAILED_PASS_ENGINE_CLIENT_ID) {
+  if (
+    clientId === ACCOUNT_PAGES_ENGINE_CLIENT_ID ||
+    clientId === MAILED_PASS_ENGINE_CLIENT_ID
+  ) {
     return null;
   }
   return clientId.length <= EVENT_CLIENT_ID_MAX_LENGTH ? clientId : null;
@@ -982,7 +1047,9 @@ export function eventClientIdOfEngineClient(clientId: string): string | null {
  */
 export function eventClientIdOf(record: RequestHolder): string | null {
   const clientId = requestClientIdOf(record);
-  return clientId !== undefined && clientId.length <= EVENT_CLIENT_ID_MAX_LENGTH ? clientId : null;
+  return clientId !== undefined && clientId.length <= EVENT_CLIENT_ID_MAX_LENGTH
+    ? clientId
+    : null;
 }
 
 /**
@@ -1011,7 +1078,9 @@ export function eventUserIdOf(record: InteractionRecord): string | null {
  */
 export class InteractionRequestTooLargeError extends Error {
   constructor() {
-    super(`authorization request is larger than ${INTERACTION_MAX_REQUEST_BYTES} bytes`);
+    super(
+      `authorization request is larger than ${INTERACTION_MAX_REQUEST_BYTES} bytes`
+    );
     this.name = 'InteractionRequestTooLargeError';
   }
 }
@@ -1019,7 +1088,9 @@ export class InteractionRequestTooLargeError extends Error {
 /** The record too large to store: the engine's step data does not fit. */
 export class InteractionRecordTooLargeError extends Error {
   constructor() {
-    super(`interaction state is larger than ${INTERACTION_MAX_RECORD_BYTES} bytes`);
+    super(
+      `interaction state is larger than ${INTERACTION_MAX_RECORD_BYTES} bytes`
+    );
     this.name = 'InteractionRecordTooLargeError';
   }
 }
@@ -1037,7 +1108,10 @@ function serialize(record: InteractionRecord): string {
     step: keptStep(record.step),
     personal: keptPersonalData(record.step, record.personal),
   });
-  if (Buffer.byteLength(JSON.stringify(parsed.request), 'utf8') > INTERACTION_MAX_REQUEST_BYTES) {
+  if (
+    Buffer.byteLength(JSON.stringify(parsed.request), 'utf8') >
+    INTERACTION_MAX_REQUEST_BYTES
+  ) {
     throw new InteractionRequestTooLargeError();
   }
   const serialized = JSON.stringify(parsed);
@@ -1060,12 +1134,18 @@ function noticeKey(realmId: string, idHash: string): string {
 }
 
 /** The record's member in the expiry index. */
-function indexMember(record: Pick<InteractionRecord, 'realmId' | 'ref'>, idHash: string): string {
+function indexMember(
+  record: Pick<InteractionRecord, 'realmId' | 'ref'>,
+  idHash: string
+): string {
   return `${record.realmId}:${record.ref}:${idHash}`;
 }
 
 /** What {@link interactionDeadline} reads of a record. */
-type DeadlineFields = Pick<InteractionRecord, 'revision' | 'createdAt' | 'expiresAt'>;
+type DeadlineFields = Pick<
+  InteractionRecord,
+  'revision' | 'createdAt' | 'expiresAt'
+>;
 
 /**
  * When the interaction expires: the moment from which the server refuses it
@@ -1080,7 +1160,10 @@ type DeadlineFields = Pick<InteractionRecord, 'revision' | 'createdAt' | 'expire
  */
 export function interactionDeadline(record: DeadlineFields): number {
   if (record.revision > 0) return record.expiresAt;
-  return Math.min(record.createdAt + INTERACTION_UNANSWERED_TTL_MS, record.expiresAt);
+  return Math.min(
+    record.createdAt + INTERACTION_UNANSWERED_TTL_MS,
+    record.expiresAt
+  );
 }
 
 /** When Redis drops the record: a grace after its deadline, for the sweep. */
@@ -1115,17 +1198,28 @@ export async function insertInteraction(
   const transaction = redis
     .multi()
     .set(recordKey(record.realmId, idHash), serialized, 'PXAT', deadline, 'NX')
-    .set(turnKey(record.realmId, idHash), String(record.revision), 'PXAT', deadline)
+    .set(
+      turnKey(record.realmId, idHash),
+      String(record.revision),
+      'PXAT',
+      deadline
+    )
     .zadd(
       REDIS_KEYS.INTERACTION_EXPIRY_INDEX(),
       interactionDeadline(record),
       indexMember(record, idHash)
     );
   if (record.restartNotice !== undefined) {
-    transaction.set(noticeKey(record.realmId, idHash), String(record.revision), 'PXAT', deadline);
+    transaction.set(
+      noticeKey(record.realmId, idHash),
+      String(record.revision),
+      'PXAT',
+      deadline
+    );
   }
   const [stored] = assertExecuted(await transaction.exec());
-  if (stored !== 'OK') throw new Error('an interaction with this id already exists');
+  if (stored !== 'OK')
+    throw new Error('an interaction with this id already exists');
 }
 
 /**
@@ -1158,16 +1252,28 @@ export async function writeInteractionState(
   const transaction = redis
     .multi()
     .set(recordKey(record.realmId, idHash), serialized, 'PXAT', deadline, 'XX')
-    .set(turnKey(record.realmId, idHash), String(record.revision), 'PXAT', deadline, 'NX')
+    .set(
+      turnKey(record.realmId, idHash),
+      String(record.revision),
+      'PXAT',
+      deadline,
+      'NX'
+    )
     .zadd(
       REDIS_KEYS.INTERACTION_EXPIRY_INDEX(),
       'XX',
       interactionDeadline(record),
       indexMember(record, idHash)
     );
-  if (record.restartNotice === undefined) transaction.del(noticeKey(record.realmId, idHash));
+  if (record.restartNotice === undefined)
+    transaction.del(noticeKey(record.realmId, idHash));
   else
-    transaction.set(noticeKey(record.realmId, idHash), String(record.revision), 'PXAT', deadline);
+    transaction.set(
+      noticeKey(record.realmId, idHash),
+      String(record.revision),
+      'PXAT',
+      deadline
+    );
   const [stored] = assertExecuted(await transaction.exec());
   if (stored === 'OK') return true;
   // No record to write over: the turn just set opens nothing, so drop it.
@@ -1176,7 +1282,10 @@ export async function writeInteractionState(
 }
 
 /** Parse a stored record; anything else reads as absent. */
-function parseRecord(raw: string | null, log: FastifyBaseLogger): InteractionRecord | null {
+function parseRecord(
+  raw: string | null,
+  log: FastifyBaseLogger
+): InteractionRecord | null {
   if (raw === null) return null;
   let parsed: unknown;
   try {
@@ -1218,7 +1327,12 @@ export async function takeRestartNotice(
   idHash: string
 ): Promise<StepNotice | undefined> {
   if (record.restartNotice === undefined) return undefined;
-  const turn = await takeValue(redis, noticeKey(record.realmId, idHash), log, turnSchema);
+  const turn = await takeValue(
+    redis,
+    noticeKey(record.realmId, idHash),
+    log,
+    turnSchema
+  );
   return turn === record.revision ? record.restartNotice : undefined;
 }
 
@@ -1305,11 +1419,14 @@ export interface ExpiredInteraction extends ExpiryIndexEntry {
 }
 
 /** An index member's parts, or `null` for one this module did not write. */
-function parseIndexMember(member: string): { realmId: string; ref: string; idHash: string } | null {
+function parseIndexMember(
+  member: string
+): { realmId: string; ref: string; idHash: string } | null {
   const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
   const [, realmId, ref, idHash] =
     new RegExp(`^(${uuid}):(${uuid}):([0-9a-f]{64})$`).exec(member) ?? [];
-  if (realmId === undefined || ref === undefined || idHash === undefined) return null;
+  if (realmId === undefined || ref === undefined || idHash === undefined)
+    return null;
   return { realmId, ref, idHash };
 }
 
@@ -1366,7 +1483,9 @@ export async function claimExpiredInteraction(
   const parts = parseIndexMember(entry.member);
   if (parts === null) {
     if ((await redis.zrem(index, entry.member)) === 1) {
-      log.warn('interaction expiry index held a member it cannot read; removed');
+      log.warn(
+        'interaction expiry index held a member it cannot read; removed'
+      );
     }
     return null;
   }
@@ -1374,7 +1493,10 @@ export async function claimExpiredInteraction(
     await redis
       .multi()
       .zrem(index, entry.member)
-      .del(turnKey(parts.realmId, parts.idHash), noticeKey(parts.realmId, parts.idHash))
+      .del(
+        turnKey(parts.realmId, parts.idHash),
+        noticeKey(parts.realmId, parts.idHash)
+      )
       .getdel(recordKey(parts.realmId, parts.idHash))
       .exec()
   );
@@ -1401,7 +1523,11 @@ export async function relistExpiredInteraction(
 ): Promise<void> {
   const transaction = redis
     .multi()
-    .zadd(REDIS_KEYS.INTERACTION_EXPIRY_INDEX(), expired.expiresAt, expired.member);
+    .zadd(
+      REDIS_KEYS.INTERACTION_EXPIRY_INDEX(),
+      expired.expiresAt,
+      expired.member
+    );
   if (expired.record !== null) {
     transaction.set(
       recordKey(expired.realmId, expired.idHash),

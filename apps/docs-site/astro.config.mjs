@@ -31,7 +31,10 @@ export default defineConfig({
     remarkPlugins: [
       [
         remarkRewriteRecordLinks,
-        { repoRoot: resolveRepoRoot(), githubBlobBaseUrl: GITHUB_REPO_BLOB_BASE },
+        {
+          repoRoot: resolveRepoRoot(),
+          githubBlobBaseUrl: GITHUB_REPO_BLOB_BASE,
+        },
       ],
     ],
   },
@@ -42,7 +45,11 @@ export default defineConfig({
       title: 'QAuth',
       // QAuth's design system (libs/ui): the self-hosted fonts, the token variables for light and
       // dark, and the mapping of Starlight's theme onto them.
-      customCss: ['@qauth-labs/ui/fonts.css', '@qauth-labs/ui/theme.css', './src/styles/qauth.css'],
+      customCss: [
+        '@qauth-labs/ui/fonts.css',
+        '@qauth-labs/ui/theme.css',
+        './src/styles/qauth.css',
+      ],
       // Code frames are square, like every other box of the design system.
       expressiveCode: { styleOverrides: { borderRadius: '0px' } },
       // A page with `experimental: true` in its frontmatter gets the
@@ -56,12 +63,24 @@ export default defineConfig({
       // page's position within its lane comes from its own
       // `sidebar.order` frontmatter (see extend/frontmatter.md).
       sidebar: [
-        { label: 'Integrate', items: [{ autogenerate: { directory: 'integrate' } }] },
+        {
+          label: 'Integrate',
+          items: [{ autogenerate: { directory: 'integrate' } }],
+        },
         { label: 'SDKs', items: [{ autogenerate: { directory: 'sdks' } }] },
-        { label: 'Operate', items: [{ autogenerate: { directory: 'operate' } }] },
+        {
+          label: 'Operate',
+          items: [{ autogenerate: { directory: 'operate' } }],
+        },
         { label: 'Extend', items: [{ autogenerate: { directory: 'extend' } }] },
-        { label: 'Portal & Dashboard', items: [{ autogenerate: { directory: 'portal' } }] },
-        { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },
+        {
+          label: 'Portal & Dashboard',
+          items: [{ autogenerate: { directory: 'portal' } }],
+        },
+        {
+          label: 'Reference',
+          items: [{ autogenerate: { directory: 'reference' } }],
+        },
       ],
     }),
   ],

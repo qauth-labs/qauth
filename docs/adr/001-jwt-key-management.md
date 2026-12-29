@@ -128,7 +128,10 @@ For zero-downtime rotation, implement JWKS (JSON Web Key Set):
 
 ```typescript
 // Future: Multiple keys for graceful rotation
-export async function verifyAccessToken(token: string, publicKeys: KeyLike[]): Promise<JWTPayload> {
+export async function verifyAccessToken(
+  token: string,
+  publicKeys: KeyLike[]
+): Promise<JWTPayload> {
   for (const key of publicKeys) {
     try {
       return (await jwtVerify(token, key)).payload;

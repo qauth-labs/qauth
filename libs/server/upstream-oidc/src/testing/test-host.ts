@@ -35,7 +35,11 @@ export interface TestHost<TConfig> {
   readonly egressCalls: HostEgressCall[];
   readonly signerCalls: HostSignerCall[];
   /** Every log line: level, message and fields. */
-  readonly logLines: { level: string; message: string; fields: Record<string, unknown> }[];
+  readonly logLines: {
+    level: string;
+    message: string;
+    fields: Record<string, unknown>;
+  }[];
   /** The assertions the signer returned, in order. */
   readonly signedAssertions: string[];
   /** The signer's public key set, as `getUpstreamJwks` answers it. */
@@ -101,7 +105,8 @@ export async function testHost<TConfig>(
     async request(call) {
       egressCalls.push(call);
       if (options.egress !== undefined) return options.egress(call);
-      if (provider === undefined) throw new Error('egress refused: no provider');
+      if (provider === undefined)
+        throw new Error('egress refused: no provider');
       return provider.answer(call);
     },
   };
@@ -130,7 +135,12 @@ export async function testHost<TConfig>(
       return assertion;
     },
     async getUpstreamJwks(caller, jwksRealmId, providerId) {
-      signerCalls.push({ operation: 'getUpstreamJwks', caller, realmId: jwksRealmId, providerId });
+      signerCalls.push({
+        operation: 'getUpstreamJwks',
+        caller,
+        realmId: jwksRealmId,
+        providerId,
+      });
       return upstreamJwks;
     },
   };
@@ -156,5 +166,12 @@ export async function testHost<TConfig>(
       error: record('error'),
     },
   });
-  return { context, egressCalls, signerCalls, logLines, signedAssertions, upstreamJwks };
+  return {
+    context,
+    egressCalls,
+    signerCalls,
+    logLines,
+    signedAssertions,
+    upstreamJwks,
+  };
 }

@@ -17,7 +17,10 @@ export interface WalletCredentialEmailProps {
 }
 
 /** "A wallet was linked to your account". */
-export function WalletLinkedEmail({ brand, baseUrl }: WalletCredentialEmailProps) {
+export function WalletLinkedEmail({
+  brand,
+  baseUrl,
+}: WalletCredentialEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -26,19 +29,24 @@ export function WalletLinkedEmail({ brand, baseUrl }: WalletCredentialEmailProps
       title="A wallet was linked"
     >
       <Paragraph brand={brand}>
-        A credential from a digital wallet was just linked to the account that uses this email
-        address. From now on, presenting it also signs in to this account.
+        A credential from a digital wallet was just linked to the account that
+        uses this email address. From now on, presenting it also signs in to
+        this account.
       </Paragraph>
       <Paragraph brand={brand}>
-        If this was not you, someone signed in to your account: change your password, and tell the
-        administrator of this service at once, who can remove the wallet.
+        If this was not you, someone signed in to your account: change your
+        password, and tell the administrator of this service at once, who can
+        remove the wallet.
       </Paragraph>
     </EngineMailLayout>
   );
 }
 
 /** "A wallet was removed from your account". */
-export function WalletUnlinkedEmail({ brand, baseUrl }: WalletCredentialEmailProps) {
+export function WalletUnlinkedEmail({
+  brand,
+  baseUrl,
+}: WalletCredentialEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -47,12 +55,12 @@ export function WalletUnlinkedEmail({ brand, baseUrl }: WalletCredentialEmailPro
       title="A wallet was removed"
     >
       <Paragraph brand={brand}>
-        A wallet credential linked to the account that uses this email address was just removed.
-        Presenting it no longer signs in to this account.
+        A wallet credential linked to the account that uses this email address
+        was just removed. Presenting it no longer signs in to this account.
       </Paragraph>
       <Paragraph brand={brand}>
-        If this was not you, someone signed in to your account: change your password, and tell the
-        administrator of this service at once.
+        If this was not you, someone signed in to your account: change your
+        password, and tell the administrator of this service at once.
       </Paragraph>
     </EngineMailLayout>
   );

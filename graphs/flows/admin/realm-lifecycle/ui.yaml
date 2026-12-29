@@ -68,7 +68,16 @@ nodes:
     name: { key: Realm.back }
     text: { key: Realm.back }
     emits: NAVIGATE
-    in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade, realmNotFound]
+    in:
+      [
+        realmShown,
+        confirmingDelete,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        realmNotFound,
+      ]
     source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:76
   notFoundHeading:
     type: text
@@ -107,7 +116,10 @@ nodes:
     type: text
     component: Text
     text:
-      { oneOf: [Realm.liveBody, Realm.sandboxBody, Realm.operatorBody], params: { realm: realm } }
+      {
+        oneOf: [Realm.liveBody, Realm.sandboxBody, Realm.operatorBody],
+        params: { realm: realm },
+      }
     in:
       [
         realmShown,
@@ -720,7 +732,16 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [Realm.closed, Realm.refusedChange, Realm.signInAgain, Realm.signedOut] }
+    text:
+      {
+        oneOf:
+          [
+            Realm.closed,
+            Realm.refusedChange,
+            Realm.signInAgain,
+            Realm.signedOut,
+          ],
+      }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161
 

@@ -57,7 +57,11 @@ export function createServerFactorPorts(
 ): ServerFactorPorts {
   const { mailer, realmOf, requestOf } = deps;
   // The recovery codes (#649): taken with their event, and told to the user.
-  const recoveryCodes = createServerRecoveryCodes(fastify, { mailer, realmOf, requestOf });
+  const recoveryCodes = createServerRecoveryCodes(fastify, {
+    mailer,
+    realmOf,
+    requestOf,
+  });
   // The authenticator app (#653).
   const totp = createServerTotp(fastify, {
     mailer,
@@ -67,7 +71,9 @@ export function createServerFactorPorts(
     passkeys: deps.passkeys,
     requestOf,
     ...(deps.clientIdOf === undefined ? {} : { clientIdOf: deps.clientIdOf }),
-    ...(deps.nameNewBinding === undefined ? {} : { nameNewBinding: deps.nameNewBinding }),
+    ...(deps.nameNewBinding === undefined
+      ? {}
+      : { nameNewBinding: deps.nameNewBinding }),
   });
   return Object.freeze({ recoveryCodes, totp });
 }

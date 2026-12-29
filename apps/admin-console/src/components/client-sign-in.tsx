@@ -34,7 +34,12 @@ const METHODS = ['password', 'passkey', 'wallet', 'upstream'] as const;
 type Method = (typeof METHODS)[number];
 
 /** The MFA policies, the laxest first. */
-const MFA_MODES = ['off', 'optional', 'required_for_admins', 'required'] as const;
+const MFA_MODES = [
+  'off',
+  'optional',
+  'required_for_admins',
+  'required',
+] as const;
 type MfaMode = (typeof MFA_MODES)[number];
 
 /** How long a sign-in may count as fresh, in seconds: a minute to an hour. */
@@ -92,13 +97,20 @@ export function signInDraftOf(policy: SignInPolicy | null): SignInDraft {
     methods: [...(policy?.methods ?? [])],
     mfa: policy?.mfa ?? '',
     passkeyFirst:
-      policy === null || policy.passkeyFirst === null ? '' : policy.passkeyFirst ? 'true' : 'false',
+      policy === null || policy.passkeyFirst === null
+        ? ''
+        : policy.passkeyFirst
+          ? 'true'
+          : 'false',
     freshSignInSeconds: fresh === null ? '' : String(fresh),
   };
 }
 
 /** Whether two lists hold the same entries, in any order. */
-const sameEntries = (a: readonly string[] | null, b: readonly string[] | null) =>
+const sameEntries = (
+  a: readonly string[] | null,
+  b: readonly string[] | null
+) =>
   a === null || b === null
     ? a === b
     : a.length === b.length && a.every((entry) => b.includes(entry));
@@ -112,11 +124,14 @@ export function signInPatchOf(
   const methods = draft.everyMethod
     ? null
     : METHODS.filter((method) => draft.methods.includes(method));
-  if (!sameEntries(methods, policy?.methods ?? null)) patch['methods'] = methods;
+  if (!sameEntries(methods, policy?.methods ?? null))
+    patch['methods'] = methods;
   const mfa = draft.mfa === '' ? null : draft.mfa;
   if (mfa !== (policy?.mfa ?? null)) patch['mfa'] = mfa;
-  const passkeyFirst = draft.passkeyFirst === '' ? null : draft.passkeyFirst === 'true';
-  if (passkeyFirst !== (policy?.passkeyFirst ?? null)) patch['passkeyFirst'] = passkeyFirst;
+  const passkeyFirst =
+    draft.passkeyFirst === '' ? null : draft.passkeyFirst === 'true';
+  if (passkeyFirst !== (policy?.passkeyFirst ?? null))
+    patch['passkeyFirst'] = passkeyFirst;
   const fresh = lifetimeIn(draft.freshSignInSeconds);
   if (fresh !== (policy?.stepUp.freshSignInSeconds ?? null)) {
     patch['stepUp'] = { freshSignInSeconds: fresh };
@@ -136,12 +151,16 @@ export type SignInProblem =
 
 /** The longest a sign-in may count as fresh for a client of the realm. */
 const freshMaxOf = (realm: RealmSignIn | null) =>
-  Math.min(FRESH_MAX_SECONDS, realm?.stepUp.freshSignInSeconds ?? FRESH_MAX_SECONDS);
+  Math.min(
+    FRESH_MAX_SECONDS,
+    realm?.stepUp.freshSignInSeconds ?? FRESH_MAX_SECONDS
+  );
 
 /** Whether an MFA policy asks for less than the realm's. */
 const laxerMfa = (mode: string, realm: RealmSignIn | null) =>
   realm !== null &&
-  (MFA_MODES as readonly string[]).indexOf(mode) < MFA_MODES.indexOf(realm.mfa as MfaMode);
+  (MFA_MODES as readonly string[]).indexOf(mode) <
+    MFA_MODES.indexOf(realm.mfa as MfaMode);
 
 /**
  * What the draft gets wrong before anything is asked: no method at all, a value looser than the
@@ -156,19 +175,27 @@ export function signInProblemsOf(
   if (!draft.everyMethod) {
     const refused = METHODS.filter(
       (method) =>
-        draft.methods.includes(method) && realm !== null && !realm.methods.includes(method)
+        draft.methods.includes(method) &&
+        realm !== null &&
+        !realm.methods.includes(method)
     );
     if (draft.methods.length === 0) problems.methods = { kind: 'choose-one' };
-    else if (refused.length > 0) problems.methods = { kind: 'not-allowed', methods: refused };
+    else if (refused.length > 0)
+      problems.methods = { kind: 'not-allowed', methods: refused };
   }
-  if (draft.mfa !== '' && laxerMfa(draft.mfa, realm)) problems.mfa = { kind: 'looser' };
+  if (draft.mfa !== '' && laxerMfa(draft.mfa, realm))
+    problems.mfa = { kind: 'looser' };
   if (draft.passkeyFirst === 'false' && realm?.passkeyFirst === true) {
     problems.passkeyFirst = { kind: 'looser' };
   }
   const fresh = lifetimeIn(draft.freshSignInSeconds);
   const max = freshMaxOf(realm);
   if (fresh !== null && !(fresh >= FRESH_MIN_SECONDS && fresh <= max)) {
-    problems.freshSignInSeconds = { kind: 'seconds', min: FRESH_MIN_SECONDS, max };
+    problems.freshSignInSeconds = {
+      kind: 'seconds',
+      min: FRESH_MIN_SECONDS,
+      max,
+    };
   }
   return problems;
 }
@@ -180,14 +207,17 @@ export function signInProblemsOf(
 export function useSignInPolicyText(): (policy: unknown) => string {
   const { t, formatNumber } = useTranslator();
   return (value) => {
-    if (value === null || typeof value !== 'object') return t('admin.clients.sign-in.follows');
+    if (value === null || typeof value !== 'object')
+      return t('admin.clients.sign-in.follows');
     const policy = value as SignInPolicy;
     const fresh = policy.stepUp.freshSignInSeconds;
     return [
       policy.methods === null
         ? null
         : t('admin.clients.sign-in.diff.methods', {
-            methods: policy.methods.map((method) => methodName(t, method)).join(', '),
+            methods: policy.methods
+              .map((method) => methodName(t, method))
+              .join(', '),
           }),
       policy.mfa === null
         ? null
@@ -199,7 +229,9 @@ export function useSignInPolicyText(): (policy: unknown) => string {
           }),
       fresh === null
         ? null
-        : t('admin.clients.sign-in.diff.fresh', { seconds: formatNumber(fresh) }),
+        : t('admin.clients.sign-in.diff.fresh', {
+            seconds: formatNumber(fresh),
+          }),
     ]
       .filter((line) => line !== null)
       .join('; ');
@@ -223,7 +255,9 @@ export function ClientSignInForm({
   const realm = limits?.signIn ?? null;
   const held = client.signInPolicy;
   const [draft, setDraft] = useState<SignInDraft>(() => signInDraftOf(held));
-  const [problems, setProblems] = useState<Partial<Record<SignInSetting, SignInProblem>>>({});
+  const [problems, setProblems] = useState<
+    Partial<Record<SignInSetting, SignInProblem>>
+  >({});
   const [unchanged, setUnchanged] = useState(false);
   const set = <K extends keyof SignInDraft>(key: K, value: SignInDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -247,17 +281,24 @@ export function ClientSignInForm({
         return { error: t('admin.clients.sign-in.problem.looser') };
       case 'seconds':
         return {
-          error: t('admin.realm-settings.integer', { min: problem.min, max: problem.max }),
+          error: t('admin.realm-settings.integer', {
+            min: problem.min,
+            max: problem.max,
+          }),
         };
     }
   };
   // The methods the realm allows, and one the client still names that the realm no longer does.
   const offeredMethods = METHODS.filter(
     (method) =>
-      realm === null || realm.methods.includes(method) || held?.methods?.includes(method) === true
+      realm === null ||
+      realm.methods.includes(method) ||
+      held?.methods?.includes(method) === true
   );
   // The policies at least as strict as the realm's, and a laxer one the client still holds.
-  const offeredModes = MFA_MODES.filter((mode) => !laxerMfa(mode, realm) || held?.mfa === mode);
+  const offeredModes = MFA_MODES.filter(
+    (mode) => !laxerMfa(mode, realm) || held?.mfa === mode
+  );
   const fallback = (value: string | null) =>
     value === null
       ? t('admin.clients.sign-in.realm-unknown')
@@ -273,7 +314,10 @@ export function ClientSignInForm({
         setUnchanged(false);
         if (Object.keys(found).length > 0) return;
         const patch = signInPatchOf(held, draft);
-        if (Object.keys(patch).length === 0 || !onReview({ signInPolicy: patch })) {
+        if (
+          Object.keys(patch).length === 0 ||
+          !onReview({ signInPolicy: patch })
+        ) {
           setUnchanged(true);
         }
       }}
@@ -281,7 +325,9 @@ export function ClientSignInForm({
       {Object.keys(problems).length > 0 ? (
         <Alert variant="error">{t('admin.clients.problem.summary')}</Alert>
       ) : null}
-      {unchanged ? <Alert variant="info">{t('admin.clients.unchanged')}</Alert> : null}
+      {unchanged ? (
+        <Alert variant="info">{t('admin.clients.unchanged')}</Alert>
+      ) : null}
       <ClientSettingRow
         field="signInPolicy.methods"
         value={held?.methods ?? null}
@@ -330,8 +376,14 @@ export function ClientSignInForm({
             onChange={(value) => set('mfa', value)}
             disabled={locked}
             options={[
-              { value: '', label: fallback(realm === null ? null : mfaName(t, realm.mfa)) },
-              ...offeredModes.map((mode) => ({ value: mode, label: mfaName(t, mode) })),
+              {
+                value: '',
+                label: fallback(realm === null ? null : mfaName(t, realm.mfa)),
+              },
+              ...offeredModes.map((mode) => ({
+                value: mode,
+                label: mfaName(t, mode),
+              })),
             ]}
           />
         )}
@@ -344,12 +396,18 @@ export function ClientSignInForm({
           <SelectControl
             field={field}
             value={draft.passkeyFirst}
-            onChange={(value) => set('passkeyFirst', value as SignInDraft['passkeyFirst'])}
+            onChange={(value) =>
+              set('passkeyFirst', value as SignInDraft['passkeyFirst'])
+            }
             disabled={locked}
             options={[
               {
                 value: '',
-                label: fallback(realm === null ? null : passkeyFirstName(t, realm.passkeyFirst)),
+                label: fallback(
+                  realm === null
+                    ? null
+                    : passkeyFirstName(t, realm.passkeyFirst)
+                ),
               },
               { value: 'true', label: passkeyFirstName(t, true) },
               // Asking for no passkey first asks for nothing: only a client that holds it shows it.

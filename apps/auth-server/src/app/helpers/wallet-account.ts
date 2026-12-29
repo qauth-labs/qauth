@@ -141,7 +141,10 @@ async function writeWalletAttributes(
   // The email row is verified only on a disclosed `email_verified: true`, or
   // for an issuer the operator vouches for (ANT-2026-BGP7XCR2).
   const attributes = extractWalletAttributes(credential, undefined, {
-    issuerVouchesForEmail: issuerVouchesForEmail(credential.issuer, emailVerifyingIssuers),
+    issuerVouchesForEmail: issuerVouchesForEmail(
+      credential.issuer,
+      emailVerifyingIssuers
+    ),
   });
   // What every row rests on: the validated issuer and the issuer-signed
   // `status` reference (ANT-2026-ULJIA4P4). Claim resolution stops asserting a
@@ -194,10 +197,11 @@ async function withdrawUnbackedWalletAttributes(
   gates: WalletAttributeGates
 ): Promise<void> {
   try {
-    const rows = await fastify.repositories.userAttributes.findByUserIdAndSource(
-      userId,
-      WALLET_SOURCE
-    );
+    const rows =
+      await fastify.repositories.userAttributes.findByUserIdAndSource(
+        userId,
+        WALLET_SOURCE
+      );
     const withdrawn: string[] = [];
 
     for (const row of rows) {
@@ -206,7 +210,10 @@ async function withdrawUnbackedWalletAttributes(
 
       const stands =
         isWalletAttributeIssuerTrusted(row.provenance, gates.trustRegistry) &&
-        (await isWalletAttributeStatusValid(row.provenance, gates.credentialStatus));
+        (await isWalletAttributeStatusValid(
+          row.provenance,
+          gates.credentialStatus
+        ));
       if (stands) continue;
 
       await fastify.repositories.userAttributes.setVerified(
@@ -309,12 +316,20 @@ export async function resolveWalletAccount(
         'wallet presentation named an identifier with no account — wallet sign-in creates no accounts (ADR-009 §1, amended 2026-10-19); refusing'
       );
     } else {
-      warnOnInexactNumericBindingClaims(fastify, input.config, input.credential, input.realmId);
+      warnOnInexactNumericBindingClaims(
+        fastify,
+        input.config,
+        input.credential,
+        input.realmId
+      );
     }
     return { status: 'rejected' };
   }
 
-  const externalSub = input.strategy.deriveExternalSub(input.credential, context);
+  const externalSub = input.strategy.deriveExternalSub(
+    input.credential,
+    context
+  );
   if (externalSub === null) {
     // A matched account whose subject cannot be re-derived would be signed in
     // on a value nothing can name. Refuse rather than mint a session for it.
@@ -331,7 +346,12 @@ export async function resolveWalletAccount(
     input.credential,
     input.emailVerifyingIssuers
   );
-  await withdrawUnbackedWalletAttributes(fastify, outcome.userId, rewritten, input.attributeGates);
+  await withdrawUnbackedWalletAttributes(
+    fastify,
+    outcome.userId,
+    rewritten,
+    input.attributeGates
+  );
 
   return { status: 'authenticated', userId: outcome.userId, externalSub };
 }

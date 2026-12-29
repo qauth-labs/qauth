@@ -66,7 +66,9 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -88,7 +90,10 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
   }
 
   /** The confidential client, with a stored consent for each user, so no consent step shows. */
-  async function seedClient(app: FastifyInstance, userIds: string[]): Promise<string> {
+  async function seedClient(
+    app: FastifyInstance,
+    userIds: string[]
+  ): Promise<string> {
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     const client = await app.repositories.oauthClients.create({
@@ -104,7 +109,12 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
       requirePkce: true,
     });
     for (const userId of userIds) {
-      await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+      await app.repositories.oauthConsents.upsertGrant(
+        realm.id,
+        userId,
+        client.id,
+        SCOPES
+      );
     }
     return client.id;
   }
@@ -112,7 +122,8 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
   /** The session id the browser's signed session cookie carries. */
   function cookieSessionId(jar: CookieJar): string {
     const value = jar.get(SESSION_COOKIE);
-    if (value === undefined) throw new Error('the browser holds no session cookie');
+    if (value === undefined)
+      throw new Error('the browser holds no session cookie');
     return sessionIdOfCookie(value);
   }
 
@@ -139,7 +150,8 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     expect(response.statusCode).toBe(302);
     const location = response.headers['location'] as string;
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
     return { code, verifier: pkce.verifier };
   }
 
@@ -165,12 +177,19 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
   }
 
   /** Authorize with the browser's cookie and redeem the code. */
-  async function browserCodeFlow(app: FastifyInstance, jar: CookieJar): Promise<TokenResponse> {
-    return exchange(app, await authorize(app, { cookie: jar.header() as string }));
+  async function browserCodeFlow(
+    app: FastifyInstance,
+    jar: CookieJar
+  ): Promise<TokenResponse> {
+    return exchange(
+      app,
+      await authorize(app, { cookie: jar.header() as string })
+    );
   }
 
   function idTokenClaims(tokens: TokenResponse): Record<string, unknown> {
-    if (tokens.id_token === undefined) throw new Error('the exchange issued no ID token');
+    if (tokens.id_token === undefined)
+      throw new Error('the exchange issued no ID token');
     return decodeJwtClaims(tokens.id_token);
   }
 
@@ -185,7 +204,10 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     return rows;
   }
 
-  async function codeSession(app: FastifyInstance, code: string): Promise<string | null> {
+  async function codeSession(
+    app: FastifyInstance,
+    code: string
+  ): Promise<string | null> {
     const { rows } = await app.dbPool.query<{ session_id: string | null }>(
       `SELECT session_id FROM authorization_codes WHERE code = $1`,
       [code]
@@ -209,11 +231,15 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     expect(claims['sub']).toBe(userId);
     // The session is the one the user signed in with, and it served the client.
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
-    expect(await app.repositories.sessions.findById(realm?.id as string, sid)).toMatchObject({
+    expect(
+      await app.repositories.sessions.findById(realm?.id as string, sid)
+    ).toMatchObject({
       userId,
       revokedAt: null,
     });
-    expect(await registryOf(app, sid)).toEqual([{ oauth_client_id: clientRowId }]);
+    expect(await registryOf(app, sid)).toEqual([
+      { oauth_client_id: clientRowId },
+    ]);
   });
 
   // A browser signed in to several accounts (#548) keeps a session of each:
@@ -240,7 +266,10 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
 
   it('records the session and the client when the consent step mints the code', async () => {
     const app = server();
-    const userId = await registerPasswordAccount(app, 'consenting@example.test');
+    const userId = await registerPasswordAccount(
+      app,
+      'consenting@example.test'
+    );
     // No stored consent: the consent step shows, and its answer mints the code.
     const clientRowId = await seedClient(app, []);
     const jar = await signInWithPassword(app, 'consenting@example.test');
@@ -260,13 +289,21 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
       }).toString()}`,
       headers: { cookie: jar.header() as string },
     });
-    const location = await allowConsentStep(app, jar.header() as string, authorizeResponse);
+    const location = await allowConsentStep(
+      app,
+      jar.header() as string,
+      authorizeResponse
+    );
     const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error('the consent step issued no code');
 
     expect(await codeSession(app, code)).toBe(sid);
-    expect(await registryOf(app, sid)).toEqual([{ oauth_client_id: clientRowId }]);
-    const claims = idTokenClaims(await exchange(app, { code, verifier: pkce.verifier }));
+    expect(await registryOf(app, sid)).toEqual([
+      { oauth_client_id: clientRowId },
+    ]);
+    const claims = idTokenClaims(
+      await exchange(app, { code, verifier: pkce.verifier })
+    );
     expect(claims).toMatchObject({ sub: userId, sid });
   });
 
@@ -283,12 +320,19 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
 
     expect(await codeSession(app, first.code)).toBe(sid);
     expect(await codeSession(app, second.code)).toBe(sid);
-    expect(await registryOf(app, sid)).toEqual([{ oauth_client_id: clientRowId }]);
+    expect(await registryOf(app, sid)).toEqual([
+      { oauth_client_id: clientRowId },
+    ]);
     // So does the registry seen from the user and from the client.
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
-    expect(await app.repositories.sessions.listClientsForUser(realm?.id as string, userId)).toEqual(
-      [expect.objectContaining({ sessionId: sid, oauthClientId: clientRowId })]
-    );
+    expect(
+      await app.repositories.sessions.listClientsForUser(
+        realm?.id as string,
+        userId
+      )
+    ).toEqual([
+      expect.objectContaining({ sessionId: sid, oauthClientId: clientRowId }),
+    ]);
   });
 
   it('keeps the session id out of the access token, the introspection response and the refresh row', async () => {
@@ -335,7 +379,9 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
     expect(refreshed.statusCode, refreshed.body).toBe(200);
     expect(refreshed.body).not.toContain(sid);
     expect(
-      JSON.stringify(decodeJwtClaims(refreshed.json<TokenResponse>().access_token))
+      JSON.stringify(
+        decodeJwtClaims(refreshed.json<TokenResponse>().access_token)
+      )
     ).not.toContain(sid);
 
     // Both rows of the family, whole, as stored.
@@ -372,7 +418,9 @@ describe('sid on ID tokens and authorization codes (#549, real containers)', () 
       interactionIdOf(response, 'the authorization request')
     );
     expect(step).toBe(stepUrn('identifier'));
-    const { rows } = await app.dbPool.query(`SELECT 1 FROM authorization_codes`);
+    const { rows } = await app.dbPool.query(
+      `SELECT 1 FROM authorization_codes`
+    );
     expect(rows).toEqual([]);
   });
 

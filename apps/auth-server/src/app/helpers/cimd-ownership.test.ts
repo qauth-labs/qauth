@@ -37,14 +37,19 @@ import { describe, expect, it } from 'vitest';
 function resolveWorkspaceRoot(): string {
   let dir = process.cwd();
   for (let depth = 0; depth < 10; depth += 1) {
-    if (existsSync(join(dir, 'pnpm-workspace.yaml')) && existsSync(join(dir, 'nx.json'))) {
+    if (
+      existsSync(join(dir, 'pnpm-workspace.yaml')) &&
+      existsSync(join(dir, 'nx.json'))
+    ) {
       return dir;
     }
     const parent = resolve(dir, '..');
     if (parent === dir) break;
     dir = parent;
   }
-  throw new Error(`Could not locate the workspace root walking up from ${process.cwd()}`);
+  throw new Error(
+    `Could not locate the workspace root walking up from ${process.cwd()}`
+  );
 }
 
 const REPO_ROOT = resolveWorkspaceRoot();
@@ -52,14 +57,22 @@ const REPO_ROOT = resolveWorkspaceRoot();
 /** Field names in the `set:` block of `upsertCimdClient`'s `onConflictDoUpdate`. */
 function upsertOverwrittenFields(): Set<string> {
   const source = readFileSync(
-    join(REPO_ROOT, 'libs/infra/db/src/lib/repositories/oauth-clients.repository.ts'),
+    join(
+      REPO_ROOT,
+      'libs/infra/db/src/lib/repositories/oauth-clients.repository.ts'
+    ),
     'utf8'
   );
   const fnStart = source.indexOf('async upsertCimdClient');
-  expect(fnStart, 'upsertCimdClient not found — has it been renamed?').toBeGreaterThan(-1);
+  expect(
+    fnStart,
+    'upsertCimdClient not found — has it been renamed?'
+  ).toBeGreaterThan(-1);
 
   const setStart = source.indexOf('set: {', fnStart);
-  expect(setStart, 'onConflictDoUpdate set block not found').toBeGreaterThan(-1);
+  expect(setStart, 'onConflictDoUpdate set block not found').toBeGreaterThan(
+    -1
+  );
   const setEnd = source.indexOf('\n          },', setStart);
   const block = source.slice(setStart, setEnd);
 
@@ -81,7 +94,9 @@ function patchableFields(): Set<string> {
   const end = source.indexOf('.partial()', start);
   const block = source.slice(start, end);
 
-  return new Set([...block.matchAll(/^\s{4}(\w+):/gm)].map((match) => defined(match[1])));
+  return new Set(
+    [...block.matchAll(/^\s{4}(\w+):/gm)].map((match) => defined(match[1]))
+  );
 }
 
 describe('ADR-012 §3 — a CIMD client is not ownable because its edits would be reverted', () => {
@@ -95,7 +110,9 @@ describe('ADR-012 §3 — a CIMD client is not ownable because its edits would b
     const overwritten = upsertOverwrittenFields();
     const patchable = patchableFields();
 
-    const survives = [...patchable].filter((field) => !overwritten.has(field)).sort();
+    const survives = [...patchable]
+      .filter((field) => !overwritten.has(field))
+      .sort();
 
     // If this list ever grows, ADR-012 §3's reasoning has weakened and the
     // decision deserves a fresh look — a CIMD client whose edits mostly stick
@@ -115,7 +132,10 @@ describe('ADR-012 §3 — a CIMD client is not ownable because its edits would b
       'tokenEndpointAuthMethod',
       'enabled',
     ]) {
-      expect(overwritten, `${field} is no longer refreshed on CIMD re-resolution`).toContain(field);
+      expect(
+        overwritten,
+        `${field} is no longer refreshed on CIMD re-resolution`
+      ).toContain(field);
     }
   });
 

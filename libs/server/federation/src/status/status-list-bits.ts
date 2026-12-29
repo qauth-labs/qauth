@@ -51,8 +51,13 @@ export type StatusListLookup =
   | { readonly outcome: 'unreadable' };
 
 /** Whether `value` is a `bits` width draft-14 §4.1 permits. */
-export function isStatusListBitWidth(value: unknown): value is StatusListBitWidth {
-  return typeof value === 'number' && (STATUS_LIST_BIT_WIDTHS as readonly number[]).includes(value);
+export function isStatusListBitWidth(
+  value: unknown
+): value is StatusListBitWidth {
+  return (
+    typeof value === 'number' &&
+    (STATUS_LIST_BIT_WIDTHS as readonly number[]).includes(value)
+  );
 }
 
 /**
@@ -68,7 +73,8 @@ export function isStatusListBitWidth(value: unknown): value is StatusListBitWidt
  * unpadded base64url or exceeds {@link MAX_ENCODED_STATUS_LIST_BYTES}.
  */
 function decodeBase64Url(value: string): Buffer | undefined {
-  if (value.length === 0 || value.length > MAX_ENCODED_STATUS_LIST_BYTES) return undefined;
+  if (value.length === 0 || value.length > MAX_ENCODED_STATUS_LIST_BYTES)
+    return undefined;
   if (!/^[A-Za-z0-9_-]+$/.test(value)) return undefined;
   // A base64 quantum of length 1 encodes no whole byte and is never emitted by
   // a correct encoder; the lenient decoder would silently drop it.
@@ -84,7 +90,9 @@ function decodeBase64Url(value: string): Buffer | undefined {
  */
 function inflateBounded(compressed: Buffer): Buffer | undefined {
   try {
-    return inflateSync(compressed, { maxOutputLength: MAX_DECOMPRESSED_STATUS_LIST_BYTES });
+    return inflateSync(compressed, {
+      maxOutputLength: MAX_DECOMPRESSED_STATUS_LIST_BYTES,
+    });
   } catch {
     // Both "not a zlib stream" and "output bound exceeded" land here, and both
     // mean the same thing to the caller: this list cannot be read. Telling
@@ -105,7 +113,11 @@ function inflateBounded(compressed: Buffer): Buffer | undefined {
  * @param idx - the referencing credential's `status_list.idx`.
  * @returns a {@link StatusListLookup}; never throws.
  */
-export function readStatusListEntry(lst: unknown, bits: unknown, idx: number): StatusListLookup {
+export function readStatusListEntry(
+  lst: unknown,
+  bits: unknown,
+  idx: number
+): StatusListLookup {
   if (typeof lst !== 'string') return { outcome: 'unreadable' };
   if (!isStatusListBitWidth(bits)) return { outcome: 'unreadable' };
   if (!Number.isSafeInteger(idx) || idx < 0) return { outcome: 'unreadable' };

@@ -39,13 +39,21 @@ export interface ApprovalAccount {
 export function callerAccount(
   caller: Pick<AdminCaller, 'issuerRealm' | 'userId' | 'kind'>
 ): ApprovalAccount {
-  return { realmId: caller.issuerRealm.id, accountId: caller.userId, kind: caller.kind };
+  return {
+    realmId: caller.issuerRealm.id,
+    accountId: caller.userId,
+    kind: caller.kind,
+  };
 }
 
 /** The parts of a stored approval its standings are read from. */
 export type ApprovalRecord = Pick<
   AdminApproval,
-  'requesterKind' | 'requesterRealmId' | 'requesterId' | 'approvalsRequired' | 'approvals'
+  | 'requesterKind'
+  | 'requesterRealmId'
+  | 'requesterId'
+  | 'approvalsRequired'
+  | 'approvals'
 >;
 
 /** What one account may do with one approval, its status and expiry aside. */
@@ -122,17 +130,25 @@ export function shownStatus(
  * `If-Match` names: its stored status and how many approvals it holds. Every
  * move changes one of the two.
  */
-export function approvalVersion(approval: Pick<AdminApproval, 'status' | 'approvals'>): string {
+export function approvalVersion(
+  approval: Pick<AdminApproval, 'status' | 'approvals'>
+): string {
   return `${approval.status}.${approval.approvals.length}`;
 }
 
 /** The state {@link approvalVersion} names, or `undefined` for a value it never gives. */
 export function parseApprovalVersion(
   version: string
-): { readonly status: AdminApproval['status']; readonly approvalCount: number } | undefined {
-  const match = /^(pending|approved|denied|cancelled|consumed|expired)\.(0|[1-9][0-9]?)$/.exec(
-    version
-  );
+):
+  | { readonly status: AdminApproval['status']; readonly approvalCount: number }
+  | undefined {
+  const match =
+    /^(pending|approved|denied|cancelled|consumed|expired)\.(0|[1-9][0-9]?)$/.exec(
+      version
+    );
   if (match === null) return undefined;
-  return { status: match[1] as AdminApproval['status'], approvalCount: Number(match[2]) };
+  return {
+    status: match[1] as AdminApproval['status'],
+    approvalCount: Number(match[2]),
+  };
 }

@@ -114,7 +114,11 @@ import type {
   UpstreamClientRecord,
   WrappedSignerKey,
 } from './signer-key-store';
-import { isSignerCallAllowed, isSignerCaller, type SignerCaller } from './signer-policy';
+import {
+  isSignerCallAllowed,
+  isSignerCaller,
+  type SignerCaller,
+} from './signer-policy';
 import {
   CLIENT_ASSERTION_TYP,
   ID_TOKEN_ALGORITHMS,
@@ -196,7 +200,8 @@ import {
 export const DEFAULT_SIGNER_KEY_CACHE_SIZE = 256;
 
 /** The default time a key lookup is trusted before the store is asked again, in ms. */
-export const DEFAULT_SIGNER_REFRESH_INTERVAL_MS = DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS;
+export const DEFAULT_SIGNER_REFRESH_INTERVAL_MS =
+  DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS;
 
 /**
  * The least time between two reads that a `decrypt` miss forces, per realm
@@ -356,7 +361,11 @@ interface RevisedTimed<T> extends Timed<T> {
  * a newer revision always does, an older one never, and within one revision
  * the later read does.
  */
-function replaces(current: RevisedTimed<unknown> | undefined, readAt: number, revision: number) {
+function replaces(
+  current: RevisedTimed<unknown> | undefined,
+  readAt: number,
+  revision: number
+) {
   if (current === undefined || current.revision < revision) return true;
   return current.revision === revision && current.readAt <= readAt;
 }
@@ -371,7 +380,13 @@ const REQUEST_FIELDS = {
   signJws: ['realmId', 'purpose', 'scopeId', 'typ', 'algorithm', 'claims'],
   signHybrid: ['realmId', 'purpose', 'typ', 'algorithm', 'claims'],
   signWebhook: ['realmId', 'subscriptionId', 'id', 'timestamp', 'body'],
-  signClientAssertion: ['realmId', 'providerId', 'audience', 'algorithm', 'claims'],
+  signClientAssertion: [
+    'realmId',
+    'providerId',
+    'audience',
+    'algorithm',
+    'claims',
+  ],
   signRequestObject: ['realmId', 'certificateChain', 'claims'],
   encrypt: ['realmId', 'plaintext', 'context'],
   decrypt: ['realmId', 'ciphertext', 'context'],
@@ -402,7 +417,8 @@ export const MAX_REQUEST_OBJECT_CHAIN_LENGTH = 10;
 export const MAX_REQUEST_OBJECT_CERTIFICATE_LENGTH = 16_384;
 
 /** RFC 7515 §4.1.6: `x5c` members are base64, not base64url, with padding. */
-const STANDARD_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const STANDARD_BASE64 =
+  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 function isJwsKeyAlgorithm(value: unknown): value is JwsKeyAlgorithm {
   return typeof value === 'string' && Object.hasOwn(JWS_IMPORT_PARAMS, value);
@@ -433,12 +449,16 @@ export function createInProcessSignerWithKeyLists(
   // Strict, so a string 'false' from an untyped configuration path stays off.
   const hybridSigning = options.hybridSigning === true;
   const now = options.now ?? Date.now;
-  const refreshIntervalMs = options.refreshIntervalMs ?? DEFAULT_SIGNER_REFRESH_INTERVAL_MS;
+  const refreshIntervalMs =
+    options.refreshIntervalMs ?? DEFAULT_SIGNER_REFRESH_INTERVAL_MS;
   const keyCacheSize = options.keyCacheSize ?? DEFAULT_SIGNER_KEY_CACHE_SIZE;
   // The crypto library's SLH-DSA backend when no pool is given (#1248).
   const hashBasedSigner: HashBasedSigner = options.hashBasedSigner ?? {
     sign: (_realmId, key, message) =>
-      getSignatureBackend(key.alg, enabledSignatureAlgorithms).sign(key, message),
+      getSignatureBackend(key.alg, enabledSignatureAlgorithms).sign(
+        key,
+        message
+      ),
   };
 
   if (hybridSigning && !enabledSignatureAlgorithms.includes('ML-DSA-65')) {
@@ -450,7 +470,9 @@ export function createInProcessSignerWithKeyLists(
     );
   }
   if (!Number.isSafeInteger(keyCacheSize) || keyCacheSize < 1) {
-    throw new InvalidConfigurationError('The signer key cache size is a positive integer');
+    throw new InvalidConfigurationError(
+      'The signer key cache size is a positive integer'
+    );
   }
 
   // A key pushed out of the cache is dropped, not zeroed or destroyed: a call
@@ -459,9 +481,10 @@ export function createInProcessSignerWithKeyLists(
   const keys = new BoundedCache<string, LoadedKey>(keyCacheSize);
   const pendingKeys = new Map<string, Promise<LoadedKey>>();
   const keyLists = new BoundedCache<string, KeyList>(keyCacheSize);
-  const publicLists = new BoundedCache<string, RevisedTimed<readonly PublicKeyRecord[]>>(
-    keyCacheSize
-  );
+  const publicLists = new BoundedCache<
+    string,
+    RevisedTimed<readonly PublicKeyRecord[]>
+  >(keyCacheSize);
   // Raised each time a key-list read drops a realm's published keys, so a
   // published-key read already running cannot store its older answer. A plain
   // map: an evicted count would restart at 0 and let that read in. An entry
@@ -477,7 +500,9 @@ export function createInProcessSignerWithKeyLists(
   // One store read per slot at a time: concurrent callers share it.
   const pendingReads = new Map<string, Promise<unknown>>();
   const issuers = new BoundedCache<string, string>(keyCacheSize);
-  const upstreamClients = new BoundedCache<string, Timed<UpstreamClientRecord>>(keyCacheSize);
+  const upstreamClients = new BoundedCache<string, Timed<UpstreamClientRecord>>(
+    keyCacheSize
+  );
 
   const keyDenylist = options.keyDenylist;
 
@@ -492,7 +517,9 @@ export function createInProcessSignerWithKeyLists(
     records: readonly T[]
   ): readonly T[] {
     if (keyDenylist === undefined) return Object.freeze([...records]);
-    return Object.freeze(records.filter((record) => !keyDenylist.isDenied(realmId, record.kid)));
+    return Object.freeze(
+      records.filter((record) => !keyDenylist.isDenied(realmId, record.kid))
+    );
   }
 
   /**
@@ -500,7 +527,10 @@ export function createInProcessSignerWithKeyLists(
    * picked before the denylist named it is never handed out: the caller picks
    * again, up to {@link SIGNING_KEY_PICKS} times, then fails.
    */
-  function deniedNow(realmId: string, records: readonly { readonly kid: string }[]): boolean {
+  function deniedNow(
+    realmId: string,
+    records: readonly { readonly kid: string }[]
+  ): boolean {
     return (
       keyDenylist !== undefined &&
       records.some((record) => keyDenylist.isDenied(realmId, record.kid))
@@ -532,7 +562,10 @@ export function createInProcessSignerWithKeyLists(
    * time is taken before the read, so an answer is never trusted for longer
    * than the interval since the store was asked.
    */
-  function sharedRead<T>(slot: string, read: (readAt: number) => Promise<T>): Promise<T> {
+  function sharedRead<T>(
+    slot: string,
+    read: (readAt: number) => Promise<T>
+  ): Promise<T> {
     let pending = pendingReads.get(slot) as Promise<T> | undefined;
     if (pending === undefined) {
       pending = read(now()).finally(() => pendingReads.delete(slot));
@@ -571,30 +604,42 @@ export function createInProcessSignerWithKeyLists(
     }
     // A read shared across a denylist change or a drop would hand a caller
     // after it a list read before it.
-    return sharedRead(`${slot}\u0000${revision}\u0000${drops}`, async (readAt) => {
-      const value = withoutDenied(realmId, await store.listKeys(realmId, { purpose, scopeId }));
-      // Dropped while it ran: the list may predate the change, so its caller
-      // alone gets it. It may also postdate it, and its caller may sign with
-      // a key it names: read the published keys again, as for a changed list.
-      if ((keyListDrops.get(slot) ?? 0) !== drops) {
-        publicLists.delete(realmId);
-        publicGenerations.set(realmId, (publicGenerations.get(realmId) ?? 0) + 1);
+    return sharedRead(
+      `${slot}\u0000${revision}\u0000${drops}`,
+      async (readAt) => {
+        const value = withoutDenied(
+          realmId,
+          await store.listKeys(realmId, { purpose, scopeId })
+        );
+        // Dropped while it ran: the list may predate the change, so its caller
+        // alone gets it. It may also postdate it, and its caller may sign with
+        // a key it names: read the published keys again, as for a changed list.
+        if ((keyListDrops.get(slot) ?? 0) !== drops) {
+          publicLists.delete(realmId);
+          publicGenerations.set(
+            realmId,
+            (publicGenerations.get(realmId) ?? 0) + 1
+          );
+          return value;
+        }
+        const current = keyLists.get(slot);
+        if (replaces(current, readAt, revision)) {
+          // A key changed status, or there is no earlier list to compare (a
+          // first read, or one evicted): the published keys this node holds may
+          // be older than this list, so read them again too. Otherwise this node
+          // could sign with a key its own verification set still calls `next`.
+          if (current === undefined || !sameKeys(current.value, value)) {
+            publicLists.delete(realmId);
+            publicGenerations.set(
+              realmId,
+              (publicGenerations.get(realmId) ?? 0) + 1
+            );
+          }
+          keyLists.set(slot, { value, readAt, revision, forced: forceRead });
+        }
         return value;
       }
-      const current = keyLists.get(slot);
-      if (replaces(current, readAt, revision)) {
-        // A key changed status, or there is no earlier list to compare (a
-        // first read, or one evicted): the published keys this node holds may
-        // be older than this list, so read them again too. Otherwise this node
-        // could sign with a key its own verification set still calls `next`.
-        if (current === undefined || !sameKeys(current.value, value)) {
-          publicLists.delete(realmId);
-          publicGenerations.set(realmId, (publicGenerations.get(realmId) ?? 0) + 1);
-        }
-        keyLists.set(slot, { value, readAt, revision, forced: forceRead });
-      }
-      return value;
-    });
+    );
   }
 
   /**
@@ -635,25 +680,33 @@ export function createInProcessSignerWithKeyLists(
   }
 
   /** The realm's published keys, read at most once per refresh interval. */
-  async function listPublicKeys(realmId: string): Promise<readonly PublicKeyRecord[]> {
+  async function listPublicKeys(
+    realmId: string
+  ): Promise<readonly PublicKeyRecord[]> {
     const cached = publicLists.get(realmId);
     if (cached !== undefined && isFresh(cached)) return cached.value;
     const revision = denylistRevision();
-    return sharedRead(`public\u0000${realmId}\u0000${revision}`, async (readAt) => {
-      const generation = publicGenerations.get(realmId) ?? 0;
-      const value = withoutDenied(realmId, await store.listPublicKeys(realmId));
-      const current = publicLists.get(realmId);
-      // One read per realm and revision runs at a time, so removing the count
-      // after a store cannot make an older read match it.
-      if (
-        (publicGenerations.get(realmId) ?? 0) === generation &&
-        replaces(current, readAt, revision)
-      ) {
-        publicLists.set(realmId, { value, readAt, revision });
-        publicGenerations.delete(realmId);
+    return sharedRead(
+      `public\u0000${realmId}\u0000${revision}`,
+      async (readAt) => {
+        const generation = publicGenerations.get(realmId) ?? 0;
+        const value = withoutDenied(
+          realmId,
+          await store.listPublicKeys(realmId)
+        );
+        const current = publicLists.get(realmId);
+        // One read per realm and revision runs at a time, so removing the count
+        // after a store cannot make an older read match it.
+        if (
+          (publicGenerations.get(realmId) ?? 0) === generation &&
+          replaces(current, readAt, revision)
+        ) {
+          publicLists.set(realmId, { value, readAt, revision });
+          publicGenerations.delete(realmId);
+        }
+        return value;
       }
-      return value;
-    });
+    );
   }
 
   /**
@@ -675,7 +728,8 @@ export function createInProcessSignerWithKeyLists(
     // algorithm.
     const at = now();
     const byPlace =
-      leadAlgorithmsOf(definition).length > 1 && isLeadAlgorithm(definition, algorithm);
+      leadAlgorithmsOf(definition).length > 1 &&
+      isLeadAlgorithm(definition, algorithm);
     let record = byPlace
       ? signingLeadOf(records, definition, at)
       : signingKeyOf(records, algorithm, at);
@@ -733,11 +787,17 @@ export function createInProcessSignerWithKeyLists(
       identity.kid
     );
     if (row === undefined) {
-      throw new SignerKeyNotFoundError(identity.realmId, identity.purpose, { kid: identity.kid });
+      throw new SignerKeyNotFoundError(identity.realmId, identity.purpose, {
+        kid: identity.kid,
+      });
     }
     const material = await openKeyMaterial(kekProvider, row, identity);
     try {
-      return await importMaterial(identity.purpose, identity.algorithm, material);
+      return await importMaterial(
+        identity.purpose,
+        identity.algorithm,
+        material
+      );
     } catch (error) {
       if (error instanceof KeyDecryptionError) throw error;
       // The import error is dropped: it may describe the material.
@@ -760,11 +820,14 @@ export function createInProcessSignerWithKeyLists(
         false,
         ['sign']
       );
-      if (purpose !== 'oid4vp_request_signing') return Object.freeze({ kind: 'jws', key });
+      if (purpose !== 'oid4vp_request_signing')
+        return Object.freeze({ kind: 'jws', key });
       // Derived from the material itself, not from the published row, so the
       // check in signRequestObject is about the key that signs.
       const publicIdentity = publicKeyIdentity(
-        createPublicKey(createPrivateKey({ key: material, format: 'der', type: 'pkcs8' })).export({
+        createPublicKey(
+          createPrivateKey({ key: material, format: 'der', type: 'pkcs8' })
+        ).export({
           format: 'jwk',
         }) as Record<string, unknown>
       );
@@ -777,18 +840,32 @@ export function createInProcessSignerWithKeyLists(
       case 'ML-DSA-44':
       case 'ML-DSA-65':
       case 'ML-DSA-87': {
-        const backend = getSignatureBackend(algorithm, enabledSignatureAlgorithms);
-        const key = backend.importKey(material.toString('base64url'), 'private', {
-          extractable: false,
-        });
+        const backend = getSignatureBackend(
+          algorithm,
+          enabledSignatureAlgorithms
+        );
+        const key = backend.importKey(
+          material.toString('base64url'),
+          'private',
+          {
+            extractable: false,
+          }
+        );
         return Object.freeze({ kind: 'ml-dsa', key });
       }
       case 'SLH-DSA-SHA2-128f': {
         // The hash-based key of a hybrid set (#1248): its 64 FIPS 205 bytes.
-        const backend = getSignatureBackend(algorithm, enabledSignatureAlgorithms);
-        const key = backend.importKey(material.toString('base64url'), 'private', {
-          extractable: false,
-        });
+        const backend = getSignatureBackend(
+          algorithm,
+          enabledSignatureAlgorithms
+        );
+        const key = backend.importKey(
+          material.toString('base64url'),
+          'private',
+          {
+            extractable: false,
+          }
+        );
         return Object.freeze({ kind: 'slh-dsa', key });
       }
       case 'HS256': {
@@ -806,10 +883,13 @@ export function createInProcessSignerWithKeyLists(
         return Object.freeze({ kind: 'hmac-key', key });
       }
       case 'A256GCM': {
-        const key = await crypto.subtle.importKey('raw', bufferSource(material), 'AES-GCM', false, [
-          'encrypt',
-          'decrypt',
-        ]);
+        const key = await crypto.subtle.importKey(
+          'raw',
+          bufferSource(material),
+          'AES-GCM',
+          false,
+          ['encrypt', 'decrypt']
+        );
         return Object.freeze({ kind: 'aes', key });
       }
       default:
@@ -823,7 +903,13 @@ export function createInProcessSignerWithKeyLists(
     record: SignerKeyRecord,
     scopeId: string | null = null
   ): KeyIdentity {
-    return { realmId, purpose, scopeId, kid: record.kid, algorithm: record.algorithm };
+    return {
+      realmId,
+      purpose,
+      scopeId,
+      kid: record.kid,
+      algorithm: record.algorithm,
+    };
   }
 
   async function jwsKey(
@@ -842,13 +928,18 @@ export function createInProcessSignerWithKeyLists(
     scopeId: string | null = null
   ) {
     const loaded = await loadKey(identityOf(realmId, purpose, record, scopeId));
-    if (loaded.kind !== 'jws') throw new KeyDecryptionError({ detail: 'not a JWS signing key' });
+    if (loaded.kind !== 'jws')
+      throw new KeyDecryptionError({ detail: 'not a JWS signing key' });
     return loaded;
   }
 
-  async function aesKey(realmId: string, record: SignerKeyRecord): Promise<CryptoKey> {
+  async function aesKey(
+    realmId: string,
+    record: SignerKeyRecord
+  ): Promise<CryptoKey> {
     const loaded = await loadKey(identityOf(realmId, 'data_at_rest', record));
-    if (loaded.kind !== 'aes') throw new KeyDecryptionError({ detail: 'not an AES-GCM key' });
+    if (loaded.kind !== 'aes')
+      throw new KeyDecryptionError({ detail: 'not an AES-GCM key' });
     return loaded.key;
   }
 
@@ -858,15 +949,22 @@ export function createInProcessSignerWithKeyLists(
     subscriptionId: string,
     record: SignerKeyRecord
   ): Promise<CryptoKey> {
-    const loaded = await loadKey(identityOf(realmId, 'webhook_signing', record, subscriptionId));
-    if (loaded.kind !== 'hmac-key') throw new KeyDecryptionError({ detail: 'not an HMAC key' });
+    const loaded = await loadKey(
+      identityOf(realmId, 'webhook_signing', record, subscriptionId)
+    );
+    if (loaded.kind !== 'hmac-key')
+      throw new KeyDecryptionError({ detail: 'not an HMAC key' });
     return loaded.key;
   }
 
   /** A copy of the HMAC secret of `record`, which belongs to the caller. */
-  async function secretOf(realmId: string, record: SignerKeyRecord): Promise<CookieSecret> {
+  async function secretOf(
+    realmId: string,
+    record: SignerKeyRecord
+  ): Promise<CookieSecret> {
     const loaded = await loadKey(identityOf(realmId, 'cookie_hmac', record));
-    if (loaded.kind !== 'hmac') throw new KeyDecryptionError({ detail: 'not an HMAC secret' });
+    if (loaded.kind !== 'hmac')
+      throw new KeyDecryptionError({ detail: 'not an HMAC secret' });
     return Object.freeze({ kid: record.kid, secret: ownCopy(loaded.secret) });
   }
 
@@ -882,21 +980,37 @@ export function createInProcessSignerWithKeyLists(
   async function cookieKeyRecords(
     realmId: string,
     wanted?: string
-  ): Promise<{ current: SignerKeyRecord; previous: SignerKeyRecord | undefined }> {
-    let { current, previous } = cookieKeysOf(await listKeys(realmId, 'cookie_hmac', null), now());
-    if (wanted !== undefined && current?.kid !== wanted && previous?.kid !== wanted) {
+  ): Promise<{
+    current: SignerKeyRecord;
+    previous: SignerKeyRecord | undefined;
+  }> {
+    let { current, previous } = cookieKeysOf(
+      await listKeys(realmId, 'cookie_hmac', null),
+      now()
+    );
+    if (
+      wanted !== undefined &&
+      current?.kid !== wanted &&
+      previous?.kid !== wanted
+    ) {
       ({ current, previous } = cookieKeysOf(
         await listKeys(realmId, 'cookie_hmac', null, true),
         now()
       ));
     }
     if (current === undefined) {
-      throw new SignerKeyNotFoundError(realmId, 'cookie_hmac', { algorithm: 'HS256' });
+      throw new SignerKeyNotFoundError(realmId, 'cookie_hmac', {
+        algorithm: 'HS256',
+      });
     }
     return { current, previous };
   }
 
-  function authorize(caller: unknown, operation: SignerOperation, purpose?: string): void {
+  function authorize(
+    caller: unknown,
+    operation: SignerOperation,
+    purpose?: string
+  ): void {
     if (!isSignerCallAllowed(caller, operation, purpose)) {
       throw new SignerAccessDeniedError(
         isSignerCaller(caller) ? caller : undefined,
@@ -920,10 +1034,17 @@ export function createInProcessSignerWithKeyLists(
    * names `at+jwt`, and its tokens are held to that one profile. Every other
    * role's are not checked here.
    */
-  function assertActChainProfile(caller: SignerCaller, claims: Record<string, unknown>): void {
+  function assertActChainProfile(
+    caller: SignerCaller,
+    claims: Record<string, unknown>
+  ): void {
     if (caller !== 'admin') return;
-    const problem = actChainTokenClaimsProblem(claims, Math.floor(now() / 1000));
-    if (problem !== undefined) throw new SignerRequestRefusedError('INVALID_CLAIMS', problem);
+    const problem = actChainTokenClaimsProblem(
+      claims,
+      Math.floor(now() / 1000)
+    );
+    if (problem !== undefined)
+      throw new SignerRequestRefusedError('INVALID_CLAIMS', problem);
   }
 
   /**
@@ -940,12 +1061,21 @@ export function createInProcessSignerWithKeyLists(
     // Resolved before any key is read: a disabled parameter set throws here.
     const backend = getSignatureBackend(algorithm, enabledSignatureAlgorithms);
     for (let pick = 1; ; pick += 1) {
-      const record = await activeKey(realmId, 'ml_dsa_token_signing', algorithm);
-      const loaded = await loadKey(identityOf(realmId, 'ml_dsa_token_signing', record));
+      const record = await activeKey(
+        realmId,
+        'ml_dsa_token_signing',
+        algorithm
+      );
+      const loaded = await loadKey(
+        identityOf(realmId, 'ml_dsa_token_signing', record)
+      );
       if (loaded.kind !== 'ml-dsa' || loaded.key.alg !== algorithm) {
         throw new KeyDecryptionError({ detail: `not an ${algorithm} key` });
       }
-      const token = signMlDsaJwsWith(backend, payload, loaded.key, { kid: record.kid, typ });
+      const token = signMlDsaJwsWith(backend, payload, loaded.key, {
+        kid: record.kid,
+        typ,
+      });
       // The key may have been denied while it loaded or signed (#551).
       if (!deniedNow(realmId, [record])) return token;
       if (pick === SIGNING_KEY_PICKS) {
@@ -958,9 +1088,14 @@ export function createInProcessSignerWithKeyLists(
   }
 
   const keyListHold: SignerKeyLists = Object.freeze({
-    drop(realmIdInput: string, purpose: KeyPurpose, scopeIdInput: string | null): void {
+    drop(
+      realmIdInput: string,
+      purpose: KeyPurpose,
+      scopeIdInput: string | null
+    ): void {
       const realmId = resolveRealmId(realmIdInput);
-      const scopeId = scopeIdInput === null ? null : resolveScope(scopeIdInput, 'scope id');
+      const scopeId =
+        scopeIdInput === null ? null : resolveScope(scopeIdInput, 'scope id');
       const slot = keyListSlot(realmId, purpose, scopeId);
       keyListDrops.set(slot, (keyListDrops.get(slot) ?? 0) + 1);
       keyLists.delete(slot);
@@ -968,7 +1103,10 @@ export function createInProcessSignerWithKeyLists(
   });
 
   const signer = Object.freeze({
-    async signJws(caller: SignerCaller, request: SignJwsRequest): Promise<string> {
+    async signJws(
+      caller: SignerCaller,
+      request: SignJwsRequest
+    ): Promise<string> {
       const fields = readRequest(request, REQUEST_FIELDS.signJws);
       const purpose = fields['purpose'];
       if (!isJwsSigningPurpose(purpose)) {
@@ -979,9 +1117,9 @@ export function createInProcessSignerWithKeyLists(
       }
       // First, before the request is read further: the role may sign some
       // type of the purpose. The type itself is checked once it is resolved.
-      const grantedTyps = (JWS_TYP_BY_PURPOSE[purpose] as readonly string[]).filter((typ) =>
-        isSignerCallAllowed(caller, 'signJws', typ)
-      );
+      const grantedTyps = (
+        JWS_TYP_BY_PURPOSE[purpose] as readonly string[]
+      ).filter((typ) => isSignerCallAllowed(caller, 'signJws', typ));
       if (grantedTyps.length === 0) {
         throw new SignerAccessDeniedError(
           isSignerCaller(caller) ? caller : undefined,
@@ -1042,7 +1180,8 @@ export function createInProcessSignerWithKeyLists(
       // enabled, signed by the realm's `ml_dsa_token_signing` key of it.
       // Never by a hybrid pair's ML-DSA key: that one signs only beside its
       // classical key, through signHybrid.
-      const plainMlDsa = purpose === 'token_signing' && isMlDsaAlgorithm(algorithm);
+      const plainMlDsa =
+        purpose === 'token_signing' && isMlDsaAlgorithm(algorithm);
       if (plainMlDsa) {
         if (!(ML_DSA_TOKEN_TYPS as readonly string[]).includes(typ)) {
           throw new SignerRequestRefusedError(
@@ -1050,7 +1189,9 @@ export function createInProcessSignerWithKeyLists(
             `A plain ML-DSA JWS is signed for ${ML_DSA_TOKEN_TYPS.join(', ')} only`
           );
         }
-        if (!(enabledSignatureAlgorithms as readonly string[]).includes(algorithm)) {
+        if (
+          !(enabledSignatureAlgorithms as readonly string[]).includes(algorithm)
+        ) {
           throw new SignerRequestRefusedError(
             'ALGORITHM_NOT_ALLOWED',
             `${algorithm} is not enabled by SIGNING_ALGORITHM_MODE`
@@ -1064,7 +1205,9 @@ export function createInProcessSignerWithKeyLists(
           'ALGORITHM_NOT_ALLOWED',
           `Key purpose '${purpose}' does not sign JWS with the requested algorithm ` +
             `(allowed: ${definition.algorithms.filter(isJwsKeyAlgorithm).join(', ')}` +
-            (purpose === 'token_signing' ? ', and ML-DSA alone from its own keys' : '') +
+            (purpose === 'token_signing'
+              ? ', and ML-DSA alone from its own keys'
+              : '') +
             '; a hybrid pair signs only through signHybrid)'
         );
       }
@@ -1074,8 +1217,13 @@ export function createInProcessSignerWithKeyLists(
         // delivery role asks for both kinds of event token: the signer holds
         // each to its kind, so no caller has an access token's or an ID
         // token's claims signed as one (eventTokenClaimsProblem).
-        const problem = eventTokenClaimsProblem(typ, claims, Math.floor(now() / 1000));
-        if (problem !== undefined) throw new SignerRequestRefusedError('INVALID_CLAIMS', problem);
+        const problem = eventTokenClaimsProblem(
+          typ,
+          claims,
+          Math.floor(now() / 1000)
+        );
+        if (problem !== undefined)
+          throw new SignerRequestRefusedError('INVALID_CLAIMS', problem);
       }
       // The admin role signs one kind of access token: an act-chain token
       // for an admin who acts for a user (#523), held to its profile here.
@@ -1083,16 +1231,23 @@ export function createInProcessSignerWithKeyLists(
 
       const issuer = await realmIssuer(realmId);
       if (plainMlDsa) {
-        return signPlainMlDsa(realmId, algorithm, typ, { iss: issuer, ...claims });
+        return signPlainMlDsa(realmId, algorithm, typ, {
+          iss: issuer,
+          ...claims,
+        });
       }
       for (let pick = 1; ; pick += 1) {
         const record = await activeKey(realmId, purpose, algorithm);
         const key = await jwsKey(realmId, purpose, record);
-        const token = await signJwt({ iss: issuer, ...claims } as JWTPayload, key, {
-          alg: algorithm,
-          kid: record.kid,
-          typ,
-        });
+        const token = await signJwt(
+          { iss: issuer, ...claims } as JWTPayload,
+          key,
+          {
+            alg: algorithm,
+            kid: record.kid,
+            typ,
+          }
+        );
         // The key may have been denied while it loaded or signed (#551).
         if (!deniedNow(realmId, [record])) return token;
         if (pick === SIGNING_KEY_PICKS) {
@@ -1104,7 +1259,10 @@ export function createInProcessSignerWithKeyLists(
       }
     },
 
-    async signHybrid(caller: SignerCaller, request: SignHybridRequest): Promise<HybridSignedToken> {
+    async signHybrid(
+      caller: SignerCaller,
+      request: SignHybridRequest
+    ): Promise<HybridSignedToken> {
       const fields = readRequest(request, REQUEST_FIELDS.signHybrid);
       authorize(caller, 'signHybrid');
       if (!hybridSigning) {
@@ -1117,7 +1275,10 @@ export function createInProcessSignerWithKeyLists(
       // (ADR-022 §5, #1235): access tokens, ID tokens, logout tokens, ID-JAG
       // assertions and Security Event Tokens.
       const purposeField = fields['purpose'] ?? 'token_signing';
-      if (purposeField !== 'token_signing' && purposeField !== 'event_signing') {
+      if (
+        purposeField !== 'token_signing' &&
+        purposeField !== 'event_signing'
+      ) {
         throw new SignerRequestRefusedError(
           'PURPOSE_NOT_ALLOWED',
           `${describePurpose(purposeField)} does not sign through signHybrid`
@@ -1151,8 +1312,13 @@ export function createInProcessSignerWithKeyLists(
       const claims = resolveClaims(fields['claims']);
       if (isEventTokenTyp(typ)) {
         // As through signJws: each kind of event token holds to its claims.
-        const problem = eventTokenClaimsProblem(typ, claims, Math.floor(now() / 1000));
-        if (problem !== undefined) throw new SignerRequestRefusedError('INVALID_CLAIMS', problem);
+        const problem = eventTokenClaimsProblem(
+          typ,
+          claims,
+          Math.floor(now() / 1000)
+        );
+        if (problem !== undefined)
+          throw new SignerRequestRefusedError('INVALID_CLAIMS', problem);
       }
       // As through signJws: the admin role's one kind of access token (#523).
       assertActChainProfile(caller, claims);
@@ -1169,7 +1335,9 @@ export function createInProcessSignerWithKeyLists(
           named ??
           (typ === 'logout+jwt'
             ? idTokenAlgorithm(
-                records.filter((key) => key.status === 'active').map((key) => key.algorithm)
+                records
+                  .filter((key) => key.status === 'active')
+                  .map((key) => key.algorithm)
               )
             : undefined);
         // The set's first key is the purpose's classical key, EdDSA or ES384
@@ -1193,8 +1361,13 @@ export function createInProcessSignerWithKeyLists(
             `The realm's ${edRecord.algorithm} ${purpose === 'event_signing' ? 'event' : 'token'} key has no hybrid set yet: it moves to one at its next switch, and signs classical tokens until then`
           );
         }
-        const set = edRecord === undefined ? undefined : hybridSetOf(records, edRecord);
-        if (edRecord === undefined || set === undefined || !isJwsKeyAlgorithm(classical)) {
+        const set =
+          edRecord === undefined ? undefined : hybridSetOf(records, edRecord);
+        if (
+          edRecord === undefined ||
+          set === undefined ||
+          !isJwsKeyAlgorithm(classical)
+        ) {
           throw new SignerKeyNotFoundError(realmId, purpose, {
             algorithm: `${classical}+ML-DSA`,
             detail: 'no complete hybrid pair',
@@ -1208,7 +1381,8 @@ export function createInProcessSignerWithKeyLists(
         // leaves a classical-only token, or one without a signature its set
         // makes, behind.
         const backend = getSignatureBackend(pqcAlg, enabledSignatureAlgorithms);
-        if (pqcHbsAlg !== undefined) getSignatureBackend(pqcHbsAlg, enabledSignatureAlgorithms);
+        if (pqcHbsAlg !== undefined)
+          getSignatureBackend(pqcHbsAlg, enabledSignatureAlgorithms);
         const edKey = await jwsKey(realmId, purpose, edRecord);
         const mlDsa = await loadKey(identityOf(realmId, purpose, mlDsaRecord));
         if (mlDsa.kind !== 'ml-dsa' || mlDsa.key.alg !== pqcAlg) {
@@ -1218,8 +1392,13 @@ export function createInProcessSignerWithKeyLists(
           slhDsaRecord === undefined
             ? undefined
             : await loadKey(identityOf(realmId, purpose, slhDsaRecord));
-        if (slhDsa !== undefined && (slhDsa.kind !== 'slh-dsa' || slhDsa.key.alg !== pqcHbsAlg)) {
-          throw new KeyDecryptionError({ detail: `not an ${String(pqcHbsAlg)} key` });
+        if (
+          slhDsa !== undefined &&
+          (slhDsa.kind !== 'slh-dsa' || slhDsa.key.alg !== pqcHbsAlg)
+        ) {
+          throw new KeyDecryptionError({
+            detail: `not an ${String(pqcHbsAlg)} key`,
+          });
         }
 
         // Before the two signatures made on this thread.
@@ -1230,21 +1409,27 @@ export function createInProcessSignerWithKeyLists(
         // a hash-based key signs a v1-rc.1 token that names it in
         // pqc_hbs_alg and pqc_hbs_kid; every other token stays v1-rc.0
         // (ADR-022, the 2026-12-05 amendment).
-        const token = await signJwt({ iss: issuer, ...claims } as JWTPayload, edKey, {
-          alg: classical,
-          kid: edRecord.kid,
-          typ,
-          [PQC_HEADER_VERSION_MEMBER]:
-            slhDsaRecord === undefined ? PQC_PARALLEL_HYBRID_ID_V1_RC_0 : PQC_PARALLEL_HYBRID_ID,
-          [PQC_HEADER_ALG_MEMBER]: pqcAlg,
-          [PQC_HEADER_KID_MEMBER]: mlDsaRecord.kid,
-          ...(slhDsaRecord === undefined
-            ? {}
-            : {
-                [PQC_HBS_HEADER_ALG_MEMBER]: slhDsaRecord.algorithm,
-                [PQC_HBS_HEADER_KID_MEMBER]: slhDsaRecord.kid,
-              }),
-        });
+        const token = await signJwt(
+          { iss: issuer, ...claims } as JWTPayload,
+          edKey,
+          {
+            alg: classical,
+            kid: edRecord.kid,
+            typ,
+            [PQC_HEADER_VERSION_MEMBER]:
+              slhDsaRecord === undefined
+                ? PQC_PARALLEL_HYBRID_ID_V1_RC_0
+                : PQC_PARALLEL_HYBRID_ID,
+            [PQC_HEADER_ALG_MEMBER]: pqcAlg,
+            [PQC_HEADER_KID_MEMBER]: mlDsaRecord.kid,
+            ...(slhDsaRecord === undefined
+              ? {}
+              : {
+                  [PQC_HBS_HEADER_ALG_MEMBER]: slhDsaRecord.algorithm,
+                  [PQC_HBS_HEADER_KID_MEMBER]: slhDsaRecord.kid,
+                }),
+          }
+        );
         const signingInput = extractJwsSigningInput(token);
         // The hash-based signature first, on the pool, while the ML-DSA one
         // is made here (#1248).
@@ -1257,7 +1442,9 @@ export function createInProcessSignerWithKeyLists(
         hbsSigning?.catch(() => undefined);
         let pqcSignature: string;
         try {
-          pqcSignature = Buffer.from(backend.sign(mlDsa.key, signingInput)).toString('base64url');
+          pqcSignature = Buffer.from(
+            backend.sign(mlDsa.key, signingInput)
+          ).toString('base64url');
         } catch (error) {
           await hbsSigning?.catch(() => undefined);
           throw error;
@@ -1298,11 +1485,17 @@ export function createInProcessSignerWithKeyLists(
       }
     },
 
-    async signWebhook(caller: SignerCaller, request: SignWebhookRequest): Promise<string> {
+    async signWebhook(
+      caller: SignerCaller,
+      request: SignWebhookRequest
+    ): Promise<string> {
       const fields = readRequest(request, REQUEST_FIELDS.signWebhook);
       authorize(caller, 'signWebhook');
       const realmId = resolveRealmId(fields['realmId']);
-      const subscriptionId = resolveScope(fields['subscriptionId'], 'subscription id');
+      const subscriptionId = resolveScope(
+        fields['subscriptionId'],
+        'subscription id'
+      );
       const id = fields['id'];
       if (!isWebhookId(id)) {
         throw new SignerRequestRefusedError(
@@ -1320,13 +1513,21 @@ export function createInProcessSignerWithKeyLists(
       }
       const body = resolveWebhookBody(fields['body']);
 
-      const records = await listKeys(realmId, 'webhook_signing', subscriptionId);
+      const records = await listKeys(
+        realmId,
+        'webhook_signing',
+        subscriptionId
+      );
       const usable = (status: SignerKeyRecord['status']) =>
-        records.filter((key) => key.status === status && key.algorithm === 'HS256');
+        records.filter(
+          (key) => key.status === status && key.algorithm === 'HS256'
+        );
       const active = usable('active');
       const [current] = active;
       if (current === undefined || active.length !== 1) {
-        throw new SignerKeyNotFoundError(realmId, 'webhook_signing', { algorithm: 'HS256' });
+        throw new SignerKeyNotFoundError(realmId, 'webhook_signing', {
+          algorithm: 'HS256',
+        });
       }
       // During a rotation the next secret signs too, so a receiver that has
       // already switched verifies the message (Standard Webhooks, "webhook
@@ -1335,7 +1536,9 @@ export function createInProcessSignerWithKeyLists(
       const signatures: string[] = [];
       for (const record of [current, ...usable('next')]) {
         const key = await webhookKey(realmId, subscriptionId, record);
-        signatures.push(formatWebhookSignature(await crypto.subtle.sign('HMAC', key, content)));
+        signatures.push(
+          formatWebhookSignature(await crypto.subtle.sign('HMAC', key, content))
+        );
       }
       return signatures.join(' ');
     },
@@ -1367,10 +1570,14 @@ export function createInProcessSignerWithKeyLists(
       ) {
         throw new SignerRequestRefusedError(
           'ALGORITHM_NOT_ALLOWED',
-          'Client assertions are signed with ' + definition.algorithms.join(', ')
+          'Client assertions are signed with ' +
+            definition.algorithms.join(', ')
         );
       }
-      const claims = resolveClaims(fields['claims'], CLIENT_ASSERTION_RESERVED_CLAIMS);
+      const claims = resolveClaims(
+        fields['claims'],
+        CLIENT_ASSERTION_RESERVED_CLAIMS
+      );
       // RFC 7523 §3 requires exp; OpenID Connect Core §9 requires jti for
       // private_key_jwt.
       if (
@@ -1386,8 +1593,18 @@ export function createInProcessSignerWithKeyLists(
       }
 
       const client = await upstreamClient(realmId, providerId);
-      const record = await activeKey(realmId, 'upstream_client_assertion', algorithm, providerId);
-      const key = await jwsKey(realmId, 'upstream_client_assertion', record, providerId);
+      const record = await activeKey(
+        realmId,
+        'upstream_client_assertion',
+        algorithm,
+        providerId
+      );
+      const key = await jwsKey(
+        realmId,
+        'upstream_client_assertion',
+        record,
+        providerId
+      );
       return signJwt(
         {
           iss: client.assertionIssuer ?? client.clientId,
@@ -1422,8 +1639,16 @@ export function createInProcessSignerWithKeyLists(
       }
       const leafIdentity = certificateKeyIdentity(chain[0]);
 
-      const record = await activeKey(realmId, 'oid4vp_request_signing', 'ES256');
-      const loaded = await loadedJwsKey(realmId, 'oid4vp_request_signing', record);
+      const record = await activeKey(
+        realmId,
+        'oid4vp_request_signing',
+        'ES256'
+      );
+      const loaded = await loadedJwsKey(
+        realmId,
+        'oid4vp_request_signing',
+        record
+      );
       if (
         loaded.publicIdentity === undefined ||
         !sameIdentity(loaded.publicIdentity, leafIdentity)
@@ -1437,7 +1662,11 @@ export function createInProcessSignerWithKeyLists(
       // No kid: the wallet finds the key in x5c[0], which the client_id names
       // (OID4VP 1.0 §5.9.3), and the header stays what it was before #546.
       return new SignJWT({ iss: clientId, ...claims } as JWTPayload)
-        .setProtectedHeader({ alg: 'ES256', typ: OID4VP_REQUEST_OBJECT_TYP, x5c: [...chain] })
+        .setProtectedHeader({
+          alg: 'ES256',
+          typ: OID4VP_REQUEST_OBJECT_TYP,
+          x5c: [...chain],
+        })
         .sign(loaded.key);
     },
 
@@ -1451,12 +1680,16 @@ export function createInProcessSignerWithKeyLists(
       const realmId = resolveRealmId(realmIdInput);
       const wanted = fields['kid'];
       if (wanted !== undefined && typeof wanted !== 'string') {
-        throw new SignerRequestRefusedError('INVALID_KID', 'A cookie key id is a string');
+        throw new SignerRequestRefusedError(
+          'INVALID_KID',
+          'A cookie key id is a string'
+        );
       }
       const { current, previous } = await cookieKeyRecords(realmId, wanted);
       return Object.freeze({
         current: await secretOf(realmId, current),
-        previous: previous === undefined ? null : await secretOf(realmId, previous),
+        previous:
+          previous === undefined ? null : await secretOf(realmId, previous),
       });
     },
 
@@ -1477,13 +1710,19 @@ export function createInProcessSignerWithKeyLists(
       const { current } = await cookieKeyRecords(realmId);
       const secret = await secretOf(realmId, current);
       try {
-        return Object.freeze({ kid: secret.kid, key: deriveCookieKey(secret.secret, label) });
+        return Object.freeze({
+          kid: secret.kid,
+          key: deriveCookieKey(secret.secret, label),
+        });
       } finally {
         secret.secret.fill(0);
       }
     },
 
-    async verifyCookieMac(caller: SignerCaller, request: VerifyCookieMacRequest): Promise<boolean> {
+    async verifyCookieMac(
+      caller: SignerCaller,
+      request: VerifyCookieMacRequest
+    ): Promise<boolean> {
       const fields = readRequest(request, REQUEST_FIELDS.verifyCookieMac);
       authorize(caller, 'verifyCookieMac');
       const realmId = resolveRealmId(fields['realmId']);
@@ -1511,7 +1750,12 @@ export function createInProcessSignerWithKeyLists(
       // spelling of a MAC is accepted, so a signed value has one form.
       if (presented.toString('base64url') !== mac) return false;
       const { current, previous } = await cookieKeyRecords(realmId, kid);
-      const record = current.kid === kid ? current : previous?.kid === kid ? previous : undefined;
+      const record =
+        current.kid === kid
+          ? current
+          : previous?.kid === kid
+            ? previous
+            : undefined;
       if (record === undefined) return false;
       const secret = await secretOf(realmId, record);
       try {
@@ -1524,18 +1768,27 @@ export function createInProcessSignerWithKeyLists(
       }
     },
 
-    async encrypt(caller: SignerCaller, request: EncryptRequest): Promise<string> {
+    async encrypt(
+      caller: SignerCaller,
+      request: EncryptRequest
+    ): Promise<string> {
       const fields = readRequest(request, REQUEST_FIELDS.encrypt);
       const context = resolveDataContext(fields['context']);
       // A role may be limited to contexts with given prefixes (the web role's
       // OID4VP response keys). The context is not echoed in the refusal.
       if (!isSignerCallAllowed(caller, 'encrypt', context)) {
-        throw new SignerAccessDeniedError(isSignerCaller(caller) ? caller : undefined, 'encrypt');
+        throw new SignerAccessDeniedError(
+          isSignerCaller(caller) ? caller : undefined,
+          'encrypt'
+        );
       }
       const realmId = resolveRealmId(fields['realmId']);
       const plaintext = fields['plaintext'];
       if (!(plaintext instanceof Uint8Array)) {
-        throw new SignerRequestRefusedError('INVALID_PLAINTEXT', 'The plaintext is a byte array');
+        throw new SignerRequestRefusedError(
+          'INVALID_PLAINTEXT',
+          'The plaintext is a byte array'
+        );
       }
 
       const record = await activeKey(realmId, 'data_at_rest', 'A256GCM');
@@ -1545,16 +1798,28 @@ export function createInProcessSignerWithKeyLists(
           detail: 'the active key has a kid the ciphertext format cannot carry',
         });
       }
-      return sealData(await aesKey(realmId, record), record.kid, realmId, context, plaintext);
+      return sealData(
+        await aesKey(realmId, record),
+        record.kid,
+        realmId,
+        context,
+        plaintext
+      );
     },
 
-    async decrypt(caller: SignerCaller, request: DecryptRequest): Promise<Buffer> {
+    async decrypt(
+      caller: SignerCaller,
+      request: DecryptRequest
+    ): Promise<Buffer> {
       const fields = readRequest(request, REQUEST_FIELDS.decrypt);
       const context = resolveDataContext(fields['context']);
       // A role may be limited to contexts with given prefixes (the delivery
       // role's destination secrets). The context is not echoed in the refusal.
       if (!isSignerCallAllowed(caller, 'decrypt', context)) {
-        throw new SignerAccessDeniedError(isSignerCaller(caller) ? caller : undefined, 'decrypt');
+        throw new SignerAccessDeniedError(
+          isSignerCaller(caller) ? caller : undefined,
+          'decrypt'
+        );
       }
       const realmId = resolveRealmId(fields['realmId']);
       const envelope = parseDataEnvelope(fields['ciphertext']);
@@ -1565,16 +1830,24 @@ export function createInProcessSignerWithKeyLists(
       const usable = (key: SignerKeyRecord) =>
         key.kid === envelope.kid &&
         key.algorithm === 'A256GCM' &&
-        (key.status === 'active' || (key.status === 'retired' && isRetained(key, at)));
+        (key.status === 'active' ||
+          (key.status === 'retired' && isRetained(key, at)));
       // A key created since the last read is not in the cached list yet, so a
       // miss reads the list once more before it gives up.
       const record =
         (await listKeys(realmId, 'data_at_rest', null)).find(usable) ??
         (await listKeys(realmId, 'data_at_rest', null, true)).find(usable);
       if (record === undefined) {
-        throw new SignerKeyNotFoundError(realmId, 'data_at_rest', { kid: envelope.kid });
+        throw new SignerKeyNotFoundError(realmId, 'data_at_rest', {
+          kid: envelope.kid,
+        });
       }
-      return openData(await aesKey(realmId, record), envelope, realmId, context);
+      return openData(
+        await aesKey(realmId, record),
+        envelope,
+        realmId,
+        context
+      );
     },
 
     async getVerificationKeys(
@@ -1615,7 +1888,9 @@ export function createInProcessSignerWithKeyLists(
       // `realm_public_keys` names no scope; the provider's keys are those its
       // key list names. Read first, so a changed list refreshes the public keys.
       const kids = new Set(
-        (await listKeys(realmId, 'upstream_client_assertion', providerId)).map((key) => key.kid)
+        (await listKeys(realmId, 'upstream_client_assertion', providerId)).map(
+          (key) => key.kid
+        )
       );
       const at = now();
       const keys = sortForPublication(await listPublicKeys(realmId))
@@ -1635,7 +1910,11 @@ export function createInProcessSignerWithKeyLists(
 }
 
 /** The cache slot of a realm's key list of one purpose and scope. */
-function keyListSlot(realmId: string, purpose: KeyPurpose, scopeId: string | null): string {
+function keyListSlot(
+  realmId: string,
+  purpose: KeyPurpose,
+  scopeId: string | null
+): string {
   return `keys\u0000${realmId}\u0000${purpose}\u0000${scopeId ?? ''}`;
 }
 
@@ -1647,8 +1926,15 @@ function readRequest<F extends string>(
   request: unknown,
   allowed: readonly F[]
 ): Partial<Record<F, unknown>> {
-  if (typeof request !== 'object' || request === null || Array.isArray(request)) {
-    throw new SignerRequestRefusedError('UNEXPECTED_FIELD', 'A signer request is an object');
+  if (
+    typeof request !== 'object' ||
+    request === null ||
+    Array.isArray(request)
+  ) {
+    throw new SignerRequestRefusedError(
+      'UNEXPECTED_FIELD',
+      'A signer request is an object'
+    );
   }
   for (const field of Object.keys(request)) {
     if (!(allowed as readonly string[]).includes(field)) {
@@ -1677,7 +1963,10 @@ function resolveWebhookBody(body: unknown): Uint8Array {
   if (body instanceof Uint8Array) return body;
   // A lone surrogate would be sent as U+FFFD: what is signed would not be
   // what the caller meant to send.
-  if (typeof body === 'string' && Buffer.from(body, 'utf8').toString('utf8') === body) {
+  if (
+    typeof body === 'string' &&
+    Buffer.from(body, 'utf8').toString('utf8') === body
+  ) {
     return Buffer.from(body, 'utf8');
   }
   throw new SignerRequestRefusedError(
@@ -1692,7 +1981,9 @@ function resolveWebhookBody(body: unknown): Uint8Array {
  * {@link MAX_REQUEST_OBJECT_CERTIFICATE_LENGTH} characters. A frozen copy, so
  * what is checked is what is signed.
  */
-function resolveCertificateChain(chain: unknown): readonly [string, ...string[]] {
+function resolveCertificateChain(
+  chain: unknown
+): readonly [string, ...string[]] {
   const refusal = () =>
     new SignerRequestRefusedError(
       'INVALID_CERTIFICATE_CHAIN',
@@ -1721,10 +2012,14 @@ function resolveCertificateChain(chain: unknown): readonly [string, ...string[]]
 }
 
 /** The public key identity a base64 DER certificate holds, or a refusal. */
-function certificateKeyIdentity(certificate: string): Readonly<Record<string, string>> {
+function certificateKeyIdentity(
+  certificate: string
+): Readonly<Record<string, string>> {
   let identity: Readonly<Record<string, string>> | undefined;
   try {
-    const jwk = new X509Certificate(Buffer.from(certificate, 'base64')).publicKey.export({
+    const jwk = new X509Certificate(
+      Buffer.from(certificate, 'base64')
+    ).publicKey.export({
       format: 'jwk',
     });
     identity = publicKeyIdentity(jwk as Record<string, unknown>);
@@ -1746,7 +2041,10 @@ function sameIdentity(
   b: Readonly<Record<string, string>>
 ): boolean {
   const names = Object.keys(a);
-  return names.length === Object.keys(b).length && names.every((name) => a[name] === b[name]);
+  return (
+    names.length === Object.keys(b).length &&
+    names.every((name) => a[name] === b[name])
+  );
 }
 
 function resolveTyp(purpose: JwsSigningPurpose, typ: unknown): JwsTyp {
@@ -1771,7 +2069,8 @@ function resolveClaims(
   claims: unknown,
   reserved: readonly string[] = ['iss']
 ): Record<string, unknown> {
-  const setsReserved = (value: object) => reserved.some((claim) => Object.hasOwn(value, claim));
+  const setsReserved = (value: object) =>
+    reserved.some((claim) => Object.hasOwn(value, claim));
   if (
     typeof claims !== 'object' ||
     claims === null ||
@@ -1798,7 +2097,10 @@ function resolveClaims(
   return normalized as Record<string, unknown>;
 }
 
-function claimsRefusal(claims: unknown, reserved: readonly string[]): SignerRequestRefusedError {
+function claimsRefusal(
+  claims: unknown,
+  reserved: readonly string[]
+): SignerRequestRefusedError {
   const set =
     typeof claims === 'object' && claims !== null
       ? reserved.find((claim) => Object.hasOwn(claims, claim))
@@ -1815,7 +2117,10 @@ function claimsRefusal(claims: unknown, reserved: readonly string[]): SignerRequ
       `The claims set '${set}'; the signer sets ${reserved.join(', ')}`
     );
   }
-  return new SignerRequestRefusedError('INVALID_CLAIMS', 'The claims are not a JSON object');
+  return new SignerRequestRefusedError(
+    'INVALID_CLAIMS',
+    'The claims are not a JSON object'
+  );
 }
 
 /**
@@ -1830,7 +2135,10 @@ function ownCopy(bytes: Uint8Array): Buffer {
 }
 
 /** Whether two key lists name the same keys with the same statuses. */
-function sameKeys(a: readonly SignerKeyRecord[], b: readonly SignerKeyRecord[]): boolean {
+function sameKeys(
+  a: readonly SignerKeyRecord[],
+  b: readonly SignerKeyRecord[]
+): boolean {
   const describe = (keys: readonly SignerKeyRecord[]) =>
     keys
       .map((key) => `${key.kid}\u0000${key.status}`)
@@ -1853,7 +2161,9 @@ export function signingKeyOf(
   algorithm: string,
   at: number
 ): SignerKeyRecord | undefined {
-  const active = records.filter((key) => key.status === 'active' && key.algorithm === algorithm);
+  const active = records.filter(
+    (key) => key.status === 'active' && key.algorithm === algorithm
+  );
   const [key] = active;
   if (key === undefined || active.length !== 1) return undefined;
   if (key.activateAt === null || key.activateAt <= at) return key;
@@ -1901,7 +2211,8 @@ function signingLeadOf(
   at: number
 ): SignerKeyRecord | undefined {
   const active = records.filter(
-    (key) => key.status === 'active' && isLeadAlgorithm(definition, key.algorithm)
+    (key) =>
+      key.status === 'active' && isLeadAlgorithm(definition, key.algorithm)
   );
   const [key] = active;
   if (key === undefined || active.length !== 1) return undefined;
@@ -1934,7 +2245,12 @@ function signingClassicalOf(
     return signingKeyOf(records, algorithm, at);
   }
   const lead = signingLeadOf(records, definition, at);
-  if (algorithm === undefined || lead === undefined || lead.algorithm === algorithm) return lead;
+  if (
+    algorithm === undefined ||
+    lead === undefined ||
+    lead.algorithm === algorithm
+  )
+    return lead;
   return signingKeyOf(records, algorithm, at);
 }
 
@@ -1953,24 +2269,42 @@ function hybridSetOf(
 ):
   | {
       readonly mlDsa: SignerKeyRecord & { readonly algorithm: PqcAlgorithm };
-      readonly slhDsa?: SignerKeyRecord & { readonly algorithm: PqcHbsAlgorithm };
+      readonly slhDsa?: SignerKeyRecord & {
+        readonly algorithm: PqcHbsAlgorithm;
+      };
     }
   | undefined {
   if (lead.pairId === null) return undefined;
   const partners = records.filter(
     (record) =>
-      record.kid !== lead.kid && record.pairId === lead.pairId && record.status === lead.status
+      record.kid !== lead.kid &&
+      record.pairId === lead.pairId &&
+      record.status === lead.status
   );
   const mlDsa = partners.filter((record) => isPqcAlgorithm(record.algorithm));
-  const slhDsa = partners.filter((record) => isPqcHbsAlgorithm(record.algorithm));
-  if (mlDsa.length !== 1 || slhDsa.length > 1 || mlDsa.length + slhDsa.length !== partners.length) {
+  const slhDsa = partners.filter((record) =>
+    isPqcHbsAlgorithm(record.algorithm)
+  );
+  if (
+    mlDsa.length !== 1 ||
+    slhDsa.length > 1 ||
+    mlDsa.length + slhDsa.length !== partners.length
+  ) {
     return undefined;
   }
   return slhDsa.length === 0
-    ? { mlDsa: mlDsa[0] as SignerKeyRecord & { readonly algorithm: PqcAlgorithm } }
+    ? {
+        mlDsa: mlDsa[0] as SignerKeyRecord & {
+          readonly algorithm: PqcAlgorithm;
+        },
+      }
     : {
-        mlDsa: mlDsa[0] as SignerKeyRecord & { readonly algorithm: PqcAlgorithm },
-        slhDsa: slhDsa[0] as SignerKeyRecord & { readonly algorithm: PqcHbsAlgorithm },
+        mlDsa: mlDsa[0] as SignerKeyRecord & {
+          readonly algorithm: PqcAlgorithm;
+        },
+        slhDsa: slhDsa[0] as SignerKeyRecord & {
+          readonly algorithm: PqcHbsAlgorithm;
+        },
       };
 }
 
@@ -2004,15 +2338,21 @@ function cookieKeysOf(
   const current = signingKeyOf(records, 'HS256', at);
   if (current === undefined) return { current, previous: undefined };
   if (current.status === 'retired') {
-    const incoming = records.find((key) => key.status === 'active' && key.algorithm === 'HS256');
+    const incoming = records.find(
+      (key) => key.status === 'active' && key.algorithm === 'HS256'
+    );
     return { current, previous: incoming };
   }
   const [previous] = records
-    .filter((key) => key.status === 'retired' && key.algorithm === 'HS256' && key !== current)
+    .filter(
+      (key) =>
+        key.status === 'retired' && key.algorithm === 'HS256' && key !== current
+    )
     .sort(byMostRecentlyRetired);
   return {
     current,
-    previous: previous !== undefined && isRetained(previous, at) ? previous : undefined,
+    previous:
+      previous !== undefined && isRetained(previous, at) ? previous : undefined,
   };
 }
 

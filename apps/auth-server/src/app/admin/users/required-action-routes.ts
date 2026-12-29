@@ -5,8 +5,14 @@ import { z } from 'zod';
 
 import { pageQuerySchema } from '../../api-conventions/paging';
 import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
-import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
+import {
+  type BackgroundTasks,
+  createBackgroundTasks,
+} from '../../helpers/background-tasks';
 import { asksProfileOfPeople } from '../../helpers/profile-step';
 import { passkeysAllowed } from '../../helpers/sign-in-policy';
 import { pathIdSchema } from '../path-id';
@@ -89,14 +95,19 @@ export const JOB_BATCH_SIZE = 500;
 export const JOB_IDLE_MS = 60_000;
 
 /** The operations the routes serve, each one the registry holds. */
-type RequiredActionOperations = Record<keyof typeof REQUIRED_ACTION_OPERATION_IDS, AdminOperation>;
+type RequiredActionOperations = Record<
+  keyof typeof REQUIRED_ACTION_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The operations in the pipeline's registry, or `undefined` when it holds
  * none: a test registry built from fixture operations alone serves none of
  * these routes, and the server's own registry holds them all.
  */
-function requiredActionOperations(fastify: FastifyInstance): RequiredActionOperations | undefined {
+function requiredActionOperations(
+  fastify: FastifyInstance
+): RequiredActionOperations | undefined {
   const entries = Object.entries(REQUIRED_ACTION_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -107,7 +118,9 @@ function requiredActionOperations(fastify: FastifyInstance): RequiredActionOpera
       `The admin operation registry holds only some operations on required actions; it lacks ${missing
         .map(
           ([key]) =>
-            REQUIRED_ACTION_OPERATION_IDS[key as keyof typeof REQUIRED_ACTION_OPERATION_IDS]
+            REQUIRED_ACTION_OPERATION_IDS[
+              key as keyof typeof REQUIRED_ACTION_OPERATION_IDS
+            ]
         )
         .join(', ')}`
     );
@@ -116,7 +129,11 @@ function requiredActionOperations(fastify: FastifyInstance): RequiredActionOpera
 }
 
 /** The address of a group's job, as the 202 names it. */
-export function jobLocation(realmId: string, groupId: string, jobId: string): string {
+export function jobLocation(
+  realmId: string,
+  groupId: string,
+  jobId: string
+): string {
   return `/admin/v1-rc.0/realms/${realmId}/groups/${groupId}/required-action-jobs/${jobId}`;
 }
 
@@ -233,13 +250,15 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         { realmId, userId, action, source: 'admin', requestedBy },
         tx
       );
-      const rows = await request.server.repositories.userRequiredActions.listForUser(
-        realmId,
-        userId,
-        tx
-      );
+      const rows =
+        await request.server.repositories.userRequiredActions.listForUser(
+          realmId,
+          userId,
+          tx
+        );
       const row = rows.find((candidate) => candidate.action === action);
-      if (row === undefined) throw new Error('The required action was not written');
+      if (row === undefined)
+        throw new Error('The required action was not written');
       const entry = adminRequiredActionOf(row);
       recordAdminChange(request, {
         change: {
@@ -266,7 +285,9 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         'x-qauth-errors': [400, 401, 403, 404, 409],
         params: actionParams,
         body: emptyBody('AdminUserRequiredActionDeleteRequest'),
-        response: { 204: z.null().meta({ description: 'The action was cleared.' }) },
+        response: {
+          204: z.null().meta({ description: 'The action was cleared.' }),
+        },
       },
     },
     async (request, reply) => {
@@ -274,15 +295,18 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
       const { userId, action } = request.params;
       const tx = adminTransaction(request);
       await requireActionableAccount(request.server, realmId, userId, tx);
-      const rows = await request.server.repositories.userRequiredActions.listForUser(
-        realmId,
-        userId,
-        tx
-      );
+      const rows =
+        await request.server.repositories.userRequiredActions.listForUser(
+          realmId,
+          userId,
+          tx
+        );
       const row = rows.find((candidate) => candidate.action === action);
       if (row === undefined) throw new NotFoundError('RequiredAction', action);
       if (row.source !== 'admin') {
-        throw new AccountAdministrationConflictError('required_action_reported');
+        throw new AccountAdministrationConflictError(
+          'required_action_reported'
+        );
       }
       if (
         !(await request.server.repositories.userRequiredActions.remove(
@@ -294,18 +318,24 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         ))
       ) {
         // The person reported it, or did it, since the list was read.
-        const now = await request.server.repositories.userRequiredActions.listForUser(
-          realmId,
-          userId,
-          tx
-        );
+        const now =
+          await request.server.repositories.userRequiredActions.listForUser(
+            realmId,
+            userId,
+            tx
+          );
         if (now.some((candidate) => candidate.action === action)) {
-          throw new AccountAdministrationConflictError('required_action_reported');
+          throw new AccountAdministrationConflictError(
+            'required_action_reported'
+          );
         }
         throw new NotFoundError('RequiredAction', action);
       }
       recordAdminChange(request, {
-        change: { before: { userId, ...adminRequiredActionOf(row) }, after: null },
+        change: {
+          before: { userId, ...adminRequiredActionOf(row) },
+          after: null,
+        },
         annotations: {},
       } as AdminChange);
       reply.code(204);
@@ -351,20 +381,36 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
       let job = running;
       let run = false;
       if (running === undefined) {
-        const total = await request.server.repositories.groups.countMembers(realmId, group.id, tx);
+        const total = await request.server.repositories.groups.countMembers(
+          realmId,
+          group.id,
+          tx
+        );
         job = await jobs.startJob(
-          { realmId, groupId: group.id, action, requestedBy: adminEventActor(caller), total },
+          {
+            realmId,
+            groupId: group.id,
+            action,
+            requestedBy: adminEventActor(caller),
+            total,
+          },
           tx
         );
         run = true;
       } else {
-        const taken = await jobs.takeOverJob(realmId, running.id, JOB_IDLE_MS, tx);
+        const taken = await jobs.takeOverJob(
+          realmId,
+          running.id,
+          JOB_IDLE_MS,
+          tx
+        );
         if (taken !== undefined) {
           job = taken;
           run = true;
         }
       }
-      if (job === undefined) throw new Error('The required-action job was not written');
+      if (job === undefined)
+        throw new Error('The required-action job was not written');
       const answer = adminRequiredActionJobOf(job);
       if (run) {
         const jobId = job.id;
@@ -373,11 +419,21 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
           runRequiredActionJob(server, tasks, stopping, realmId, jobId)
         );
       }
-      const summary = { jobId: answer.id, groupId: answer.groupId, action, members: answer.total };
+      const summary = {
+        jobId: answer.id,
+        groupId: answer.groupId,
+        action,
+        members: answer.total,
+      };
       recordAdminChange(request, {
         change: {
-          before: running === undefined ? null : { ...summary, state: running.state },
-          after: { ...summary, state: answer.state, resumed: running !== undefined && run },
+          before:
+            running === undefined ? null : { ...summary, state: running.state },
+          after: {
+            ...summary,
+            state: answer.state,
+            resumed: running !== undefined && run,
+          },
         },
         annotations: {},
       } as AdminChange);
@@ -412,7 +468,8 @@ export function requiredActionRoutes(fastify: FastifyInstance): void {
         jobId,
         adminTransaction(request)
       );
-      if (job === undefined) throw new NotFoundError('RequiredActionJob', jobId);
+      if (job === undefined)
+        throw new NotFoundError('RequiredActionJob', jobId);
       reply.header('cache-control', 'no-store');
       return adminRequiredActionJobOf(job);
     }

@@ -13,7 +13,11 @@ import {
   type ProposedChange,
   ScreenHeading,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   attributesOf,
   type GroupDraft,
@@ -42,7 +46,11 @@ export const Route = createFileRoute('/_signed-in/groups')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.groups.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.groups.title')) },
+      ],
+    };
   },
   component: GroupsPage,
 });
@@ -62,7 +70,10 @@ function GroupsPage() {
         {data.kind === 'shown' ? (
           <GroupsScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.groups.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.groups.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -73,9 +84,19 @@ type ShownGroups = Extract<GroupsView, { readonly kind: 'shown' }>;
 
 type Editing =
   | { readonly kind: 'create'; readonly draft: GroupDraft }
-  | { readonly kind: 'review'; readonly draft: GroupDraft; readonly change: ProposedChange };
+  | {
+      readonly kind: 'review';
+      readonly draft: GroupDraft;
+      readonly change: ProposedChange;
+    };
 
-function GroupsScreen({ data, view }: { readonly data: ShownGroups; readonly view: ConsoleView }) {
+function GroupsScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownGroups;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const groupFields = useGroupFields();
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -107,7 +128,9 @@ function GroupsScreen({ data, view }: { readonly data: ShownGroups; readonly vie
           path: { realmId: data.realm.id },
           body: {
             name: draft.name,
-            ...(draft.description === '' ? {} : { description: draft.description }),
+            ...(draft.description === ''
+              ? {}
+              : { description: draft.description }),
             ...(Object.keys(attributes).length === 0 ? {} : { attributes }),
             ...(draft.isDefault ? { default: true } : {}),
           },
@@ -130,7 +153,9 @@ function GroupsScreen({ data, view }: { readonly data: ShownGroups; readonly vie
             heading={t('admin.groups.create.review')}
             change={editing.change}
             csrf={view.csrf}
-            onCancel={() => setEditing({ kind: 'create', draft: editing.draft })}
+            onCancel={() =>
+              setEditing({ kind: 'create', draft: editing.draft })
+            }
             onDone={done}
           >
             <Text>
@@ -154,18 +179,27 @@ function GroupsScreen({ data, view }: { readonly data: ShownGroups; readonly vie
         <div>
           <Button
             type="button"
-            onClick={() => setEditing({ kind: 'create', draft: groupDraftOf(null) })}
+            onClick={() =>
+              setEditing({ kind: 'create', draft: groupDraftOf(null) })
+            }
           >
             {t('admin.groups.create.open')}
           </Button>
         </div>
       ) : null}
-      {data.groups.length === 0 && data.firstPage && data.nextCursor === null ? (
-        <section aria-labelledby="groups-empty-heading" className="flex flex-col gap-2">
+      {data.groups.length === 0 &&
+      data.firstPage &&
+      data.nextCursor === null ? (
+        <section
+          aria-labelledby="groups-empty-heading"
+          className="flex flex-col gap-2"
+        >
           <Heading level={2} id="groups-empty-heading">
             {t('admin.groups.empty.heading')}
           </Heading>
-          <Text>{t('admin.groups.empty.body', { realm: data.realm.name })}</Text>
+          <Text>
+            {t('admin.groups.empty.body', { realm: data.realm.name })}
+          </Text>
         </section>
       ) : (
         <GroupList data={data} view={view} />
@@ -175,12 +209,20 @@ function GroupsScreen({ data, view }: { readonly data: ShownGroups; readonly vie
 }
 
 /** The groups of the page, each a card that links to the group's page. */
-function GroupList({ data, view }: { readonly data: ShownGroups; readonly view: ConsoleView }) {
+function GroupList({
+  data,
+  view,
+}: {
+  readonly data: ShownGroups;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const roleLabel = useRoleLabel();
   const listId = useId();
   const next =
-    data.nextCursor === null ? null : usersHref(view, '/groups', { cursor: data.nextCursor });
+    data.nextCursor === null
+      ? null
+      : usersHref(view, '/groups', { cursor: data.nextCursor });
   return (
     <section aria-labelledby={listId} className="flex flex-col gap-3">
       <Heading level={2} id={listId}>
@@ -195,7 +237,11 @@ function GroupList({ data, view }: { readonly data: ShownGroups; readonly view: 
             return (
               <li key={group.id}>
                 <Card className="flex flex-col gap-3 p-4" data-group={group.id}>
-                  <Heading level={3} id={headingId} className="text-base break-all">
+                  <Heading
+                    level={3}
+                    id={headingId}
+                    className="text-base break-all"
+                  >
                     <a
                       href={usersHref(view, groupPath(group.id))}
                       className="text-primary-text underline underline-offset-4"
@@ -209,7 +255,9 @@ function GroupList({ data, view }: { readonly data: ShownGroups; readonly view: 
                       {
                         key: 'description',
                         label: t('admin.groups.field.description'),
-                        value: group.description ?? t('admin.realm-roles.description.none'),
+                        value:
+                          group.description ??
+                          t('admin.realm-roles.description.none'),
                       },
                       {
                         key: 'roles',
@@ -235,7 +283,10 @@ function GroupList({ data, view }: { readonly data: ShownGroups; readonly view: 
         </ul>
       )}
       {next === null ? null : (
-        <a href={next} className="text-primary-text underline underline-offset-4">
+        <a
+          href={next}
+          className="text-primary-text underline underline-offset-4"
+        >
           {t('admin.administration.next-page')}
         </a>
       )}

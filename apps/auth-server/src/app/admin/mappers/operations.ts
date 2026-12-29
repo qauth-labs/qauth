@@ -1,4 +1,7 @@
-import { checkTokenMapper, type TokenMapperProblem } from '@qauth-labs/shared-claim-mappers';
+import {
+  checkTokenMapper,
+  type TokenMapperProblem,
+} from '@qauth-labs/shared-claim-mappers';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -72,7 +75,9 @@ export const MAPPER_OPERATION_IDS = Object.freeze({
 
 /** The repositories the state reads, with the transaction they read in. */
 type StateServer = Pick<FastifyInstance, 'repositories'>;
-type Transaction = Parameters<FastifyInstance['repositories']['tokenMappers']['findById']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['tokenMappers']['findById']
+>[2];
 
 /** RFC 9562: the form of the id the admin API names a mapper by. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -96,11 +101,19 @@ export async function attachmentOfRow(
       row.oauthClientId,
       tx
     );
-    return client === undefined ? undefined : { client_id: client.clientId, scope: null };
+    return client === undefined
+      ? undefined
+      : { client_id: client.clientId, scope: null };
   }
   if (row.realmScopeId !== null) {
-    const scope = await server.repositories.realmScopes.findById(row.realmId, row.realmScopeId, tx);
-    return scope === undefined ? undefined : { client_id: null, scope: scope.scope };
+    const scope = await server.repositories.realmScopes.findById(
+      row.realmId,
+      row.realmScopeId,
+      tx
+    );
+    return scope === undefined
+      ? undefined
+      : { client_id: null, scope: scope.scope };
   }
   return undefined;
 }
@@ -139,7 +152,10 @@ export interface MapperSettings {
  * route's schema parsed; {@link assertMapperUpdate} refuses what it cannot
  * apply.
  */
-export function applyMapperPatch(state: AdminTokenMapper, body: unknown): MapperSettings {
+export function applyMapperPatch(
+  state: AdminTokenMapper,
+  body: unknown
+): MapperSettings {
   const patch = (typeof body === 'object' && body !== null ? body : {}) as {
     name?: string | null;
     definition?: unknown;
@@ -160,8 +176,13 @@ export function applyMapperPatch(state: AdminTokenMapper, body: unknown): Mapper
  * attached to never changes, and `name` and `definition` have no default to
  * remove them to.
  */
-export function mapperPatchProblems(state: AdminTokenMapper, body: unknown): MapperLineProblem[] {
-  const patch = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+export function mapperPatchProblems(
+  state: AdminTokenMapper,
+  body: unknown
+): MapperLineProblem[] {
+  const patch = (
+    typeof body === 'object' && body !== null ? body : {}
+  ) as Record<string, unknown>;
   const problems: MapperLineProblem[] = [];
   for (const member of ['client_id', 'scope'] as const) {
     if (
@@ -176,23 +197,33 @@ export function mapperPatchProblems(state: AdminTokenMapper, body: unknown): Map
           'what a mapper is attached to never changes: add a mapper to the other client or scope, and delete this one',
       });
     }
-    if (Object.hasOwn(patch, member) && patch[member] === null && state[member] !== null) {
+    if (
+      Object.hasOwn(patch, member) &&
+      patch[member] === null &&
+      state[member] !== null
+    ) {
       problems.push({
         pointer: `/${member}`,
-        message: 'what a mapper is attached to never changes, and is never removed',
+        message:
+          'what a mapper is attached to never changes, and is never removed',
       });
     }
   }
   for (const name of ['name', 'definition']) {
     if (Object.hasOwn(patch, name) && patch[name] === null) {
-      problems.push({ pointer: `/${name}`, message: `${name} is required and has no default` });
+      problems.push({
+        pointer: `/${name}`,
+        message: `${name} is required and has no default`,
+      });
     }
   }
   return problems;
 }
 
 /** A problem of the mapper language, as a JSON Pointer under `/definition`. */
-export function definitionProblem(problem: TokenMapperProblem): MapperLineProblem {
+export function definitionProblem(
+  problem: TokenMapperProblem
+): MapperLineProblem {
   const pointer = problem.path.map((part) => `/${String(part)}`).join('');
   return {
     pointer: `/definition${pointer}`,
@@ -201,7 +232,8 @@ export function definitionProblem(problem: TokenMapperProblem): MapperLineProble
 }
 
 /** The message of a refused change of a mapper. */
-export const MAPPER_CHANGE_REFUSED_MESSAGE = 'The token mapper change was refused.';
+export const MAPPER_CHANGE_REFUSED_MESSAGE =
+  'The token mapper change was refused.';
 
 /** The message of a change too large to show an approver in full. */
 export const MAPPER_NOT_SHOWN_MESSAGE =
@@ -242,12 +274,16 @@ export function assertMapperUpdate(
 ): MapperSettings {
   const problems = mapperPatchProblems(state, body);
   if (problems.length > 0) {
-    throw new UnprocessableContentError(problems, MAPPER_CHANGE_REFUSED_MESSAGE);
+    throw new UnprocessableContentError(
+      problems,
+      MAPPER_CHANGE_REFUSED_MESSAGE
+    );
   }
   const settings = applyMapperPatch(state, body);
   assertMapperDefinition(settings.definition, registeredResources);
   const shown = mapperChangeLines(state, settings).problems;
-  if (shown.length > 0) throw new UnprocessableContentError(shown, MAPPER_NOT_SHOWN_MESSAGE);
+  if (shown.length > 0)
+    throw new UnprocessableContentError(shown, MAPPER_NOT_SHOWN_MESSAGE);
   return settings;
 }
 
@@ -256,7 +292,9 @@ function pipelineCaller(request: FastifyRequest, operationId: string) {
   // Not through the pipeline module, which imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error(`${operationId} reads its mapper only behind the admin pipeline`);
+    throw new Error(
+      `${operationId} reads its mapper only behind the admin pipeline`
+    );
   }
   return caller;
 }
@@ -269,7 +307,8 @@ async function mapperOfRequest(
 ): Promise<AdminTokenMapper> {
   const caller = pipelineCaller(request, operationId);
   const { mapperId } = (input.params ?? {}) as { mapperId?: unknown };
-  if (typeof mapperId !== 'string') throw new NotFoundError(MAPPER_ENTITY, String(mapperId));
+  if (typeof mapperId !== 'string')
+    throw new NotFoundError(MAPPER_ENTITY, String(mapperId));
   // Inside a handler, the
   // read takes the handler's transaction (#887).
   return readMapperState(
@@ -291,11 +330,16 @@ async function loadMapperUpdateState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminTokenMapper> {
-  const state = await mapperOfRequest(request, input, MAPPER_OPERATION_IDS.update);
-  const registered = await request.server.repositories.tokenMappers.registeredResources(
-    pipelineCaller(request, MAPPER_OPERATION_IDS.update).targetRealm.id,
-    request.adminPipeline?.transaction
+  const state = await mapperOfRequest(
+    request,
+    input,
+    MAPPER_OPERATION_IDS.update
   );
+  const registered =
+    await request.server.repositories.tokenMappers.registeredResources(
+      pipelineCaller(request, MAPPER_OPERATION_IDS.update).targetRealm.id,
+      request.adminPipeline?.transaction
+    );
   assertMapperUpdate(state, input.body, registered);
   return state;
 }
@@ -319,7 +363,9 @@ const mapperStateVersion = (state: unknown): string =>
  */
 function shownLines(lines: MapperLines): readonly RenderedField[] {
   if (lines.problems.length > 0) {
-    throw new Error(lines.problems.map((problem) => problem.message).join('; '));
+    throw new Error(
+      lines.problems.map((problem) => problem.message).join('; ')
+    );
   }
   return lines.fields;
 }
@@ -331,8 +377,12 @@ const EFFECT =
 /** The mapper an approver is shown of an addition, each value whole. */
 function renderMapperCreate(input: RenderInput): RenderedOperation {
   return {
-    title: 'Add a token mapper: a claim or an audience every matching token gets',
-    fields: [{ label: 'effect', value: EFFECT }, ...shownLines(mapperCreateLines(input.body))],
+    title:
+      'Add a token mapper: a claim or an audience every matching token gets',
+    fields: [
+      { label: 'effect', value: EFFECT },
+      ...shownLines(mapperCreateLines(input.body)),
+    ],
   };
 }
 
@@ -344,13 +394,17 @@ function renderMapperCreate(input: RenderInput): RenderedOperation {
 function renderMapperUpdate(input: RenderInput): RenderedOperation {
   const state = input.state as AdminTokenMapper | undefined;
   if (state === undefined) {
-    throw new Error('A mapper update is shown against the mapper it was filed against');
+    throw new Error(
+      'A mapper update is shown against the mapper it was filed against'
+    );
   }
   return {
     title: 'Change a token mapper: what it writes, where, or its name',
     fields: [
       { label: 'effect', value: EFFECT },
-      ...shownLines(mapperChangeLines(state, applyMapperPatch(state, input.body))),
+      ...shownLines(
+        mapperChangeLines(state, applyMapperPatch(state, input.body))
+      ),
     ],
   };
 }
@@ -359,7 +413,9 @@ function renderMapperUpdate(input: RenderInput): RenderedOperation {
 function renderMapperDelete(input: RenderInput): RenderedOperation {
   const state = input.state as AdminTokenMapper | undefined;
   if (state === undefined) {
-    throw new Error('A deletion is shown against the mapper it was filed against');
+    throw new Error(
+      'A deletion is shown against the mapper it was filed against'
+    );
   }
   return {
     title: 'Remove a token mapper',
@@ -375,59 +431,60 @@ function renderMapperDelete(input: RenderInput): RenderedOperation {
 }
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const MAPPER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: MAPPER_OPERATION_IDS.list,
-    class: 'read',
-    effects: [],
-    permissions: ['mappers.read'],
-    description:
-      'List the token mappers of a client of the realm or of a scope of its catalog, in the order they apply, one page at a time.',
-  },
-  {
-    id: MAPPER_OPERATION_IDS.get,
-    class: 'read',
-    effects: [],
-    permissions: ['mappers.read'],
-    description:
-      'Read a token mapper of the realm: what it is attached to, its name, its document and its ETag.',
-  },
-  {
-    id: MAPPER_OPERATION_IDS.create,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['mappers.security'],
-    description:
-      'Add a token mapper to a client of the realm or to a scope of its catalog: an attribute, role, group, constant or audience mapper, which never writes a claim the server sets itself.',
-    render: renderMapperCreate,
-  },
-  {
-    id: MAPPER_OPERATION_IDS.update,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['mappers.security'],
-    description:
-      'Change a token mapper, its name or its document, with a JSON Merge Patch against the version it names; what it is attached to never changes.',
-    loadState: loadMapperUpdateState,
-    stateVersion: mapperStateVersion,
-    render: renderMapperUpdate,
-  } as AdminOperationDefinition,
-  {
-    id: MAPPER_OPERATION_IDS.delete,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['mappers.security'],
-    description: 'Remove a token mapper against the version it names.',
-    loadState: loadMapperDeleteState,
-    stateVersion: mapperStateVersion,
-    render: renderMapperDelete,
-  } as AdminOperationDefinition,
-  {
-    id: MAPPER_OPERATION_IDS.dryRun,
-    class: 'read',
-    effects: [],
-    permissions: ['mappers.read', 'users.read', 'roles.read', 'groups.read'],
-    description:
-      'Dry-run a token mapper’s document for an account of the realm: the claims it would add to its access token, its ID token and its userinfo response, and the resource an audience mapper would add, read through the claim step itself; claims only, never a token, and nothing is written.',
-  },
-]);
+export const MAPPER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: MAPPER_OPERATION_IDS.list,
+      class: 'read',
+      effects: [],
+      permissions: ['mappers.read'],
+      description:
+        'List the token mappers of a client of the realm or of a scope of its catalog, in the order they apply, one page at a time.',
+    },
+    {
+      id: MAPPER_OPERATION_IDS.get,
+      class: 'read',
+      effects: [],
+      permissions: ['mappers.read'],
+      description:
+        'Read a token mapper of the realm: what it is attached to, its name, its document and its ETag.',
+    },
+    {
+      id: MAPPER_OPERATION_IDS.create,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['mappers.security'],
+      description:
+        'Add a token mapper to a client of the realm or to a scope of its catalog: an attribute, role, group, constant or audience mapper, which never writes a claim the server sets itself.',
+      render: renderMapperCreate,
+    },
+    {
+      id: MAPPER_OPERATION_IDS.update,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['mappers.security'],
+      description:
+        'Change a token mapper, its name or its document, with a JSON Merge Patch against the version it names; what it is attached to never changes.',
+      loadState: loadMapperUpdateState,
+      stateVersion: mapperStateVersion,
+      render: renderMapperUpdate,
+    } as AdminOperationDefinition,
+    {
+      id: MAPPER_OPERATION_IDS.delete,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['mappers.security'],
+      description: 'Remove a token mapper against the version it names.',
+      loadState: loadMapperDeleteState,
+      stateVersion: mapperStateVersion,
+      render: renderMapperDelete,
+    } as AdminOperationDefinition,
+    {
+      id: MAPPER_OPERATION_IDS.dryRun,
+      class: 'read',
+      effects: [],
+      permissions: ['mappers.read', 'users.read', 'roles.read', 'groups.read'],
+      description:
+        'Dry-run a token mapper’s document for an account of the realm: the claims it would add to its access token, its ID token and its userinfo response, and the resource an audience mapper would add, read through the claim step itself; claims only, never a token, and nothing is written.',
+    },
+  ]);

@@ -1,5 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -33,7 +39,11 @@ const GUARD_RULE = 'qauth/no-physical-direction';
 interface OxlintConfig {
   plugins?: string[];
   jsPlugins?: string[];
-  overrides?: Array<{ files: string[]; excludeFiles?: string[]; rules?: Record<string, unknown> }>;
+  overrides?: Array<{
+    files: string[];
+    excludeFiles?: string[];
+    rules?: Record<string, unknown>;
+  }>;
   rules?: Record<string, unknown>;
 }
 
@@ -46,7 +56,10 @@ interface Diagnostic {
 
 function workspaceConfig(): OxlintConfig {
   const path = join(WORKSPACE_ROOT, '.oxlintrc.json');
-  const { config, error } = compiler.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
+  const { config, error } = compiler.parseConfigFileTextToJson(
+    path,
+    readFileSync(path, 'utf8')
+  );
   if (error) throw new Error(flattenDiagnosticMessage(error, '\n'));
   return config as OxlintConfig;
 }
@@ -105,10 +118,13 @@ const ALLOWED = [
 /** Where a class can stand in the code: each holds `%` in its place. */
 const PLACES = {
   'a className': 'export const A = () => <p className="flex % gap-2" />;\n',
-  'an argument': "export const a = (cn: (...c: unknown[]) => string) => cn('flex', '%');\n",
+  'an argument':
+    "export const a = (cn: (...c: unknown[]) => string) => cn('flex', '%');\n",
   'a key of an object': "export const a = { '%': true };\n",
-  'a branch of a ?:': "export const a = (on: boolean) => (on ? 'flex %' : 'flex');\n",
-  'a template literal': 'export const a = (size: string) => `${size} % flex`;\n',
+  'a branch of a ?:':
+    "export const a = (on: boolean) => (on ? 'flex %' : 'flex');\n",
+  'a template literal':
+    'export const a = (size: string) => `${size} % flex`;\n',
 } as const;
 
 const REFUSED_CODE = "export const a = 'ml-2';\n";
@@ -150,7 +166,9 @@ beforeAll(() => {
         .filter((plugin) => plugin.startsWith('.'))
         .map((plugin) => join(WORKSPACE_ROOT, plugin)),
       categories: { correctness: 'off' },
-      overrides: (config.overrides ?? []).filter((override) => configures(override.rules)),
+      overrides: (config.overrides ?? []).filter((override) =>
+        configures(override.rules)
+      ),
     })
   );
 
@@ -164,7 +182,8 @@ beforeAll(() => {
   Object.values(PLACES).forEach((code, index) =>
     samples.set(placePath(index), code.replaceAll('%', 'sm:pl-4'))
   );
-  for (const path of [...GUARDED, ...UNGUARDED]) samples.set(path, REFUSED_CODE);
+  for (const path of [...GUARDED, ...UNGUARDED])
+    samples.set(path, REFUSED_CODE);
   for (const [path, code] of samples) {
     mkdirSync(dirname(join(sandbox, path)), { recursive: true });
     writeFileSync(join(sandbox, path), code);
@@ -182,7 +201,8 @@ beforeAll(() => {
   } catch {
     throw new Error(`Oxlint did not report: ${run.stdout}${run.stderr}`);
   }
-  for (const diagnostic of report.diagnostics) found.get(diagnostic.filename)?.push(diagnostic);
+  for (const diagnostic of report.diagnostics)
+    found.get(diagnostic.filename)?.push(diagnostic);
 }, 60_000);
 
 afterAll(() => {
@@ -202,15 +222,16 @@ describe('the direction lint', () => {
   it('is set by one block of .oxlintrc.json alone', () => {
     const config = workspaceConfig();
     expect(configures(config.rules)).toBe(false);
-    expect((config.overrides ?? []).filter((block) => configures(block.rules))).toHaveLength(1);
+    expect(
+      (config.overrides ?? []).filter((block) => configures(block.rules))
+    ).toHaveLength(1);
   });
 
-  it.each(Object.entries(REFUSED).map((pair, index) => [...pair, index] as const))(
-    'fails %s and names %s',
-    (physical, logical, index) => {
-      expect(found.get(refusedPath(index))).toEqual(refusal(physical, logical));
-    }
-  );
+  it.each(
+    Object.entries(REFUSED).map((pair, index) => [...pair, index] as const)
+  )('fails %s and names %s', (physical, logical, index) => {
+    expect(found.get(refusedPath(index))).toEqual(refusal(physical, logical));
+  });
 
   it.each(ALLOWED.map((classes, index) => [classes, index] as const))(
     'lets pass: %s',
@@ -222,7 +243,9 @@ describe('the direction lint', () => {
   it.each(Object.keys(PLACES).map((place, index) => [place, index] as const))(
     'reads %s',
     (_, index) => {
-      expect(found.get(placePath(index))).toEqual(refusal('sm:pl-4', 'sm:ps-4'));
+      expect(found.get(placePath(index))).toEqual(
+        refusal('sm:pl-4', 'sm:ps-4')
+      );
     }
   );
 

@@ -32,7 +32,16 @@ nodes:
   accountPage:
     type: page
     component: Page
-    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    in:
+      [
+        tabShown,
+        formRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        subjectLinked,
+      ]
     frame: never
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:104
   # The way back to the list.
@@ -43,7 +52,16 @@ nodes:
     name: { key: UserEnterpriseSubjectLink.back }
     text: { key: UserEnterpriseSubjectLink.back }
     emits: NAVIGATE
-    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    in:
+      [
+        tabShown,
+        formRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        subjectLinked,
+      ]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:107
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
@@ -80,13 +98,31 @@ nodes:
     component: Heading
     role: heading
     text: { key: UserEnterpriseSubjectLink.subjectsHeading }
-    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    in:
+      [
+        tabShown,
+        formRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        subjectLinked,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:498
   subjectsBody:
     type: text
     component: Text
     text: { key: UserEnterpriseSubjectLink.subjectsBody }
-    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    in:
+      [
+        tabShown,
+        formRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        subjectLinked,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:500
   # On an account whose mailed set-up link is open: a note instead of the form.
   invitationOpenNote:
@@ -103,7 +139,16 @@ nodes:
     role: heading
     text: { key: UserEnterpriseSubjectLink.formHeading }
     when: "kind == 'person' and invitation == 'closed'"
-    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    in:
+      [
+        tabShown,
+        formRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        subjectLinked,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:831
   issuerField:
     type: field
@@ -112,14 +157,32 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.issuer }
     value: { literal: '' }
     when: "kind == 'person' and invitation == 'closed'"
-    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    in:
+      [
+        tabShown,
+        formRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        subjectLinked,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:835
   issuerHelp:
     type: text
     component: Text
     text: { key: UserEnterpriseSubjectLink.issuerHelp }
     when: "kind == 'person' and invitation == 'closed'"
-    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    in:
+      [
+        tabShown,
+        formRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        subjectLinked,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:854
   subjectField:
     type: field
@@ -128,7 +191,16 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.subject }
     value: { literal: '' }
     when: "kind == 'person' and invitation == 'closed'"
-    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    in:
+      [
+        tabShown,
+        formRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        subjectLinked,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:859
   # Why the link is refused, under the field it names: the issuer is no URL, or the subject is not one line of 255
   # characters at most.
@@ -156,7 +228,16 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.review }
     emits: REVIEW
     when: "kind == 'person' and invitation == 'closed'"
-    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    in:
+      [
+        tabShown,
+        formRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        subjectLinked,
+      ]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/components/user-credentials.tsx:876

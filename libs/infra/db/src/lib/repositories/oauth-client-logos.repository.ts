@@ -82,7 +82,8 @@ export interface OAuthClientLogosRepository {
   ): Promise<OAuthClientLogoSummary | undefined>;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse an id Postgres would refuse with an error (22P02) before it reaches it. */
 const isUuid = (value: unknown): value is string =>
@@ -102,9 +103,14 @@ const SUMMARY = {
  *
  * @param defaultDb - The database a call without a transaction runs on.
  */
-export function createOAuthClientLogosRepository(defaultDb: DbClient): OAuthClientLogosRepository {
+export function createOAuthClientLogosRepository(
+  defaultDb: DbClient
+): OAuthClientLogosRepository {
   const ofClient = (realmId: string, oauthClientId: string) =>
-    and(eq(oauthClientLogos.realmId, realmId), eq(oauthClientLogos.oauthClientId, oauthClientId));
+    and(
+      eq(oauthClientLogos.realmId, realmId),
+      eq(oauthClientLogos.oauthClientId, oauthClientId)
+    );
 
   return {
     async find(realmId, oauthClientId, tx) {
@@ -122,7 +128,12 @@ export function createOAuthClientLogosRepository(defaultDb: DbClient): OAuthClie
       const [row] = await (tx ?? defaultDb)
         .select({ image: oauthClientLogos.image })
         .from(oauthClientLogos)
-        .where(and(ofClient(realmId, oauthClientId), eq(oauthClientLogos.sha256, sha256)))
+        .where(
+          and(
+            ofClient(realmId, oauthClientId),
+            eq(oauthClientLogos.sha256, sha256)
+          )
+        )
         .limit(1);
       return row?.image;
     },
@@ -142,11 +153,18 @@ export function createOAuthClientLogosRepository(defaultDb: DbClient): OAuthClie
         const [row] = await db
           .update(oauthClientLogos)
           .set(replacement)
-          .where(and(ofClient(realmId, oauthClientId), eq(oauthClientLogos.sha256, expectedSha256)))
+          .where(
+            and(
+              ofClient(realmId, oauthClientId),
+              eq(oauthClientLogos.sha256, expectedSha256)
+            )
+          )
           .returning(SUMMARY);
         return row;
       }
-      const insert = db.insert(oauthClientLogos).values({ realmId, oauthClientId, ...content });
+      const insert = db
+        .insert(oauthClientLogos)
+        .values({ realmId, oauthClientId, ...content });
       const target = oauthClientLogos.oauthClientId;
       const [row] = await (
         expectedSha256 === null

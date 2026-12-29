@@ -42,7 +42,12 @@ export const JWS_TYP_BY_PURPOSE = Object.freeze({
    * OpenID Connect Back-Channel Logout 1.0 logout token, which the keys of the
    * ID tokens sign (§2.4, #624).
    */
-  token_signing: Object.freeze(['at+jwt', 'JWT', 'oauth-id-jag+jwt', 'logout+jwt'] as const),
+  token_signing: Object.freeze([
+    'at+jwt',
+    'JWT',
+    'oauth-id-jag+jwt',
+    'logout+jwt',
+  ] as const),
   /** `secevent+jwt` is a Security Event Token (RFC 8417 §2.3). */
   event_signing: Object.freeze(['secevent+jwt'] as const),
 });
@@ -60,18 +65,27 @@ export type JwsTyp<P extends JwsSigningPurpose = JwsSigningPurpose> =
   (typeof JWS_TYP_BY_PURPOSE)[P][number];
 
 /** Whether `purpose` is one `signJws` signs with. */
-export function isJwsSigningPurpose(purpose: unknown): purpose is JwsSigningPurpose {
-  return typeof purpose === 'string' && Object.hasOwn(JWS_TYP_BY_PURPOSE, purpose);
+export function isJwsSigningPurpose(
+  purpose: unknown
+): purpose is JwsSigningPurpose {
+  return (
+    typeof purpose === 'string' && Object.hasOwn(JWS_TYP_BY_PURPOSE, purpose)
+  );
 }
 
 /** Whether a key of `purpose` may sign a token of type `typ`. The comparison is exact. */
-export function isTypAllowed(purpose: JwsSigningPurpose, typ: unknown): typ is JwsTyp {
+export function isTypAllowed(
+  purpose: JwsSigningPurpose,
+  typ: unknown
+): typ is JwsTyp {
   return (JWS_TYP_BY_PURPOSE[purpose] as readonly unknown[]).includes(typ);
 }
 
 /** Every `typ` that `signJws` signs, in the order of {@link JWS_TYP_BY_PURPOSE}. */
 export const JWS_TYPS: readonly JwsTyp[] = Object.freeze(
-  JWS_SIGNING_PURPOSES.flatMap((purpose): readonly JwsTyp[] => JWS_TYP_BY_PURPOSE[purpose])
+  JWS_SIGNING_PURPOSES.flatMap(
+    (purpose): readonly JwsTyp[] => JWS_TYP_BY_PURPOSE[purpose]
+  )
 );
 
 /**
@@ -94,7 +108,9 @@ export function jwsPurposeOfTyp(typ: unknown): JwsSigningPurpose | undefined {
  *
  * @param activeAlgorithms - the algorithms of the realm's active `token_signing` keys
  */
-export function idTokenAlgorithm(activeAlgorithms: Iterable<string>): 'RS256' | 'ES384' | 'EdDSA' {
+export function idTokenAlgorithm(
+  activeAlgorithms: Iterable<string>
+): 'RS256' | 'ES384' | 'EdDSA' {
   let es384 = false;
   for (const algorithm of activeAlgorithms) {
     if (algorithm === 'RS256') return 'RS256';
@@ -136,7 +152,11 @@ export type RealmJwksPurpose = 'token_signing' | 'ml_dsa_token_signing';
  * one, an ID token for a client that registered one, and that client's logout
  * tokens. Never an Identity Assertion JWT Authorization Grant.
  */
-export const ML_DSA_TOKEN_TYPS = Object.freeze(['at+jwt', 'JWT', 'logout+jwt'] as const);
+export const ML_DSA_TOKEN_TYPS = Object.freeze([
+  'at+jwt',
+  'JWT',
+  'logout+jwt',
+] as const);
 
 /**
  * The algorithms an ID token may be signed with (`id_token_signed_response_alg`,
@@ -158,7 +178,10 @@ export type IdTokenAlgorithm = (typeof ID_TOKEN_ALGORITHMS)[number];
 
 /** Whether `value` is one of {@link ID_TOKEN_ALGORITHMS}. */
 export function isIdTokenAlgorithm(value: unknown): value is IdTokenAlgorithm {
-  return typeof value === 'string' && (ID_TOKEN_ALGORITHMS as readonly string[]).includes(value);
+  return (
+    typeof value === 'string' &&
+    (ID_TOKEN_ALGORITHMS as readonly string[]).includes(value)
+  );
 }
 
 /**
@@ -168,7 +191,10 @@ export function isIdTokenAlgorithm(value: unknown): value is IdTokenAlgorithm {
  * scheduled rotation's new key reaches relying parties and SSF receivers alike
  * for the whole pre-publication window (#542).
  */
-export const JWKS_PURPOSES = Object.freeze(['token_signing', 'event_signing'] as const);
+export const JWKS_PURPOSES = Object.freeze([
+  'token_signing',
+  'event_signing',
+] as const);
 
 /** A purpose `getJwks` serves a key set for. See {@link JWKS_PURPOSES}. */
 export type JwksPurpose = (typeof JWKS_PURPOSES)[number];
@@ -216,7 +242,9 @@ export type VerificationKeyPurpose =
   | 'oid4vp_request_signing';
 
 /** Whether `purpose` is one whose verification keys the signer lists. */
-export function isVerificationKeyPurpose(purpose: unknown): purpose is VerificationKeyPurpose {
+export function isVerificationKeyPurpose(
+  purpose: unknown
+): purpose is VerificationKeyPurpose {
   return (
     typeof purpose === 'string' &&
     (VERIFICATION_KEY_PURPOSES as readonly string[]).includes(purpose)

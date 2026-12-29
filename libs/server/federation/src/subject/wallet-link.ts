@@ -1,11 +1,20 @@
 import type { ValidatedCredential } from '../oid4vp/validated-credential';
-import { buildWalletCredentialData, type WalletCredentialData } from '../providers/wallet.provider';
+import {
+  buildWalletCredentialData,
+  type WalletCredentialData,
+} from '../providers/wallet.provider';
 import { ValidatedIssuer } from '../trust/issuer-identity';
 import { deriveOptedInIssuerScopedSubject } from './issuer-scoped-claim.strategy';
 import { createSessionBindingStrategy } from './session-binding.strategy';
-import { deriveWalletBinding, normalizeAssertedIdentifier } from './subject-binding';
+import {
+  deriveWalletBinding,
+  normalizeAssertedIdentifier,
+} from './subject-binding';
 import { runAccountLookup } from './subject-candidates';
-import type { SubjectAccountLookup, SubjectResolutionStrategyId } from './subject-resolution.types';
+import type {
+  SubjectAccountLookup,
+  SubjectResolutionStrategyId,
+} from './subject-resolution.types';
 import {
   normalizeBindingClaims,
   normalizeClaimName,
@@ -149,8 +158,12 @@ export type WalletLinkOutcome =
   /** Everything else. One shape, deliberately — see {@link WalletLinkOutcome}. */
   | { readonly kind: 'rejected' };
 
-const CONFLICT: WalletLinkOutcome = Object.freeze({ kind: 'conflict' as const });
-const REJECTED: WalletLinkOutcome = Object.freeze({ kind: 'rejected' as const });
+const CONFLICT: WalletLinkOutcome = Object.freeze({
+  kind: 'conflict' as const,
+});
+const REJECTED: WalletLinkOutcome = Object.freeze({
+  kind: 'rejected' as const,
+});
 
 /**
  * The binding claims a configuration derives its entitlement check from.
@@ -198,12 +211,17 @@ export async function prepareWalletLink(
   const bindingClaims = bindingClaimsOf(config);
 
   // (1) The session, asked through the strategy that owns the question.
-  const sessionOutcome = await createSessionBindingStrategy().resolve(credential, {
-    realmId: context?.realmId,
-    authenticatedUserId: context?.authenticatedUserId,
-    lookup: context?.lookup,
-    ...(context?.onLookupError === undefined ? {} : { onLookupError: context.onLookupError }),
-  });
+  const sessionOutcome = await createSessionBindingStrategy().resolve(
+    credential,
+    {
+      realmId: context?.realmId,
+      authenticatedUserId: context?.authenticatedUserId,
+      lookup: context?.lookup,
+      ...(context?.onLookupError === undefined
+        ? {}
+        : { onLookupError: context.onLookupError }),
+    }
+  );
   if (sessionOutcome.kind !== 'matched') return REJECTED;
   const userId = sessionOutcome.userId;
 
@@ -215,7 +233,8 @@ export async function prepareWalletLink(
   if (!ValidatedIssuer.isValidated(issuer)) return REJECTED;
 
   const credentialType = credential?.credentialType;
-  if (typeof credentialType !== 'string' || credentialType.length === 0) return REJECTED;
+  if (typeof credentialType !== 'string' || credentialType.length === 0)
+    return REJECTED;
 
   // (3) The binding this row will be checked against on every later login.
   // Derived BEFORE any lookup: a credential that cannot supply one is refused
@@ -252,7 +271,9 @@ export async function prepareWalletLink(
       {
         realmId: context.realmId,
         lookup: context.lookup,
-        ...(context.onLookupError === undefined ? {} : { onLookupError: context.onLookupError }),
+        ...(context.onLookupError === undefined
+          ? {}
+          : { onLookupError: context.onLookupError }),
       },
       () => context.lookup.byWalletSubject(context.realmId, issuerScoped)
     );
@@ -262,7 +283,8 @@ export async function prepareWalletLink(
 
     for (const candidate of candidates) {
       if (candidate === null || typeof candidate !== 'object') return REJECTED;
-      if (typeof candidate.userId !== 'string' || candidate.userId.length === 0) return REJECTED;
+      if (typeof candidate.userId !== 'string' || candidate.userId.length === 0)
+        return REJECTED;
       if (candidate.userId !== userId) return CONFLICT;
     }
 

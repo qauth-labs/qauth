@@ -30,13 +30,17 @@ const HIGH = 'iso_18045_high';
 const MODERATE = 'iso_18045_moderate';
 const BASIC = 'iso_18045_basic';
 
-function evidence(partial: Partial<KeyStorageAssuranceEvidence> = {}): KeyStorageAssuranceEvidence {
+function evidence(
+  partial: Partial<KeyStorageAssuranceEvidence> = {}
+): KeyStorageAssuranceEvidence {
   return { assurance: 'key-attested', keyStorage: HIGH, ...partial };
 }
 
 describe('translateKeyStorageAssurance — the one D1 rule', () => {
   it('reads a graded source that clears the default floor as hardware', () => {
-    expect(translateKeyStorageAssurance(evidence({ keyStorage: HIGH }))).toEqual({
+    expect(
+      translateKeyStorageAssurance(evidence({ keyStorage: HIGH }))
+    ).toEqual({
       keyStorage: 'hardware',
       source: 'key-attested',
       establishedAttackPotential: HIGH,
@@ -44,7 +48,9 @@ describe('translateKeyStorageAssurance — the one D1 rule', () => {
   });
 
   it('reads a graded source below the floor as software, not as an absence', () => {
-    expect(translateKeyStorageAssurance(evidence({ keyStorage: MODERATE }))).toEqual({
+    expect(
+      translateKeyStorageAssurance(evidence({ keyStorage: MODERATE }))
+    ).toEqual({
       keyStorage: 'software',
       source: 'key-attested',
       establishedAttackPotential: MODERATE,
@@ -52,7 +58,9 @@ describe('translateKeyStorageAssurance — the one D1 rule', () => {
   });
 
   it('honours a floor the entry states instead of the default', () => {
-    expect(translateKeyStorageAssurance(evidence({ keyStorage: MODERATE }), MODERATE)).toEqual({
+    expect(
+      translateKeyStorageAssurance(evidence({ keyStorage: MODERATE }), MODERATE)
+    ).toEqual({
       keyStorage: 'hardware',
       source: 'key-attested',
       establishedAttackPotential: MODERATE,
@@ -67,12 +75,16 @@ describe('translateKeyStorageAssurance — the one D1 rule', () => {
     // reading that refuses, never the permissive one.
     const graded = evidence({ keyStorage: BASIC });
     expect(translateKeyStorageAssurance(graded).keyStorage).toBe('software');
-    expect(translateKeyStorageAssurance(graded, BASIC).keyStorage).toBe('hardware');
+    expect(translateKeyStorageAssurance(graded, BASIC).keyStorage).toBe(
+      'hardware'
+    );
   });
 
   it('never grants hardware for any grade below the default floor', () => {
     for (const grade of ATTACK_POTENTIAL_RESISTANCE_ORDER) {
-      const result = translateKeyStorageAssurance(evidence({ keyStorage: grade }));
+      const result = translateKeyStorageAssurance(
+        evidence({ keyStorage: grade })
+      );
       expect(result.keyStorage).toBe(
         grade === DEFAULT_KEY_STORAGE_ATTACK_POTENTIAL ? 'hardware' : 'software'
       );
@@ -83,7 +95,10 @@ describe('translateKeyStorageAssurance — the one D1 rule', () => {
 describe('translateKeyStorageAssurance — D1a: issuer-attested qualifies, with its source recorded', () => {
   it('lets the transitive path reach hardware', () => {
     expect(
-      translateKeyStorageAssurance({ assurance: 'issuer-attested', keyStorage: HIGH })
+      translateKeyStorageAssurance({
+        assurance: 'issuer-attested',
+        keyStorage: HIGH,
+      })
     ).toEqual({
       keyStorage: 'hardware',
       source: 'issuer-attested',
@@ -108,7 +123,9 @@ describe('translateKeyStorageAssurance — D1a: issuer-attested qualifies, with 
   });
 
   it('reports the source even when the evidence establishes no key storage', () => {
-    expect(translateKeyStorageAssurance({ assurance: 'issuer-attested' })).toEqual({
+    expect(
+      translateKeyStorageAssurance({ assurance: 'issuer-attested' })
+    ).toEqual({
       keyStorage: undefined,
       source: 'issuer-attested',
       establishedAttackPotential: undefined,
@@ -131,19 +148,32 @@ describe('translateKeyStorageAssurance — fail-closed', () => {
         assurance: 'none',
         keyStorage: HIGH,
       } as KeyStorageAssuranceEvidence)
-    ).toEqual({ keyStorage: undefined, source: 'none', establishedAttackPotential: undefined });
-  });
-
-  it('refuses an absent grade rather than reading it as software', () => {
-    expect(translateKeyStorageAssurance({ assurance: 'key-attested' })).toEqual({
+    ).toEqual({
       keyStorage: undefined,
-      source: 'key-attested',
+      source: 'none',
       establishedAttackPotential: undefined,
     });
   });
 
+  it('refuses an absent grade rather than reading it as software', () => {
+    expect(translateKeyStorageAssurance({ assurance: 'key-attested' })).toEqual(
+      {
+        keyStorage: undefined,
+        source: 'key-attested',
+        establishedAttackPotential: undefined,
+      }
+    );
+  });
+
   it('refuses an unrecognised grade', () => {
-    for (const grade of ['iso_18045_super', 'HIGH', '', 3, null, ['iso_18045_high']]) {
+    for (const grade of [
+      'iso_18045_super',
+      'HIGH',
+      '',
+      3,
+      null,
+      ['iso_18045_high'],
+    ]) {
       const result = translateKeyStorageAssurance({
         assurance: 'key-attested',
         keyStorage: grade,
@@ -185,25 +215,41 @@ describe('translateKeyStorageAssurance — fail-closed', () => {
         assurance: 'hardware',
         keyStorage: HIGH,
       } as unknown as KeyStorageAssuranceEvidence)
-    ).toEqual({ keyStorage: undefined, source: 'none', establishedAttackPotential: undefined });
+    ).toEqual({
+      keyStorage: undefined,
+      source: 'none',
+      establishedAttackPotential: undefined,
+    });
   });
 
   it('reads a missing or unusable evidence object as nothing established', () => {
     for (const input of [undefined, null, 'key-attested', 42]) {
-      expect(translateKeyStorageAssurance(input as unknown as KeyStorageAssuranceEvidence)).toEqual(
-        { keyStorage: undefined, source: 'none', establishedAttackPotential: undefined }
-      );
+      expect(
+        translateKeyStorageAssurance(
+          input as unknown as KeyStorageAssuranceEvidence
+        )
+      ).toEqual({
+        keyStorage: undefined,
+        source: 'none',
+        establishedAttackPotential: undefined,
+      });
     }
   });
 
   it('returns a frozen result — no caller may edit the translation after the fact', () => {
-    expect(Object.isFrozen(translateKeyStorageAssurance(evidence()))).toBe(true);
-    expect(Object.isFrozen(translateKeyStorageAssurance(NO_KEY_STORAGE_ASSURANCE))).toBe(true);
+    expect(Object.isFrozen(translateKeyStorageAssurance(evidence()))).toBe(
+      true
+    );
+    expect(
+      Object.isFrozen(translateKeyStorageAssurance(NO_KEY_STORAGE_ASSURANCE))
+    ).toBe(true);
   });
 });
 
 describe('translateKeyStorageAssurance — what the policy does with the result', () => {
-  function credentialFrom(assurance: KeyStorageAssuranceEvidence): ValidatedCredential {
+  function credentialFrom(
+    assurance: KeyStorageAssuranceEvidence
+  ): ValidatedCredential {
     return {
       queryId: 'pid',
       format: 'dc+sd-jwt',
@@ -235,22 +281,34 @@ describe('translateKeyStorageAssurance — what the policy does with the result'
   ]);
 
   it('makes a hardware-demanding entry GRANT when the evidence proves it', () => {
-    const credential = credentialFrom({ assurance: 'key-attested', keyStorage: HIGH });
-    const { keyStorage } = translateKeyStorageAssurance(credential.assurance.keyStorageAssurance);
+    const credential = credentialFrom({
+      assurance: 'key-attested',
+      keyStorage: HIGH,
+    });
+    const { keyStorage } = translateKeyStorageAssurance(
+      credential.assurance.keyStorageAssurance
+    );
 
     expect(policy.levelFor(credential, { keyStorage })).toBe('high');
   });
 
   it("returns 'low' when the evidence is below the floor", () => {
-    const credential = credentialFrom({ assurance: 'key-attested', keyStorage: BASIC });
-    const { keyStorage } = translateKeyStorageAssurance(credential.assurance.keyStorageAssurance);
+    const credential = credentialFrom({
+      assurance: 'key-attested',
+      keyStorage: BASIC,
+    });
+    const { keyStorage } = translateKeyStorageAssurance(
+      credential.assurance.keyStorageAssurance
+    );
 
     expect(policy.levelFor(credential, { keyStorage })).toBe('low');
   });
 
   it("returns 'low' when nothing established key storage at all", () => {
     const credential = credentialFrom(NO_KEY_STORAGE_ASSURANCE);
-    const { keyStorage } = translateKeyStorageAssurance(credential.assurance.keyStorageAssurance);
+    const { keyStorage } = translateKeyStorageAssurance(
+      credential.assurance.keyStorageAssurance
+    );
 
     expect(policy.levelFor(credential, { keyStorage })).toBe('low');
   });
@@ -274,7 +332,9 @@ describe('translateKeyStorageAssurance — what the policy does with the result'
 
     /** Exactly what the app call site passes: both members, from one translation. */
     function evidenceFor(credential: ValidatedCredential) {
-      const translated = translateKeyStorageAssurance(credential.assurance.keyStorageAssurance);
+      const translated = translateKeyStorageAssurance(
+        credential.assurance.keyStorageAssurance
+      );
       return {
         keyStorage: translated.keyStorage,
         keyStorageAttackPotential: translated.establishedAttackPotential,
@@ -282,16 +342,24 @@ describe('translateKeyStorageAssurance — what the policy does with the result'
     }
 
     it('GRANTS on a grade the default floor would have refused', () => {
-      const credential = credentialFrom({ assurance: 'key-attested', keyStorage: MODERATE });
+      const credential = credentialFrom({
+        assurance: 'key-attested',
+        keyStorage: MODERATE,
+      });
 
       // The default reading is the strict one, and it refuses.
       expect(policy.levelFor(credential, evidenceFor(credential))).toBe('low');
       // The entry's own floor is what changes the answer.
-      expect(lenient.levelFor(credential, evidenceFor(credential))).toBe('high');
+      expect(lenient.levelFor(credential, evidenceFor(credential))).toBe(
+        'high'
+      );
     });
 
     it('still REFUSES a grade below the floor it stated', () => {
-      const credential = credentialFrom({ assurance: 'key-attested', keyStorage: BASIC });
+      const credential = credentialFrom({
+        assurance: 'key-attested',
+        keyStorage: BASIC,
+      });
 
       expect(lenient.levelFor(credential, evidenceFor(credential))).toBe('low');
     });
@@ -320,11 +388,16 @@ describe('translateKeyStorageAssurance — what the policy does with the result'
             'iso_18045_supreme' as unknown as AttackPotentialResistance,
         },
       ]);
-      const credential = credentialFrom({ assurance: 'key-attested', keyStorage: HIGH });
+      const credential = credentialFrom({
+        assurance: 'key-attested',
+        keyStorage: HIGH,
+      });
 
       // A typo in a floor must refuse, never disable the check it was written to
       // impose — inherited from `meetsAttackPotential`.
-      expect(unreadable.levelFor(credential, evidenceFor(credential))).toBe('low');
+      expect(unreadable.levelFor(credential, evidenceFor(credential))).toBe(
+        'low'
+      );
     });
   });
 });
@@ -345,19 +418,26 @@ describe('keyStorageAtFloor', () => {
 
   it('defaults the unstated floor to the strict reading', () => {
     expect(keyStorageAtFloor(MODERATE)).toBe('software');
-    expect(keyStorageAtFloor(DEFAULT_KEY_STORAGE_ATTACK_POTENTIAL)).toBe('hardware');
+    expect(keyStorageAtFloor(DEFAULT_KEY_STORAGE_ATTACK_POTENTIAL)).toBe(
+      'hardware'
+    );
   });
 
   it('reads an absent or unrecognised grade as nothing, never as software', () => {
     expect(keyStorageAtFloor(undefined)).toBeUndefined();
     for (const grade of ['iso_18045_super', 'HIGH', '', 3, null]) {
-      expect(keyStorageAtFloor(grade as unknown as AttackPotentialResistance)).toBeUndefined();
+      expect(
+        keyStorageAtFloor(grade as unknown as AttackPotentialResistance)
+      ).toBeUndefined();
     }
   });
 
   it('never reaches hardware through an unrecognised floor', () => {
     expect(
-      keyStorageAtFloor(HIGH, 'iso_18045_supreme' as unknown as AttackPotentialResistance)
+      keyStorageAtFloor(
+        HIGH,
+        'iso_18045_supreme' as unknown as AttackPotentialResistance
+      )
     ).toBe('software');
   });
 
@@ -367,7 +447,8 @@ describe('keyStorageAtFloor', () => {
     for (const grade of ATTACK_POTENTIAL_RESISTANCE_ORDER) {
       for (const floor of ATTACK_POTENTIAL_RESISTANCE_ORDER) {
         expect(
-          translateKeyStorageAssurance(evidence({ keyStorage: grade }), floor).keyStorage
+          translateKeyStorageAssurance(evidence({ keyStorage: grade }), floor)
+            .keyStorage
         ).toBe(keyStorageAtFloor(grade, floor));
       }
     }

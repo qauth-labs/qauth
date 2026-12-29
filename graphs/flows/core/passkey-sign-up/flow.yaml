@@ -223,7 +223,19 @@ effects:
   # the limiters' answer to a set shown again
   readLimits: { havoc: [limits] }
   # what another transaction or the clock may have changed by the next answer
-  moveOn: { havoc: [limits, startCap, ceremony, credential, redemption, fresh, confirmation] }
+  moveOn:
+    {
+      havoc:
+        [
+          limits,
+          startCap,
+          ceremony,
+          credential,
+          redemption,
+          fresh,
+          confirmation,
+        ],
+    }
 
 failures:
   reservingRegistration: { from: limiters, store: [unavailable] }
@@ -290,13 +302,19 @@ states:
       kind: step
       body:
         current:
-          { step: webauthn_create, params: { optional: false, options: 'the creation options' } }
+          {
+            step: webauthn_create,
+            params: { optional: false, options: 'the creation options' },
+          }
         alternatives: >-
           identifier, while the realm allows the password; then the sign_in marker, while the transport lets the flows
           switch
         required: false
         personal:
-          { user: 'a new user handle, and the account name made from it', excludeCredentials: [] }
+          {
+            user: 'a new user handle, and the account name made from it',
+            excludeCredentials: [],
+          }
     on:
       ROUND:
         target: offeringPasskey
@@ -575,10 +593,16 @@ states:
       kind: step
       body:
         current:
-          { step: webauthn_create, params: { optional: false, options: 'the creation options' } }
+          {
+            step: webauthn_create,
+            params: { optional: false, options: 'the creation options' },
+          }
         alternatives: []
         personal:
-          { user: "the account's user handle", excludeCredentials: "the account's passkeys" }
+          {
+            user: "the account's user handle",
+            excludeCredentials: "the account's passkeys",
+          }
     on:
       PASSKEY:
         target: reservingNewPasskey
@@ -710,7 +734,10 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:4197
     response:
       kind: step
-      body: { current: 'the identifier step, or email_code once the round gave the address' }
+      body:
+        {
+          current: 'the identifier step, or email_code once the round gave the address',
+        }
 
   switchedToSignIn:
     type: final
@@ -772,7 +799,8 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:1386
     response:
       kind: refused
-      body: { reason: throttled, retryAfterSeconds: "the limit's or the ladder's" }
+      body:
+        { reason: throttled, retryAfterSeconds: "the limit's or the ladder's" }
 
   ended:
     type: final

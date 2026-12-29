@@ -6,9 +6,18 @@ import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
 import { ADMIN_AUDIT_LOG_WRITER_GRANTS } from '../admin-audit/grants';
-import { EVENT_DELIVERY_COLUMNS, EVENT_DELIVERY_GRANTS } from '../events/delivery-grants';
-import { EVENTS_WRITER_FUNCTIONS, EVENTS_WRITER_GRANTS } from '../events/grants';
-import { EVENT_RETENTION_GRANTS, EVENT_RETENTION_REALM_COLUMNS } from '../events/retention-grants';
+import {
+  EVENT_DELIVERY_COLUMNS,
+  EVENT_DELIVERY_GRANTS,
+} from '../events/delivery-grants';
+import {
+  EVENTS_WRITER_FUNCTIONS,
+  EVENTS_WRITER_GRANTS,
+} from '../events/grants';
+import {
+  EVENT_RETENTION_GRANTS,
+  EVENT_RETENTION_REALM_COLUMNS,
+} from '../events/retention-grants';
 import type { TablePrivilege } from '../role-grants';
 import * as schema from '../schema';
 import {
@@ -33,27 +42,42 @@ const SCHEMA_TABLES = new Map(
     .filter((value): value is PgTable => is(value, PgTable))
     .map((table) => {
       const config = getTableConfig(table);
-      return [config.name, config.columns.map((column) => column.name)] as const;
+      return [
+        config.name,
+        config.columns.map((column) => column.name),
+      ] as const;
     })
 );
 
-function privilegesOf(role: DatabaseRole, table: string): readonly TablePrivilege[] {
+function privilegesOf(
+  role: DatabaseRole,
+  table: string
+): readonly TablePrivilege[] {
   return TABLE_GRANTS[table]?.[role] ?? [];
 }
 
 function tablesOf(role: DatabaseRole): string[] {
-  return Object.keys(TABLE_GRANTS).filter((table) => privilegesOf(role, table).length > 0);
+  return Object.keys(TABLE_GRANTS).filter(
+    (table) => privilegesOf(role, table).length > 0
+  );
 }
 
 describe('the grants map (#498)', () => {
   it('names every table of the schema, and no other', () => {
-    expect(Object.keys(TABLE_GRANTS).sort()).toEqual([...SCHEMA_TABLES.keys()].sort());
+    expect(Object.keys(TABLE_GRANTS).sort()).toEqual(
+      [...SCHEMA_TABLES.keys()].sort()
+    );
   });
 
   it('lists the tables in name order, with each privilege list in GRANT order', () => {
     const tables = Object.keys(TABLE_GRANTS);
     expect(tables).toEqual([...tables].sort());
-    const order: readonly TablePrivilege[] = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
+    const order: readonly TablePrivilege[] = [
+      'SELECT',
+      'INSERT',
+      'UPDATE',
+      'DELETE',
+    ];
     for (const [table, roles] of Object.entries(TABLE_GRANTS)) {
       for (const [role, privileges] of Object.entries(roles)) {
         expect(DATABASE_ROLES, `${table}: ${role}`).toContain(role);
@@ -95,7 +119,10 @@ describe('the grants map (#498)', () => {
   });
 
   it('lets the roles that tell an account of a change read its contact address, and web change none (#690, #693)', () => {
-    expect(FUNCTION_GRANTS['"users_own_contact_address"(uuid, uuid)']).toEqual(['web', 'api']);
+    expect(FUNCTION_GRANTS['"users_own_contact_address"(uuid, uuid)']).toEqual([
+      'web',
+      'api',
+    ]);
     for (const signature of [
       '"users_change_own_contact_address"(uuid, uuid, varchar, varchar)',
       '"users_change_own_password_identifier"(uuid, uuid, varchar, varchar)',
@@ -123,11 +150,17 @@ describe('the grants map (#498)', () => {
     expect(TABLE_GRANTS['admin_approvals']).toEqual({
       admin: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
     });
-    expect(TABLE_GRANTS['admin_audit_log']).toEqual({ admin: ['SELECT', 'INSERT'] });
+    expect(TABLE_GRANTS['admin_audit_log']).toEqual({
+      admin: ['SELECT', 'INSERT'],
+    });
   });
 
   it('lets web reach approvals and the admin audit log through the approval functions alone (#617)', () => {
-    for (const table of ['admin_approvals', 'admin_audit_log', 'admin_audit_log_checkpoints']) {
+    for (const table of [
+      'admin_approvals',
+      'admin_audit_log',
+      'admin_audit_log_checkpoints',
+    ]) {
       expect(TABLE_GRANTS[table], table).not.toHaveProperty('web');
     }
     for (const signature of [
@@ -138,7 +171,10 @@ describe('the grants map (#498)', () => {
     ]) {
       expect(FUNCTION_GRANTS[signature], signature).toEqual(['web']);
     }
-    expect(FUNCTION_GRANTS['"admin_audit_act_chain_head"(uuid)']).toEqual(['web', 'api']);
+    expect(FUNCTION_GRANTS['"admin_audit_act_chain_head"(uuid)']).toEqual([
+      'web',
+      'api',
+    ]);
   });
 
   it("lets the sign-in engines, web's and the authorization challenge endpoint's on api, read and advance the session epochs (#642, #665)", () => {
@@ -202,9 +238,15 @@ describe('the grants map (#498)', () => {
     for (const role of DATABASE_ROLES) {
       expect(privilegesOf(role, 'realm_public_keys'), role).toContain('SELECT');
       if (role !== 'signer')
-        expect(privilegesOf(role, 'realm_public_keys'), role).toEqual(['SELECT']);
+        expect(privilegesOf(role, 'realm_public_keys'), role).toEqual([
+          'SELECT',
+        ]);
     }
-    expect(privilegesOf('signer', 'realm_public_keys')).toEqual(['SELECT', 'INSERT', 'UPDATE']);
+    expect(privilegesOf('signer', 'realm_public_keys')).toEqual([
+      'SELECT',
+      'INSERT',
+      'UPDATE',
+    ]);
   });
 
   it('lets every role read realm_key_denylist and only the signer add to it (#551)', () => {
@@ -226,7 +268,9 @@ describe('the grants map (#498)', () => {
 
   it('gives audit_logs at most INSERT, to any role', () => {
     for (const role of DATABASE_ROLES) {
-      expect(['INSERT']).toEqual(expect.arrayContaining([...privilegesOf(role, 'audit_logs')]));
+      expect(['INSERT']).toEqual(
+        expect.arrayContaining([...privilegesOf(role, 'audit_logs')])
+      );
     }
   });
 
@@ -235,7 +279,9 @@ describe('the grants map (#498)', () => {
     // and `signer` the steps of the key rotation job (#542).
     for (const role of ['web', 'api', 'admin', 'signer'] as const) {
       for (const [table, privileges] of Object.entries(EVENTS_WRITER_GRANTS)) {
-        expect(privilegesOf(role, table), `${role}: ${table}`).toEqual(privileges);
+        expect(privilegesOf(role, table), `${role}: ${table}`).toEqual(
+          privileges
+        );
       }
       for (const signature of EVENTS_WRITER_FUNCTIONS) {
         expect(FUNCTION_GRANTS[signature], signature).toContain(role);
@@ -271,17 +317,21 @@ describe('the grants map (#498)', () => {
       ]
     ).toEqual(['delivery']);
     expect(privilegesOf('admin', 'event_deliveries')).not.toContain('UPDATE');
-    expect(FUNCTION_GRANTS['"event_deliveries_redeliver"(uuid, uuid, uuid, bigint)']).toEqual([
-      'admin',
-    ]);
+    expect(
+      FUNCTION_GRANTS['"event_deliveries_redeliver"(uuid, uuid, uuid, bigint)']
+    ).toEqual(['admin']);
     // The delivery history with each event's type (0125, #1509): no SELECT on `events`.
     expect(
       FUNCTION_GRANTS[
         '"event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[])'
       ]
     ).toEqual(['admin']);
-    expect(privilegesOf('admin', 'event_delivery_attempts')).toEqual(['SELECT']);
-    expect(privilegesOf('delivery', 'event_delivery_attempts')).toEqual(['INSERT']);
+    expect(privilegesOf('admin', 'event_delivery_attempts')).toEqual([
+      'SELECT',
+    ]);
+    expect(privilegesOf('delivery', 'event_delivery_attempts')).toEqual([
+      'INSERT',
+    ]);
     for (const role of ['web', 'api', 'signer'] as const) {
       expect(privilegesOf(role, 'event_delivery_attempts'), role).toEqual([]);
     }
@@ -294,7 +344,9 @@ describe('the grants map (#498)', () => {
         '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint)'
       ]
     ).toEqual(['admin']);
-    expect(FUNCTION_GRANTS['"events_read_window_end"(uuid, xid8, bigint)']).toEqual(['admin']);
+    expect(
+      FUNCTION_GRANTS['"events_read_window_end"(uuid, xid8, bigint)']
+    ).toEqual(['admin']);
     // The event viewers' read and the oldest event kept (0115, #706).
     expect(
       FUNCTION_GRANTS[
@@ -322,22 +374,34 @@ describe('the grants map (#498)', () => {
     expected.set('realm_key_denylist', new Set<TablePrivilege>(['SELECT']));
     expect(tablesOf('delivery').sort()).toEqual([...expected.keys()].sort());
     for (const [table, privileges] of expected) {
-      expect(new Set(privilegesOf('delivery', table)), table).toEqual(privileges);
+      expect(new Set(privilegesOf('delivery', table)), table).toEqual(
+        privileges
+      );
     }
     const columns = Object.fromEntries(
       Object.entries(COLUMN_GRANTS).flatMap(([table, roles]) =>
-        roles.delivery === undefined ? [] : [[table, [...roles.delivery].sort()]]
+        roles.delivery === undefined
+          ? []
+          : [[table, [...roles.delivery].sort()]]
       )
     );
     expect(columns).toEqual({
       ...Object.fromEntries(
-        Object.entries(EVENT_DELIVERY_COLUMNS).map(([table, names]) => [table, [...names].sort()])
+        Object.entries(EVENT_DELIVERY_COLUMNS).map(([table, names]) => [
+          table,
+          [...names].sort(),
+        ])
       ),
       realms: [
-        ...new Set([...(EVENT_DELIVERY_COLUMNS['realms'] ?? []), ...EVENT_RETENTION_REALM_COLUMNS]),
+        ...new Set([
+          ...(EVENT_DELIVERY_COLUMNS['realms'] ?? []),
+          ...EVENT_RETENTION_REALM_COLUMNS,
+        ]),
       ].sort(),
     });
-    expect(FUNCTION_GRANTS['"events_oldest_unread_time"()']).toContain('delivery');
+    expect(FUNCTION_GRANTS['"events_oldest_unread_time"()']).toContain(
+      'delivery'
+    );
   });
 
   it("lets signer read whose client an upstream provider's assertions speak for, and no plugin config or secret (#1073)", () => {
@@ -351,8 +415,12 @@ describe('the grants map (#498)', () => {
       'assertion_issuer',
       'assertion_algorithm',
     ]);
-    expect(COLUMN_GRANTS['realm_auth_method_plugins']?.signer).not.toContain('config');
-    expect(COLUMN_GRANTS['realm_auth_method_plugins']?.signer).not.toContain('secrets');
+    expect(COLUMN_GRANTS['realm_auth_method_plugins']?.signer).not.toContain(
+      'config'
+    );
+    expect(COLUMN_GRANTS['realm_auth_method_plugins']?.signer).not.toContain(
+      'secrets'
+    );
     expect(COLUMN_GRANTS['realm_upstream_providers']?.signer).toEqual([
       'realm_id',
       'type',
@@ -362,7 +430,9 @@ describe('the grants map (#498)', () => {
   });
 
   it("gives admin the admin audit log's writer grants", () => {
-    for (const [table, privileges] of Object.entries(ADMIN_AUDIT_LOG_WRITER_GRANTS)) {
+    for (const [table, privileges] of Object.entries(
+      ADMIN_AUDIT_LOG_WRITER_GRANTS
+    )) {
       expect(privilegesOf('admin', table), table).toEqual(privileges);
     }
   });
@@ -370,45 +440,73 @@ describe('the grants map (#498)', () => {
   it("gives admin users.verify's two functions, and no credential read nor account write of its own (#1052)", () => {
     expect(privilegesOf('admin', 'user_credentials')).toEqual([]);
     expect(privilegesOf('admin', 'users')).toEqual(['SELECT']);
-    expect(FUNCTION_GRANTS['"user_credential_proofs"(uuid, uuid)']).toEqual(['admin']);
+    expect(FUNCTION_GRANTS['"user_credential_proofs"(uuid, uuid)']).toEqual([
+      'admin',
+    ]);
     expect(
-      FUNCTION_GRANTS['"users_record_operator_verification"(uuid, uuid, uuid, bigint)']
+      FUNCTION_GRANTS[
+        '"users_record_operator_verification"(uuid, uuid, uuid, bigint)'
+      ]
     ).toEqual(['admin']);
   });
 
   it("gives admin users.delete's two functions and the session ending it reuses, never a table delete of an account (#681)", () => {
     // The lock is shared with a person's own deletion, on `api` (#692).
-    expect(FUNCTION_GRANTS['"users_lock_for_deletion"(uuid, uuid)']).toEqual(['admin', 'api']);
-    expect(FUNCTION_GRANTS['"users_delete_account"(uuid, uuid)']).toEqual(['admin']);
+    expect(FUNCTION_GRANTS['"users_lock_for_deletion"(uuid, uuid)']).toEqual([
+      'admin',
+      'api',
+    ]);
+    expect(FUNCTION_GRANTS['"users_delete_account"(uuid, uuid)']).toEqual([
+      'admin',
+    ]);
     // What the sessions repository's `revokeForUser` runs: lock and revoke
     // the sessions, delete and return their registry rows, spend their codes.
     expect(privilegesOf('admin', 'sessions')).toEqual(['SELECT', 'UPDATE']);
-    expect(privilegesOf('admin', 'session_clients')).toEqual(['SELECT', 'DELETE']);
-    expect(privilegesOf('admin', 'authorization_codes')).toEqual(['SELECT', 'UPDATE']);
+    expect(privilegesOf('admin', 'session_clients')).toEqual([
+      'SELECT',
+      'DELETE',
+    ]);
+    expect(privilegesOf('admin', 'authorization_codes')).toEqual([
+      'SELECT',
+      'UPDATE',
+    ]);
     // Nothing else of the account: the cascade removes the rest as the owner.
     for (const table of ['user_credentials', 'user_recovery_codes']) {
       expect(privilegesOf('admin', table), table).toEqual([]);
     }
     // Its consents it lists, revokes and exports (#699), and inserts none.
-    expect(privilegesOf('admin', 'oauth_consents')).toEqual(['SELECT', 'UPDATE']);
+    expect(privilegesOf('admin', 'oauth_consents')).toEqual([
+      'SELECT',
+      'UPDATE',
+    ]);
     // The links of a session's refresh families it reads, to end one
     // client's part of a session (#625), and writes none.
-    expect(privilegesOf('admin', 'session_refresh_families')).toEqual(['SELECT']);
+    expect(privilegesOf('admin', 'session_refresh_families')).toEqual([
+      'SELECT',
+    ]);
     // Its attributes it reads for the user list (#1322), and writes a
     // profile value through migration 0113's function alone (#697), which
     // `web` runs for the person's own at a sign-in (#1506), and `api` for
     // the person's own through the account API (#698).
     expect(privilegesOf('admin', 'user_attributes')).toEqual(['SELECT']);
     expect(
-      FUNCTION_GRANTS['"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)']
+      FUNCTION_GRANTS[
+        '"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)'
+      ]
     ).toEqual(['admin', 'web', 'api']);
   });
 
   it("gives api a person's own deletion through its functions alone, never a table delete of an account (#692)", () => {
-    expect(FUNCTION_GRANTS['"users_self_deletion_allowed"(uuid, uuid)']).toEqual(['api']);
-    expect(FUNCTION_GRANTS['"users_delete_own_account"(uuid, uuid)']).toEqual(['api']);
+    expect(
+      FUNCTION_GRANTS['"users_self_deletion_allowed"(uuid, uuid)']
+    ).toEqual(['api']);
+    expect(FUNCTION_GRANTS['"users_delete_own_account"(uuid, uuid)']).toEqual([
+      'api',
+    ]);
     // The admin's deletion, which skips a person's own rule, stays the admin role's.
-    expect(FUNCTION_GRANTS['"users_delete_account"(uuid, uuid)']).toEqual(['admin']);
+    expect(FUNCTION_GRANTS['"users_delete_account"(uuid, uuid)']).toEqual([
+      'admin',
+    ]);
     expect(privilegesOf('api', 'users')).not.toContain('DELETE');
   });
 
@@ -427,19 +525,27 @@ describe('the grants map (#498)', () => {
     }
     // Of the credentials, columns alone, never the hashes and secrets.
     expect(privilegesOf('admin', 'user_credentials')).toEqual([]);
-    expect(COLUMN_GRANTS['user_credentials']?.admin).not.toContain('credential_data');
+    expect(COLUMN_GRANTS['user_credentials']?.admin).not.toContain(
+      'credential_data'
+    );
     // No role writes an invitation through a table grant.
     for (const role of DATABASE_ROLES) {
       expect(
-        privilegesOf(role, 'user_invitations').filter((privilege) => privilege !== 'SELECT'),
+        privilegesOf(role, 'user_invitations').filter(
+          (privilege) => privilege !== 'SELECT'
+        ),
         role
       ).toEqual([]);
     }
   });
 
   it("gives the sign-in engines, web's and the authorization challenge endpoint's on api, the end of an unclaimed account through 0104's two functions, never a table delete of an account (#641, #665)", () => {
-    expect(FUNCTION_GRANTS['"users_lock_unclaimed"(uuid, uuid, varchar)']).toEqual(['web', 'api']);
-    expect(FUNCTION_GRANTS['"users_end_unclaimed"(uuid, uuid, varchar)']).toEqual(['web', 'api']);
+    expect(
+      FUNCTION_GRANTS['"users_lock_unclaimed"(uuid, uuid, varchar)']
+    ).toEqual(['web', 'api']);
+    expect(
+      FUNCTION_GRANTS['"users_end_unclaimed"(uuid, uuid, varchar)']
+    ).toEqual(['web', 'api']);
     // The account, the clients and the keys it owns as a developer go through
     // the function alone.
     for (const table of ['users', 'oauth_clients', 'api_keys']) {
@@ -468,9 +574,15 @@ describe('the grants map (#498)', () => {
     ]) {
       expect(FUNCTION_GRANTS[signature], signature).toEqual(['admin']);
     }
-    for (const table of ['user_credentials', 'user_recovery_codes', 'user_invitations']) {
+    for (const table of [
+      'user_credentials',
+      'user_recovery_codes',
+      'user_invitations',
+    ]) {
       expect(
-        privilegesOf('admin', table).filter((privilege) => privilege !== 'SELECT'),
+        privilegesOf('admin', table).filter(
+          (privilege) => privilege !== 'SELECT'
+        ),
         table
       ).toEqual([]);
     }
@@ -483,12 +595,16 @@ describe('the grants map (#498)', () => {
   });
 
   it("gives admin 0105's link and removal of an enterprise subject, never a table write (#432)", () => {
-    expect(FUNCTION_GRANTS['"users_link_id_jag_subject"(uuid, uuid, text, text)']).toEqual([
-      'admin',
-    ]);
-    expect(FUNCTION_GRANTS['"users_unlink_id_jag_subject"(uuid, uuid, uuid)']).toEqual(['admin']);
     expect(
-      privilegesOf('admin', 'user_credentials').filter((privilege) => privilege !== 'SELECT')
+      FUNCTION_GRANTS['"users_link_id_jag_subject"(uuid, uuid, text, text)']
+    ).toEqual(['admin']);
+    expect(
+      FUNCTION_GRANTS['"users_unlink_id_jag_subject"(uuid, uuid, uuid)']
+    ).toEqual(['admin']);
+    expect(
+      privilegesOf('admin', 'user_credentials').filter(
+        (privilege) => privilege !== 'SELECT'
+      )
     ).toEqual([]);
   });
 
@@ -499,25 +615,32 @@ describe('the grants map (#498)', () => {
       'UPDATE',
       'DELETE',
     ]);
-    expect(privilegesOf('admin', 'refresh_tokens')).toEqual(['SELECT', 'UPDATE']);
+    expect(privilegesOf('admin', 'refresh_tokens')).toEqual([
+      'SELECT',
+      'UPDATE',
+    ]);
   });
 
   it("lets web, api and admin move an account's security-change time through one function alone (#521)", () => {
-    expect(FUNCTION_GRANTS['"admin_grants_record_security_change"(uuid, uuid)']).toEqual([
-      'web',
-      'api',
-      'admin',
-    ]);
+    expect(
+      FUNCTION_GRANTS['"admin_grants_record_security_change"(uuid, uuid)']
+    ).toEqual(['web', 'api', 'admin']);
   });
 
   it('lets no role write who administers, nor delete a realm or a user', () => {
     for (const role of DATABASE_ROLES) {
       for (const table of ['admin_grants', 'admin_roles']) {
-        expect(privilegesOf(role, table), `${role}: ${table}`).not.toContain('INSERT');
-        expect(privilegesOf(role, table), `${role}: ${table}`).not.toContain('UPDATE');
+        expect(privilegesOf(role, table), `${role}: ${table}`).not.toContain(
+          'INSERT'
+        );
+        expect(privilegesOf(role, table), `${role}: ${table}`).not.toContain(
+          'UPDATE'
+        );
       }
       for (const table of ['realms', 'realm_hosts', 'users']) {
-        expect(privilegesOf(role, table), `${role}: ${table}`).not.toContain('DELETE');
+        expect(privilegesOf(role, table), `${role}: ${table}`).not.toContain(
+          'DELETE'
+        );
       }
     }
   });
@@ -525,25 +648,48 @@ describe('the grants map (#498)', () => {
   it('grants columns only where the role holds no SELECT on the whole table, and only columns that exist', () => {
     for (const [table, roles] of Object.entries(COLUMN_GRANTS)) {
       for (const [role, columns] of Object.entries(roles)) {
-        expect(privilegesOf(role as DatabaseRole, table), `${role}: ${table}`).not.toContain(
-          'SELECT'
-        );
+        expect(
+          privilegesOf(role as DatabaseRole, table),
+          `${role}: ${table}`
+        ).not.toContain('SELECT');
         for (const column of columns ?? []) {
-          expect(SCHEMA_TABLES.get(table), `${table}.${column}`).toContain(column);
+          expect(SCHEMA_TABLES.get(table), `${table}.${column}`).toContain(
+            column
+          );
         }
       }
     }
   });
 
   it('lets the admin API alone write roles, groups and their assignments (#1324)', () => {
-    expect(privilegesOf('admin', 'roles')).toEqual(['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
-    expect(privilegesOf('admin', 'groups')).toEqual(['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+    expect(privilegesOf('admin', 'roles')).toEqual([
+      'SELECT',
+      'INSERT',
+      'UPDATE',
+      'DELETE',
+    ]);
+    expect(privilegesOf('admin', 'groups')).toEqual([
+      'SELECT',
+      'INSERT',
+      'UPDATE',
+      'DELETE',
+    ]);
     for (const table of ['user_roles', 'group_members', 'group_roles']) {
-      expect(privilegesOf('admin', table), table).toEqual(['SELECT', 'INSERT', 'DELETE']);
+      expect(privilegesOf('admin', table), table).toEqual([
+        'SELECT',
+        'INSERT',
+        'DELETE',
+      ]);
     }
     // `api` reads them for the role and group mappers of the claim step
     // (#703), and writes none; no other role holds anything on them.
-    for (const table of ['roles', 'user_roles', 'groups', 'group_members', 'group_roles']) {
+    for (const table of [
+      'roles',
+      'user_roles',
+      'groups',
+      'group_members',
+      'group_roles',
+    ]) {
       expect(privilegesOf('api', table), table).toEqual(['SELECT']);
       for (const role of DATABASE_ROLES.filter(
         (candidate) => candidate !== 'admin' && candidate !== 'api'
@@ -563,14 +709,17 @@ describe('the grants map (#498)', () => {
       'DELETE',
     ]);
     for (const role of DATABASE_ROLES.filter(
-      (candidate) => candidate !== 'api' && candidate !== 'web' && candidate !== 'admin'
+      (candidate) =>
+        candidate !== 'api' && candidate !== 'web' && candidate !== 'admin'
     )) {
       expect(privilegesOf(role, 'token_mappers'), role).toEqual([]);
     }
   });
 
   it('lets the upstream sign-in read the providers’ mappers, and only the admin API write them (#713)', () => {
-    expect(privilegesOf('web', 'upstream_provider_mappers')).toEqual(['SELECT']);
+    expect(privilegesOf('web', 'upstream_provider_mappers')).toEqual([
+      'SELECT',
+    ]);
     expect(privilegesOf('admin', 'upstream_provider_mappers')).toEqual([
       'SELECT',
       'INSERT',
@@ -590,7 +739,9 @@ describe('the grants map (#498)', () => {
       .map((file) => readFileSync(path.join(DRIZZLE_DIR, file), 'utf8'))
       .join('\n');
     for (const [signature, roles] of Object.entries(FUNCTION_GRANTS)) {
-      expect(migrations, signature).toContain(`REVOKE ALL ON FUNCTION ${signature} FROM PUBLIC;`);
+      expect(migrations, signature).toContain(
+        `REVOKE ALL ON FUNCTION ${signature} FROM PUBLIC;`
+      );
       for (const role of roles) expect(DATABASE_ROLES).toContain(role);
     }
   });

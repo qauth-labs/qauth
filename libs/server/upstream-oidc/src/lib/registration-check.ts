@@ -1,4 +1,7 @@
-import type { AuthMethodEgress, AuthMethodEgressResponse } from '@qauth-labs/server-federation';
+import type {
+  AuthMethodEgress,
+  AuthMethodEgressResponse,
+} from '@qauth-labs/server-federation';
 
 import { upstreamOidcSettingsSchema } from './config';
 import { UpstreamOidcError } from './errors';
@@ -36,7 +39,11 @@ export interface UpstreamRegistrationEgress {
   }): Promise<AuthMethodEgressResponse>;
   validateDestination(
     url: string,
-    options: { purpose: string; source: 'admin' | 'remote_document'; realm?: string }
+    options: {
+      purpose: string;
+      source: 'admin' | 'remote_document';
+      realm?: string;
+    }
   ): Promise<unknown>;
 }
 
@@ -95,7 +102,8 @@ export class UpstreamProviderCheckBusyError extends Error {
 
 /** The reason of an egress client's error (`EgressError.reason`), if `error` is one. */
 function egressReasonOf(error: unknown): string | undefined {
-  const reason = (error as { readonly reason?: unknown } | null | undefined)?.reason;
+  const reason = (error as { readonly reason?: unknown } | null | undefined)
+    ?.reason;
   return typeof reason === 'string' ? reason : undefined;
 }
 
@@ -168,7 +176,9 @@ export async function checkUpstreamOidcProvider(
         ...call,
         ...(call.headers === undefined ? {} : { headers: { ...call.headers } }),
         realm,
-        ...(redirect === 'error' ? { limits: { maxRedirects: 0 as const } } : {}),
+        ...(redirect === 'error'
+          ? { limits: { maxRedirects: 0 as const } }
+          : {}),
       }),
   };
 
@@ -180,42 +190,75 @@ export async function checkUpstreamOidcProvider(
       if (!(error instanceof UpstreamOidcError)) throw error;
       return error.reason === 'upstream_unavailable'
         ? callFinding('issuer', 'issuer', error.cause)
-        : { ok: false, finding: 'discovery_failed', target: 'issuer', detail: error.message };
+        : {
+            ok: false,
+            finding: 'discovery_failed',
+            target: 'issuer',
+            detail: error.message,
+          };
     }
     if (!documentNamesIssuer(document, config)) {
       return {
         ok: false,
         finding: 'issuer_mismatch',
         target: 'issuer',
-        detail: 'the discovery document names another issuer than the configured one',
+        detail:
+          'the discovery document names another issuer than the configured one',
       };
     }
   }
 
   let metadata: UpstreamProviderMetadata;
   try {
-    metadata = await resolveProviderMetadata(config, async () => document ?? {});
+    metadata = await resolveProviderMetadata(
+      config,
+      async () => document ?? {}
+    );
   } catch (error) {
     if (!(error instanceof UpstreamOidcError)) throw error;
-    return { ok: false, finding: 'invalid_document', target: 'issuer', detail: error.message };
+    return {
+      ok: false,
+      finding: 'invalid_document',
+      target: 'issuer',
+      detail: error.message,
+    };
   }
 
   const discovered = metadata.endpointSource === 'remote_document';
-  const endpoints: [UpstreamProviderCheckTarget, string, string | undefined, string][] = [
+  const endpoints: [
+    UpstreamProviderCheckTarget,
+    string,
+    string | undefined,
+    string,
+  ][] = [
     [
       'authorization',
       'authorization endpoint',
       metadata.authorizationEndpoint,
       UPSTREAM_OIDC_PURPOSES.authorization,
     ],
-    ['token', 'token endpoint', metadata.tokenEndpoint, UPSTREAM_OIDC_PURPOSES.token],
+    [
+      'token',
+      'token endpoint',
+      metadata.tokenEndpoint,
+      UPSTREAM_OIDC_PURPOSES.token,
+    ],
     ['jwks', 'key set', metadata.jwksUri, UPSTREAM_OIDC_PURPOSES.jwks],
-    ['userinfo', 'userinfo endpoint', metadata.userinfoEndpoint, UPSTREAM_OIDC_PURPOSES.userinfo],
+    [
+      'userinfo',
+      'userinfo endpoint',
+      metadata.userinfoEndpoint,
+      UPSTREAM_OIDC_PURPOSES.userinfo,
+    ],
   ];
   for (const [target, name, url, purpose] of endpoints) {
     if (url === undefined) continue;
     try {
-      await egress.validateDestination(url, { purpose, source: metadata.endpointSource, realm });
+      await egress.validateDestination(url, {
+        purpose,
+        source: metadata.endpointSource,
+        realm,
+      });
     } catch (error) {
       return callFinding(target, name, error, discovered);
     }

@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
-import { constant, displayText, jsonString, matching, object, openObject } from '../zod-kit';
+import {
+  constant,
+  displayText,
+  jsonString,
+  matching,
+  object,
+  openObject,
+} from '../zod-kit';
 
 /**
  * Pieces several steps share, as the contract's `steps/shared.ts` defines
@@ -25,7 +32,10 @@ export const LOGIN_HINT_DESCRIPTION =
   'The identifier: today an email address of at most 254 bytes in UTF-8 (ADR-017 Decision 3). The schema counts characters; the server counts bytes, checks the full email syntax and normalises the address before use.';
 
 /** The identifier as an answer field (ADR-017 Decision 3: `login_hint`). */
-export const loginHint = matching(z.string().min(3).max(254), '^[^@\\s]+@[^@\\s]+$').meta({
+export const loginHint = matching(
+  z.string().min(3).max(254),
+  '^[^@\\s]+@[^@\\s]+$'
+).meta({
   description: LOGIN_HINT_DESCRIPTION,
 });
 
@@ -64,7 +74,10 @@ const attestationJson = openObject({
 });
 
 /** A WebAuthn response: `PublicKeyCredential.toJSON()` as a JSON string, as on the FiPA transport. */
-export function webauthnResponse(maxLength: number, kind: 'assertion' | 'attestation') {
+export function webauthnResponse(
+  maxLength: number,
+  kind: 'assertion' | 'attestation'
+) {
   return jsonString(
     kind === 'assertion' ? assertionJson : attestationJson,
     2,

@@ -23,7 +23,9 @@ export function pluginPackages(
 } {
   const module = (name: string): unknown => {
     if (Object.hasOwn(modules, name)) return modules[name];
-    const error = new Error(`Cannot find package '${name}' imported from /app/main.js`);
+    const error = new Error(
+      `Cannot find package '${name}' imported from /app/main.js`
+    );
     (error as NodeJS.ErrnoException).code = 'ERR_MODULE_NOT_FOUND';
     throw error;
   };
@@ -32,7 +34,9 @@ export function pluginPackages(
     readManifest: async (name) => {
       const exports = module(name) as Record<string, unknown>;
       return JSON.stringify(
-        Object.hasOwn(manifests, name) ? manifests[name] : authMethodPluginManifest(exports)
+        Object.hasOwn(manifests, name)
+          ? manifests[name]
+          : authMethodPluginManifest(exports)
       );
     },
   };

@@ -30,7 +30,9 @@ describe('[GET /interaction/v1-rc.0/account/status] ADR-019 Decision 5 — the p
     expect(await statusPage('signed_in')).toContain('You are signed in');
     expect(await statusPage('closed')).toContain('You are done here');
     expect(await statusPage('cancelled')).toContain('Nothing was changed');
-    expect(await statusPage('refused')).toContain('This link can no longer be used');
+    expect(await statusPage('refused')).toContain(
+      'This link can no longer be used'
+    );
   });
 
   it('reads a value that is not an ending, or none, as closed, and shows nothing of it', async () => {

@@ -65,7 +65,10 @@ export interface ImportPlan {
   /** Absent from an earlier server's plan, which was a file's. */
   readonly source?: ImportSource;
   /** The environment-bound values a promotion withheld (#555); absent from an earlier server's plan. */
-  readonly withheld?: readonly { readonly path: string; readonly reason: string }[];
+  readonly withheld?: readonly {
+    readonly path: string;
+    readonly reason: string;
+  }[];
 }
 
 /** The mark of a change that loosens. */
@@ -89,7 +92,9 @@ function shownSecret(value: unknown): string {
 function annotationOf(change: ImportChange): string {
   const parts = [
     change.direction,
-    change.effects.length > 0 ? `${change.class}: ${change.effects.join(', ')}` : change.class,
+    change.effects.length > 0
+      ? `${change.class}: ${change.effects.join(', ')}`
+      : change.class,
   ];
   if (change.environmentBound) parts.push('describes the environment');
   if (change.selected === true) parts.push('selected for promotion');
@@ -109,8 +114,12 @@ const itemOf = (change: ImportChange): string =>
 function changeHeadLine(change: ImportChange): string {
   const marks = `${change.direction === 'loosening' ? LOOSENING_MARK : ' '} ${OP_MARKS[change.op]}`;
   if (change.op === 'update') {
-    const before = change.secret ? shownSecret(change.before) : shownValue(change.before);
-    const after = change.secret ? shownSecret(change.after) : shownValue(change.after);
+    const before = change.secret
+      ? shownSecret(change.before)
+      : shownValue(change.before);
+    const after = change.secret
+      ? shownSecret(change.after)
+      : shownValue(change.after);
     return `${marks} ${itemOf(change)}: ${before} → ${after}  ${annotationOf(change)}`;
   }
   return `${marks} ${itemOf(change)}  ${annotationOf(change)}`;
@@ -120,8 +129,11 @@ function changeHeadLine(change: ImportChange): string {
 function changeMemberLines(change: ImportChange): string[] {
   if (change.op === 'update') return [];
   const item = change.op === 'create' ? change.after : change.before;
-  if (typeof item !== 'object' || item === null || Array.isArray(item)) return [];
-  return Object.entries(item).map(([member, value]) => `${member}: ${shownValue(value)}`);
+  if (typeof item !== 'object' || item === null || Array.isArray(item))
+    return [];
+  return Object.entries(item).map(
+    ([member, value]) => `${member}: ${shownValue(value)}`
+  );
 }
 
 /** The base the plan was made against, and whether it prunes. */
@@ -167,22 +179,32 @@ function maskedPath(path: string): string {
   if (!path.startsWith('/')) return path;
   const tokens = path.slice(1).split('/');
   if (tokens.some((token) => /~(?![01])/u.test(token))) return path;
-  const segments = tokens.map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'));
+  const segments = tokens.map((token) =>
+    token.replaceAll('~1', '/').replaceAll('~0', '~')
+  );
   if (!segments.some(hasUrlCredentials)) return path;
   return segments
-    .map((segment) => `/${maskUrl(segment).replaceAll('~', '~0').replaceAll('/', '~1')}`)
+    .map(
+      (segment) =>
+        `/${maskUrl(segment).replaceAll('~', '~0').replaceAll('/', '~1')}`
+    )
     .join('');
 }
 
 /** Each value a promotion withheld, a line each: its path, a URL's credentials masked, and why. */
 function withheldLines(plan: ImportPlan): string[] {
-  return (plan.withheld ?? []).map((entry) => `${maskedPath(entry.path)}  (${entry.reason})`);
+  return (plan.withheld ?? []).map(
+    (entry) => `${maskedPath(entry.path)}  (${entry.reason})`
+  );
 }
 
 /** What applying the plan needs, in a line. */
 function needsLine(plan: ImportPlan): string {
-  if (plan.changes.length === 0) return 'Needs: nothing; applying it changes nothing.';
-  const approval = plan.approvalRequired ? ', with an approval' : ', with no approval';
+  if (plan.changes.length === 0)
+    return 'Needs: nothing; applying it changes nothing.';
+  const approval = plan.approvalRequired
+    ? ', with an approval'
+    : ', with no approval';
   return `Needs: ${plan.class}${approval}; scopes ${plan.scopes.join(', ')}; permissions ${plan.permissions.join(', ')}`;
 }
 
@@ -195,7 +217,9 @@ function countsLine(plan: ImportPlan): string {
 }
 
 /** The sections the plan changes, in its order, each with its changes. */
-function sectionsOf(plan: ImportPlan): [section: string, changes: ImportChange[]][] {
+function sectionsOf(
+  plan: ImportPlan
+): [section: string, changes: ImportChange[]][] {
   const sections = [...new Set(plan.changes.map((change) => change.section))];
   return sections.map((section) => [
     section,
@@ -209,7 +233,8 @@ export function renderPlan(plan: ImportPlan): string {
   const source = sourceLine(plan);
   if (source !== undefined) lines.push(source);
   lines.push(baseLine(plan), `Digest: ${plan.digest}`, needsLine(plan));
-  if (plan.effects.length > 0) lines.push(`Effects: ${plan.effects.join(', ')}`);
+  if (plan.effects.length > 0)
+    lines.push(`Effects: ${plan.effects.join(', ')}`);
   if (plan.changes.length === 0) {
     lines.push('', 'No change: the file matches the realm.');
   } else {
@@ -218,17 +243,24 @@ export function renderPlan(plan: ImportPlan): string {
       lines.push('', `${section} (${changes.length})`);
       for (const change of changes) {
         lines.push(changeHeadLine(change));
-        for (const member of changeMemberLines(change)) lines.push(`      ${member}`);
+        for (const member of changeMemberLines(change))
+          lines.push(`      ${member}`);
       }
     }
   }
   const withheld = withheldLines(plan);
   if (withheld.length > 0) {
-    lines.push('', `Withheld: environment-bound values not promoted (${withheld.length})`);
+    lines.push(
+      '',
+      `Withheld: environment-bound values not promoted (${withheld.length})`
+    );
     for (const line of withheld) lines.push(`  ${line}`);
   }
   if (plan.secretsToSet.length > 0) {
-    lines.push('', `Secrets to set on the realm itself: ${plan.secretsToSet.join(', ')}`);
+    lines.push(
+      '',
+      `Secrets to set on the realm itself: ${plan.secretsToSet.join(', ')}`
+    );
   }
   for (const warning of plan.warnings) lines.push('', `Warning: ${warning}`);
   return `${lines.map(printable).join('\n')}\n`;

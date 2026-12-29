@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 
-import { STEP_URNS, type StepName, type StepParams } from '@qauth-labs/server-step-grammar';
+import {
+  STEP_URNS,
+  type StepName,
+  type StepParams,
+} from '@qauth-labs/server-step-grammar';
 import { loadVectors } from '@qauth-labs/shared-test-vectors';
 import { describe, expect, it } from 'vitest';
 
@@ -79,8 +83,12 @@ function answer(step: StepName, fields: Record<string, unknown>): RoundAnswer {
   return { step: STEP_URNS[step], fields };
 }
 const passwordAnswer = (password: string, loginHint?: string) =>
-  answer('password', { password, ...(loginHint === undefined ? {} : { login_hint: loginHint }) });
-const tokenAnswer = (token: string) => answer('captcha', { captcha_token: token });
+  answer('password', {
+    password,
+    ...(loginHint === undefined ? {} : { login_hint: loginHint }),
+  });
+const tokenAnswer = (token: string) =>
+  answer('captcha', { captcha_token: token });
 
 /** The nonce that solves `params`, found by trying each in turn. */
 function solve(params: StepParams<'captcha'>): string {
@@ -110,7 +118,10 @@ function easyProofOfWork(): BotChallengeProvider & { puzzles: number } {
   });
   const provider = {
     puzzles: 0,
-    async params(round: { readonly realmId: string; readonly clientId: string }) {
+    async params(round: {
+      readonly realmId: string;
+      readonly clientId: string;
+    }) {
       provider.puzzles += 1;
       return inner.params(round);
     },
@@ -128,12 +139,15 @@ function offered(result: RoundResult): StepParams<'captcha'> {
 }
 
 function kept(result: RoundResult): SignInTransaction {
-  if (result.transaction === null) throw new Error(`${result.kind} kept no transaction`);
+  if (result.transaction === null)
+    throw new Error(`${result.kind} kept no transaction`);
   return result.transaction;
 }
 
 function build(options: Partial<SignInEngineDependencies> = {}) {
-  const directory = new FakeDirectory(new Map([[IDENTIFIER, passwordAccount(USER, PASSWORD)]]));
+  const directory = new FakeDirectory(
+    new Map([[IDENTIFIER, passwordAccount(USER, PASSWORD)]])
+  );
   const passwords = new FakePasswords();
   const clock = manualClock();
   const provider = easyProofOfWork();
@@ -167,7 +181,10 @@ function context(
 function limits(perClient = false) {
   let now = T0;
   const store = createMemoryRoundLimits(() => now);
-  const limiter = createRoundLimiter(store, { ipDigest: fakeIdentifierDigest, perClient });
+  const limiter = createRoundLimiter(store, {
+    ipDigest: fakeIdentifierDigest,
+    perClient,
+  });
   /**
    * `count` failed credential rounds from `ip`, as wrong passwords would
    * leave them, each past the delay the one before started.
@@ -197,9 +214,15 @@ describe('the proof of work', () => {
   });
 
   it('takes a decimal nonce whose SHA-256 over challenge:nonce starts with enough zero bits', () => {
-    const params = { provider: 'pow', challenge: 'a'.repeat(43), difficulty: EASY } as const;
+    const params = {
+      provider: 'pow',
+      challenge: 'a'.repeat(43),
+      difficulty: EASY,
+    } as const;
     const nonce = solve(params);
-    const digest = createHash('sha256').update(proofOfWorkInput(params.challenge, nonce)).digest();
+    const digest = createHash('sha256')
+      .update(proofOfWorkInput(params.challenge, nonce))
+      .digest();
     expect(leadingZeroBits(digest)).toBeGreaterThanOrEqual(EASY);
     expect(solvesProofOfWork(params, nonce)).toBe(true);
     expect(solvesProofOfWork(params, miss(params))).toBe(false);
@@ -208,14 +231,32 @@ describe('the proof of work', () => {
   });
 
   it('refuses a token that is not a plain decimal nonce, and hosted params', () => {
-    const params = { provider: 'pow', challenge: 'a'.repeat(43), difficulty: 1 } as const;
-    for (const token of ['', '01', '-1', '+1', '1e3', ' 1', '1 ', '0x1', '1'.repeat(17), '٣']) {
+    const params = {
+      provider: 'pow',
+      challenge: 'a'.repeat(43),
+      difficulty: 1,
+    } as const;
+    for (const token of [
+      '',
+      '01',
+      '-1',
+      '+1',
+      '1e3',
+      ' 1',
+      '1 ',
+      '0x1',
+      '1'.repeat(17),
+      '٣',
+    ]) {
       expect(solvesProofOfWork(params, token)).toBe(false);
     }
     const nonce = solve(params);
-    expect(solvesProofOfWork({ provider: 'turnstile', site_key: '0x4AAAA' } as never, nonce)).toBe(
-      false
-    );
+    expect(
+      solvesProofOfWork(
+        { provider: 'turnstile', site_key: '0x4AAAA' } as never,
+        nonce
+      )
+    ).toBe(false);
   });
 
   it('issues a fresh 256-bit puzzle at the realm’s difficulty, and checks its solution', async () => {
@@ -226,23 +267,39 @@ describe('the proof of work', () => {
     const first = await provider.params({ realmId: REALM, clientId: CLIENT });
     const second = await provider.params({ realmId: REALM, clientId: CLIENT });
     expect(first).toMatchObject({ provider: 'pow', difficulty: EASY });
-    expect(first.provider === 'pow' && first.challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(first.provider === 'pow' && first.challenge).toMatch(
+      /^[A-Za-z0-9_-]{43}$/
+    );
     expect(second).not.toEqual(first);
     expect(realms).toEqual([REALM, REALM]);
-    expect(await provider.verify({ realmId: REALM, params: first, token: solve(first) })).toBe(
-      true
-    );
-    expect(await provider.verify({ realmId: REALM, params: first, token: miss(first) })).toBe(
-      false
-    );
+    expect(
+      await provider.verify({
+        realmId: REALM,
+        params: first,
+        token: solve(first),
+      })
+    ).toBe(true);
+    expect(
+      await provider.verify({
+        realmId: REALM,
+        params: first,
+        token: miss(first),
+      })
+    ).toBe(false);
   });
 
   it('refuses a difficulty outside 1 to 32, and params outside the step’s schema', async () => {
     for (const difficulty of [0, 33, 1.5, Number.NaN]) {
-      const provider = createProofOfWorkProvider({ difficulty: () => difficulty });
-      await expect(provider.params({ realmId: REALM, clientId: CLIENT })).rejects.toThrow();
+      const provider = createProofOfWorkProvider({
+        difficulty: () => difficulty,
+      });
+      await expect(
+        provider.params({ realmId: REALM, clientId: CLIENT })
+      ).rejects.toThrow();
     }
-    expect(isProofOfWorkDifficulty(PROOF_OF_WORK_DEFAULT_DIFFICULTY)).toBe(true);
+    expect(isProofOfWorkDifficulty(PROOF_OF_WORK_DEFAULT_DIFFICULTY)).toBe(
+      true
+    );
     expect(() =>
       checkedChallengeParams({
         provider: 'pow',
@@ -269,9 +326,10 @@ interface ProofOfWorkVectorExpected {
 }
 
 // The id as a literal: shared-test-vectors' tree test finds a file's loader by it.
-const proofOfWorkVectors = loadVectors<ProofOfWorkVectorInput, ProofOfWorkVectorExpected>(
-  'interaction/proof-of-work'
-);
+const proofOfWorkVectors = loadVectors<
+  ProofOfWorkVectorInput,
+  ProofOfWorkVectorExpected
+>('interaction/proof-of-work');
 
 /**
  * The rule the Interaction API contract states for the `captcha` step's `pow`
@@ -280,27 +338,26 @@ const proofOfWorkVectors = loadVectors<ProofOfWorkVectorInput, ProofOfWorkVector
  * through the contract, not through each other.
  */
 describe('the proof of work on the shared vectors', () => {
-  it.each(proofOfWorkVectors.cases.map((vector) => [vector.id, vector] as const))(
-    '%s',
-    (_id, { input, expected }) => {
-      const params = {
-        provider: 'pow',
-        challenge: input.challenge,
-        difficulty: input.difficulty,
-      } as const;
-      const digest = createHash('sha256')
-        .update(proofOfWorkInput(input.challenge, input.captcha_token))
-        .digest();
-      const accepted = solvesProofOfWork(params, input.captcha_token);
-      // The whole expected object, rebuilt from the code under test.
-      expect({
-        digest: digest.toString('base64url'),
-        leading_zero_bits: leadingZeroBits(digest),
-        accepted,
-        smallest_solution: accepted && solve(params) === input.captcha_token,
-      }).toEqual(expected);
-    }
-  );
+  it.each(
+    proofOfWorkVectors.cases.map((vector) => [vector.id, vector] as const)
+  )('%s', (_id, { input, expected }) => {
+    const params = {
+      provider: 'pow',
+      challenge: input.challenge,
+      difficulty: input.difficulty,
+    } as const;
+    const digest = createHash('sha256')
+      .update(proofOfWorkInput(input.challenge, input.captcha_token))
+      .digest();
+    const accepted = solvesProofOfWork(params, input.captcha_token);
+    // The whole expected object, rebuilt from the code under test.
+    expect({
+      digest: digest.toString('base64url'),
+      leading_zero_bits: leadingZeroBits(digest),
+      accepted,
+      smallest_solution: accepted && solve(params) === input.captcha_token,
+    }).toEqual(expected);
+  });
 });
 
 describe('rule 5: when the challenge is due', () => {
@@ -310,7 +367,10 @@ describe('rule 5: when the challenge is due', () => {
     const ctx = context({ loginHint: IDENTIFIER, endUserIp: IP });
     await limiter.fail(ROUND_LIMIT_POLICY.endUserIp.softFailures - 1);
     const before = await built.engine.advance(null, null, ctx);
-    expect(before).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    expect(before).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
     await limiter.fail(1);
     const after = await built.engine.advance(null, null, ctx);
     expect(offered(after)).toMatchObject({ provider: 'pow', difficulty: EASY });
@@ -321,7 +381,9 @@ describe('rule 5: when the challenge is due', () => {
       null,
       context({ loginHint: IDENTIFIER, endUserIp: '198.51.100.1' })
     );
-    expect(elsewhere).toMatchObject({ offer: { current: { step: 'password' } } });
+    expect(elsewhere).toMatchObject({
+      offer: { current: { step: 'password' } },
+    });
   });
 
   it('offers it once the identifier’s ladder is past its free failures, whichever way it is named', async () => {
@@ -329,29 +391,57 @@ describe('rule 5: when the challenge is due', () => {
     const ladder = createMemoryLadder(() => clock.now());
     const built = build({ hooks: { ladder }, clock });
     for (let i = 0; i < PASSWORD_LADDER_POLICY.freeFailures; i += 1) {
-      const wrong = await built.engine.advance(null, passwordAnswer(WRONG, IDENTIFIER), context());
+      const wrong = await built.engine.advance(
+        null,
+        passwordAnswer(WRONG, IDENTIFIER),
+        context()
+      );
       expect(wrong).toMatchObject({ kind: 'step' });
       clock.advance(60 * 60_000);
     }
     // A login_hint, or the password answer's own: the password is not checked.
     const verifications = built.passwords.verifications;
     expect(
-      offered(await built.engine.advance(null, null, context({ loginHint: IDENTIFIER })))
+      offered(
+        await built.engine.advance(
+          null,
+          null,
+          context({ loginHint: IDENTIFIER })
+        )
+      )
     ).toMatchObject({ provider: 'pow' });
     expect(
-      offered(await built.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), context()))
+      offered(
+        await built.engine.advance(
+          null,
+          passwordAnswer(PASSWORD, IDENTIFIER),
+          context()
+        )
+      )
     ).toMatchObject({ provider: 'pow' });
     expect(built.passwords.verifications).toBe(verifications);
     // Another identifier is not asked.
     expect(
-      await built.engine.advance(null, null, context({ loginHint: 'bob@example.com' }))
+      await built.engine.advance(
+        null,
+        null,
+        context({ loginHint: 'bob@example.com' })
+      )
     ).toMatchObject({ offer: { current: { step: 'password' } } });
   });
 
   it('offers it when the deployment’s own hook says it is due', async () => {
-    const built = build({ hooks: { botChallenge: async () => ({ kind: 'due' }) } });
+    const built = build({
+      hooks: { botChallenge: async () => ({ kind: 'due' }) },
+    });
     expect(
-      offered(await built.engine.advance(null, null, context({ loginHint: IDENTIFIER })))
+      offered(
+        await built.engine.advance(
+          null,
+          null,
+          context({ loginHint: IDENTIFIER })
+        )
+      )
     ).toMatchObject({ provider: 'pow' });
   });
 
@@ -377,16 +467,34 @@ describe('rule 5: the answer', () => {
     await limiter.fail(ROUND_LIMIT_POLICY.endUserIp.softFailures);
     const challenged = await built.engine.advance(null, null, ctx);
     const params = offered(challenged);
-    const passed = await built.engine.advance(kept(challenged), tokenAnswer(solve(params)), ctx);
-    expect(passed).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    const passed = await built.engine.advance(
+      kept(challenged),
+      tokenAnswer(solve(params)),
+      ctx
+    );
+    expect(passed).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
     expect(ctx.records.at(-2)).toEqual({ outcome: 'passed', step: 'captcha' });
     // The pass is spent by the next credential round; the delay of the limits still holds it.
     limiter.advance(ROUND_LIMIT_POLICY.endUserIp.delayMs);
-    const wrong = await built.engine.advance(kept(passed), passwordAnswer(WRONG), ctx);
-    expect(wrong).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    const wrong = await built.engine.advance(
+      kept(passed),
+      passwordAnswer(WRONG),
+      ctx
+    );
+    expect(wrong).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
     expect(built.passwords.verifications).toBe(1);
     // The threshold still holds: the next round asks again.
-    const again = await built.engine.advance(kept(wrong), passwordAnswer(PASSWORD), ctx);
+    const again = await built.engine.advance(
+      kept(wrong),
+      passwordAnswer(PASSWORD),
+      ctx
+    );
     expect(offered(again)).not.toEqual(params);
     expect(built.passwords.verifications).toBe(1);
     const repassed = await built.engine.advance(
@@ -395,13 +503,15 @@ describe('rule 5: the answer', () => {
       ctx
     );
     limiter.advance(ROUND_LIMIT_POLICY.endUserIp.delayMs);
-    expect(await built.engine.advance(kept(repassed), passwordAnswer(PASSWORD), ctx)).toMatchObject(
-      { kind: 'complete' }
-    );
+    expect(
+      await built.engine.advance(kept(repassed), passwordAnswer(PASSWORD), ctx)
+    ).toMatchObject({ kind: 'complete' });
   });
 
   it('keeps one puzzle until it is answered, and never takes a solution twice', async () => {
-    const built = build({ hooks: { botChallenge: async () => ({ kind: 'due' }) } });
+    const built = build({
+      hooks: { botChallenge: async () => ({ kind: 'due' }) },
+    });
     const ctx = context({ loginHint: IDENTIFIER });
     const first = await built.engine.advance(null, null, ctx);
     const params = offered(first);
@@ -410,7 +520,11 @@ describe('rule 5: the answer', () => {
     expect(offered(second)).toEqual(params);
     expect(built.provider.puzzles).toBe(1);
     const nonce = solve(params);
-    const passed = await built.engine.advance(kept(second), tokenAnswer(nonce), ctx);
+    const passed = await built.engine.advance(
+      kept(second),
+      tokenAnswer(nonce),
+      ctx
+    );
     expect(passed).toMatchObject({ offer: { current: { step: 'password' } } });
     // The puzzle is gone from the transaction once answered.
     expect(kept(passed).captcha).toBeUndefined();
@@ -419,14 +533,22 @@ describe('rule 5: the answer', () => {
     const pending = await built.engine.advance(kept(passed), null, ctx);
     expect(pending).toMatchObject({ offer: { current: { step: 'password' } } });
     // A credential round spends it; the same solution then answers nothing.
-    const spent = await built.engine.advance(kept(pending), passwordAnswer(WRONG), ctx);
+    const spent = await built.engine.advance(
+      kept(pending),
+      passwordAnswer(WRONG),
+      ctx
+    );
     const asked = await built.engine.advance(kept(spent), null, ctx);
     const next = offered(asked);
     expect(next).not.toEqual(params);
     // The fixed puzzles make this hold on every run: the old solution does
     // not solve the puzzle now held, so the replay is checked against it.
     expect(solvesProofOfWork(next, nonce)).toBe(false);
-    const replayed = await built.engine.advance(kept(asked), tokenAnswer(nonce), ctx);
+    const replayed = await built.engine.advance(
+      kept(asked),
+      tokenAnswer(nonce),
+      ctx
+    );
     expect(replayed).toMatchObject({
       offer: { current: { step: 'captcha', error: 'captcha_failed' } },
     });
@@ -462,7 +584,11 @@ describe('rule 5: the answer', () => {
     await limiter.fail(ROUND_LIMIT_POLICY.endUserIp.softFailures);
     let result = await built.engine.advance(null, null, ctx);
     const first = offered(result);
-    result = await built.engine.advance(kept(result), tokenAnswer(miss(first)), ctx);
+    result = await built.engine.advance(
+      kept(result),
+      tokenAnswer(miss(first)),
+      ctx
+    );
     expect(result).toMatchObject({
       kind: 'step',
       offer: { current: { step: 'captcha', error: 'captcha_failed' } },
@@ -483,8 +609,14 @@ describe('rule 5: the answer', () => {
       i += 1
     ) {
       limiter.advance(ROUND_LIMIT_POLICY.endUserIp.delayMs);
-      result = await built.engine.advance(kept(result), tokenAnswer(miss(offered(result))), ctx);
-      expect(result).toMatchObject({ offer: { current: { error: 'captcha_failed' } } });
+      result = await built.engine.advance(
+        kept(result),
+        tokenAnswer(miss(offered(result))),
+        ctx
+      );
+      expect(result).toMatchObject({
+        offer: { current: { error: 'captcha_failed' } },
+      });
     }
     expect(await built.engine.advance(kept(result), null, ctx)).toMatchObject({
       kind: 'refused',
@@ -505,7 +637,11 @@ describe('rule 5: the answer', () => {
     });
     const ctx = context({ loginHint: IDENTIFIER });
     const first = await built.engine.advance(null, null, ctx);
-    const result = await built.engine.advance(kept(first), tokenAnswer('1'.repeat(4097)), ctx);
+    const result = await built.engine.advance(
+      kept(first),
+      tokenAnswer('1'.repeat(4097)),
+      ctx
+    );
     expect(result).toMatchObject({ kind: 'refused', reason: 'invalid_answer' });
     expect(checked).toBe(0);
   });
@@ -529,7 +665,11 @@ describe('rule 5: the answer', () => {
       });
       const ctx = context({ loginHint: IDENTIFIER });
       const first = await built.engine.advance(null, null, ctx);
-      const result = await built.engine.advance(kept(first), tokenAnswer(TOKEN_MARK), ctx);
+      const result = await built.engine.advance(
+        kept(first),
+        tokenAnswer(TOKEN_MARK),
+        ctx
+      );
       expect(JSON.stringify(ctx.records)).not.toContain(TOKEN_MARK);
       expect(JSON.stringify(result)).not.toContain(TOKEN_MARK);
     }
@@ -545,43 +685,64 @@ describe('rule 5: a challenge raised before the round names an address (#1147)',
     const ladder = createMemoryLadder(() => clock.now());
     const built = build({ hooks: { ladder }, clock });
     for (let i = 0; i < PASSWORD_LADDER_POLICY.freeFailures; i += 1) {
-      await built.engine.advance(null, passwordAnswer(WRONG, IDENTIFIER), context());
+      await built.engine.advance(
+        null,
+        passwordAnswer(WRONG, IDENTIFIER),
+        context()
+      );
       clock.advance(60 * 60_000);
     }
     return built;
   }
 
   it.each([
-    ['an identifier answer', () => answer('identifier', { login_hint: IDENTIFIER })],
-    ['a password answer that names its account', () => passwordAnswer(PASSWORD, IDENTIFIER)],
-  ])('checks the challenge %s raised, then reaches the password step', async (_label, first) => {
-    const built = await pastFreeFailures();
-    const verifications = built.passwords.verifications;
-    // No login_hint: the address comes only in the answer, which rule 5 drops.
-    const challenged = await built.engine.advance(null, first(), context());
-    const params = offered(challenged);
-    // The captcha's answer names no address; it is checked all the same.
-    const passed = await built.engine.advance(
-      kept(challenged),
-      tokenAnswer(solve(params)),
-      context()
-    );
-    expect(kept(passed).captchaPassed).toBe(true);
-    expect(kept(passed).captcha).toBeUndefined();
-    expect(passed).toMatchObject({ offer: { current: { step: 'identifier' } } });
-    // The address again: the pass holds, so the password step comes, not another challenge.
-    const identified = await built.engine.advance(
-      kept(passed),
-      answer('identifier', { login_hint: IDENTIFIER }),
-      context()
-    );
-    expect(identified).toMatchObject({ offer: { current: { step: 'password' } } });
-    expect(built.provider.puzzles).toBe(1);
-    expect(
-      await built.engine.advance(kept(identified), passwordAnswer(PASSWORD), context())
-    ).toMatchObject({ kind: 'complete' });
-    expect(built.passwords.verifications).toBe(verifications + 1);
-  });
+    [
+      'an identifier answer',
+      () => answer('identifier', { login_hint: IDENTIFIER }),
+    ],
+    [
+      'a password answer that names its account',
+      () => passwordAnswer(PASSWORD, IDENTIFIER),
+    ],
+  ])(
+    'checks the challenge %s raised, then reaches the password step',
+    async (_label, first) => {
+      const built = await pastFreeFailures();
+      const verifications = built.passwords.verifications;
+      // No login_hint: the address comes only in the answer, which rule 5 drops.
+      const challenged = await built.engine.advance(null, first(), context());
+      const params = offered(challenged);
+      // The captcha's answer names no address; it is checked all the same.
+      const passed = await built.engine.advance(
+        kept(challenged),
+        tokenAnswer(solve(params)),
+        context()
+      );
+      expect(kept(passed).captchaPassed).toBe(true);
+      expect(kept(passed).captcha).toBeUndefined();
+      expect(passed).toMatchObject({
+        offer: { current: { step: 'identifier' } },
+      });
+      // The address again: the pass holds, so the password step comes, not another challenge.
+      const identified = await built.engine.advance(
+        kept(passed),
+        answer('identifier', { login_hint: IDENTIFIER }),
+        context()
+      );
+      expect(identified).toMatchObject({
+        offer: { current: { step: 'password' } },
+      });
+      expect(built.provider.puzzles).toBe(1);
+      expect(
+        await built.engine.advance(
+          kept(identified),
+          passwordAnswer(PASSWORD),
+          context()
+        )
+      ).toMatchObject({ kind: 'complete' });
+      expect(built.passwords.verifications).toBe(verifications + 1);
+    }
+  );
 
   it('refuses a wrong answer to it with captcha_failed and a new puzzle', async () => {
     const built = await pastFreeFailures();
@@ -626,7 +787,10 @@ describe('rule 5: a challenge that cannot be answered', () => {
         },
         verify: async () => true,
       },
-      { params: async () => ({ provider: 'pow' }) as never, verify: async () => true },
+      {
+        params: async () => ({ provider: 'pow' }) as never,
+        verify: async () => true,
+      },
       {
         params: easyProofOfWork().params,
         verify: async () => {
@@ -658,9 +822,14 @@ describe('rule 5: a challenge that cannot be answered', () => {
     });
     await limiter.fail(ROUND_LIMIT_POLICY.endUserIp.softFailures);
     const first = await built.engine.advance(null, null, ctx);
-    expect(first).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    expect(first).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
     // The delay the last failure started: 429, the password unchecked.
-    expect(await built.engine.advance(kept(first), passwordAnswer(PASSWORD), ctx)).toMatchObject({
+    expect(
+      await built.engine.advance(kept(first), passwordAnswer(PASSWORD), ctx)
+    ).toMatchObject({
       kind: 'refused',
       reason: 'throttled',
     });
@@ -668,7 +837,8 @@ describe('rule 5: a challenge that cannot be answered', () => {
     // Past the hard limit: 429 on every round.
     limiter.advance(ROUND_LIMIT_POLICY.endUserIp.delayMs);
     await limiter.fail(
-      ROUND_LIMIT_POLICY.endUserIp.hardFailures - ROUND_LIMIT_POLICY.endUserIp.softFailures
+      ROUND_LIMIT_POLICY.endUserIp.hardFailures -
+        ROUND_LIMIT_POLICY.endUserIp.softFailures
     );
     expect(await built.engine.advance(null, null, ctx)).toMatchObject({
       kind: 'refused',
@@ -681,8 +851,12 @@ describe('rule 5: a challenge that cannot be answered', () => {
 describe('rule 5: at registration', () => {
   class ChallengingRegistrations extends FakeRegistrations {
     requires = true;
-    readonly asked: { readonly realmId: string; readonly clientId: string }[] = [];
-    async challengeRequired(input: { readonly realmId: string; readonly clientId: string }) {
+    readonly asked: { readonly realmId: string; readonly clientId: string }[] =
+      [];
+    async challengeRequired(input: {
+      readonly realmId: string;
+      readonly clientId: string;
+    }) {
       this.asked.push(input);
       return this.requires;
     }
@@ -698,7 +872,10 @@ describe('rule 5: at registration', () => {
       policy: new FakePolicy(),
       identifierDigest: fakeIdentifierDigest,
       requireVerifiedAccount: false,
-      emailCodes: { digest: fakeEmailCodeDigest, addresses: new FakeAddresses(directory) },
+      emailCodes: {
+        digest: fakeEmailCodeDigest,
+        addresses: new FakeAddresses(directory),
+      },
       passwordUpdates: new FakePasswordUpdates(directory),
       breachCheck: new FakeBreachList(new Set()),
       registrations,
@@ -718,15 +895,27 @@ describe('rule 5: at registration', () => {
     const ctx = built.ctx();
     const first = await built.engine.advance(null, null, ctx);
     const params = offered(first);
-    expect(built.registrations.asked).toEqual([{ realmId: REALM, clientId: CLIENT }]);
-    const passed = await built.engine.advance(kept(first), tokenAnswer(solve(params)), ctx);
-    expect(passed).toMatchObject({ kind: 'step', offer: { current: { step: 'identifier' } } });
+    expect(built.registrations.asked).toEqual([
+      { realmId: REALM, clientId: CLIENT },
+    ]);
+    const passed = await built.engine.advance(
+      kept(first),
+      tokenAnswer(solve(params)),
+      ctx
+    );
+    expect(passed).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'identifier' } },
+    });
     const code = await built.engine.advance(
       kept(passed),
       answer('identifier', { login_hint: IDENTIFIER }),
       ctx
     );
-    expect(code).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
+    expect(code).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'email_code' } },
+    });
     expect(built.sender.sent).toHaveLength(1);
     expect(built.provider.puzzles).toBe(1);
   });
@@ -735,7 +924,10 @@ describe('rule 5: at registration', () => {
     const built = buildRegistration();
     built.registrations.requires = false;
     const first = await built.engine.advance(null, null, built.ctx());
-    expect(first).toMatchObject({ kind: 'step', offer: { current: { step: 'identifier' } } });
+    expect(first).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'identifier' } },
+    });
     expect(built.provider.puzzles).toBe(0);
   });
 
@@ -759,7 +951,9 @@ describe('rule 5: at registration', () => {
     unreadable.registrations.challengeRequired = async () => {
       throw new Error('database down');
     };
-    expect(await unreadable.engine.advance(null, null, unreadable.ctx())).toMatchObject({
+    expect(
+      await unreadable.engine.advance(null, null, unreadable.ctx())
+    ).toMatchObject({
       kind: 'refused',
       reason: 'unavailable',
     });

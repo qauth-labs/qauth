@@ -19,7 +19,8 @@ import { NativeCheckbox, NativeSelect } from './administration';
 /** A role's name, as the admin API takes it: a letter or digit, then letters, digits, `.`, `_`, `:` or `-`. */
 const ROLE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 /** A group's name: such words, joined by single spaces. */
-const GROUP_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$/;
+const GROUP_NAME_PATTERN =
+  /^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$/;
 /** An attribute's name: a letter, then up to 63 letters, digits, `.`, `_`, `:` or `-`. */
 const ATTRIBUTE_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9._:-]{0,63}$/;
 /** The longest role or group name. */
@@ -37,10 +38,12 @@ const CLIENT_ID_MAX_LENGTH = 255;
 const UNSHOWABLE = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/;
 
 /** The page of one role. */
-export const rolePath = (roleId: string) => `/roles/${encodeURIComponent(roleId)}`;
+export const rolePath = (roleId: string) =>
+  `/roles/${encodeURIComponent(roleId)}`;
 
 /** The page of one group. */
-export const groupPath = (groupId: string) => `/groups/${encodeURIComponent(groupId)}`;
+export const groupPath = (groupId: string) =>
+  `/groups/${encodeURIComponent(groupId)}`;
 
 /** A role as a screen names it among others: its name, and its client for a client role. */
 export function useRoleLabel(): (
@@ -50,7 +53,10 @@ export function useRoleLabel(): (
   return (role) =>
     role.client_id === null
       ? role.name
-      : t('admin.realm-roles.client-role-label', { role: role.name, client: role.client_id });
+      : t('admin.realm-roles.client-role-label', {
+          role: role.name,
+          client: role.client_id,
+        });
 }
 
 /** What kind of role it is: a realm role, or a client role of its client. */
@@ -130,15 +136,21 @@ export function RoleForm({
       name: name.trim(),
       description: description.trim(),
       // A new realm role names no client, even after a client role's draft came back to the form.
-      clientId: creating ? (kind === 'client' ? clientId.trim() : '') : initial.clientId,
+      clientId: creating
+        ? kind === 'client'
+          ? clientId.trim()
+          : ''
+        : initial.clientId,
     };
     const found = {
       name:
-        ROLE_NAME_PATTERN.test(typed.name) && typed.name.length <= NAME_MAX_LENGTH
+        ROLE_NAME_PATTERN.test(typed.name) &&
+        typed.name.length <= NAME_MAX_LENGTH
           ? undefined
           : t('admin.realm-roles.name-invalid'),
       description:
-        typed.description.length <= DESCRIPTION_MAX_LENGTH && showable(typed.description)
+        typed.description.length <= DESCRIPTION_MAX_LENGTH &&
+        showable(typed.description)
           ? undefined
           : t('admin.realm-roles.description-invalid'),
       clientId:
@@ -188,10 +200,15 @@ export function RoleForm({
           <NativeSelect
             label={t('admin.realm-roles.field.kind')}
             value={kind}
-            onChange={(value) => setKind(value === 'client' ? 'client' : 'realm')}
+            onChange={(value) =>
+              setKind(value === 'client' ? 'client' : 'realm')
+            }
             options={[
               { value: 'realm', label: t('admin.realm-roles.kind.realm') },
-              { value: 'client', label: t('admin.realm-roles.kind.client-option') },
+              {
+                value: 'client',
+                label: t('admin.realm-roles.kind.client-option'),
+              },
             ]}
             description={t('admin.realm-roles.kind-help')}
           />
@@ -287,12 +304,18 @@ export interface GroupDraft {
   readonly name: string;
   readonly description: string;
   readonly isDefault: boolean;
-  readonly attributes: readonly { readonly name: string; readonly value: string }[];
+  readonly attributes: readonly {
+    readonly name: string;
+    readonly value: string;
+  }[];
 }
 
 /** A group's settings as its form starts from them. */
-export function groupDraftOf(group: AdminSchemas.AdminGroup | null): GroupDraft {
-  if (group === null) return { name: '', description: '', isDefault: false, attributes: [] };
+export function groupDraftOf(
+  group: AdminSchemas.AdminGroup | null
+): GroupDraft {
+  if (group === null)
+    return { name: '', description: '', isDefault: false, attributes: [] };
   return {
     name: group.name,
     description: group.description ?? '',
@@ -335,8 +358,13 @@ export function GroupForm({
   }>({});
   // The last Review changed nothing: the form says so, until the next one.
   const [unchanged, setUnchanged] = useState(false);
-  const setRow = (index: number, row: { readonly name: string; readonly value: string }) =>
-    setRows((current) => current.map((entry, at) => (at === index ? row : entry)));
+  const setRow = (
+    index: number,
+    row: { readonly name: string; readonly value: string }
+  ) =>
+    setRows((current) =>
+      current.map((entry, at) => (at === index ? row : entry))
+    );
   const submit = (event: { preventDefault(): void }) => {
     event.preventDefault();
     if (locked) return;
@@ -350,11 +378,13 @@ export function GroupForm({
     const names = new Set(attributes.map((row) => row.name));
     const found = {
       name:
-        GROUP_NAME_PATTERN.test(typedName) && typedName.length <= NAME_MAX_LENGTH
+        GROUP_NAME_PATTERN.test(typedName) &&
+        typedName.length <= NAME_MAX_LENGTH
           ? undefined
           : t('admin.groups.name-invalid'),
       description:
-        typedDescription.length <= DESCRIPTION_MAX_LENGTH && showable(typedDescription)
+        typedDescription.length <= DESCRIPTION_MAX_LENGTH &&
+        showable(typedDescription)
           ? undefined
           : t('admin.realm-roles.description-invalid'),
       attributes:
@@ -372,7 +402,12 @@ export function GroupForm({
     setErrors(found);
     if (Object.values(found).some((error) => error !== undefined)) return;
     setUnchanged(
-      !onReview({ name: typedName, description: typedDescription, isDefault, attributes })
+      !onReview({
+        name: typedName,
+        description: typedDescription,
+        isDefault,
+        attributes,
+      })
     );
   };
   return (
@@ -409,20 +444,32 @@ export function GroupForm({
       >
         {t('admin.groups.field.default')}
       </NativeCheckbox>
-      <fieldset className="flex flex-col gap-3" aria-describedby={`${id}-attributes-help`}>
+      <fieldset
+        className="flex flex-col gap-3"
+        aria-describedby={`${id}-attributes-help`}
+      >
         <legend className="text-foreground mb-1 font-semibold">
           {t('admin.groups.field.attributes')}
         </legend>
-        <p id={`${id}-attributes-help`} className="text-muted-foreground text-sm">
+        <p
+          id={`${id}-attributes-help`}
+          className="text-muted-foreground text-sm"
+        >
           {errors.attributes === undefined ? (
             t('admin.groups.attributes-help', { count: ATTRIBUTES_MAX })
           ) : (
             <span className="text-destructive">{errors.attributes}</span>
           )}
         </p>
-        {rows.length === 0 ? <Text>{t('admin.groups.attributes.none')}</Text> : null}
+        {rows.length === 0 ? (
+          <Text>{t('admin.groups.attributes.none')}</Text>
+        ) : null}
         {rows.map((row, index) => (
-          <div key={index} className="flex flex-wrap items-end gap-2" data-attribute-row={index}>
+          <div
+            key={index}
+            className="flex flex-wrap items-end gap-2"
+            data-attribute-row={index}
+          >
             <div className="flex min-w-0 flex-col gap-1.5">
               <Label htmlFor={`${id}-attribute-${index}-name`}>
                 {t('admin.groups.attribute.name', { count: index + 1 })}
@@ -433,7 +480,9 @@ export function GroupForm({
                 maxLength={64}
                 autoComplete="off"
                 spellCheck={false}
-                onChange={(event) => setRow(index, { ...row, name: event.target.value })}
+                onChange={(event) =>
+                  setRow(index, { ...row, name: event.target.value })
+                }
                 className="max-w-56 font-mono"
               />
             </div>
@@ -447,15 +496,21 @@ export function GroupForm({
                 maxLength={ATTRIBUTE_VALUE_MAX_LENGTH}
                 autoComplete="off"
                 spellCheck={false}
-                onChange={(event) => setRow(index, { ...row, value: event.target.value })}
+                onChange={(event) =>
+                  setRow(index, { ...row, value: event.target.value })
+                }
                 className="max-w-72"
               />
             </div>
             <Button
               type="button"
               variant="outline"
-              onClick={() => setRows((current) => current.filter((_, at) => at !== index))}
-              aria-label={t('admin.groups.attribute.remove-label', { count: index + 1 })}
+              onClick={() =>
+                setRows((current) => current.filter((_, at) => at !== index))
+              }
+              aria-label={t('admin.groups.attribute.remove-label', {
+                count: index + 1,
+              })}
             >
               {t('admin.groups.attribute.remove')}
             </Button>
@@ -466,7 +521,9 @@ export function GroupForm({
             type="button"
             variant="outline"
             disabled={rows.length >= ATTRIBUTES_MAX}
-            onClick={() => setRows((current) => [...current, { name: '', value: '' }])}
+            onClick={() =>
+              setRows((current) => [...current, { name: '', value: '' }])
+            }
           >
             {t('admin.groups.attribute.add')}
           </Button>
@@ -493,7 +550,9 @@ export function GroupForm({
 
 /** A group's attributes as one object, as the admin API takes them. */
 export function attributesOf(draft: GroupDraft): Record<string, string> {
-  return Object.fromEntries(draft.attributes.map((row) => [row.name, row.value]));
+  return Object.fromEntries(
+    draft.attributes.map((row) => [row.name, row.value])
+  );
 }
 
 /**
@@ -520,8 +579,12 @@ export function useGroupFields(): (
     }
     const descriptionBefore =
       before === null || before.description === '' ? null : before.description;
-    const descriptionAfter = after.description === '' ? null : after.description;
-    if (descriptionBefore !== descriptionAfter && !(before === null && descriptionAfter === null)) {
+    const descriptionAfter =
+      after.description === '' ? null : after.description;
+    if (
+      descriptionBefore !== descriptionAfter &&
+      !(before === null && descriptionAfter === null)
+    ) {
       fields.push({
         path: 'description',
         label: t('admin.groups.field.description'),
@@ -530,7 +593,10 @@ export function useGroupFields(): (
         direction: 'neutral',
       });
     }
-    if ((before?.isDefault ?? false) !== after.isDefault || (before === null && after.isDefault)) {
+    if (
+      (before?.isDefault ?? false) !== after.isDefault ||
+      (before === null && after.isDefault)
+    ) {
       fields.push({
         path: 'default',
         label: t('admin.groups.field.default'),
@@ -539,7 +605,9 @@ export function useGroupFields(): (
         direction: after.isDefault ? 'loosening' : 'tightening',
       });
     }
-    const was = new Map((before?.attributes ?? []).map((row) => [row.name, row.value]));
+    const was = new Map(
+      (before?.attributes ?? []).map((row) => [row.name, row.value])
+    );
     const now = new Map(after.attributes.map((row) => [row.name, row.value]));
     const names = [...new Set([...was.keys(), ...now.keys()])].sort();
     for (const name of names) {
@@ -569,7 +637,10 @@ export function PickForm({
 }: {
   readonly label: string;
   readonly help?: string;
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
   readonly locked: boolean;
   readonly onReview: (value: string) => void;
 }) {

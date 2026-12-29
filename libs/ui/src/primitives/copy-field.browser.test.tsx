@@ -9,18 +9,22 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const copyButton = (label: string) => page.getByRole('button', { name: `Copy ${label}` });
+const copyButton = (label: string) =>
+  page.getByRole('button', { name: `Copy ${label}` });
 const status = page.getByRole('status');
 const value = page.getByTestId('copy-field-value');
 
-const spyOnClipboard = () => vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+const spyOnClipboard = () =>
+  vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
 
 describe('CopyField', () => {
   it('is a group named by its label, holding the value and a copy button', async () => {
     await render(<CopyField label="Client ID" value="client-123" />);
     const group = page.getByRole('group', { name: 'Client ID' });
     await expect.element(group).toBeVisible();
-    expect(group.element().querySelector('code')?.textContent).toBe('client-123');
+    expect(group.element().querySelector('code')?.textContent).toBe(
+      'client-123'
+    );
     await expect.element(copyButton('Client ID')).toBeVisible();
   });
 
@@ -33,7 +37,10 @@ describe('CopyField', () => {
     await expect.element(status).toHaveTextContent('Client ID copied');
     expect(writeText).toHaveBeenCalledWith('client-123');
     // The name follows the visible text (WCAG 2.5.3, Label in Name).
-    const copied = page.getByRole('button', { name: 'Copied Client ID', exact: true });
+    const copied = page.getByRole('button', {
+      name: 'Copied Client ID',
+      exact: true,
+    });
     await expect.element(copied).toHaveTextContent('Copied');
   });
 
@@ -89,10 +96,13 @@ describe('CopyField', () => {
   });
 
   it('renders the label and value on the server', () => {
-    const html = renderToString(<CopyField label="Client ID" value="client-123" />);
+    const html = renderToString(
+      <CopyField label="Client ID" value="client-123" />
+    );
     expect(html).toContain('Client ID');
     expect(html).toContain('client-123');
-    const [, buttonId, labelId] = /aria-labelledby="([^\s"]+) ([^\s"]+)"/.exec(html) ?? [];
+    const [, buttonId, labelId] =
+      /aria-labelledby="([^\s"]+) ([^\s"]+)"/.exec(html) ?? [];
     expect(html).toContain(`id="${buttonId}"`);
     expect(html).toContain(`<span id="${labelId}"`);
   });

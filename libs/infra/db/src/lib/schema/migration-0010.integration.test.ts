@@ -102,7 +102,10 @@ describe('migration 0010 — email_verification_tokens.credential_id (seed-then-
       );
       return rows[0].id as string;
     }
-    async function seedCredential(userId: string, email: string): Promise<string> {
+    async function seedCredential(
+      userId: string,
+      email: string
+    ): Promise<string> {
       if (!pool) throw new Error('no pool');
       const { rows } = await pool.query(
         `INSERT INTO user_credentials (user_id, realm_id, provider_type, external_sub, credential_data)

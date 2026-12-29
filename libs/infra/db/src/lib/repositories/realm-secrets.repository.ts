@@ -1,11 +1,16 @@
 import { and, eq } from 'drizzle-orm';
 
-import type { RealmSecret, RealmSecretsRepository, RealmSecretValue } from '../../types';
+import type {
+  RealmSecret,
+  RealmSecretsRepository,
+  RealmSecretValue,
+} from '../../types';
 import type { DbClient } from '../db';
 import { realmSecrets } from '../schema/realm-secrets';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Refuse a realm id that is not a UUID before it reaches Postgres, where the
@@ -27,14 +32,22 @@ const columnsOf = (value: RealmSecretValue | null) => ({
  * table's CHECKs refuse anything but the signer's `data_at_rest` format, so a
  * caller that passed a plaintext by mistake fails here and stores nothing.
  */
-export function createRealmSecretsRepository(defaultDb: DbClient): RealmSecretsRepository {
+export function createRealmSecretsRepository(
+  defaultDb: DbClient
+): RealmSecretsRepository {
   return {
-    async find(realmId: string, name: string, tx?: DbClient): Promise<RealmSecret | undefined> {
+    async find(
+      realmId: string,
+      name: string,
+      tx?: DbClient
+    ): Promise<RealmSecret | undefined> {
       assertRealmId(realmId);
       const [row] = await (tx ?? defaultDb)
         .select()
         .from(realmSecrets)
-        .where(and(eq(realmSecrets.realmId, realmId), eq(realmSecrets.name, name)))
+        .where(
+          and(eq(realmSecrets.realmId, realmId), eq(realmSecrets.name, name))
+        )
         .limit(1);
       return row;
     },
@@ -66,7 +79,9 @@ export function createRealmSecretsRepository(defaultDb: DbClient): RealmSecretsR
       const inserted = await (tx ?? defaultDb)
         .insert(realmSecrets)
         .values({ realmId, name, ...columnsOf(value) })
-        .onConflictDoNothing({ target: [realmSecrets.realmId, realmSecrets.name] })
+        .onConflictDoNothing({
+          target: [realmSecrets.realmId, realmSecrets.name],
+        })
         .returning({ name: realmSecrets.name });
       return inserted.length > 0;
     },

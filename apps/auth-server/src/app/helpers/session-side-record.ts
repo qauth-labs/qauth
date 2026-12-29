@@ -43,7 +43,9 @@ export async function readSessionSideRecord(
   fastify: FastifyInstance,
   session: Pick<BrowserSession, 'realmId' | 'sid'>
 ): Promise<SessionSideRecord> {
-  const fields = await fastify.redis.hgetall(sideRecordKey(session.realmId, session.sid));
+  const fields = await fastify.redis.hgetall(
+    sideRecordKey(session.realmId, session.sid)
+  );
   const record: SessionSideRecord = {};
   for (const [field, value] of Object.entries(fields ?? {})) {
     if (field === FIELD.identifier) record.identifier = value;
@@ -62,7 +64,8 @@ export async function writeSessionSideRecord(
   update: SessionSideRecordUpdate
 ): Promise<void> {
   const fields: Record<string, string> = {};
-  if (update.identifier !== undefined) fields[FIELD.identifier] = update.identifier;
+  if (update.identifier !== undefined)
+    fields[FIELD.identifier] = update.identifier;
   if (Object.keys(fields).length === 0) return;
   const key = sideRecordKey(session.realmId, session.sid);
   const results = await fastify.redis

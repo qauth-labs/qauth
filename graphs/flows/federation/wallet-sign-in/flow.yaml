@@ -170,10 +170,16 @@ failures:
     from: walletRequestStore
     signer: [temporarily_unavailable]
     build: [server_error]
-  redeemingCode: { from: walletRequestStore, spent: [not_redeemable], server: [server_error] }
+  redeemingCode:
+    {
+      from: walletRequestStore,
+      spent: [not_redeemable],
+      server: [server_error],
+    }
   claiming: { from: walletRequestStore, taken: [already_claimed] }
   verifying: { from: walletVerifier, refused: [not_resolved] }
-  lookingUpAccount: { from: UserCredential.findByRealmProviderSub, server: [5xx] }
+  lookingUpAccount:
+    { from: UserCredential.findByRealmProviderSub, server: [5xx] }
   recordingRefusal: { from: eventStore, server: [server_error] }
   signingIn: { from: browserSessions, server: [server_error] }
   signingInOnReturn: { from: browserSessions, server: [server_error] }
@@ -194,7 +200,19 @@ main:
     furtherStep: none
     newSession: live
   events:
-    [PICK, OPEN_HERE, DONE, WALLET_RETURNS, DONE, DONE, DONE, DONE, DONE, TAB_GOES_ON, CONTINUE]
+    [
+      PICK,
+      OPEN_HERE,
+      DONE,
+      WALLET_RETURNS,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+      TAB_GOES_ON,
+      CONTINUE,
+    ]
 
 initial: idle
 states:

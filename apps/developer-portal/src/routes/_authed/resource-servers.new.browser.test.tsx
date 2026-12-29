@@ -9,18 +9,23 @@ vi.mock('../../server/actions/resource-servers', () => ({
 }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     useRouter: vi.fn(() => ({ navigate })),
-    Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+    Link: ({ children }: { children: React.ReactNode }) => (
+      <span>{children}</span>
+    ),
   };
 });
 
 import { createResourceServerFn } from '../../server/actions/resource-servers';
 import { Route } from './resource-servers.new';
 
-const PageComponent = Route.options.component as NonNullable<typeof Route.options.component>;
+const PageComponent = Route.options.component as NonNullable<
+  typeof Route.options.component
+>;
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -44,7 +49,9 @@ describe('registering a resource server (#605)', () => {
       data: { id: 'rs-1' },
     } as never);
     await render(<PageComponent />);
-    await fillAndSubmit('notes:read Read your notes\nnotes:write Change your notes');
+    await fillAndSubmit(
+      'notes:read Read your notes\nnotes:write Change your notes'
+    );
 
     await vi.waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({

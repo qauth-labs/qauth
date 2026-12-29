@@ -138,7 +138,11 @@ export class PresentationValidationRejection extends Error {
   /** Free-text server-side detail for logs. Never put this on the wire. */
   readonly detail: string;
 
-  constructor(reason: PresentationRejectionReason, detail: string, options?: { cause?: unknown }) {
+  constructor(
+    reason: PresentationRejectionReason,
+    detail: string,
+    options?: { cause?: unknown }
+  ) {
     super(`Verifiable Presentation rejected (${reason}): ${detail}`, options);
     this.name = 'PresentationValidationRejection';
     this.reason = reason;

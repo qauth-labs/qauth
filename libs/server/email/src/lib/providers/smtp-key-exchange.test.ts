@@ -100,7 +100,10 @@ beforeAll(() => {
   key = readFileSync(join(dir, 'relay.key'), 'utf8');
   cert = readFileSync(join(dir, 'relay.pem'), 'utf8');
   defaultCas = getCACertificates('default');
-  setDefaultCACertificates([...defaultCas, readFileSync(join(dir, 'ca.pem'), 'utf8')]);
+  setDefaultCACertificates([
+    ...defaultCas,
+    readFileSync(join(dir, 'ca.pem'), 'utf8'),
+  ]);
 });
 
 const servers: Server[] = [];
@@ -108,7 +111,9 @@ const servers: Server[] = [];
 afterAll(async () => {
   setDefaultCACertificates(defaultCas);
   await Promise.all(
-    servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve())))
+    servers.map(
+      (server) => new Promise<void>((resolve) => server.close(() => resolve()))
+    )
   );
   rmSync(dir, { recursive: true, force: true });
 });
@@ -155,7 +160,11 @@ function converse(
   const write = (text: string) => socket.write(`${text}\r\n`);
   const onData = (chunk: Buffer) => {
     buffer += chunk.toString('latin1');
-    for (let end = buffer.indexOf('\r\n'); end !== -1; end = buffer.indexOf('\r\n')) {
+    for (
+      let end = buffer.indexOf('\r\n');
+      end !== -1;
+      end = buffer.indexOf('\r\n')
+    ) {
       const line = buffer.slice(0, end);
       buffer = buffer.slice(end + 2);
       if (message !== undefined) {
@@ -175,13 +184,19 @@ function converse(
         const lines = [RELAY_HOST, ...starttls, ...auth];
         write(
           lines
-            .map((text, index) => `250${index === lines.length - 1 ? ' ' : '-'}${text}`)
+            .map(
+              (text, index) =>
+                `250${index === lines.length - 1 ? ' ' : '-'}${text}`
+            )
             .join('\r\n')
         );
       } else if (verb === 'STARTTLS' && !secure && upgrade !== undefined) {
         write('220 2.0.0 Ready to start TLS');
         socket.removeListener('data', onData);
-        const secured = new TLSSocket(socket, { isServer: true, secureContext: upgrade });
+        const secured = new TLSSocket(socket, {
+          isServer: true,
+          secureContext: upgrade,
+        });
         converse(secured, session, true, undefined, false, behaviour);
         return;
       } else if (verb === 'AUTH' && behaviour.auth !== 'none') {
@@ -193,7 +208,12 @@ function converse(
         );
       } else if (verb === 'RCPT' && behaviour.rcpt === 'reject') {
         write('550 5.1.1 No such user');
-      } else if (verb === 'MAIL' || verb === 'RCPT' || verb === 'RSET' || verb === 'NOOP') {
+      } else if (
+        verb === 'MAIL' ||
+        verb === 'RCPT' ||
+        verb === 'RSET' ||
+        verb === 'NOOP'
+      ) {
         write('250 2.0.0 OK');
       } else if (verb === 'DATA') {
         message = '';
@@ -224,7 +244,9 @@ async function startRelay(
   const context = createSecureContext({ key, cert, ecdhCurve: groups });
   const sessions: Session[] = [];
   const onConnection = (socket: Socket) => {
-    const closed = new Promise<void>((resolve) => socket.once('close', () => resolve()));
+    const closed = new Promise<void>((resolve) =>
+      socket.once('close', () => resolve())
+    );
     const session: Session = { loginOverTls: undefined, messages: [], closed };
     sessions.push(session);
     const upgrade = mode === 'starttls' ? context : undefined;
@@ -297,20 +319,23 @@ describe('SmtpEmailProvider: the key exchange of each connection (#1210)', () =>
     }
   );
 
-  it.each(modes)('warns of an X25519-only relay over %s', async (_name, mode, secure) => {
-    const relay = await startRelay(mode, CLASSICAL_RELAY_GROUPS);
-    const { log, record } = recorder();
+  it.each(modes)(
+    'warns of an X25519-only relay over %s',
+    async (_name, mode, secure) => {
+      const relay = await startRelay(mode, CLASSICAL_RELAY_GROUPS);
+      const { log, record } = recorder();
 
-    const result = await providerFor(relay, secure, record).sendEmail(MAIL);
+      const result = await providerFor(relay, secure, record).sendEmail(MAIL);
 
-    expect(result).toEqual({ success: true, messageId: expect.any(String) });
-    expect(log.info).not.toHaveBeenCalled();
-    expect(log.warn).toHaveBeenCalledTimes(1);
-    expect(log.warn.mock.calls[0]?.[0]).toMatch(
-      /^SMTP relay: TLS key exchange X25519, classical only: .*enable X25519MLKEM768 on the server/
-    );
-    expect(relay.sessions[0]?.messages).toHaveLength(1);
-  });
+      expect(result).toEqual({ success: true, messageId: expect.any(String) });
+      expect(log.info).not.toHaveBeenCalled();
+      expect(log.warn).toHaveBeenCalledTimes(1);
+      expect(log.warn.mock.calls[0]?.[0]).toMatch(
+        /^SMTP relay: TLS key exchange X25519, classical only: .*enable X25519MLKEM768 on the server/
+      );
+      expect(relay.sessions[0]?.messages).toHaveLength(1);
+    }
+  );
 
   it('logs the first connection, and again only when the answer changes', async () => {
     const hybrid = await startRelay('starttls', HYBRID_RELAY_GROUPS);
@@ -402,7 +427,10 @@ describe('SmtpEmailProvider: the send path over the SMTP client (#1210)', () => 
 
     const result = await providerFor(relay, false, noRecord).sendEmail(MAIL);
 
-    expect(result).toEqual({ success: false, error: expect.stringMatching(/STARTTLS/) });
+    expect(result).toEqual({
+      success: false,
+      error: expect.stringMatching(/STARTTLS/),
+    });
     await relay.sessions[0]?.closed;
     expect(relay.sessions[0]?.loginOverTls).toBeUndefined();
     expect(relay.sessions[0]?.messages).toHaveLength(0);
@@ -427,12 +455,18 @@ describe('SmtpEmailProvider: the send path over the SMTP client (#1210)', () => 
 
     expect(result.success).toBe(false);
     expect(result.error).toMatch(/does not match certificate's altnames/);
-    expect(relay.sessions.every((session) => session.messages.length === 0)).toBe(true);
-    expect(relay.sessions.every((session) => session.loginOverTls === undefined)).toBe(true);
+    expect(
+      relay.sessions.every((session) => session.messages.length === 0)
+    ).toBe(true);
+    expect(
+      relay.sessions.every((session) => session.loginOverTls === undefined)
+    ).toBe(true);
   });
 
   it('fails the mail when the relay refuses the login, sending nothing', async () => {
-    const relay = await startRelay('starttls', HYBRID_RELAY_GROUPS, { auth: 'reject' });
+    const relay = await startRelay('starttls', HYBRID_RELAY_GROUPS, {
+      auth: 'reject',
+    });
 
     const result = await providerFor(relay, false, noRecord).sendEmail(MAIL);
 
@@ -447,7 +481,9 @@ describe('SmtpEmailProvider: the send path over the SMTP client (#1210)', () => 
   });
 
   it('sends without a login to a relay that offers none', async () => {
-    const relay = await startRelay('starttls', HYBRID_RELAY_GROUPS, { auth: 'none' });
+    const relay = await startRelay('starttls', HYBRID_RELAY_GROUPS, {
+      auth: 'none',
+    });
 
     const result = await providerFor(relay, false, noRecord).sendEmail(MAIL);
 
@@ -458,11 +494,16 @@ describe('SmtpEmailProvider: the send path over the SMTP client (#1210)', () => 
   });
 
   it('fails the mail when the relay refuses the recipient', async () => {
-    const relay = await startRelay('starttls', HYBRID_RELAY_GROUPS, { rcpt: 'reject' });
+    const relay = await startRelay('starttls', HYBRID_RELAY_GROUPS, {
+      rcpt: 'reject',
+    });
 
     const result = await providerFor(relay, false, noRecord).sendEmail(MAIL);
 
-    expect(result).toEqual({ success: false, error: expect.stringMatching(/550 5\.1\.1/) });
+    expect(result).toEqual({
+      success: false,
+      error: expect.stringMatching(/550 5\.1\.1/),
+    });
     await relay.sessions[0]?.closed;
     expect(relay.sessions[0]?.messages).toHaveLength(0);
   });
@@ -472,7 +513,11 @@ describe('SmtpEmailProvider: the send path over the SMTP client (#1210)', () => 
     const server = servers.at(-1);
     await new Promise<void>((resolve) => server?.close(() => resolve()));
 
-    const result = await providerFor({ port, sessions: [] }, false, noRecord).sendEmail(MAIL);
+    const result = await providerFor(
+      { port, sessions: [] },
+      false,
+      noRecord
+    ).sendEmail(MAIL);
 
     expect(result).toEqual({
       success: false,
@@ -487,6 +532,8 @@ describe('SmtpEmailProvider: the send path over the SMTP client (#1210)', () => 
 
     expect(result.success).toBe(true);
     expect(result.messageId).toMatch(/^<.+@.+>$/);
-    expect(relay.sessions[0]?.messages[0]).toContain(`Message-ID: ${result.messageId ?? ''}`);
+    expect(relay.sessions[0]?.messages[0]).toContain(
+      `Message-ID: ${result.messageId ?? ''}`
+    );
   });
 });

@@ -53,7 +53,17 @@ claims:
 
 context:
   edge:
-    values: [clean, browser, unbindable, notForm, repeated, tooLarge, unreadable, refused]
+    values:
+      [
+        clean,
+        browser,
+        unbindable,
+        notForm,
+        repeated,
+        tooLarge,
+        unreadable,
+        refused,
+      ]
     initial: any
     say:
       clean: 'the request passes every edge check'
@@ -67,7 +77,16 @@ context:
       unreadable: 'the form parser cannot read it'
       refused: 'a parameter is outside its schema bounds'
   client:
-    values: [native, cimd, unauthenticated, shed, notFirstParty, webRedirect, noCodeResponse]
+    values:
+      [
+        native,
+        cimd,
+        unauthenticated,
+        shed,
+        notFirstParty,
+        webRedirect,
+        noCodeResponse,
+      ]
     initial: any
     say:
       native: 'an operator-flagged native_backend client with the authorization_code grant authenticated'
@@ -270,11 +289,23 @@ failures:
     resetClosed: [requestRefused]
   startingSession: { from: authSessionStore, store: [temporarily_unavailable] }
   bindingHandle:
-    { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
+    {
+      from: authSessionStore,
+      ended: [invalid_session],
+      store: [temporarily_unavailable],
+    }
   bindingThrottled:
-    { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
+    {
+      from: authSessionStore,
+      ended: [invalid_session],
+      store: [temporarily_unavailable],
+    }
   closingSession:
-    { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
+    {
+      from: authSessionStore,
+      ended: [invalid_session],
+      store: [temporarily_unavailable],
+    }
   minting: { from: authorizationCodeStore, server: [server_error] }
 
 main:
@@ -1413,7 +1444,8 @@ states:
       status: 400
       headers:
         Cache-Control: no-store
-      body: { error: unmet_authentication_requirements, iss: "the realm's issuer" }
+      body:
+        { error: unmet_authentication_requirements, iss: "the realm's issuer" }
 
   login_required:
     type: final

@@ -33,7 +33,8 @@ export interface SigningKey {
 }
 
 /** `data` in base64url, unpadded. */
-export const base64url = (data: Buffer | string): string => Buffer.from(data).toString('base64url');
+export const base64url = (data: Buffer | string): string =>
+  Buffer.from(data).toString('base64url');
 
 /** The digest an algorithm hashes with, from its last three characters. */
 function digestOf(alg: Exclude<SigningAlgorithm, 'EdDSA'>): string {
@@ -44,7 +45,8 @@ function digestOf(alg: Exclude<SigningAlgorithm, 'EdDSA'>): string {
 function signatureOf(signer: SigningKey, data: Buffer): Buffer {
   const { alg, key } = signer;
   if (alg === 'EdDSA') return sign(null, data, key);
-  if (alg.startsWith('ES')) return sign(digestOf(alg), data, { key, dsaEncoding: 'ieee-p1363' });
+  if (alg.startsWith('ES'))
+    return sign(digestOf(alg), data, { key, dsaEncoding: 'ieee-p1363' });
   if (alg.startsWith('PS')) {
     return sign(digestOf(alg), data, {
       key,

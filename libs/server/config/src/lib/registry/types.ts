@@ -22,7 +22,11 @@ import type { ServiceRole } from '../schemas/service-roles';
 export type KeyTier = 'stable' | 'advanced' | 'experimental';
 
 /** The tiers in the order the configuration page lists them. */
-export const KEY_TIERS: readonly KeyTier[] = ['stable', 'advanced', 'experimental'];
+export const KEY_TIERS: readonly KeyTier[] = [
+  'stable',
+  'advanced',
+  'experimental',
+];
 
 /**
  * Who owns a key's value (ADR-019 Decision 10).
@@ -203,7 +207,9 @@ function derivedDigestClass(input: ConfigKeyInput): KeyDigestClass | undefined {
 }
 
 /** Fill in the optional fields of registry entries. */
-export function defineKeys(inputs: readonly ConfigKeyInput[]): readonly ConfigKey[] {
+export function defineKeys(
+  inputs: readonly ConfigKeyInput[]
+): readonly ConfigKey[] {
   return inputs.map((input) =>
     Object.freeze({
       ...input,
@@ -214,7 +220,9 @@ export function defineKeys(inputs: readonly ConfigKeyInput[]): readonly ConfigKe
       developmentOnly: input.developmentOnly ?? false,
       digest: derivedDigestClass(input),
       digestRoles:
-        input.digestRoles === undefined ? undefined : Object.freeze([...input.digestRoles]),
+        input.digestRoles === undefined
+          ? undefined
+          : Object.freeze([...input.digestRoles]),
     })
   );
 }

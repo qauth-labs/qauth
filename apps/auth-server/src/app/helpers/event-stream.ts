@@ -39,7 +39,10 @@ type StreamClient = Parameters<ReadStream>[4];
 export type EventStreamFilters = NonNullable<Parameters<ReadStream>[3]>;
 
 /** The two starts a reader names instead of a cursor. */
-export const EVENT_STREAM_STARTS = Object.freeze(['earliest', 'latest'] as const);
+export const EVENT_STREAM_STARTS = Object.freeze([
+  'earliest',
+  'latest',
+] as const);
 
 /** What one read asks for. */
 export interface EventStreamRequest {
@@ -85,10 +88,15 @@ export async function readEventStream(
     // The store's EventPositionError, matched by name: the auth server does
     // not import the database library.
     if (error instanceof Error && error.name === 'EventPositionError') {
-      throw new InvalidCursorError("The cursor is not one this realm's event stream answered.");
+      throw new InvalidCursorError(
+        "The cursor is not one this realm's event stream answered."
+      );
     }
     throw error;
   }
   if (page.expired) throw new CursorExpiredError();
-  return { items: page.events.map((stored) => stored.event), nextCursor: page.next };
+  return {
+    items: page.events.map((stored) => stored.event),
+    nextCursor: page.next,
+  };
 }

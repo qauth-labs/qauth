@@ -4,7 +4,13 @@ import { cn } from '../lib/utils';
 
 /** A native button's props, `ref` included (React 19 passes it as a prop). */
 export type ButtonProps = React.ComponentProps<'button'> & {
-  variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'link';
+  variant?:
+    | 'default'
+    | 'secondary'
+    | 'outline'
+    | 'ghost'
+    | 'destructive'
+    | 'link';
   size?: 'default' | 'sm' | 'lg';
   /**
    * An action is running: the button shows a spinner and says it is busy (`aria-busy`). It stays
@@ -60,9 +66,26 @@ export const buttonVariants = cva(
 /** The spinner of a loading button. It turns only when the user has not asked for less motion. */
 function Spinner() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="motion-safe:animate-spin">
-      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2" />
-      <path d="M14 8a6 6 0 0 0-6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      className="motion-safe:animate-spin"
+    >
+      <circle
+        cx="8"
+        cy="8"
+        r="6"
+        stroke="currentColor"
+        strokeOpacity="0.3"
+        strokeWidth="2"
+      />
+      <path
+        d="M14 8a6 6 0 0 0-6-6"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -88,7 +111,11 @@ export const Button = ({
   return (
     <button
       {...rest}
-      {...(loading && { 'aria-busy': true, 'aria-disabled': true, 'data-loading': '' })}
+      {...(loading && {
+        'aria-busy': true,
+        'aria-disabled': true,
+        'data-loading': '',
+      })}
       onClick={loading ? (event) => event.preventDefault() : onClick}
       className={cn(buttonVariants({ variant, size }), className)}
     >

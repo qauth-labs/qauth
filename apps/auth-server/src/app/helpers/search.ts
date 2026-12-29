@@ -85,7 +85,10 @@ export const SEARCH_SESSION_STATES = ['live', 'revoked', 'expired'] as const;
 const searchUserSchema = z
   .object({
     id: z.uuid(),
-    name: z.string().nullable().meta({ description: 'The first and last name; null for none.' }),
+    name: z
+      .string()
+      .nullable()
+      .meta({ description: 'The first and last name; null for none.' }),
     identifier: z.string().nullable().meta({
       description:
         "The account's password address, or another credential's identifier; null for none.",
@@ -121,7 +124,8 @@ const developerSearchSessionSchema = z
   .object({
     ...sessionFields,
     clientIds: z.array(z.string()).meta({
-      description: "The caller's clients the session signed in to, by client_id.",
+      description:
+        "The caller's clients the session signed in to, by client_id.",
     }),
   })
   .meta({ id: 'DeveloperSearchSession' });
@@ -129,7 +133,9 @@ const developerSearchSessionSchema = z
 const searchTokenSchema = z
   .object({
     jti: z.string(),
-    client_id: z.string().meta({ description: 'The client the token was issued to.' }),
+    client_id: z
+      .string()
+      .meta({ description: 'The client the token was issued to.' }),
     revoked: z.literal(true).meta({
       description:
         'Always true: only a revoked access token is found, on the denylist that holds it until it would have expired.',
@@ -145,7 +151,8 @@ export const adminSearchResultSchema = z
       description: 'Absent for a caller without clients.read.',
     }),
     sessions: z.array(adminSearchSessionSchema).meta({
-      description: 'The session whose sid the query is, when the realm holds one.',
+      description:
+        'The session whose sid the query is, when the realm holds one.',
     }),
     tokens: z.array(searchTokenSchema).optional().meta({
       description:
@@ -162,7 +169,8 @@ export const adminSearchResultSchema = z
 export const developerSearchResultSchema = z
   .object({
     clients: z.array(searchClientSchema).meta({
-      description: "The caller's own clients whose client_id or name holds the query.",
+      description:
+        "The caller's own clients whose client_id or name holds the query.",
     }),
     sessions: z.array(developerSearchSessionSchema).meta({
       description:
@@ -186,8 +194,12 @@ type Repositories = FastifyInstance['repositories'];
 
 /** The repositories' transaction parameter: the admin API passes its own. */
 type Tx = Parameters<Repositories['sessions']['findById']>[2];
-type Session = NonNullable<Awaited<ReturnType<Repositories['sessions']['findById']>>>;
-type OAuthClient = Awaited<ReturnType<Repositories['oauthClients']['listByDeveloper']>>[number];
+type Session = NonNullable<
+  Awaited<ReturnType<Repositories['sessions']['findById']>>
+>;
+type OAuthClient = Awaited<
+  ReturnType<Repositories['oauthClients']['listByDeveloper']>
+>[number];
 
 /** The realm a search reads, with the settings a session's end is read from. */
 export interface SearchRealm {
@@ -220,7 +232,10 @@ function sessionState(
     return isLapsedSessionEnd(session.revokedReason) ? 'expired' : 'revoked';
   }
   const maxLifespanMs = (realm.ssoMaxLifespan ?? env.SESSION_COOKIE_TTL) * 1000;
-  const absoluteEnd = Math.min(session.expiresAt, session.createdAt + maxLifespanMs);
+  const absoluteEnd = Math.min(
+    session.expiresAt,
+    session.createdAt + maxLifespanMs
+  );
   const idleEnd =
     session.kind === 'browser' && realm.ssoIdleTimeout !== null
       ? session.lastSeenAt + realm.ssoIdleTimeout * 1000
@@ -229,7 +244,12 @@ function sessionState(
 }
 
 function clientResult(client: OAuthClient): z.infer<typeof searchClientSchema> {
-  return { id: client.id, client_id: client.clientId, name: client.name, enabled: client.enabled };
+  return {
+    id: client.id,
+    client_id: client.clientId,
+    name: client.name,
+    enabled: client.enabled,
+  };
 }
 
 /**
@@ -239,7 +259,10 @@ function clientResult(client: OAuthClient): z.infer<typeof searchClientSchema> {
 async function revokedToken(
   fastify: FastifyInstance,
   query: string,
-  owns: (owner: { readonly realmId: string; readonly clientId: string }) => boolean
+  owns: (owner: {
+    readonly realmId: string;
+    readonly clientId: string;
+  }) => boolean
 ): Promise<z.infer<typeof searchTokenSchema>[]> {
   if (!TOKEN_ID.test(query)) return [];
   const owner = await revokedTokenOwner(fastify, query);
@@ -262,7 +285,12 @@ export async function adminSearch(
 ): Promise<AdminSearchResult> {
   const { repositories } = fastify;
   const realmId = realm.id;
-  const rows = await repositories.users.pageForAdmin(realmId, { limit }, { search: q }, tx);
+  const rows = await repositories.users.pageForAdmin(
+    realmId,
+    { limit },
+    { search: q },
+    tx
+  );
   const credentials =
     rows.length === 0
       ? []
@@ -276,7 +304,10 @@ export async function adminSearch(
   for (const credential of [...credentials].sort(
     (a, b) => Number(b.isPrimary) - Number(a.isPrimary)
   )) {
-    if (credential.identifier !== null && !identifierOf.has(credential.userId)) {
+    if (
+      credential.identifier !== null &&
+      !identifierOf.has(credential.userId)
+    ) {
       identifierOf.set(credential.userId, credential.identifier);
     }
   }
@@ -306,9 +337,18 @@ export async function adminSearch(
   if (!options.includeClients) return { users, sessions };
 
   const clients = (
-    await repositories.oauthClients.pageByRealm(realmId, { limit }, { search: q }, tx)
+    await repositories.oauthClients.pageByRealm(
+      realmId,
+      { limit },
+      { search: q },
+      tx
+    )
   ).map(clientResult);
-  const tokens = await revokedToken(fastify, q, (owner) => owner.realmId === realmId);
+  const tokens = await revokedToken(
+    fastify,
+    q,
+    (owner) => owner.realmId === realmId
+  );
   return { users, clients, sessions, tokens };
 }
 
@@ -316,7 +356,8 @@ export async function adminSearch(
 function clientMatches(client: OAuthClient, query: string): boolean {
   const needle = query.toLowerCase();
   return (
-    client.clientId.toLowerCase().includes(needle) || client.name.toLowerCase().includes(needle)
+    client.clientId.toLowerCase().includes(needle) ||
+    client.name.toLowerCase().includes(needle)
   );
 }
 
@@ -336,7 +377,10 @@ export async function developerSearch(
 ): Promise<DeveloperSearchResult> {
   const { repositories } = fastify;
   const realmId = realm.id;
-  const own = await repositories.oauthClients.listByDeveloper(realmId, developerId);
+  const own = await repositories.oauthClients.listByDeveloper(
+    realmId,
+    developerId
+  );
   const clients = own
     .filter((client) => clientMatches(client, q))
     .slice(0, limit)
@@ -347,7 +391,9 @@ export async function developerSearch(
     const session = await repositories.sessions.findById(realmId, q);
     if (session !== undefined && session.revokedAt === null) {
       const byId = new Map(own.map((client) => [client.id, client.clientId]));
-      const served = (await repositories.sessions.listClientsForSession(realmId, session.id))
+      const served = (
+        await repositories.sessions.listClientsForSession(realmId, session.id)
+      )
         .map((row) => byId.get(row.oauthClientId))
         .filter((clientId): clientId is string => clientId !== undefined);
       if (served.length > 0) {

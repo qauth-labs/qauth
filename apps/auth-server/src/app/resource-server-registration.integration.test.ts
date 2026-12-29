@@ -1,5 +1,8 @@
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -62,7 +65,11 @@ const NOTES = 'https://notes.example.com/mcp';
 const NOTES_READ = { scope: 'notes:read', text: { en: 'Read your notes' } };
 
 /** The machine client that asks for a token naming the resource server. */
-const MACHINE = { clientId: 'notes-agent', secret: 'notes-agent-secret', scope: 'reports:run' };
+const MACHINE = {
+  clientId: 'notes-agent',
+  secret: 'notes-agent-secret',
+  scope: 'reports:run',
+};
 
 interface ResourceServerBody {
   id: string;
@@ -101,7 +108,12 @@ describe("a developer's resource server (#605, real containers)", () => {
     // The admin listener holds the same mail sender as the app.
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realmId, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realmId,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       sent.push({ realmId, to, mail });
       return original(realmId, to, mail, context);
     };
@@ -120,7 +132,8 @@ describe("a developer's resource server (#605, real containers)", () => {
     await resetE2eState(booted.app);
     sent.length = 0;
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -141,7 +154,11 @@ describe("a developer's resource server (#605, real containers)", () => {
   }
 
   /** A verified account, with the token the developer portal holds for it. */
-  async function developer(): Promise<{ email: string; userId: string; token: string }> {
+  async function developer(): Promise<{
+    email: string;
+    userId: string;
+    token: string;
+  }> {
     const email = `resource-dev-${++accounts}-${Date.now()}@example.com`;
     const userId = await registerPasswordAccount(app(), email);
     return { email, userId, token: await developerPortalToken(app(), userId) };
@@ -157,7 +174,9 @@ describe("a developer's resource server (#605, real containers)", () => {
       method,
       url,
       headers: { authorization: `Bearer ${token}`, ...options.headers },
-      ...(options.payload === undefined ? {} : { payload: options.payload as object }),
+      ...(options.payload === undefined
+        ? {}
+        : { payload: options.payload as object }),
     });
   }
 
@@ -208,7 +227,10 @@ describe("a developer's resource server (#605, real containers)", () => {
   async function securityAdmin() {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -238,7 +260,9 @@ describe("a developer's resource server (#605, real containers)", () => {
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, path)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -258,12 +282,17 @@ describe("a developer's resource server (#605, real containers)", () => {
     expect(read.statusCode, read.body).toBe(200);
     const etag = String(read.headers['etag']);
     const body = { status };
-    const filed = await adminSend('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, by.token, {
-      operation: 'resourceServers.update',
-      params: { resourceServerId: id },
-      body,
-      reason: 'The developer asked for a review in ticket OPS-605.',
-    });
+    const filed = await adminSend(
+      'POST',
+      `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+      by.token,
+      {
+        operation: 'resourceServers.update',
+        params: { resourceServerId: id },
+        body,
+        reason: 'The developer asked for a review in ticket OPS-605.',
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
     const approvalId = filed.json<{ id: string }>().id;
     const engine = await import('./admin/approvals/engine');
@@ -273,7 +302,11 @@ describe("a developer's resource server (#605, real containers)", () => {
       approver: by.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, by.approver),
@@ -286,7 +319,9 @@ describe("a developer's resource server (#605, real containers)", () => {
   }
 
   /** Wait until the server has handed the transport a mail `match` accepts, and answer it. */
-  async function mailMatching(match: (mail: SentMail) => boolean): Promise<SentMail> {
+  async function mailMatching(
+    match: (mail: SentMail) => boolean
+  ): Promise<SentMail> {
     const deadline = Date.now() + 5_000;
     for (;;) {
       const found = sent.find(match);
@@ -310,29 +345,38 @@ describe("a developer's resource server (#605, real containers)", () => {
 
     const own = await call('GET', path, owner.token);
     expect(own.statusCode, own.body).toBe(200);
-    expect(own.json<ResourceServerBody>()).toMatchObject({ resource: NOTES, status: 'pending' });
+    expect(own.json<ResourceServerBody>()).toMatchObject({
+      resource: NOTES,
+      status: 'pending',
+    });
     const ownList = await call('GET', RESOURCE_SERVERS, owner.token);
-    expect(ownList.json<{ items: ResourceServerBody[] }>().items.map(({ id }) => id)).toEqual([
-      server.id,
-    ]);
+    expect(
+      ownList.json<{ items: ResourceServerBody[] }>().items.map(({ id }) => id)
+    ).toEqual([server.id]);
 
     const missingId = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e81';
-    const missing = await call('GET', `${RESOURCE_SERVERS}/${missingId}`, other.token);
+    const missing = await call(
+      'GET',
+      `${RESOURCE_SERVERS}/${missingId}`,
+      other.token
+    );
     expect(missing.statusCode).toBe(404);
     // The same answer as for an id that does not exist: only the id the
     // request named and the request's own trace id differ.
     const asMissing = (body: Record<string, unknown>) => ({
-      ...(JSON.parse(JSON.stringify(body).replaceAll(server.id, missingId)) as Record<
-        string,
-        unknown
-      >),
+      ...(JSON.parse(
+        JSON.stringify(body).replaceAll(server.id, missingId)
+      ) as Record<string, unknown>),
       trace_id: 'trace',
     });
     const answers = [
       await call('GET', path, other.token),
       await call('PATCH', path, other.token, {
         payload: JSON.stringify({ name: 'Taken over' }),
-        headers: { 'content-type': MERGE_PATCH, 'if-match': String(own.headers['etag']) },
+        headers: {
+          'content-type': MERGE_PATCH,
+          'if-match': String(own.headers['etag']),
+        },
       }),
       await call('DELETE', path, other.token),
     ];
@@ -363,14 +407,23 @@ describe("a developer's resource server (#605, real containers)", () => {
 
     const approved = await reviewAsAdmin(server.id, 'approved');
     expect(approved.statusCode, approved.body).toBe(200);
-    expect(approved.json()).toMatchObject({ status: 'approved', owner: owner.userId });
+    expect(approved.json()).toMatchObject({
+      status: 'approved',
+      owner: owner.userId,
+    });
 
     const answered = await tokenRequest(NOTES);
     expect(answered.statusCode, answered.body).toBe(200);
-    const read = await call('GET', `${RESOURCE_SERVERS}/${server.id}`, owner.token);
+    const read = await call(
+      'GET',
+      `${RESOURCE_SERVERS}/${server.id}`,
+      owner.token
+    );
     expect(read.json<ResourceServerBody>().status).toBe('approved');
 
-    const notice = await mailMatching(({ mail }) => mail.template === 'resource_server_reviewed');
+    const notice = await mailMatching(
+      ({ mail }) => mail.template === 'resource_server_reviewed'
+    );
     expect(notice).toMatchObject({
       to: owner.email,
       mail: { template: 'resource_server_reviewed', outcome: 'approved' },
@@ -387,23 +440,33 @@ describe("a developer's resource server (#605, real containers)", () => {
 
     const rejected = await reviewAsAdmin(server.id, 'rejected');
     expect(rejected.statusCode, rejected.body).toBe(200);
-    expect(rejected.json()).toMatchObject({ status: 'rejected', owner: owner.userId });
+    expect(rejected.json()).toMatchObject({
+      status: 'rejected',
+      owner: owner.userId,
+    });
 
     const answered = await tokenRequest(NOTES);
     expect(answered.statusCode, answered.body).toBe(200);
-    const read = await call('GET', `${RESOURCE_SERVERS}/${server.id}`, owner.token);
+    const read = await call(
+      'GET',
+      `${RESOURCE_SERVERS}/${server.id}`,
+      owner.token
+    );
     expect(read.json<ResourceServerBody>().status).toBe('rejected');
 
-    const notice = await mailMatching(({ mail }) => mail.template === 'resource_server_reviewed');
+    const notice = await mailMatching(
+      ({ mail }) => mail.template === 'resource_server_reviewed'
+    );
     expect(notice).toMatchObject({
       to: owner.email,
       mail: { template: 'resource_server_reviewed', outcome: 'rejected' },
     });
 
     // An admin who wants no token issued for the URL disables it.
-    await app().dbPool.query("UPDATE protected_resources SET status = 'disabled' WHERE id = $1", [
-      server.id,
-    ]);
+    await app().dbPool.query(
+      "UPDATE protected_resources SET status = 'disabled' WHERE id = $1",
+      [server.id]
+    );
     const refused = await tokenRequest(NOTES);
     expect(refused.statusCode, refused.body).toBe(400);
     expect(refused.json()).toMatchObject({ error: 'invalid_target' });
@@ -412,7 +475,9 @@ describe("a developer's resource server (#605, real containers)", () => {
   it('refuses an indicator with a fragment, one the realm already registered, and one that is not https in a production realm', async () => {
     const owner = await developer();
     const other = await developer();
-    expect((await register(owner.token, { resource: NOTES })).statusCode).toBe(201);
+    expect((await register(owner.token, { resource: NOTES })).statusCode).toBe(
+      201
+    );
 
     for (const resource of [
       'https://notes.example.com/mcp#tools',
@@ -435,7 +500,9 @@ describe("a developer's resource server (#605, real containers)", () => {
       expect(duplicate.statusCode, duplicate.body).toBe(409);
     }
     const realm = await defaultRealm();
-    const rows = await app().repositories.protectedResources.listByRealm(realm.id);
+    const rows = await app().repositories.protectedResources.listByRealm(
+      realm.id
+    );
     expect(rows.map((row) => row.resource)).toEqual([NOTES]);
   });
 
@@ -453,7 +520,10 @@ describe("a developer's resource server (#605, real containers)", () => {
 
     const listed = await register(owner.token, {
       resource: NOTES,
-      scopes: [NOTES_READ, { scope: MACHINE.scope, text: { en: 'Run your reports' } }],
+      scopes: [
+        NOTES_READ,
+        { scope: MACHINE.scope, text: { en: 'Run your reports' } },
+      ],
     });
     expect(listed.statusCode, listed.body).toBe(422);
     expect(listed.json()).toMatchObject({
@@ -461,11 +531,17 @@ describe("a developer's resource server (#605, real containers)", () => {
       errors: [expect.objectContaining({ pointer: '/scopes/1/scope' })],
     });
 
-    expect((await register(owner.token, { resource: NOTES })).statusCode).toBe(201);
+    expect((await register(owner.token, { resource: NOTES })).statusCode).toBe(
+      201
+    );
     // The same developer's second server may define the same scope; another's may not.
-    const own = await register(owner.token, { resource: 'https://notes-2.example.com/mcp' });
+    const own = await register(owner.token, {
+      resource: 'https://notes-2.example.com/mcp',
+    });
     expect(own.statusCode, own.body).toBe(201);
-    const taken = await register(other.token, { resource: 'https://memo.example.com/mcp' });
+    const taken = await register(other.token, {
+      resource: 'https://memo.example.com/mcp',
+    });
     expect(taken.statusCode, taken.body).toBe(422);
     expect(taken.json()).toMatchObject({
       errors: [expect.objectContaining({ pointer: '/scopes/0/scope' })],
@@ -473,13 +549,28 @@ describe("a developer's resource server (#605, real containers)", () => {
 
     // A change may not add one either.
     const server = own.json<ResourceServerBody>();
-    const read = await call('GET', `${RESOURCE_SERVERS}/${server.id}`, owner.token);
-    const added = await call('PATCH', `${RESOURCE_SERVERS}/${server.id}`, owner.token, {
-      payload: JSON.stringify({
-        scopes: [NOTES_READ, { scope: MACHINE.scope, text: { en: 'Run your reports' } }],
-      }),
-      headers: { 'content-type': MERGE_PATCH, 'if-match': String(read.headers['etag']) },
-    });
+    const read = await call(
+      'GET',
+      `${RESOURCE_SERVERS}/${server.id}`,
+      owner.token
+    );
+    const added = await call(
+      'PATCH',
+      `${RESOURCE_SERVERS}/${server.id}`,
+      owner.token,
+      {
+        payload: JSON.stringify({
+          scopes: [
+            NOTES_READ,
+            { scope: MACHINE.scope, text: { en: 'Run your reports' } },
+          ],
+        }),
+        headers: {
+          'content-type': MERGE_PATCH,
+          'if-match': String(read.headers['etag']),
+        },
+      }
+    );
     expect(added.statusCode, added.body).toBe(422);
   });
 
@@ -488,28 +579,39 @@ describe("a developer's resource server (#605, real containers)", () => {
     const realm = await defaultRealm();
     // The client asks for the URL in each request: nothing stored names it.
     await machineClient(NOTES);
-    await app().dbPool.query('UPDATE oauth_clients SET audience = NULL WHERE client_id = $1', [
-      MACHINE.clientId,
-    ]);
+    await app().dbPool.query(
+      'UPDATE oauth_clients SET audience = NULL WHERE client_id = $1',
+      [MACHINE.clientId]
+    );
     const created = await register(owner.token, { resource: NOTES });
     expect(created.statusCode, created.body).toBe(201);
-    const rows = await app().repositories.protectedResources.listByRealm(realm.id);
+    const rows = await app().repositories.protectedResources.listByRealm(
+      realm.id
+    );
     expect(rows[0]).toMatchObject({ status: 'pending', vouched: false });
 
     const { id } = created.json<ResourceServerBody>();
     expect((await reviewAsAdmin(id, 'approved')).statusCode).toBe(200);
-    await app().dbPool.query('UPDATE oauth_clients SET audience = $1::jsonb WHERE client_id = $2', [
-      JSON.stringify([NOTES]),
-      MACHINE.clientId,
-    ]);
+    await app().dbPool.query(
+      'UPDATE oauth_clients SET audience = $1::jsonb WHERE client_id = $2',
+      [JSON.stringify([NOTES]), MACHINE.clientId]
+    );
     // A developer's change of an approved one waits for an admin again.
     const read = await call('GET', `${RESOURCE_SERVERS}/${id}`, owner.token);
-    const changed = await call('PATCH', `${RESOURCE_SERVERS}/${id}`, owner.token, {
-      payload: JSON.stringify({
-        scopes: [NOTES_READ, { scope: 'notes:write', text: { en: 'Write' } }],
-      }),
-      headers: { 'content-type': MERGE_PATCH, 'if-match': String(read.headers['etag']) },
-    });
+    const changed = await call(
+      'PATCH',
+      `${RESOURCE_SERVERS}/${id}`,
+      owner.token,
+      {
+        payload: JSON.stringify({
+          scopes: [NOTES_READ, { scope: 'notes:write', text: { en: 'Write' } }],
+        }),
+        headers: {
+          'content-type': MERGE_PATCH,
+          'if-match': String(read.headers['etag']),
+        },
+      }
+    );
     expect(changed.json()).toMatchObject({ status: 'pending' });
     const refused = await tokenRequest(NOTES);
     expect(refused.json()).toMatchObject({ error: 'invalid_target' });
@@ -530,7 +632,8 @@ describe("a developer's resource server (#605, real containers)", () => {
   it("starts a resource server approved when the realm's approval policy is off", async () => {
     const realm = await defaultRealm();
     const current = await app().policyStore.get(realm.id);
-    if (current === undefined) throw new Error('no policies for the default realm');
+    if (current === undefined)
+      throw new Error('no policies for the default realm');
     await app().policyStore.update(
       realm.id,
       { resourceServers: { approvalRequired: false } },
@@ -549,14 +652,16 @@ describe("a developer's resource server (#605, real containers)", () => {
     // URL is still one the realm resolves. Once disabled, it is not.
     const { id } = created.json<ResourceServerBody>();
     // Imported here: the module reads the environment the harness sets.
-    const { isReservedCimdClientId } = await import('./helpers/client-resolution');
+    const { isReservedCimdClientId } =
+      await import('./helpers/client-resolution');
     const realmRow = await app().repositories.realms.findByName(E2E_REALM_NAME);
     if (!realmRow) throw new Error('default realm missing');
     const reserved = () => isReservedCimdClientId(app(), realmRow, NOTES);
     expect(await reserved()).toBe(false);
-    await app().dbPool.query("UPDATE protected_resources SET status = 'disabled' WHERE id = $1", [
-      id,
-    ]);
+    await app().dbPool.query(
+      "UPDATE protected_resources SET status = 'disabled' WHERE id = $1",
+      [id]
+    );
     expect(await reserved()).toBe(true);
   });
 });

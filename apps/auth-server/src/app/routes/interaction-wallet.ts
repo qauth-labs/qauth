@@ -13,17 +13,29 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { env } from '../../config/env';
-import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../constants';
-import { accountCeremonies, engineClientIdOf } from '../helpers/account-interaction';
+import {
+  WALLET_LOGIN_STATUS_RATE_LIMIT,
+  WALLET_LOGIN_STATUS_RATE_WINDOW_S,
+} from '../constants';
+import {
+  accountCeremonies,
+  engineClientIdOf,
+} from '../helpers/account-interaction';
 import { accountPoliciesOf } from '../helpers/account-policies';
 import { sessionSignInTimeMs } from '../helpers/authorization-subject';
 import { createBackgroundTasks } from '../helpers/background-tasks';
 import { resolveBrowserSession } from '../helpers/browser-session';
 import { isFreshSignIn } from '../helpers/fresh-sign-in';
 import { startAccountInteraction } from '../helpers/interaction';
-import { createInteractionEngines, requestRoundFlagsOf } from '../helpers/interaction-engines';
+import {
+  createInteractionEngines,
+  requestRoundFlagsOf,
+} from '../helpers/interaction-engines';
 import { comesFromRealmOrigin } from '../helpers/realm-origin';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../helpers/realm-rate-limit';
 import { buildRealmUrl } from '../helpers/realm-url';
 import { requestRealm } from '../helpers/request-realm';
 import { roundEnvironment } from '../helpers/round-limits';
@@ -91,7 +103,9 @@ export default async function (fastify: FastifyInstance) {
     confirmation?: Parameters<typeof settleWalletReturn>[6]
   ) => {
     const realm = requestRealm(request);
-    const engine = engines.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount);
+    const engine = engines.of(
+      accountPoliciesOf(fastify, realm).requireVerifiedAccount
+    );
     return engines.forRequest(request, () =>
       settleWalletReturn(
         fastify,
@@ -104,9 +118,16 @@ export default async function (fastify: FastifyInstance) {
             proof,
             upstreamRoundContext(request, state, {
               receivedAt: Date.now(),
-              environment: await roundEnvironment(fastify, realm, engineClientIdOf(state)),
+              environment: await roundEnvironment(
+                fastify,
+                realm,
+                engineClientIdOf(state)
+              ),
               sendCode: engines.sendCode(request),
-              ...requestRoundFlagsOf(state, state.upstreamLink?.state === 'signing_in'),
+              ...requestRoundFlagsOf(
+                state,
+                state.upstreamLink?.state === 'signing_in'
+              ),
             })
           ),
         confirmation
@@ -220,19 +241,26 @@ export default async function (fastify: FastifyInstance) {
       // (1) Shape. Nothing has been looked up yet, and for a value that was not
       // minted here nothing will be.
       if (!isOid4vpResponseCode(code)) {
-        fastify.log.warn({ ip: request.ip }, 'same-device return carried no well-formed code');
+        fastify.log.warn(
+          { ip: request.ip },
+          'same-device return carried no well-formed code'
+        );
         return refused();
       }
 
       // (2) Burn. The code is spent by this statement whatever follows; a code
       // of another realm's request is not matched, and so not spent (#489).
       const realm = requestRealm(request);
-      const redeemed = await fastify.repositories.oid4vpRequestStates.redeemResponseCode(
-        realm.id,
-        hashOid4vpResponseCode(code)
-      );
+      const redeemed =
+        await fastify.repositories.oid4vpRequestStates.redeemResponseCode(
+          realm.id,
+          hashOid4vpResponseCode(code)
+        );
       if (redeemed === undefined) {
-        fastify.log.warn({ ip: request.ip }, 'same-device return code was not redeemable');
+        fastify.log.warn(
+          { ip: request.ip },
+          'same-device return code was not redeemable'
+        );
         return refused();
       }
 
@@ -243,7 +271,10 @@ export default async function (fastify: FastifyInstance) {
       );
       if (candidate === null) {
         await discardWalletPresentation(fastify, redeemed.stateHash);
-        fastify.log.warn({ ip: request.ip }, 'same-device return arrived in a foreign session');
+        fastify.log.warn(
+          { ip: request.ip },
+          'same-device return arrived in a foreign session'
+        );
         return refused();
       }
 
@@ -290,7 +321,10 @@ export default async function (fastify: FastifyInstance) {
               cspNonce: reply.cspNonce.style,
               presented: settled.presented,
               token: settled.token,
-              scrub: { scriptNonce: reply.cspNonce.script, returnPath: WALLET_RETURN_PATH },
+              scrub: {
+                scriptNonce: reply.cspNonce.script,
+                returnPath: WALLET_RETURN_PATH,
+              },
             })
           );
         case 'ended':
@@ -350,32 +384,46 @@ export default async function (fastify: FastifyInstance) {
       reply.header('Referrer-Policy', 'no-referrer');
 
       const realm = requestRealm(request);
-      const { token, decision } = request.validationError === undefined ? (request.body ?? {}) : {};
+      const { token, decision } =
+        request.validationError === undefined ? (request.body ?? {}) : {};
       if (
         !comesFromRealmOrigin(request.headers, realm, 'required') ||
         token === undefined ||
         (decision !== 'link' && decision !== 'cancel')
       ) {
-        fastify.log.warn({ ip: request.ip }, 'wallet link confirmation was not its page’s form');
+        fastify.log.warn(
+          { ip: request.ip },
+          'wallet link confirmation was not its page’s form'
+        );
         return sendRefusal(reply);
       }
       const candidate = await findHeldFlow(
         fastify,
         request,
         ({ linkConfirmToken }) =>
-          linkConfirmToken !== undefined && csrfTokensEqual(linkConfirmToken, token)
+          linkConfirmToken !== undefined &&
+          csrfTokensEqual(linkConfirmToken, token)
       );
       if (candidate === null) {
-        fastify.log.warn({ ip: request.ip }, 'wallet link confirmation named no link in progress');
+        fastify.log.warn(
+          { ip: request.ip },
+          'wallet link confirmation named no link in progress'
+        );
         return sendRefusal(reply);
       }
-      const settled = await settle(request, reply, candidate, { token, decision });
+      const settled = await settle(request, reply, candidate, {
+        token,
+        decision,
+      });
       switch (settled.kind) {
         case 'linked':
           return sendLinkedPage(reply, settled.rebound);
         case 'ended':
           return reply.redirect(
-            buildRealmUrl(realm, ceremonyPagePath(candidate.flow.interactionId as string)),
+            buildRealmUrl(
+              realm,
+              ceremonyPagePath(candidate.flow.interactionId as string)
+            ),
             303
           );
         default:
@@ -425,19 +473,28 @@ export default async function (fastify: FastifyInstance) {
       if (
         session === null ||
         !isFreshSignIn(sessionSignInTimeMs(session), Date.now()) ||
-        !(await sessionProvesStrongestFactor(fastify, requestRealm(request).id, session))
+        !(await sessionProvesStrongestFactor(
+          fastify,
+          requestRealm(request).id,
+          session
+        ))
       ) {
         return reply.redirect(
-          await ceremonies.start(request, reply, { returnTo: WALLET_LINK_START_PATH }),
+          await ceremonies.start(request, reply, {
+            returnTo: WALLET_LINK_START_PATH,
+          }),
           303
         );
       }
       const realm = requestRealm(request);
-      const offered = (await resolveWalletLoginCapabilityIn(fastify, realm)) !== undefined;
+      const offered =
+        (await resolveWalletLoginCapabilityIn(fastify, realm)) !== undefined;
       const started = await startAccountInteraction(request, reply, {
         request: { intent: 'wallet' },
         // A realm that takes no wallet credential now says so on the same page.
-        step: offered ? walletLinkStep() : walletResultStep('link', 'unavailable'),
+        step: offered
+          ? walletLinkStep()
+          : walletResultStep('link', 'unavailable'),
         // The link is for this session: nobody signs in, and no answer after
         // it ended goes on (#963).
         transaction: {
@@ -448,13 +505,23 @@ export default async function (fastify: FastifyInstance) {
         },
         carriedSession: { userId: session.userId, sid: session.sid },
       });
-      return reply.redirect(buildRealmUrl(realm, ceremonyPagePath(started.id)), 303);
+      return reply.redirect(
+        buildRealmUrl(realm, ceremonyPagePath(started.id)),
+        303
+      );
     }
   );
 }
 
-function sendHtml(reply: FastifyReply, body: string, statusCode = 200): FastifyReply {
-  return reply.code(statusCode).header('Content-Type', 'text/html; charset=utf-8').send(body);
+function sendHtml(
+  reply: FastifyReply,
+  body: string,
+  statusCode = 200
+): FastifyReply {
+  return reply
+    .code(statusCode)
+    .header('Content-Type', 'text/html; charset=utf-8')
+    .send(body);
 }
 
 /** The page a completed link renders. */
@@ -464,7 +531,10 @@ function sendLinkedPage(reply: FastifyReply, rebound: boolean): FastifyReply {
     walletLinkedPage({
       cspNonce: reply.cspNonce.style,
       rebound,
-      scrub: { scriptNonce: reply.cspNonce.script, returnPath: WALLET_RETURN_PATH },
+      scrub: {
+        scriptNonce: reply.cspNonce.script,
+        returnPath: WALLET_RETURN_PATH,
+      },
     })
   );
 }

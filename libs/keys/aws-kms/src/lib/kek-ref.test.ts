@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { formatKekRef, parseKekRef } from './kek-ref';
 
-const ARN = 'arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab';
+const ARN =
+  'arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab';
 const MATERIAL = 'a'.repeat(64);
 
 describe('kekRef', () => {
@@ -12,7 +13,10 @@ describe('kekRef', () => {
   });
 
   it('parses back into both parts', () => {
-    expect(parseKekRef(`${ARN}#${MATERIAL}`)).toEqual({ keyArn: ARN, keyMaterialId: MATERIAL });
+    expect(parseKekRef(`${ARN}#${MATERIAL}`)).toEqual({
+      keyArn: ARN,
+      keyMaterialId: MATERIAL,
+    });
     expect(parseKekRef(ARN)).toEqual({ keyArn: ARN, keyMaterialId: undefined });
   });
 

@@ -50,13 +50,16 @@ export const SUSPENSION_USAGE =
  * Returns null when a required argument is missing or an unknown flag is
  * given, so the caller prints the usage instead of guessing.
  */
-export function parseSuspensionArgs(argv: readonly string[]): SuspensionArgs | null {
+export function parseSuspensionArgs(
+  argv: readonly string[]
+): SuspensionArgs | null {
   let realm: string | undefined;
   let clientId: string | undefined;
   let suspend = true;
   for (const arg of argv.slice(2)) {
     if (arg.startsWith('--realm=')) realm = arg.slice('--realm='.length);
-    else if (arg.startsWith('--client-id=')) clientId = arg.slice('--client-id='.length);
+    else if (arg.startsWith('--client-id='))
+      clientId = arg.slice('--client-id='.length);
     else if (arg === '--lift') suspend = false;
     else return null;
   }
@@ -145,7 +148,12 @@ export async function setClientSuspension(
         enabled: oauthClients.enabled,
       })
       .from(oauthClients)
-      .where(and(eq(oauthClients.realmId, realm.id), eq(oauthClients.clientId, args.clientId)))
+      .where(
+        and(
+          eq(oauthClients.realmId, realm.id),
+          eq(oauthClients.clientId, args.clientId)
+        )
+      )
       .limit(1)
       .for('no key update');
     if (!client) return { status: 'client_not_found' as const };
@@ -158,7 +166,9 @@ export async function setClientSuspension(
       .update(oauthClients)
       .set({
         suspended: args.suspend,
-        suspendedAt: args.suspend ? sql`(EXTRACT(EPOCH FROM now()) * 1000)::bigint` : null,
+        suspendedAt: args.suspend
+          ? sql`(EXTRACT(EPOCH FROM now()) * 1000)::bigint`
+          : null,
         updatedAt: sql`(EXTRACT(EPOCH FROM now()) * 1000)::bigint`,
       })
       .where(eq(oauthClients.id, client.id))
@@ -184,18 +194,22 @@ export async function setClientSuspension(
     // which an admin API write takes last, after the rows it changes, so
     // taking it first could deadlock against one holding a code or token of
     // this client.
-    await createAuthorizationCodesRepository(database).invalidateForClient(client.id, t);
-    const revokedTokens = await createRefreshTokensRepository(database).revokeAllForClient(
+    await createAuthorizationCodesRepository(database).invalidateForClient(
       client.id,
-      SUSPENDED_CLIENT_REVOKE_REASON,
       t
     );
+    const revokedTokens = await createRefreshTokensRepository(
+      database
+    ).revokeAllForClient(client.id, SUSPENDED_CLIENT_REVOKE_REASON, t);
     await createEventsRepository(database).emit(t, {
       type: args.suspend
         ? 'urn:qauth:event:client.suspended:v1-rc.0'
         : 'urn:qauth:event:client.suspension_lifted:v1-rc.0',
       realm: realm.id,
-      actor: { type: 'operator_cli', ...(operator === undefined ? {} : { id: operator }) },
+      actor: {
+        type: 'operator_cli',
+        ...(operator === undefined ? {} : { id: operator }),
+      },
       subject: { type: 'client', id: client.clientId },
       client: { id: client.clientId },
       data: {},

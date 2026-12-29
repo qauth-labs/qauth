@@ -23,11 +23,18 @@ import {
 function run(argv: string[], env: Record<string, string | undefined> = {}) {
   const server = fakeServer({});
   const io = testRuntime(server.fetch, env);
-  return runCli(argv, io.runtime).then((code) => ({ code, ...io, received: server.received }));
+  return runCli(argv, io.runtime).then((code) => ({
+    code,
+    ...io,
+    received: server.received,
+  }));
 }
 
 const key = serviceAccountKeyFile();
-const credentials = { QAUTH_KEY_FILE: key.path, QAUTH_CLIENT_ID: 'ci-realm-import' };
+const credentials = {
+  QAUTH_KEY_FILE: key.path,
+  QAUTH_CLIENT_ID: 'ci-realm-import',
+};
 const file = realmFileOnDisk({ realm: 'acme' });
 
 describe('qauth usage', () => {
@@ -45,9 +52,16 @@ describe('qauth usage', () => {
     const group = await run(['realm', '--help']);
     expect(group.code).toBe(EXIT.ok);
     expect(group.stdout()).toContain('Usage: qauth realm <command> [flags]');
-    expect(group.stdout()).toMatch(/export .*\n.*diff .*\n.*import .*\n.*split /);
+    expect(group.stdout()).toMatch(
+      /export .*\n.*diff .*\n.*import .*\n.*split /
+    );
 
-    for (const command of [exportCommand, diffCommand, importCommand, splitCommand]) {
+    for (const command of [
+      exportCommand,
+      diffCommand,
+      importCommand,
+      splitCommand,
+    ]) {
       const help = await run(['realm', command.name, '-h']);
       expect(help.code).toBe(EXIT.ok);
       expect(help.stdout()).toBe(`${command.usage}\n`);
@@ -84,7 +98,11 @@ describe('qauth usage', () => {
       /Unknown option '--force'/,
     ],
     ['a flag without its value', ['realm', 'export', '--realm'], /--realm/],
-    ['a positional argument', ['realm', 'export', '--realm', REALM_ID, 'extra'], /extra/],
+    [
+      'a positional argument',
+      ['realm', 'export', '--realm', REALM_ID, 'extra'],
+      /extra/,
+    ],
     [
       'a value given to a switch',
       ['realm', 'diff', '--realm', REALM_ID, '--file', file, '--json=yes'],
@@ -96,24 +114,51 @@ describe('qauth usage', () => {
       ['realm', 'export', '--realm', 'master'],
       /--realm must be a UUID/,
     ],
-    ['no file', ['realm', 'diff', '--realm', REALM_ID], /Give the realm file: --file\./],
+    [
+      'no file',
+      ['realm', 'diff', '--realm', REALM_ID],
+      /Give the realm file: --file\./,
+    ],
     [
       'an approval that is not a UUID',
-      ['realm', 'import', '--realm', REALM_ID, '--file', file, '--approval', '42'],
+      [
+        'realm',
+        'import',
+        '--realm',
+        REALM_ID,
+        '--file',
+        file,
+        '--approval',
+        '42',
+      ],
       /--approval must be a UUID/,
     ],
     [
       'a reason too long',
-      ['realm', 'import', '--realm', REALM_ID, '--file', file, '--reason', 'x'.repeat(501)],
+      [
+        'realm',
+        'import',
+        '--realm',
+        REALM_ID,
+        '--file',
+        file,
+        '--reason',
+        'x'.repeat(501),
+      ],
       /--reason holds at most 500/,
     ],
-  ])('exits 2 with the usage for %s, and sends nothing', async (_name, argv, message) => {
-    const result = await run(argv, credentials);
-    expect(result.code).toBe(EXIT.usage);
-    expect(result.stderr()).toMatch(message);
-    expect(result.stderr()).toContain(`Usage: qauth realm ${argv[1]} --realm <id>`);
-    expect(result.received).toEqual([]);
-  });
+  ])(
+    'exits 2 with the usage for %s, and sends nothing',
+    async (_name, argv, message) => {
+      const result = await run(argv, credentials);
+      expect(result.code).toBe(EXIT.usage);
+      expect(result.stderr()).toMatch(message);
+      expect(result.stderr()).toContain(
+        `Usage: qauth realm ${argv[1]} --realm <id>`
+      );
+      expect(result.received).toEqual([]);
+    }
+  );
 
   it.each([
     [
@@ -121,14 +166,22 @@ describe('qauth usage', () => {
       { QAUTH_ADMIN_URL: undefined, ...credentials },
       /--admin-url, or QAUTH_ADMIN_URL/,
     ],
-    ['no issuer', { QAUTH_ISSUER: undefined, ...credentials }, /--issuer, or QAUTH_ISSUER/],
+    [
+      'no issuer',
+      { QAUTH_ISSUER: undefined, ...credentials },
+      /--issuer, or QAUTH_ISSUER/,
+    ],
     ['no credential', {}, /Give a credential/],
     [
       'a key file without its client',
       { QAUTH_KEY_FILE: key.path },
       /--client-id, or QAUTH_CLIENT_ID/,
     ],
-    ['two credentials', { ...credentials, QAUTH_WORKLOAD_TOKEN: 'eyJ.workload.token' }, /not both/],
+    [
+      'two credentials',
+      { ...credentials, QAUTH_WORKLOAD_TOKEN: 'eyJ.workload.token' },
+      /not both/,
+    ],
     [
       'a plain http admin URL off this machine',
       { ...credentials, QAUTH_ADMIN_URL: 'http://admin.example.test' },
@@ -141,10 +194,17 @@ describe('qauth usage', () => {
     ],
     [
       'an admin URL with a password',
-      { ...credentials, QAUTH_ADMIN_URL: 'https://ops:secret@admin.example.test' },
+      {
+        ...credentials,
+        QAUTH_ADMIN_URL: 'https://ops:secret@admin.example.test',
+      },
       /no user name, password/,
     ],
-    ['an admin URL that is not one', { ...credentials, QAUTH_ADMIN_URL: 'admin' }, /not a URL/],
+    [
+      'an admin URL that is not one',
+      { ...credentials, QAUTH_ADMIN_URL: 'admin' },
+      /not a URL/,
+    ],
   ])('exits 2 for %s, and sends nothing', async (_name, env, message) => {
     const result = await run(['realm', 'export', '--realm', REALM_ID], env);
     expect(result.code).toBe(EXIT.usage);
@@ -160,7 +220,14 @@ describe('qauth usage', () => {
       QAUTH_ADMIN_URL: 'http://admin.example.test',
     });
     const code = await runCli(
-      ['realm', 'export', '--realm', REALM_ID, '--admin-url', 'http://127.0.0.1:3001/'],
+      [
+        'realm',
+        'export',
+        '--realm',
+        REALM_ID,
+        '--admin-url',
+        'http://127.0.0.1:3001/',
+      ],
       io.runtime
     );
     // The fake server knows no such admin URL: the call was sent, and refused.

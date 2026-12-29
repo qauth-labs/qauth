@@ -4,11 +4,21 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
+import {
+  classifyRequest,
+  OPERATION_REGISTRY,
+} from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
-import { BUILT_IN_ROLES, effectivePermissions } from '../../helpers/admin-roles';
+import {
+  BUILT_IN_ROLES,
+  effectivePermissions,
+} from '../../helpers/admin-roles';
 import type { AdminRateLimitCheck } from '../pipeline';
-import { mapperChangeLines, mapperCreateLines, mapperDeleteLines } from './approval-lines';
+import {
+  mapperChangeLines,
+  mapperCreateLines,
+  mapperDeleteLines,
+} from './approval-lines';
 import {
   applyMapperPatch,
   assertMapperDefinition,
@@ -23,7 +33,11 @@ import {
   adminTokenMapperVersion,
   type TokenMapperRecord,
 } from './representation';
-import { mapperCreateBodySchema, mapperDryRunBodySchema, mapperPatchBodySchema } from './routes';
+import {
+  mapperCreateBodySchema,
+  mapperDryRunBodySchema,
+  mapperPatchBodySchema,
+} from './routes';
 
 /**
  * The token mapper operations of the admin API (#704), without a listener:
@@ -40,7 +54,11 @@ const MAPPER_ID = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e71';
 const CLIENT_ROW_ID = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e72';
 const RESOURCE = 'https://api.example.com/orders';
 
-const GROUPS = { type: 'group', claim: ['groups'], tokens: ['access_token', 'id_token'] };
+const GROUPS = {
+  type: 'group',
+  claim: ['groups'],
+  tokens: ['access_token', 'id_token'],
+};
 
 /** A stored mapper, as the repository returns it. */
 function row(overrides: Partial<TokenMapperRecord> = {}): TokenMapperRecord {
@@ -75,15 +93,27 @@ const operation = (id: string) => {
 };
 
 /** A request behind the pipeline whose repositories answer `found`. */
-function pipelineRequest(found: TokenMapperRecord | undefined, registered: string[] = []) {
+function pipelineRequest(
+  found: TokenMapperRecord | undefined,
+  registered: string[] = []
+) {
   const findById = vi.fn(async () => found);
   const request = {
-    adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: 'tx' },
+    adminPipeline: {
+      authority: { targetRealm: { id: REALM } },
+      transaction: 'tx',
+    },
     server: {
       repositories: {
-        tokenMappers: { findById, registeredResources: vi.fn(async () => new Set(registered)) },
+        tokenMappers: {
+          findById,
+          registeredResources: vi.fn(async () => new Set(registered)),
+        },
         oauthClients: {
-          findById: vi.fn(async () => ({ id: CLIENT_ROW_ID, clientId: 'orders-app' })),
+          findById: vi.fn(async () => ({
+            id: CLIENT_ROW_ID,
+            clientId: 'orders-app',
+          })),
         },
         realmScopes: { findById: vi.fn(async () => undefined) },
       },
@@ -104,15 +134,26 @@ describe('the token mapper operations in the registry (#704)', () => {
       ['mappers.create', 'security', ['token-content'], ['mappers.security']],
       ['mappers.update', 'security', ['token-content'], ['mappers.security']],
       ['mappers.delete', 'security', ['token-content'], ['mappers.security']],
-      ['mappers.dryRun', 'read', [], ['mappers.read', 'users.read', 'roles.read', 'groups.read']],
+      [
+        'mappers.dryRun',
+        'read',
+        [],
+        ['mappers.read', 'users.read', 'roles.read', 'groups.read'],
+      ],
     ]);
-    expect(OPERATION_REGISTRY.permissions.get('mappers.read')?.class).toBe('read');
-    expect(OPERATION_REGISTRY.permissions.get('mappers.security')?.class).toBe('security');
+    expect(OPERATION_REGISTRY.permissions.get('mappers.read')?.class).toBe(
+      'read'
+    );
+    expect(OPERATION_REGISTRY.permissions.get('mappers.security')?.class).toBe(
+      'security'
+    );
   });
 
   it('takes the reserved ids, none classifying: every request needs its declaration', () => {
     for (const id of ['mappers.create', 'mappers.update', 'mappers.delete']) {
-      const entry = RESERVED_OPERATIONS.find((candidate) => candidate.id === id);
+      const entry = RESERVED_OPERATIONS.find(
+        (candidate) => candidate.id === id
+      );
       expect(entry, id).toMatchObject({ effects: ['token-content'] });
       expect(entry?.requestDependent, id).toBeUndefined();
       expect(entry?.source, id).toContain('#704');
@@ -126,22 +167,35 @@ describe('the token mapper operations in the registry (#704)', () => {
   it('gives the permissions to the built-in roles that hold the client ones', () => {
     for (const role of Object.values(BUILT_IN_ROLES)) {
       const held = new Set(role.permissionIds);
-      expect(held.has('mappers.read'), role.name).toBe(held.has('clients.read'));
-      expect(held.has('mappers.security'), role.name).toBe(held.has('clients.security'));
+      expect(held.has('mappers.read'), role.name).toBe(
+        held.has('clients.read')
+      );
+      expect(held.has('mappers.security'), role.name).toBe(
+        held.has('clients.security')
+      );
     }
   });
 
   it('keeps every mapper change from qauth:admin:write, through a custom role too', () => {
     const all = BUILT_IN_ROLES['security-admin'].permissionIds;
-    expect([...effectivePermissions(all, ['qauth:admin:write'])]).not.toContain('mappers.security');
-    expect([...effectivePermissions(all, ['qauth:admin:read'])]).not.toContain('mappers.security');
-    expect([...effectivePermissions(all, ['qauth:admin:security'])]).toContain('mappers.security');
+    expect([...effectivePermissions(all, ['qauth:admin:write'])]).not.toContain(
+      'mappers.security'
+    );
+    expect([...effectivePermissions(all, ['qauth:admin:read'])]).not.toContain(
+      'mappers.security'
+    );
+    expect([...effectivePermissions(all, ['qauth:admin:security'])]).toContain(
+      'mappers.security'
+    );
     // A custom role that holds mappers.security reaches it only through a
     // token with qauth:admin:security.
     const custom = ['mappers.read', 'mappers.security'];
-    expect([...effectivePermissions(custom, ['qauth:admin:read', 'qauth:admin:write'])]).toEqual([
-      'mappers.read',
-    ]);
+    expect([
+      ...effectivePermissions(custom, [
+        'qauth:admin:read',
+        'qauth:admin:write',
+      ]),
+    ]).toEqual(['mappers.read']);
   });
 
   it('classifies every update and deletion as a security change bound to the version', () => {
@@ -198,9 +252,14 @@ describe('the token mapper representation (#704)', () => {
 
   it('copies the document, so a change of the representation never reaches the row', () => {
     const stored = row();
-    const shown = adminTokenMapperOf(stored, { client_id: 'orders-app', scope: null });
+    const shown = adminTokenMapperOf(stored, {
+      client_id: 'orders-app',
+      scope: null,
+    });
     (shown.definition as { claim: string[] }).claim.push('more');
-    expect((stored.definition as { claim: string[] }).claim).toEqual(['groups']);
+    expect((stored.definition as { claim: string[] }).claim).toEqual([
+      'groups',
+    ]);
   });
 });
 
@@ -216,38 +275,57 @@ describe('a merge patch of a token mapper (#704)', () => {
       name: 'Groups',
       definition: roles,
     });
-    expect(applyMapperPatch(state, {})).toEqual({ name: 'Groups', definition: GROUPS });
+    expect(applyMapperPatch(state, {})).toEqual({
+      name: 'Groups',
+      definition: GROUPS,
+    });
   });
 
   it('never moves a mapper, and refuses a null name or document, with 422', () => {
     const state = mapper();
     expect(mapperPatchProblems(state, { client_id: 'orders-app' })).toEqual([]);
     expect(mapperPatchProblems(state, { scope: null })).toEqual([]);
-    expect(mapperPatchProblems(state, { client_id: 'billing-app' }).map((p) => p.pointer)).toEqual([
-      '/client_id',
-    ]);
-    expect(mapperPatchProblems(state, { scope: 'orders:read' }).map((p) => p.pointer)).toEqual([
-      '/scope',
-    ]);
-    expect(mapperPatchProblems(state, { client_id: null }).map((p) => p.pointer)).toEqual([
-      '/client_id',
-    ]);
     expect(
-      mapperPatchProblems(state, { name: null, definition: null }).map((p) => p.pointer)
+      mapperPatchProblems(state, { client_id: 'billing-app' }).map(
+        (p) => p.pointer
+      )
+    ).toEqual(['/client_id']);
+    expect(
+      mapperPatchProblems(state, { scope: 'orders:read' }).map((p) => p.pointer)
+    ).toEqual(['/scope']);
+    expect(
+      mapperPatchProblems(state, { client_id: null }).map((p) => p.pointer)
+    ).toEqual(['/client_id']);
+    expect(
+      mapperPatchProblems(state, { name: null, definition: null }).map(
+        (p) => p.pointer
+      )
     ).toEqual(['/name', '/definition']);
-    expect(() => assertMapperUpdate(state, { client_id: 'billing-app' }, new Set())).toThrow(
-      expect.objectContaining({ statusCode: 422 })
-    );
+    expect(() =>
+      assertMapperUpdate(state, { client_id: 'billing-app' }, new Set())
+    ).toThrow(expect.objectContaining({ statusCode: 422 }));
   });
 
   it('refuses a reserved claim and an unregistered audience against the realm, with 422', () => {
     const state = mapper();
-    for (const claim of ['sub', 'Iss', 'client-id', 'qauth_tier', 'urn:qauth:x']) {
+    for (const claim of [
+      'sub',
+      'Iss',
+      'client-id',
+      'qauth_tier',
+      'urn:qauth:x',
+    ]) {
       expect(
         () =>
           assertMapperUpdate(
             state,
-            { definition: { type: 'group', claim: [claim], tokens: ['access_token'] } },
+            {
+              definition: {
+                type: 'group',
+                claim: [claim],
+                tokens: ['access_token'],
+              },
+            },
             new Set()
           ),
         claim
@@ -266,8 +344,15 @@ describe('a merge patch of a token mapper (#704)', () => {
 });
 
 describe('the bodies a reserved claim never passes, whoever calls (#704)', () => {
-  const create = (definition: unknown, attachment: object = { client_id: 'orders-app' }) =>
-    mapperCreateBodySchema.safeParse({ ...attachment, name: 'Mapper', definition });
+  const create = (
+    definition: unknown,
+    attachment: object = { client_id: 'orders-app' }
+  ) =>
+    mapperCreateBodySchema.safeParse({
+      ...attachment,
+      name: 'Mapper',
+      definition,
+    });
 
   it('refuses every reserved claim, in any case or spelling of _ and -, and the qauth namespace', () => {
     for (const claim of [
@@ -278,9 +363,15 @@ describe('the bodies a reserved claim never passes, whoever calls (#704)', () =>
       'qauth',
       'urn:qauth:tier',
     ]) {
-      const parsed = create({ type: 'group', claim: [claim], tokens: ['id_token'] });
+      const parsed = create({
+        type: 'group',
+        claim: [claim],
+        tokens: ['id_token'],
+      });
       expect(parsed.success, claim).toBe(false);
-      expect(JSON.stringify(parsed.error?.issues), claim).toContain('reserved_claim');
+      expect(JSON.stringify(parsed.error?.issues), claim).toContain(
+        'reserved_claim'
+      );
     }
     expect(create(GROUPS).success).toBe(true);
     expect(
@@ -291,7 +382,12 @@ describe('the bodies a reserved claim never passes, whoever calls (#704)', () =>
     expect(
       mapperDryRunBodySchema.safeParse({
         userId: MAPPER_ID,
-        definition: { type: 'constant', claim: ['exp'], tokens: ['access_token'], value: 1 },
+        definition: {
+          type: 'constant',
+          claim: ['exp'],
+          tokens: ['access_token'],
+          value: 1,
+        },
       }).success
     ).toBe(false);
   });
@@ -299,8 +395,12 @@ describe('the bodies a reserved claim never passes, whoever calls (#704)', () =>
   it('names exactly one of a client and a scope, and no other member', () => {
     expect(create(GROUPS, { scope: 'orders:read' }).success).toBe(true);
     expect(create(GROUPS, {}).success).toBe(false);
-    expect(create(GROUPS, { client_id: 'orders-app', scope: 'orders:read' }).success).toBe(false);
-    expect(create(GROUPS, { client_id: 'orders-app', realmId: REALM }).success).toBe(false);
+    expect(
+      create(GROUPS, { client_id: 'orders-app', scope: 'orders:read' }).success
+    ).toBe(false);
+    expect(
+      create(GROUPS, { client_id: 'orders-app', realmId: REALM }).success
+    ).toBe(false);
     expect(
       mapperCreateBodySchema.safeParse({
         client_id: 'orders-app',
@@ -319,7 +419,9 @@ describe('the bodies a reserved claim never passes, whoever calls (#704)', () =>
 
   it('leaves whether an audience is registered to the realm, which only the handler reads', () => {
     expect(create({ type: 'audience', resource: RESOURCE }).success).toBe(true);
-    expect(create({ type: 'audience', resource: 'urn:qauth:admin' }).success).toBe(false);
+    expect(
+      create({ type: 'audience', resource: 'urn:qauth:admin' }).success
+    ).toBe(false);
   });
 });
 
@@ -339,7 +441,8 @@ describe('what an approver is shown of a token mapper change (#704)', () => {
     expect(lines.fields).toEqual([
       {
         label: 'attached to',
-        value: 'the scope orders:read: every token the scope is granted to, of any client',
+        value:
+          'the scope orders:read: every token the scope is granted to, of any client',
       },
       { label: 'name', value: 'Tier' },
       { label: 'type', value: 'constant' },
@@ -364,13 +467,19 @@ describe('what an approver is shown of a token mapper change (#704)', () => {
     expect(lines.fields).toEqual([
       {
         label: 'attached to',
-        value: 'the client orders-app: every token of the client that names an account',
-        before: 'the client orders-app: every token of the client that names an account',
+        value:
+          'the client orders-app: every token of the client that names an account',
+        before:
+          'the client orders-app: every token of the client that names an account',
       },
       { label: 'name', value: 'Roles', before: 'Groups' },
       { label: 'type', value: 'role', before: 'group' },
       { label: 'claim', value: '["roles"]', before: '["groups"]' },
-      { label: 'written to', value: 'access_token', before: 'access_token, id_token' },
+      {
+        label: 'written to',
+        value: 'access_token',
+        before: 'access_token, id_token',
+      },
       { label: 'roles of', value: 'the client orders-app', before: 'none' },
     ]);
     expect(mapperDeleteLines(state).map((field) => field.label)).toEqual([
@@ -390,24 +499,36 @@ describe('what an approver is shown of a token mapper change (#704)', () => {
       value: 'x'.repeat(1010),
     };
     expect(
-      mapperCreateLines({ client_id: 'orders-app', name: 'Note', definition: long }).problems
+      mapperCreateLines({
+        client_id: 'orders-app',
+        name: 'Note',
+        definition: long,
+      }).problems
     ).toHaveLength(1);
     expect(
-      mapperCreateBodySchema.safeParse({ client_id: 'orders-app', name: 'Note', definition: long })
-        .success
+      mapperCreateBodySchema.safeParse({
+        client_id: 'orders-app',
+        name: 'Note',
+        definition: long,
+      }).success
     ).toBe(false);
-    expect(() => assertMapperUpdate(mapper(), { definition: long }, new Set())).toThrow(
-      expect.objectContaining({ statusCode: 422 })
-    );
+    expect(() =>
+      assertMapperUpdate(mapper(), { definition: long }, new Set())
+    ).toThrow(expect.objectContaining({ statusCode: 422 }));
   });
 
   it('renders an update and a deletion against the mapper they were filed against, and nothing without it', () => {
     const state = mapper();
     const update = operation(MAPPER_OPERATION_IDS.update).render;
     const remove = operation(MAPPER_OPERATION_IDS.delete).render;
-    if (update === undefined || remove === undefined) throw new Error('no renderer');
+    if (update === undefined || remove === undefined)
+      throw new Error('no renderer');
     const rendered = update({ ...patch({ name: 'Teams' }), state } as never);
-    expect(rendered.fields).toContainEqual({ label: 'name', value: 'Teams', before: 'Groups' });
+    expect(rendered.fields).toContainEqual({
+      label: 'name',
+      value: 'Teams',
+      before: 'Groups',
+    });
     expect(() => update({ ...patch({ name: 'Teams' }) } as never)).toThrow();
     expect(remove({ ...patch(null), state } as never).fields).toContainEqual({
       label: 'name',
@@ -440,7 +561,9 @@ describe('the state of a token mapper operation (#704)', () => {
     await expect(
       loadState(MAPPER_OPERATION_IDS.update)(
         pipelineRequest(row()).request,
-        patch({ definition: { type: 'group', claim: ['email'], tokens: ['id_token'] } })
+        patch({
+          definition: { type: 'group', claim: ['email'], tokens: ['id_token'] },
+        })
       )
     ).rejects.toMatchObject({ statusCode: 422 });
     await expect(
@@ -454,15 +577,21 @@ describe('the state of a token mapper operation (#704)', () => {
 
 describe('the token mapper routes in the admin OpenAPI document (#704)', () => {
   it("pass the API conventions against the server's own registry", async () => {
-    const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-      await Promise.all([
-        import('fastify'),
-        import('@fastify/swagger'),
-        import('fastify-type-provider-zod'),
-        import('../openapi-options'),
-        import('../pipeline'),
-      ]);
-    const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
+    const [
+      { default: Fastify },
+      { default: swagger },
+      zod,
+      { adminOpenapiOptions },
+      pipeline,
+    ] = await Promise.all([
+      import('fastify'),
+      import('@fastify/swagger'),
+      import('fastify-type-provider-zod'),
+      import('../openapi-options'),
+      import('../pipeline'),
+    ]);
+    const { checkApiConventions } =
+      await import('../../api-conventions/openapi-conventions');
     const { mapperRoutes } = await import('./routes');
 
     const app = Fastify({ logger: false });
@@ -470,7 +599,10 @@ describe('the token mapper routes in the admin OpenAPI document (#704)', () => {
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
       await app.register(swagger, adminOpenapiOptions);
-      const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+      const uncounted: AdminRateLimitCheck = async () => ({
+        isAllowed: true,
+        key: 'uncounted',
+      });
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
@@ -489,7 +621,9 @@ describe('the token mapper routes in the admin OpenAPI document (#704)', () => {
         '/admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}',
         '/admin/v1-rc.0/realms/{realmId}/mappers/dry-run',
       ]);
-      const one = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}']);
+      const one = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/mappers/{mapperId}']
+      );
       expect(one['patch']).toMatchObject({
         operationId: 'mappers.update',
         'x-qauth-class': 'security',
@@ -498,8 +632,12 @@ describe('the token mapper routes in the admin OpenAPI document (#704)', () => {
       expect(JSON.stringify(defined(one['patch'])['requestBody'])).toContain(
         'AdminTokenMapperPatch'
       );
-      expect(JSON.stringify(defined(one['get'])['responses'])).toContain('AdminTokenMapper');
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      expect(JSON.stringify(defined(one['get'])['responses'])).toContain(
+        'AdminTokenMapper'
+      );
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(6);
     } finally {
@@ -520,10 +658,13 @@ describe('the token mapper routes in the admin OpenAPI document (#704)', () => {
       ...fastify,
       adminApi: {
         registry: {
-          get: (id: string) => (id === MAPPER_OPERATION_IDS.list ? operation(id) : undefined),
+          get: (id: string) =>
+            id === MAPPER_OPERATION_IDS.list ? operation(id) : undefined,
         },
       },
     };
-    await expect(mapperRoutes(partial as never, {})).rejects.toThrow(/only some/);
+    await expect(mapperRoutes(partial as never, {})).rejects.toThrow(
+      /only some/
+    );
   });
 });

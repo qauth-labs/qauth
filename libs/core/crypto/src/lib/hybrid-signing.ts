@@ -26,8 +26,18 @@ import {
   type PqcHbsAlgorithm,
   type PqcParallelHybridId,
 } from './hybrid-constants';
-import { type MlDsaKey, type SigningKey, SLH_DSA_LENGTHS, SlhDsaKey } from './keys';
-import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './signing';
+import {
+  type MlDsaKey,
+  type SigningKey,
+  SLH_DSA_LENGTHS,
+  SlhDsaKey,
+} from './keys';
+import {
+  sign,
+  type SignOptions,
+  type VerifyOptions,
+  verifyWithHeader,
+} from './signing';
 
 /**
  * Hybrid PQC signing (ADR-005, #245): a DETACHED PARALLEL signature combining a
@@ -232,7 +242,9 @@ export interface HybridSignedToken {
 export function extractJwsSigningInput(compactJws: string): Uint8Array {
   const lastDot = compactJws.lastIndexOf('.');
   if (lastDot <= 0) {
-    throw new CryptoVerificationError('invalid', { detail: 'not a compact JWS' });
+    throw new CryptoVerificationError('invalid', {
+      detail: 'not a compact JWS',
+    });
   }
   return new TextEncoder().encode(compactJws.slice(0, lastDot));
 }
@@ -250,7 +262,9 @@ export function extractJwsSigningInput(compactJws: string): Uint8Array {
  * @throws CryptoVerificationError when `compactJws` is not a compact JWS
  */
 export function jwsSigningInputDigest(compactJws: string): string {
-  return createHash('sha256').update(extractJwsSigningInput(compactJws)).digest('base64url');
+  return createHash('sha256')
+    .update(extractJwsSigningInput(compactJws))
+    .digest('base64url');
 }
 
 /**
@@ -258,7 +272,8 @@ export function jwsSigningInputDigest(compactJws: string): string {
  * the last of which carries only the 4 bits that remain of the 256 (RFC 4648
  * §3.5), so every 32-byte value has exactly one spelling that matches.
  */
-export const JWS_SIGNING_INPUT_DIGEST_PATTERN = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+export const JWS_SIGNING_INPUT_DIGEST_PATTERN =
+  /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
 /** Whether `value` is a digest as {@link jwsSigningInputDigest} spells it. */
 export function isJwsSigningInputDigest(value: string): boolean {
@@ -288,7 +303,9 @@ export async function signHybrid(
   // a set the carrier does not name must never produce a token.
   const pqcAlg = keys.mlDsa.alg;
   if (!isPqcAlgorithm(pqcAlg)) {
-    throw new Error(`signHybrid: '${String(pqcAlg)}' is not an ML-DSA parameter set`);
+    throw new Error(
+      `signHybrid: '${String(pqcAlg)}' is not an ML-DSA parameter set`
+    );
   }
   const classicalAlg = keys.classicalAlg ?? 'EdDSA';
   if (!isHybridClassicalAlgorithm(classicalAlg)) {
@@ -305,7 +322,9 @@ export async function signHybrid(
       );
     }
     if (typeof hbs.kid !== 'string' || hbs.kid.length === 0) {
-      throw new Error('signHybrid: the SLH-DSA key needs its key id, stamped as pqc_hbs_kid');
+      throw new Error(
+        'signHybrid: the SLH-DSA key needs its key id, stamped as pqc_hbs_kid'
+      );
     }
     // ADR-022: a header with the hash-based members carries the ML-DSA ones
     // too, and its key ids are always present (§5).
@@ -319,31 +338,45 @@ export async function signHybrid(
   // operation, never leave a classical-only token behind as a silent downgrade.
   // The same holds for the hash-based one: a token never goes out without a
   // signature its keys name.
-  const backend = getSignatureBackend(pqcAlg, options.enabledSignatureAlgorithms);
+  const backend = getSignatureBackend(
+    pqcAlg,
+    options.enabledSignatureAlgorithms
+  );
   const hbsSigner =
     hbs === undefined
       ? undefined
       : {
           ...hbs,
           alg: hbs.key.alg,
-          backend: getSignatureBackend(hbs.key.alg, options.enabledSignatureAlgorithms),
+          backend: getSignatureBackend(
+            hbs.key.alg,
+            options.enabledSignatureAlgorithms
+          ),
         };
   const header: Record<string, unknown> = {
     // v1-rc.1 only on a token that carries the hash-based signature (ADR-022).
     [PQC_HEADER_VERSION_MEMBER]:
-      hbsSigner === undefined ? PQC_PARALLEL_HYBRID_ID_V1_RC_0 : PQC_PARALLEL_HYBRID_ID,
+      hbsSigner === undefined
+        ? PQC_PARALLEL_HYBRID_ID_V1_RC_0
+        : PQC_PARALLEL_HYBRID_ID,
     [PQC_HEADER_ALG_MEMBER]: pqcAlg,
   };
   if (keys.edKid !== undefined) header['kid'] = keys.edKid;
-  if (keys.mlDsaKid !== undefined) header[PQC_HEADER_KID_MEMBER] = keys.mlDsaKid;
+  if (keys.mlDsaKid !== undefined)
+    header[PQC_HEADER_KID_MEMBER] = keys.mlDsaKid;
   if (hbsSigner !== undefined) {
     header[PQC_HBS_HEADER_ALG_MEMBER] = hbsSigner.alg;
     header[PQC_HBS_HEADER_KID_MEMBER] = hbsSigner.kid;
   }
 
-  const token = await sign(claims, keys.ed, classicalAlg, { ...options, header });
+  const token = await sign(claims, keys.ed, classicalAlg, {
+    ...options,
+    header,
+  });
   const signingInput = extractJwsSigningInput(token);
-  const pqcSignature = Buffer.from(backend.sign(keys.mlDsa, signingInput)).toString('base64url');
+  const pqcSignature = Buffer.from(
+    backend.sign(keys.mlDsa, signingInput)
+  ).toString('base64url');
 
   // The key ids are deliberately NOT echoed as unsigned transport fields: the
   // authoritative copies are `pqc_kid` and `pqc_hbs_kid` inside the
@@ -353,7 +386,13 @@ export async function signHybrid(
   const pqcHbsSignature = Buffer.from(
     await hbsSigner.backend.sign(hbsSigner.key, signingInput)
   ).toString('base64url');
-  return { token, pqcSignature, pqcAlg, pqcHbsSignature, pqcHbsAlg: hbsSigner.alg };
+  return {
+    token,
+    pqcSignature,
+    pqcAlg,
+    pqcHbsSignature,
+    pqcHbsAlg: hbsSigner.alg,
+  };
 }
 
 /**
@@ -429,22 +468,30 @@ export async function verifyHybrid(
   //    `algorithms` is pinned AFTER the spread so a caller cannot inject `none`.
   //    Either classical algorithm of the carrier (#1245); the key decides
   //    which, since `jose` checks the key's type against the header `alg`.
-  const { claims, protectedHeader } = await verifyWithHeader(hybrid.token, keys.ed, {
-    ...options,
-    algorithms: (options.classicalAlgorithms ?? HYBRID_CLASSICAL_ALGORITHMS).filter((algorithm) =>
-      HYBRID_VERIFY_CLASSICAL_ALGORITHMS.includes(algorithm)
-    ),
-  });
+  const { claims, protectedHeader } = await verifyWithHeader(
+    hybrid.token,
+    keys.ed,
+    {
+      ...options,
+      algorithms: (
+        options.classicalAlgorithms ?? HYBRID_CLASSICAL_ALGORITHMS
+      ).filter((algorithm) =>
+        HYBRID_VERIFY_CLASSICAL_ALGORITHMS.includes(algorithm)
+      ),
+    }
+  );
 
   // 2. Read the issuer's PQC assertion from the AUTHENTICATED header only.
-  const hasPqcSignature = typeof hybrid.pqcSignature === 'string' && hybrid.pqcSignature.length > 0;
+  const hasPqcSignature =
+    typeof hybrid.pqcSignature === 'string' && hybrid.pqcSignature.length > 0;
 
   if (!assertsPqc(protectedHeader)) {
     // No issuer-signed PQC assertion. An attached signature is unvouched-for,
     // so it can neither be trusted nor satisfy a `requirePqc` policy.
     if (options.requirePqc || options.requirePqcHbs === true) {
       throw new CryptoVerificationError('invalid', {
-        detail: 'PQC signature required but the signed header asserts none (no pqc_ver/pqc_alg)',
+        detail:
+          'PQC signature required but the signed header asserts none (no pqc_ver/pqc_alg)',
       });
     }
     return claims;
@@ -454,7 +501,8 @@ export async function verifyHybrid(
   const signedVersion = protectedHeader[PQC_HEADER_VERSION_MEMBER];
   if (
     !isPqcParallelHybridId(signedVersion) ||
-    (options.pqcVersions !== undefined && !options.pqcVersions.includes(signedVersion))
+    (options.pqcVersions !== undefined &&
+      !options.pqcVersions.includes(signedVersion))
   ) {
     throw new CryptoVerificationError('invalid', {
       detail:
@@ -479,7 +527,8 @@ export async function verifyHybrid(
   }
   if (!hasPqcSignature) {
     throw new CryptoVerificationError('invalid', {
-      detail: 'signed pqc_alg present but PQC signature absent (downgrade attempt)',
+      detail:
+        'signed pqc_alg present but PQC signature absent (downgrade attempt)',
     });
   }
   // Cross-check the unsigned transport hint against the signed truth: they must
@@ -504,7 +553,9 @@ export async function verifyHybrid(
   let mlDsaKey: MlDsaKey | undefined;
   try {
     mlDsaKey =
-      typeof keys.mlDsa === 'function' ? await keys.mlDsa(signedPqcKid, signedPqcAlg) : keys.mlDsa;
+      typeof keys.mlDsa === 'function'
+        ? await keys.mlDsa(signedPqcKid, signedPqcAlg)
+        : keys.mlDsa;
   } catch (cause) {
     throw new CryptoVerificationError('invalid', {
       detail: `failed to resolve an ${signedPqcAlg} key for the signed pqc_kid`,
@@ -530,10 +581,15 @@ export async function verifyHybrid(
   // must keep propagating as itself. Normalising it into a verification error
   // would tell an operator their tokens are invalid when their allowlist is
   // wrong — and would silently defeat the F7/F11 refusal test.
-  const backend = getSignatureBackend(signedPqcAlg, options.enabledSignatureAlgorithms);
+  const backend = getSignatureBackend(
+    signedPqcAlg,
+    options.enabledSignatureAlgorithms
+  );
 
   const signingInput = extractJwsSigningInput(hybrid.token);
-  const signatureBytes = new Uint8Array(Buffer.from(hybrid.pqcSignature, 'base64url'));
+  const signatureBytes = new Uint8Array(
+    Buffer.from(hybrid.pqcSignature, 'base64url')
+  );
   // The cross product of #275 and #276: the key comes from the SIGNED pqc_kid
   // (F5), and the backend from the operator allowlist (F7/F11). Taking either
   // branch's line alone silently drops the other's control.
@@ -557,12 +613,19 @@ export async function verifyHybrid(
   if (!assertsHbs) {
     if (options.requirePqcHbs === true) {
       throw new CryptoVerificationError('invalid', {
-        detail: 'the hash-based signature is required but the signed header carries no pqc_hbs_alg',
+        detail:
+          'the hash-based signature is required but the signed header carries no pqc_hbs_alg',
       });
     }
     return claims;
   }
-  await verifyHbsSignature(hybrid, keys, options, protectedHeader, signingInput);
+  await verifyHbsSignature(
+    hybrid,
+    keys,
+    options,
+    protectedHeader,
+    signingInput
+  );
   return claims;
 }
 
@@ -605,7 +668,10 @@ export interface HybridVerifyPolicy {
  * token or a SET of a realm with an RS256 key is signed with; and ES256,
  * which another issuer's token may be signed with.
  */
-export type HybridVerifyClassicalAlgorithm = HybridClassicalAlgorithm | 'RS256' | 'ES256';
+export type HybridVerifyClassicalAlgorithm =
+  | HybridClassicalAlgorithm
+  | 'RS256'
+  | 'ES256';
 
 /** Every algorithm {@link HybridVerifyPolicy.classicalAlgorithms} may name. */
 const HYBRID_VERIFY_CLASSICAL_ALGORITHMS: readonly string[] = [
@@ -649,7 +715,10 @@ async function verifyHbsSignature(
         : 'signed pqc_hbs_kid is not a string'
     );
   }
-  if (typeof hybrid.pqcHbsSignature !== 'string' || hybrid.pqcHbsSignature.length === 0) {
+  if (
+    typeof hybrid.pqcHbsSignature !== 'string' ||
+    hybrid.pqcHbsSignature.length === 0
+  ) {
     return refuse(
       'signed pqc_hbs_alg present but the hash-based signature absent (downgrade attempt)'
     );
@@ -659,10 +728,16 @@ async function verifyHbsSignature(
   let signatureBytes: Uint8Array;
   try {
     signatureBytes = new Uint8Array(
-      decodeCanonicalBase64url(hybrid.pqcHbsSignature, `the ${signedHbsAlg} signature`)
+      decodeCanonicalBase64url(
+        hybrid.pqcHbsSignature,
+        `the ${signedHbsAlg} signature`
+      )
     );
   } catch (cause) {
-    return refuse(`${signedHbsAlg} signature verification failed: not canonical base64url`, cause);
+    return refuse(
+      `${signedHbsAlg} signature verification failed: not canonical base64url`,
+      cause
+    );
   }
   const length = SLH_DSA_LENGTHS[signedHbsAlg].signature;
   if (signatureBytes.length !== length) {
@@ -684,7 +759,10 @@ async function verifyHbsSignature(
         ? await keys.slhDsa(signedHbsKid, signedHbsAlg)
         : keys.slhDsa;
   } catch (cause) {
-    return refuse(`failed to resolve an ${signedHbsAlg} key for the signed pqc_hbs_kid`, cause);
+    return refuse(
+      `failed to resolve an ${signedHbsAlg} key for the signed pqc_hbs_kid`,
+      cause
+    );
   }
   if (slhDsaKey === undefined) {
     return refuse(`no ${signedHbsAlg} key resolved for the signed pqc_hbs_kid`);
@@ -697,7 +775,10 @@ async function verifyHbsSignature(
 
   // Outside the try below, as for ML-DSA: a disabled parameter set is an
   // operator's misconfiguration, not a bad token, and propagates as itself.
-  const backend = getSignatureBackend(signedHbsAlg, options.enabledSignatureAlgorithms);
+  const backend = getSignatureBackend(
+    signedHbsAlg,
+    options.enabledSignatureAlgorithms
+  );
   // Awaited: #1248's signing pool may verify off the thread, and a rejection
   // must refuse the token, never pass it.
   try {

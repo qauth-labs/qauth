@@ -1,10 +1,18 @@
 import { Client } from 'pg';
 
 import { MIGRATION_LOCK_NAME } from '../migrations/runner';
-import { type MigrationQueryable, MIGRATIONS_SCHEMA, MIGRATIONS_TABLE } from '../migrations/status';
+import {
+  type MigrationQueryable,
+  MIGRATIONS_SCHEMA,
+  MIGRATIONS_TABLE,
+} from '../migrations/status';
 import { DATABASE_GRANTS, type DatabaseGrantsMap } from './grants-map';
 import type { DatabaseUserAssignment } from './roles';
-import { databaseUserGrantStatements, grantsOfUsers, type UserGrants } from './statements';
+import {
+  databaseUserGrantStatements,
+  grantsOfUsers,
+  type UserGrants,
+} from './statements';
 
 /**
  * Apply and check the grants of the roles' database users (issue #498).
@@ -72,7 +80,9 @@ export class DatabaseUserGrantsError extends Error {
   readonly problems: readonly string[];
 
   constructor(message: string, problems: readonly string[]) {
-    super(`${message}\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);
+    super(
+      `${message}\n${problems.map((problem) => `  - ${problem}`).join('\n')}`
+    );
     this.problems = problems;
     this.name = 'DatabaseUserGrantsError';
   }
@@ -89,7 +99,8 @@ const DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
 async function connect(target: DatabaseUserGrantsTarget): Promise<Client> {
   const client = new Client({
     connectionString: target.connectionString,
-    connectionTimeoutMillis: target.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS,
+    connectionTimeoutMillis:
+      target.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS,
     application_name: 'qauth-db-grants',
   });
   // An idle connection that fails emits on the client; the next query fails instead.
@@ -214,7 +225,9 @@ export async function databaseUserGrantRefusals(
           'QAuth creates no database user.'
       );
     } else if (row['superuser'] === true) {
-      problems.push(`The database user ${user} is a superuser, which no grant can restrict.`);
+      problems.push(
+        `The database user ${user} is a superuser, which no grant can restrict.`
+      );
     } else if (row['is_current'] === true || row['owns'] === true) {
       problems.push(
         `The database user ${user} owns the schema or its tables, or is a member of their owner: ` +
@@ -300,12 +313,14 @@ export async function databaseUserGrantDrift(
     for (const row of tablePrivileges) {
       const table = String(row['name']);
       const privilege = String(row['privilege']);
-      const expected = (grants.tables.get(table) as readonly string[] | undefined)?.includes(
-        privilege
-      );
+      const expected = (
+        grants.tables.get(table) as readonly string[] | undefined
+      )?.includes(privilege);
       const onTable = row['on_table'] === true;
       if (expected === true && !onTable) {
-        problems.push(`${who} lacks ${privilege} on ${table}, which the map gives it.`);
+        problems.push(
+          `${who} lacks ${privilege} on ${table}, which the map gives it.`
+        );
       } else if (expected !== true && row['reachable'] === true) {
         problems.push(
           `${who} holds ${privilege} on ${table}, which the map does not give it: directly, through PUBLIC or through a role it is a member of.`
@@ -338,9 +353,13 @@ export async function databaseUserGrantDrift(
         const column = String(row['name']);
         const expected = columns.includes(column);
         if (expected && row['readable'] !== true) {
-          problems.push(`${who} cannot read ${table}.${column}, which the map gives it.`);
+          problems.push(
+            `${who} cannot read ${table}.${column}, which the map gives it.`
+          );
         } else if (!expected && row['reachable'] === true) {
-          problems.push(`${who} can read ${table}.${column}, which the map does not give it.`);
+          problems.push(
+            `${who} can read ${table}.${column}, which the map does not give it.`
+          );
         }
       }
     }
@@ -363,9 +382,17 @@ export async function databaseUserGrantDrift(
     for (const row of functions) {
       const signature = String(row['signature']);
       if (row['granted'] === true && row['executable'] !== true) {
-        problems.push(`${who} cannot execute ${signature}, which the map gives it.`);
-      } else if (row['granted'] !== true && row['public'] !== true && row['reachable'] === true) {
-        problems.push(`${who} can execute ${signature}, which the map does not give it.`);
+        problems.push(
+          `${who} cannot execute ${signature}, which the map gives it.`
+        );
+      } else if (
+        row['granted'] !== true &&
+        row['public'] !== true &&
+        row['reachable'] === true
+      ) {
+        problems.push(
+          `${who} can execute ${signature}, which the map does not give it.`
+        );
       }
     }
 
@@ -403,7 +430,9 @@ export async function databaseUserGrantDrift(
     );
     const schema = schemas[0] ?? {};
     if (schema['public_usage'] !== true) {
-      problems.push(`${who} cannot use the schema public: grant it USAGE on it.`);
+      problems.push(
+        `${who} cannot use the schema public: grant it USAGE on it.`
+      );
     }
     if (schema['public_create'] === true || schema['journal_create'] === true) {
       problems.push(
@@ -412,7 +441,9 @@ export async function databaseUserGrantDrift(
       );
     }
     if (schema['journal_usage'] !== true || schema['journal_read'] !== true) {
-      problems.push(`${who} cannot read the migrations journal, which every role reads at boot.`);
+      problems.push(
+        `${who} cannot read the migrations journal, which every role reads at boot.`
+      );
     }
     if (schema['journal_write'] === true) {
       problems.push(`${who} can change the migrations journal.`);
@@ -442,12 +473,16 @@ export async function applyDatabaseUserGrants(
   try {
     await client.query('BEGIN');
     try {
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-        MIGRATION_LOCK_NAME,
-      ]);
+      await client.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [MIGRATION_LOCK_NAME]
+      );
       const refusals = await databaseUserGrantRefusals(client, users, map);
       if (refusals.length > 0) {
-        throw new DatabaseUserGrantsError('The grants were not applied:', refusals);
+        throw new DatabaseUserGrantsError(
+          'The grants were not applied:',
+          refusals
+        );
       }
       for (const statement of statements) await client.query(statement);
       const drift = await databaseUserGrantDrift(client, users, map);
@@ -488,7 +523,8 @@ export async function checkDatabaseUserGrants(
       refusals.some(
         (problem) =>
           problem.startsWith('The database has no') ||
-          (problem.startsWith(MISSING_USER) && problem.includes(MISSING_USER_REASON))
+          (problem.startsWith(MISSING_USER) &&
+            problem.includes(MISSING_USER_REASON))
       )
     ) {
       return refusals;
@@ -500,12 +536,16 @@ export async function checkDatabaseUserGrants(
 }
 
 /** One line per user: who it is, for which roles, and how many grants it got. */
-export function describeDatabaseUserGrants(report: DatabaseUserGrantsReport): string[] {
+export function describeDatabaseUserGrants(
+  report: DatabaseUserGrantsReport
+): string[] {
   return report.users.map(
     (grants) =>
       `${JSON.stringify(grants.user)} (${grants.roles.join(', ')}): ` +
       `${grants.tables.size} ${grants.tables.size === 1 ? 'table' : 'tables'}` +
-      (grants.columns.size > 0 ? `, columns of ${[...grants.columns.keys()].join(', ')}` : '') +
+      (grants.columns.size > 0
+        ? `, columns of ${[...grants.columns.keys()].join(', ')}`
+        : '') +
       (grants.functions.length > 0
         ? `, ${grants.functions.length} ${grants.functions.length === 1 ? 'function' : 'functions'}`
         : '')

@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { type TestPolicyOverrides, testPolicyStore } from '../../testing/realm-policies';
+import {
+  type TestPolicyOverrides,
+  testPolicyStore,
+} from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import { createServerBreachedPasswords } from './breached-passwords';
 
@@ -39,13 +42,17 @@ afterAll(async () => {
 function stub(source: 'off' | 'local' | 'k_anonymity', egress = vi.fn()) {
   const hooks: (() => Promise<void>)[] = [];
   const inc = vi.fn();
-  const groups: TestPolicyOverrides = { password: { breachListSource: source } };
+  const groups: TestPolicyOverrides = {
+    password: { breachListSource: source },
+  };
   const fastify = {
     egress: { request: egress },
     policyStore: testPolicyStore({}, groups),
     repositories: {
       realms: {
-        findById: vi.fn(async (id: string) => (id === REALM.id ? REALM : undefined)),
+        findById: vi.fn(async (id: string) =>
+          id === REALM.id ? REALM : undefined
+        ),
       },
     },
     hasDecorator: (name: string) => name === 'metrics',
@@ -58,7 +65,12 @@ function stub(source: 'off' | 'local' | 'k_anonymity', egress = vi.fn()) {
   const close = async () => {
     for (const hook of hooks) await hook();
   };
-  return { fastify: fastify as unknown as FastifyInstance, inc, close, log: fastify.log };
+  return {
+    fastify: fastify as unknown as FastifyInstance,
+    inc,
+    close,
+    log: fastify.log,
+  };
 }
 
 describe("the server's breach check (#635)", () => {
@@ -66,7 +78,9 @@ describe("the server's breach check (#635)", () => {
     const { fastify, inc, close } = stub('off');
     const breached = await createServerBreachedPasswords(fastify, { listPath });
     expect(await breached.check(REALM, LISTED)).toEqual({ kind: 'off' });
-    expect(await breached.engine.check({ realmId: REALM.id, password: LISTED })).toEqual({
+    expect(
+      await breached.engine.check({ realmId: REALM.id, password: LISTED })
+    ).toEqual({
       kind: 'off',
     });
     expect(inc).not.toHaveBeenCalled();
@@ -80,8 +94,13 @@ describe("the server's breach check (#635)", () => {
       { trigger: 'boot', size: 1 },
       'breached-password list loaded'
     );
-    expect(await breached.check(REALM, LISTED)).toEqual({ kind: 'listed', source: 'local' });
-    expect(await breached.engine.check({ realmId: REALM.id, password: UNLISTED })).toEqual({
+    expect(await breached.check(REALM, LISTED)).toEqual({
+      kind: 'listed',
+      source: 'local',
+    });
+    expect(
+      await breached.engine.check({ realmId: REALM.id, password: UNLISTED })
+    ).toEqual({
       kind: 'not_listed',
     });
     expect(inc.mock.calls).toEqual([
@@ -93,7 +112,10 @@ describe("the server's breach check (#635)", () => {
 
   it('loads the list again once its file changes, and stops watching once closed', async () => {
     const { fastify, close, log } = stub('local');
-    const breached = await createServerBreachedPasswords(fastify, { listPath, pollIntervalMs: 20 });
+    const breached = await createServerBreachedPasswords(fastify, {
+      listPath,
+      pollIntervalMs: 20,
+    });
     await writeFile(listPath, `${sha1(LISTED)}\n${sha1(UNLISTED)}\n`);
     await vi.waitFor(
       () =>
@@ -103,7 +125,10 @@ describe("the server's breach check (#635)", () => {
         ),
       { timeout: 5_000 }
     );
-    expect(await breached.check(REALM, UNLISTED)).toEqual({ kind: 'listed', source: 'local' });
+    expect(await breached.check(REALM, UNLISTED)).toEqual({
+      kind: 'listed',
+      source: 'local',
+    });
     await close();
     // Once closed, a change is no longer read.
     const loads = log.info.mock.calls.length;
@@ -153,13 +178,18 @@ describe("the server's breach check (#635)", () => {
     const egress = vi.fn(async () => ({
       status: 200,
       headers: {},
-      body: Buffer.from(`${sha1(LISTED).slice(5)}:12\r\n${'0'.repeat(35)}:0\r\n`),
+      body: Buffer.from(
+        `${sha1(LISTED).slice(5)}:12\r\n${'0'.repeat(35)}:0\r\n`
+      ),
     }));
     const { fastify, close } = stub('k_anonymity', egress);
     const breached = await createServerBreachedPasswords(fastify, {
       rangeUrl: 'https://api.pwnedpasswords.com/range/',
     });
-    expect(await breached.check(REALM, LISTED)).toEqual({ kind: 'listed', source: 'k_anonymity' });
+    expect(await breached.check(REALM, LISTED)).toEqual({
+      kind: 'listed',
+      source: 'k_anonymity',
+    });
     expect(egress).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         method: 'GET',

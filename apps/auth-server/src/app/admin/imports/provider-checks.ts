@@ -22,12 +22,19 @@ import type { ImportState } from './section';
  */
 
 /** The members of a plan's change that set an address. */
-const ADDRESS_MEMBERS: ReadonlySet<string> = new Set(['', 'issuer', 'endpoints']);
+const ADDRESS_MEMBERS: ReadonlySet<string> = new Set([
+  '',
+  'issuer',
+  'endpoints',
+]);
 
 /** The settings of a file's entry, which the plan has checked. */
 function settingsOf(entry: Parameters<typeof settingsOfEntry>[0]) {
   const check = settingsOfEntry(entry);
-  if (!check.ok) throw new Error('An import checks the providers of a file its plan refused');
+  if (!check.ok)
+    throw new Error(
+      'An import checks the providers of a file its plan refused'
+    );
   return check.settings;
 }
 
@@ -38,13 +45,17 @@ export async function importedProviderProblems(
   file: RealmFile,
   plan: ImportPlan,
   state: ImportState,
-  tx?: Parameters<FastifyRequest['server']['repositories']['realmUpstreamProviders']['find']>[2]
+  tx?: Parameters<
+    FastifyRequest['server']['repositories']['realmUpstreamProviders']['find']
+  >[2]
 ): Promise<UnprocessableField[]> {
   const written = new Map(
     plan.changes
       .filter(
         ({ section, op, path }) =>
-          section === 'identityProviders' && op !== 'delete' && ADDRESS_MEMBERS.has(path)
+          section === 'identityProviders' &&
+          op !== 'delete' &&
+          ADDRESS_MEMBERS.has(path)
       )
       .map(({ key, op }) => [key, op] as const)
   );
@@ -53,7 +64,9 @@ export async function importedProviderProblems(
     const op = written.get(entry.alias);
     if (op === undefined) continue;
     const at = `/file/identityProviders/${index}`;
-    const held = state.identityProviders.find((provider) => provider.entry.alias === entry.alias);
+    const held = state.identityProviders.find(
+      (provider) => provider.entry.alias === entry.alias
+    );
     try {
       await assertProviderAddresses(
         request.server,
@@ -71,11 +84,12 @@ export async function importedProviderProblems(
       );
     }
     if (op !== 'create') continue;
-    const links = await request.server.repositories.realmUpstreamProviders.countLinks(
-      realm.id,
-      providerTypeOf(entry.alias),
-      tx
-    );
+    const links =
+      await request.server.repositories.realmUpstreamProviders.countLinks(
+        realm.id,
+        providerTypeOf(entry.alias),
+        tx
+      );
     if (links > 0) {
       problems.push({
         pointer: `${at}/alias`,

@@ -52,14 +52,18 @@ describe('ssfPlugin', () => {
 
   it('refuses an endpoint on a private address with the real egress client', async () => {
     const app = await build({ enabled: true });
-    for (const url of ['https://10.0.0.7/events', 'https://127.0.0.1/events', 'https://[::1]/']) {
+    for (const url of [
+      'https://10.0.0.7/events',
+      'https://127.0.0.1/events',
+      'https://[::1]/',
+    ]) {
       await expect(app.ssf?.checkEndpoint(url)).rejects.toThrow(
         new SsfRequestError('endpoint_url is refused')
       );
     }
-    await expect(app.ssf?.checkEndpoint('http://receiver.example/')).rejects.toThrow(
-      'endpoint_url is refused'
-    );
+    await expect(
+      app.ssf?.checkEndpoint('http://receiver.example/')
+    ).rejects.toThrow('endpoint_url is refused');
   });
 
   it('checks an endpoint through the egress client it is given', async () => {
@@ -73,10 +77,13 @@ describe('ssfPlugin', () => {
     };
     const app = await build({ enabled: true, egress: egress as never });
     await app.ssf?.checkEndpoint('https://receiver.example/events');
-    expect(egress.validateDestination).toHaveBeenCalledWith('https://receiver.example/events', {
-      purpose: 'ssf_push',
-      source: 'client',
-    });
+    expect(egress.validateDestination).toHaveBeenCalledWith(
+      'https://receiver.example/events',
+      {
+        purpose: 'ssf_push',
+        source: 'client',
+      }
+    );
   });
 
   it('lets an unexpected failure of the check through', async () => {
@@ -87,6 +94,8 @@ describe('ssfPlugin', () => {
       }),
     };
     const app = await build({ enabled: true, egress });
-    await expect(app.ssf?.checkEndpoint('https://receiver.example/')).rejects.toThrow('boom');
+    await expect(
+      app.ssf?.checkEndpoint('https://receiver.example/')
+    ).rejects.toThrow('boom');
   });
 });

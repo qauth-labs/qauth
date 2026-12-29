@@ -43,9 +43,13 @@ function statementsOf(tag: string): string[] {
 
 describe('migration 0067 (session recovery code)', () => {
   it('is in the journal, after 0066', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0066_user_recovery_code_lookup');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0066_user_recovery_code_lookup'
+    );
   });
 
   it('adds one column with a constant default, and nothing else', () => {

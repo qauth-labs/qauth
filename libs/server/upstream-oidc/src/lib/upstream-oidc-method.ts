@@ -109,13 +109,20 @@ export const UPSTREAM_OIDC_CALLBACK_PATH = '/callback';
  * a generic client's `oidc_<alias>` or a preset plugin's own type (#671),
  * e.g. `example_idp`.
  */
-export function upstreamOidcRedirectUri(realmOrigin: string, type: string): string {
+export function upstreamOidcRedirectUri(
+  realmOrigin: string,
+  type: string
+): string {
   const origin = new URL(realmOrigin);
   if (origin.origin !== realmOrigin) {
-    throw new TypeError('realmOrigin must be a bare origin, such as https://auth.example.com');
+    throw new TypeError(
+      'realmOrigin must be a bare origin, such as https://auth.example.com'
+    );
   }
   if (typeof type !== 'string' || !AUTH_METHOD_TYPE_PATTERN.test(type)) {
-    throw new TypeError('type must be an AuthMethod type, such as oidc_corp or example_idp');
+    throw new TypeError(
+      'type must be an AuthMethod type, such as oidc_corp or example_idp'
+    );
   }
   return `${origin.origin}${authMethodRoutePrefix(type)}${UPSTREAM_OIDC_CALLBACK_PATH}`;
 }
@@ -187,10 +194,15 @@ interface UpstreamOidcResult {
 const MAX_PENDING_ATTRIBUTES = 256;
 
 /** The `claims` parameter that asks for `auth_time` in the ID token. */
-const AUTH_TIME_CLAIMS_REQUEST = JSON.stringify({ id_token: { auth_time: { essential: true } } });
+const AUTH_TIME_CLAIMS_REQUEST = JSON.stringify({
+  id_token: { auth_time: { essential: true } },
+});
 
 /** The key of an identity `verify()` resolved: its subject and its claims as JSON. */
-function identityKey(externalSub: string, rawClaims: Readonly<Record<string, unknown>>): string {
+function identityKey(
+  externalSub: string,
+  rawClaims: Readonly<Record<string, unknown>>
+): string {
   return `${externalSub}\u0000${JSON.stringify(rawClaims)}`;
 }
 
@@ -205,7 +217,9 @@ export function createUpstreamOidcMethod(
 ): AuthMethod<UpstreamOidcConfig, UpstreamOidcTransaction> {
   const { type, display } = options;
   if (typeof type !== 'string' || !UPSTREAM_OIDC_TYPE_PATTERN.test(type)) {
-    throw new TypeError('type must be oidc_ and a lower-case alias, such as oidc_corp');
+    throw new TypeError(
+      'type must be oidc_ and a lower-case alias, such as oidc_corp'
+    );
   }
   return upstreamOidcClientMethod({
     id: UPSTREAM_OIDC_METHOD_ID,
@@ -334,7 +348,8 @@ export function upstreamOidcClientMethod<TConfig>(
       ['code_challenge', s256(codeVerifier)],
       ['code_challenge_method', 'S256'],
     ];
-    if (config.responseMode === 'form_post') parameters.push(['response_mode', 'form_post']);
+    if (config.responseMode === 'form_post')
+      parameters.push(['response_mode', 'form_post']);
     const locales = uiLocales(request.uiLocales);
     if (locales !== '') parameters.push(['ui_locales', locales]);
     // A new sign-in (OpenID Connect Core 1.0 §3.1.2.1): `prompt=login` asks
@@ -375,11 +390,19 @@ export function upstreamOidcClientMethod<TConfig>(
     const context = providerContext(methodContext, parts.providerConfig);
     const { config } = context;
     const { query } = request;
-    const transaction = ownTransaction(request.transaction, type, config, context);
+    const transaction = ownTransaction(
+      request.transaction,
+      type,
+      config,
+      context
+    );
     // The host compared `state` already; again here, at no cost.
     const state = single(query, 'state');
     if (state === undefined || !sameText(state, transaction.state)) {
-      throw new UpstreamOidcError('transaction_mismatch', "the state is not the transaction's");
+      throw new UpstreamOidcError(
+        'transaction_mismatch',
+        "the state is not the transaction's"
+      );
     }
 
     const metadata = await metadataFor(context);
@@ -400,16 +423,25 @@ export function upstreamOidcClientMethod<TConfig>(
         throw invalidResponse('the response names another issuer (RFC 9207)');
       }
     } else if (metadata.issParameterSupported) {
-      throw invalidResponse('the response carries no iss, which the provider says it sends');
+      throw invalidResponse(
+        'the response carries no iss, which the provider says it sends'
+      );
     }
 
     if (Object.hasOwn(query, 'error')) {
       const error = single(query, 'error');
       if (error === 'access_denied') return { kind: 'declined' };
-      throw new UpstreamOidcError('provider_error', 'the provider answered an error');
+      throw new UpstreamOidcError(
+        'provider_error',
+        'the provider answered an error'
+      );
     }
     const code = single(query, 'code');
-    if (code === undefined || code.length === 0 || code.length > MAX_CODE_LENGTH) {
+    if (
+      code === undefined ||
+      code.length === 0 ||
+      code.length > MAX_CODE_LENGTH
+    ) {
       throw invalidResponse('the response carries no single code');
     }
 
@@ -419,7 +451,11 @@ export function upstreamOidcClientMethod<TConfig>(
       codeVerifier: transaction.codeVerifier,
     });
     const scope = context.routeUrl(UPSTREAM_OIDC_CALLBACK_PATH);
-    const location = { scope, uri: metadata.jwksUri, source: metadata.endpointSource } as const;
+    const location = {
+      scope,
+      uri: metadata.jwksUri,
+      source: metadata.endpointSource,
+    } as const;
     const idTokenClaims = await validateIdToken(
       tokens.idToken,
       {
@@ -428,7 +464,8 @@ export function upstreamOidcClientMethod<TConfig>(
         nonce: transaction.nonce,
         algorithms: metadata.idTokenSigningAlgorithms,
       },
-      (algorithm, kid) => keySets.candidates(context.egress, location, algorithm, kid),
+      (algorithm, kid) =>
+        keySets.candidates(context.egress, location, algorithm, kid),
       // ADR-022 §4 (#1235): the post-quantum half the provider's key set
       // requires, from the token response or its reference endpoint.
       async (verified) =>
@@ -450,10 +487,15 @@ export function upstreamOidcClientMethod<TConfig>(
     const { claims, presetClaims } = withIdentityClaims(
       mergedClaims(idTokenClaims, userinfo),
       parts.identityClaims,
-      responseMembers === undefined ? {} : readResponseMembers(query, responseMembers),
+      responseMembers === undefined
+        ? {}
+        : readResponseMembers(query, responseMembers),
       methodContext.config
     );
-    if (Buffer.byteLength(JSON.stringify(claims), 'utf8') > MAX_AUTH_METHOD_RAW_CLAIMS_BYTES) {
+    if (
+      Buffer.byteLength(JSON.stringify(claims), 'utf8') >
+      MAX_AUTH_METHOD_RAW_CLAIMS_BYTES
+    ) {
       throw invalidResponse('the claims are larger than an identity may carry');
     }
     const result: UpstreamOidcResult = Object.freeze({
@@ -495,7 +537,9 @@ export function upstreamOidcClientMethod<TConfig>(
         kind: 'bounce',
         method: 'POST',
         path: UPSTREAM_OIDC_CALLBACK_PATH,
-        async handle(request: AuthMethodRouteRequest): Promise<AuthMethodBounce> {
+        async handle(
+          request: AuthMethodRouteRequest
+        ): Promise<AuthMethodBounce> {
           // Only the response's own parameters. A repeated one goes on as an
           // empty value, never dropped: the GET callback refuses an empty
           // state, code or iss, and takes any `error` as an error, so a
@@ -508,7 +552,10 @@ export function upstreamOidcClientMethod<TConfig>(
           // A preset's own members, as its map makes them; a repeated or
           // unreadable one is dropped: none is a protocol parameter.
           if (responseMembers !== undefined) {
-            Object.assign(carried, readResponseMembers(request.form, responseMembers));
+            Object.assign(
+              carried,
+              readResponseMembers(request.form, responseMembers)
+            );
           }
           return { to: UPSTREAM_OIDC_CALLBACK_PATH, query: carried };
         },
@@ -520,7 +567,8 @@ export function upstreamOidcClientMethod<TConfig>(
         throw new Error("not a result of this method's callback");
       }
       issued.delete(input);
-      const { sub, claims, presetClaims, authenticatedAt } = input as UpstreamOidcResult;
+      const { sub, claims, presetClaims, authenticatedAt } =
+        input as UpstreamOidcResult;
       const rawClaims = { ...claims };
       if (parts.identityClaims !== undefined) {
         const key = identityKey(sub, rawClaims);
@@ -534,7 +582,9 @@ export function upstreamOidcClientMethod<TConfig>(
         }
         presetClaimsOf.set(
           key,
-          known === undefined ? presetClaims : new Set([...known, ...presetClaims])
+          known === undefined
+            ? presetClaims
+            : new Set([...known, ...presetClaims])
         );
       }
       return {
@@ -546,7 +596,11 @@ export function upstreamOidcClientMethod<TConfig>(
     },
     extractAttributes(identity: VerifiedIdentity): UserAttribute[] {
       if (parts.identityClaims === undefined) {
-        return upstreamClaimAttributes(type, identity.rawClaims, attributeRules);
+        return upstreamClaimAttributes(
+          type,
+          identity.rawClaims,
+          attributeRules
+        );
       }
       // A preset with identity claims: which claims it set is known only for
       // an identity this method verified. Any other identity's claims are
@@ -593,7 +647,9 @@ function requireEndpointsOn(
       origin = undefined;
     }
     if (origin === undefined || !origins.has(origin)) {
-      throw invalidResponse(`the provider names its ${name} off the preset's origins`);
+      throw invalidResponse(
+        `the provider names its ${name} off the preset's origins`
+      );
     }
   }
 }
@@ -626,17 +682,25 @@ function ownTransaction(
   config: UpstreamOidcClientConfig,
   context: AuthMethodContext<UpstreamOidcClientConfig>
 ): UpstreamOidcTransaction {
-  const mismatch = (problem: string) => new UpstreamOidcError('transaction_mismatch', problem);
-  if (typeof value !== 'object' || value === null) throw mismatch('no transaction');
+  const mismatch = (problem: string) =>
+    new UpstreamOidcError('transaction_mismatch', problem);
+  if (typeof value !== 'object' || value === null)
+    throw mismatch('no transaction');
   const transaction = value as Record<string, unknown>;
-  if (transaction['v'] !== 1) throw mismatch('not a transaction of this client');
-  if (transaction['type'] !== type) throw mismatch("another provider's transaction");
-  if (transaction['issuer'] !== config.issuer) throw mismatch('a transaction for another issuer');
-  if (transaction['redirectUri'] !== context.routeUrl(UPSTREAM_OIDC_CALLBACK_PATH)) {
+  if (transaction['v'] !== 1)
+    throw mismatch('not a transaction of this client');
+  if (transaction['type'] !== type)
+    throw mismatch("another provider's transaction");
+  if (transaction['issuer'] !== config.issuer)
+    throw mismatch('a transaction for another issuer');
+  if (
+    transaction['redirectUri'] !== context.routeUrl(UPSTREAM_OIDC_CALLBACK_PATH)
+  ) {
     throw mismatch('a transaction for another callback');
   }
   for (const name of ['state', 'nonce', 'codeVerifier']) {
-    if (typeof transaction[name] !== 'string') throw mismatch('an incomplete transaction');
+    if (typeof transaction[name] !== 'string')
+      throw mismatch('an incomplete transaction');
   }
   return transaction as unknown as UpstreamOidcTransaction;
 }
@@ -649,8 +713,14 @@ function ownTransaction(
 function authenticatedAtOf(idToken: Readonly<Record<string, unknown>>): {
   readonly authenticatedAt?: number;
 } {
-  const seconds = Object.hasOwn(idToken, 'auth_time') ? idToken['auth_time'] : undefined;
-  if (typeof seconds !== 'number' || !Number.isSafeInteger(Math.floor(seconds * 1000))) return {};
+  const seconds = Object.hasOwn(idToken, 'auth_time')
+    ? idToken['auth_time']
+    : undefined;
+  if (
+    typeof seconds !== 'number' ||
+    !Number.isSafeInteger(Math.floor(seconds * 1000))
+  )
+    return {};
   return seconds > 0 ? { authenticatedAt: Math.floor(seconds * 1000) } : {};
 }
 
@@ -660,7 +730,9 @@ function authenticatedAtOf(idToken: Readonly<Record<string, unknown>>): {
  * `UPSTREAM_ID_TOKEN_ONLY_CLAIMS`, are the SDK's too, so the test kit holds a
  * preset to the same lists.
  */
-const VOUCHED_CLAIMS: ReadonlySet<string> = new Set(UPSTREAM_VERIFIED_CLAIM_PAIRS.flat());
+const VOUCHED_CLAIMS: ReadonlySet<string> = new Set(
+  UPSTREAM_VERIFIED_CLAIM_PAIRS.flat()
+);
 
 /**
  * The identity's claims: the ID token's over the userinfo answer's. The ID
@@ -685,7 +757,8 @@ function mergedClaims(
         ? userinfo
         : undefined;
     delete claims[flag];
-    if (source !== undefined && Object.hasOwn(source, flag)) claims[flag] = source[flag];
+    if (source !== undefined && Object.hasOwn(source, flag))
+      claims[flag] = source[flag];
   }
   return claims;
 }
@@ -695,7 +768,10 @@ function checkedResponseMembers(
   members: UpstreamResponseMembers | undefined
 ): UpstreamResponseMembers | undefined {
   if (members === undefined) return undefined;
-  const entries = typeof members === 'object' && members !== null ? Object.entries(members) : [];
+  const entries =
+    typeof members === 'object' && members !== null
+      ? Object.entries(members)
+      : [];
   if (
     entries.length === 0 ||
     entries.length > MAX_UPSTREAM_RESPONSE_MEMBERS ||
@@ -725,7 +801,11 @@ function readResponseMembers(
   const read: Record<string, string> = {};
   for (const [name, map] of Object.entries(members)) {
     const value = single(parameters, name);
-    if (value === undefined || value.length > MAX_UPSTREAM_RESPONSE_MEMBER_LENGTH) continue;
+    if (
+      value === undefined ||
+      value.length > MAX_UPSTREAM_RESPONSE_MEMBER_LENGTH
+    )
+      continue;
     let mapped: unknown;
     try {
       mapped = map(value);
@@ -761,7 +841,11 @@ function withIdentityClaims<TConfig>(
   try {
     // A deep copy: a hook that changes a nested claim changes only its copy,
     // so no value of the provider's moves without being recorded below.
-    extra = identityClaims({ claims: Object.freeze(structuredClone(claims)), response, config });
+    extra = identityClaims({
+      claims: Object.freeze(structuredClone(claims)),
+      response,
+      config,
+    });
   } catch (cause) {
     throw invalidResponse("the preset's identity claims failed", { cause });
   }
@@ -770,7 +854,8 @@ function withIdentityClaims<TConfig>(
   }
   const merged: Record<string, unknown> = { ...claims };
   for (const [name, value] of Object.entries(extra)) {
-    if (name === 'sub' || UPSTREAM_ID_TOKEN_ONLY_CLAIMS.includes(name)) continue;
+    if (name === 'sub' || UPSTREAM_ID_TOKEN_ONLY_CLAIMS.includes(name))
+      continue;
     if (value === undefined) {
       delete merged[name];
       presetClaims.delete(name);
@@ -788,7 +873,10 @@ function withIdentityClaims<TConfig>(
 }
 
 /** One parameter's single value; a missing or repeated one is `undefined`. */
-function single(parameters: AuthMethodParameters, name: string): string | undefined {
+function single(
+  parameters: AuthMethodParameters,
+  name: string
+): string | undefined {
   const value = Object.hasOwn(parameters, name) ? parameters[name] : undefined;
   return typeof value === 'string' ? value : undefined;
 }

@@ -17,7 +17,9 @@ const nothingExists = () => false;
 
 describe('stableCheckFailures', () => {
   it('passes the registry', () => {
-    expect(stableCheckFailures(EXPERIMENTAL_ITEMS, everythingExists)).toEqual([]);
+    expect(stableCheckFailures(EXPERIMENTAL_ITEMS, everythingExists)).toEqual(
+      []
+    );
   });
 
   it('fails a stable item with a condition that lacks evidence', () => {
@@ -33,16 +35,21 @@ describe('stableCheckFailures', () => {
 
   it('passes a stable item with evidence for all four conditions', () => {
     expect(
-      stableCheckFailures([sampleItem({ stable: true, ...PROVEN })], everythingExists)
+      stableCheckFailures(
+        [sampleItem({ stable: true, ...PROVEN })],
+        everythingExists
+      )
     ).toEqual([]);
   });
 
   it('fails a stable item whose evidence names a path that does not exist', () => {
     // Only the evidence is missing: the ADR file exists.
-    const onlyTheAdr = (path: string) => path === 'docs/adr/018-1-0-scope-and-stability.md';
+    const onlyTheAdr = (path: string) =>
+      path === 'docs/adr/018-1-0-scope-and-stability.md';
     expect(
-      stableCheckFailures([sampleItem({ stable: true, ...PROVEN })], (path, section) =>
-        section === undefined ? onlyTheAdr(path) : false
+      stableCheckFailures(
+        [sampleItem({ stable: true, ...PROVEN })],
+        (path, section) => (section === undefined ? onlyTheAdr(path) : false)
       )
     ).toEqual([
       'sample-feature: stable, but the evidence of external-audit: docs/adr/018-1-0-scope-and-stability.md#8-assurance-before-10 does not exist',
@@ -55,7 +62,9 @@ describe('stableCheckFailures', () => {
       seen.push([path, section]);
       return true;
     });
-    expect(seen).toEqual([['docs/adr/018-1-0-scope-and-stability.md', '8-assurance-before-10']]);
+    expect(seen).toEqual([
+      ['docs/adr/018-1-0-scope-and-stability.md', '8-assurance-before-10'],
+    ]);
   });
 
   it('fails an ADR link that names a file that does not exist', () => {
@@ -67,7 +76,10 @@ describe('stableCheckFailures', () => {
 
   it('reports a malformed registry and goes no further', () => {
     expect(
-      stableCheckFailures([{ id: 'x' } as unknown as ExperimentalItem], everythingExists)
+      stableCheckFailures(
+        [{ id: 'x' } as unknown as ExperimentalItem],
+        everythingExists
+      )
     ).toContain('x: requires must be an array of strings');
   });
 });
@@ -90,7 +102,11 @@ describe('repositoryPathCheck', () => {
   it.each([
     ['a path that is not a file, such as a directory', 'docs', undefined],
     ['a section the file does not have', 'docs/audit.md', 'wallet-login'],
-    ['a section of a file that is not Markdown', 'apps/x/sample.test.ts', 'case-1'],
+    [
+      'a section of a file that is not Markdown',
+      'apps/x/sample.test.ts',
+      'case-1',
+    ],
   ])('refuses %s', (_label, path, section) => {
     expect(check(path, section)).toBe(false);
   });
@@ -136,9 +152,14 @@ describe('renderPromotionStatus', () => {
   it.each(EXPERIMENTAL_ITEMS.map((item) => [item.id] as const))(
     'prints the four conditions of %s',
     (id) => {
-      const block = output.split('\n\n').find((part) => part.startsWith(`${id}: `)) ?? '';
-      expect(block).toMatch(/\[[ x]\] 1\. The spec it implements is an RFC or a Final/);
-      expect(block).toMatch(/\[[ x]\] 2\. It has seen external use in a beta\./);
+      const block =
+        output.split('\n\n').find((part) => part.startsWith(`${id}: `)) ?? '';
+      expect(block).toMatch(
+        /\[[ x]\] 1\. The spec it implements is an RFC or a Final/
+      );
+      expect(block).toMatch(
+        /\[[ x]\] 2\. It has seen external use in a beta\./
+      );
       expect(block).toMatch(/\[[ x]\] 3\. The external audit covered it\./);
       expect(block).toMatch(/\[[ x]\] 4\. Conformance tests exist for it\./);
     }
@@ -152,14 +173,18 @@ describe('renderPromotionStatus', () => {
   });
 
   it('names the items that may become stable, or none', () => {
-    expect(output.trimEnd().split('\n').at(-1)).toBe('May become stable: none.');
-    expect(renderPromotionStatus([sampleItem(PROVEN)], everythingExists)).toContain(
-      'May become stable: sample-feature.'
+    expect(output.trimEnd().split('\n').at(-1)).toBe(
+      'May become stable: none.'
     );
+    expect(
+      renderPromotionStatus([sampleItem(PROVEN)], everythingExists)
+    ).toContain('May become stable: sample-feature.');
   });
 
   it('marks evidence that names a missing path', () => {
-    expect(renderPromotionStatus([sampleItem(PROVEN)], nothingExists)).toContain(
+    expect(
+      renderPromotionStatus([sampleItem(PROVEN)], nothingExists)
+    ).toContain(
       'docs/adr/018-1-0-scope-and-stability.md#8-assurance-before-10 (does not exist)'
     );
   });

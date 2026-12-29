@@ -9,7 +9,10 @@ import {
   mintDeveloperApiKey,
   revokeDeveloperApiKey,
 } from '../../helpers/developer-api-keys';
-import { requireDeveloperId, resolveOwnedClient } from '../../helpers/developer-clients';
+import {
+  requireDeveloperId,
+  resolveOwnedClient,
+} from '../../helpers/developer-clients';
 import { createRequireManagementJwt } from '../../helpers/management-token';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import {
@@ -67,7 +70,9 @@ function toApiKeyResponse(row: ApiKeyRow) {
  * Register the API-key routes onto an already-prefixed (`/api/clients`)
  * encapsulated context. Called from `routes/clients/index.ts`.
  */
-export async function registerApiKeyRoutes(fastify: FastifyInstance): Promise<void> {
+export async function registerApiKeyRoutes(
+  fastify: FastifyInstance
+): Promise<void> {
   // Each route needs the developer scope of the operation it aliases (#933).
   const requireManagementRead = createRequireManagementJwt(fastify, 'read');
   const requireManagementWrite = createRequireManagementJwt(fastify, 'write');
@@ -142,7 +147,12 @@ export async function registerApiKeyRoutes(fastify: FastifyInstance): Promise<vo
       const developerId = requireDeveloperId(request);
       const { clientId } = request.params as { clientId: string };
 
-      const client = await resolveOwnedClient(fastify, request, developerId, clientId);
+      const client = await resolveOwnedClient(
+        fastify,
+        request,
+        developerId,
+        clientId
+      );
 
       const rows = await fastify.repositories.apiKeys.listByClient(
         client.realmId,
@@ -173,9 +183,18 @@ export async function registerApiKeyRoutes(fastify: FastifyInstance): Promise<vo
     },
     async (request, reply) => {
       const developerId = requireDeveloperId(request);
-      const { clientId, keyId } = request.params as { clientId: string; keyId: string };
+      const { clientId, keyId } = request.params as {
+        clientId: string;
+        keyId: string;
+      };
 
-      const revoked = await revokeDeveloperApiKey(fastify, request, developerId, clientId, keyId);
+      const revoked = await revokeDeveloperApiKey(
+        fastify,
+        request,
+        developerId,
+        clientId,
+        keyId
+      );
       return reply.send(toApiKeyResponse(revoked));
     }
   );

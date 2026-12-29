@@ -35,7 +35,10 @@ const SECRET = '9f'.repeat(32);
 
 const key = serviceAccountKeyFile();
 const credentials = { QAUTH_KEY_FILE: key.path, QAUTH_CLIENT_ID: CLIENT_ID };
-const realmFile = { realm: 'acme', clients: [{ client_id: 'portal', name: 'Portal' }] };
+const realmFile = {
+  realm: 'acme',
+  clients: [{ client_id: 'portal', name: 'Portal' }],
+};
 
 const change = (overrides: Partial<ImportChange> = {}): ImportChange => ({
   section: 'clients',
@@ -100,7 +103,9 @@ async function cli(
   const io = testRuntime(server.fetch, credentials, options);
   const code = await runCli(argv, io.runtime);
   const admin = (suffix: string) =>
-    server.received.filter((request) => request.url.endsWith(`${REALM}${suffix}`));
+    server.received.filter((request) =>
+      request.url.endsWith(`${REALM}${suffix}`)
+    );
   return { code, ...io, received: server.received, admin };
 }
 
@@ -108,10 +113,14 @@ const bodyOf = (request: ReceivedRequest | undefined) =>
   JSON.parse(request?.body ?? 'null') as Record<string, unknown>;
 
 describe('qauth realm export', () => {
-  const text = '{\n  "format": "urn:qauth:realm-file:v1-rc.0",\n  "realm": "acme"\n}\n';
+  const text =
+    '{\n  "format": "urn:qauth:realm-file:v1-rc.0",\n  "realm": "acme"\n}\n';
   const routes = {
     [`GET ${REALM}/realm-file`]: () =>
-      new Response(text, { status: 200, headers: { 'content-type': 'application/json' } }),
+      new Response(text, {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
   };
 
   it('prints the realm file as the admin API answers it', async () => {
@@ -121,8 +130,14 @@ describe('qauth realm export', () => {
   });
 
   it('writes it to --out, byte for byte', async () => {
-    const out = join(mkdtempSync(join(tmpdir(), 'qauth-cli-')), 'acme.realm.json');
-    const result = await cli(['realm', 'export', '--realm', REALM_ID, '--out', out], routes);
+    const out = join(
+      mkdtempSync(join(tmpdir(), 'qauth-cli-')),
+      'acme.realm.json'
+    );
+    const result = await cli(
+      ['realm', 'export', '--realm', REALM_ID, '--out', out],
+      routes
+    );
     expect(result.code).toBe(EXIT.ok);
     expect(readFileSync(out, 'utf8')).toBe(text);
     expect(result.stdout()).toBe('');
@@ -131,7 +146,8 @@ describe('qauth realm export', () => {
 
   it('exits 1 with the problem the admin API answered', async () => {
     const result = await cli(['realm', 'export', '--realm', REALM_ID], {
-      [`GET ${REALM}/realm-file`]: () => problem(403, 'forbidden', 'Missing realms.export.'),
+      [`GET ${REALM}/realm-file`]: () =>
+        problem(403, 'forbidden', 'Missing realms.export.'),
     });
     expect(result.code).toBe(EXIT.error);
     expect(result.stderr()).toBe(
@@ -163,7 +179,16 @@ describe('qauth realm diff', () => {
   it('exits 4 with --exit-code when the plan is not empty, 0 without it', async () => {
     const plan = planWith([change(), widened]);
     const pending = await cli(
-      ['realm', 'diff', '--realm', REALM_ID, '--file', file, '--exit-code', '--prune'],
+      [
+        'realm',
+        'diff',
+        '--realm',
+        REALM_ID,
+        '--file',
+        file,
+        '--exit-code',
+        '--prune',
+      ],
       routesFor(plan)
     );
     expect(pending.code).toBe(EXIT.changesPending);
@@ -207,27 +232,40 @@ describe('qauth realm diff', () => {
     const broken = join(dir, 'broken.json');
     const { writeFileSync } = await import('node:fs');
     writeFileSync(broken, '{"realm": ');
-    const result = await cli(['realm', 'diff', '--realm', REALM_ID, '--file', broken], {});
+    const result = await cli(
+      ['realm', 'diff', '--realm', REALM_ID, '--file', broken],
+      {}
+    );
     expect(result.code).toBe(EXIT.error);
     expect(result.stderr()).toContain('is not JSON');
     expect(result.received).toEqual([]);
   });
 
   it('lists the members a 422 names', async () => {
-    const result = await cli(['realm', 'diff', '--realm', REALM_ID, '--file', file], {
-      [`POST ${REALM}/imports`]: () =>
-        new Response(
-          JSON.stringify({
-            status: 422,
-            code: 'unprocessable_content',
-            detail: 'The realm file is refused.',
-            errors: [{ pointer: '/file/clients/0/grant_types', message: 'is required' }],
-          }),
-          { status: 422 }
-        ),
-    });
+    const result = await cli(
+      ['realm', 'diff', '--realm', REALM_ID, '--file', file],
+      {
+        [`POST ${REALM}/imports`]: () =>
+          new Response(
+            JSON.stringify({
+              status: 422,
+              code: 'unprocessable_content',
+              detail: 'The realm file is refused.',
+              errors: [
+                {
+                  pointer: '/file/clients/0/grant_types',
+                  message: 'is required',
+                },
+              ],
+            }),
+            { status: 422 }
+          ),
+      }
+    );
     expect(result.code).toBe(EXIT.error);
-    expect(result.stderr()).toContain('  /file/clients/0/grant_types: is required');
+    expect(result.stderr()).toContain(
+      '  /file/clients/0/grant_types: is required'
+    );
   });
 });
 
@@ -239,7 +277,8 @@ describe('qauth realm import', () => {
     const plan = planWith([change()]);
     const result = await cli(argv, {
       [`POST ${REALM}/imports`]: () => json(200, plan),
-      [`POST ${REALM}/imports/apply`]: () => json(200, { ...plan, createdClientSecrets: [] }),
+      [`POST ${REALM}/imports/apply`]: () =>
+        json(200, { ...plan, createdClientSecrets: [] }),
     });
     expect(result.code).toBe(EXIT.ok);
     const [apply] = result.admin('/imports/apply');
@@ -252,13 +291,17 @@ describe('qauth realm import', () => {
     });
     expect(apply.headers['if-match']).toBe(`"${DIGEST}"`);
     expect(apply.headers).not.toHaveProperty('qauth-approval');
-    expect(result.stdout()).toContain(`Applied plan ${DIGEST}: 1 change to realm ${REALM_ID}.`);
+    expect(result.stdout()).toContain(
+      `Applied plan ${DIGEST}: 1 change to realm ${REALM_ID}.`
+    );
     expect(result.stdout()).not.toContain('CLIENT SECRETS');
     expect(result.admin('/approvals')).toEqual([]);
   });
 
   it('applies nothing for an empty plan', async () => {
-    const result = await cli(argv, { [`POST ${REALM}/imports`]: () => json(200, planWith([])) });
+    const result = await cli(argv, {
+      [`POST ${REALM}/imports`]: () => json(200, planWith([])),
+    });
     expect(result.code).toBe(EXIT.ok);
     expect(result.admin('/imports/apply')).toEqual([]);
   });
@@ -278,7 +321,9 @@ describe('qauth realm import', () => {
       body: bodyOf(apply),
       reason: 'Ticket OPS-532',
     });
-    expect(result.stdout()).toContain(`Approve it at: ${approval('pending').approvalUrl}`);
+    expect(result.stdout()).toContain(
+      `Approve it at: ${approval('pending').approvalUrl}`
+    );
     expect(result.stdout()).toContain(
       `run the import again with --approval ${APPROVAL_ID}; add --wait to wait for it there.`
     );
@@ -316,7 +361,9 @@ describe('qauth realm import', () => {
     expect(applies).toHaveLength(2);
     expect(applies[1]?.headers['qauth-approval']).toBe(APPROVAL_ID);
     expect(bodyOf(applies[1])).toEqual(bodyOf(applies[0]));
-    expect(result.stderr()).toContain(`Waiting for the approval ${APPROVAL_ID}`);
+    expect(result.stderr()).toContain(
+      `Waiting for the approval ${APPROVAL_ID}`
+    );
     expect(APPROVAL_POLL_INTERVAL_MS).toBe(5000);
   });
 
@@ -330,9 +377,11 @@ describe('qauth realm import', () => {
       const plan = planWith([widened]);
       const result = await cli([...argv, '--wait'], {
         [`POST ${REALM}/imports`]: () => json(200, plan),
-        [`POST ${REALM}/imports/apply`]: () => problem(403, 'approval_required', 'needs one'),
+        [`POST ${REALM}/imports/apply`]: () =>
+          problem(403, 'approval_required', 'needs one'),
         [`POST ${REALM}/approvals`]: () => json(201, approval('pending')),
-        [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () => json(200, approval(status)),
+        [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () =>
+          json(200, approval(status)),
       });
       expect(result.code).toBe(EXIT.error);
       expect(result.stderr()).toContain(
@@ -346,22 +395,28 @@ describe('qauth realm import', () => {
     const plan = planWith([widened]);
     const result = await cli([...argv, '--wait'], {
       [`POST ${REALM}/imports`]: () => json(200, plan),
-      [`POST ${REALM}/imports/apply`]: () => problem(403, 'approval_required', 'needs one'),
+      [`POST ${REALM}/imports/apply`]: () =>
+        problem(403, 'approval_required', 'needs one'),
       [`POST ${REALM}/approvals`]: () => json(201, approval('pending')),
-      [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () => json(200, approval('pending')),
+      [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () =>
+        json(200, approval('pending')),
     });
     expect(result.code).toBe(EXIT.error);
     expect(result.stderr()).toContain('expired before it was approved');
     // Five minutes, read every five seconds.
-    expect(result.admin(`/approvals/${APPROVAL_ID}`).length).toBeLessThanOrEqual(61);
+    expect(
+      result.admin(`/approvals/${APPROVAL_ID}`).length
+    ).toBeLessThanOrEqual(61);
   });
 
   it('exits 1 when an approved approval is refused for this import', async () => {
     const plan = planWith([widened]);
     const result = await cli([...argv, '--approval', APPROVAL_ID], {
       [`POST ${REALM}/imports`]: () => json(200, plan),
-      [`POST ${REALM}/imports/apply`]: () => problem(403, 'approval_required', 'needs one'),
-      [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () => json(200, approval('approved')),
+      [`POST ${REALM}/imports/apply`]: () =>
+        problem(403, 'approval_required', 'needs one'),
+      [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () =>
+        json(200, approval('approved')),
     });
     expect(result.code).toBe(EXIT.error);
     expect(result.stderr()).toContain('is approved, but not for this import');
@@ -372,7 +427,8 @@ describe('qauth realm import', () => {
     const plan = planWith([change()]);
     const result = await cli(argv, {
       [`POST ${REALM}/imports`]: () => json(200, plan),
-      [`POST ${REALM}/imports/apply`]: () => problem(409, 'plan_changed', 'The plan changed.'),
+      [`POST ${REALM}/imports/apply`]: () =>
+        problem(409, 'plan_changed', 'The plan changed.'),
     });
     expect(result.code).toBe(EXIT.error);
     expect(result.stderr()).toContain('plan_changed');
@@ -381,7 +437,13 @@ describe('qauth realm import', () => {
 
   /** A plan that creates `billing`, which gets a secret, and the server that applies it once approved. */
   const billingPlan = planWith([
-    change({ key: 'billing', path: '', op: 'create', class: 'security', needsSecret: true }),
+    change({
+      key: 'billing',
+      path: '',
+      op: 'create',
+      class: 'security',
+      needsSecret: true,
+    }),
   ]);
   const billingRoutes = (plan: ImportPlan): Record<string, Handler> => ({
     [`POST ${REALM}/imports`]: () => json(200, plan),
@@ -399,7 +461,8 @@ describe('qauth realm import', () => {
           })
         : problem(403, 'approval_required', 'needs one'),
     [`POST ${REALM}/approvals`]: () => json(201, approval('pending')),
-    [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () => json(200, approval('approved')),
+    [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () =>
+      json(200, approval('approved')),
   });
 
   it('refuses a plan that creates a client with a secret when standard output is not a terminal, and applies nothing', async () => {
@@ -422,7 +485,16 @@ describe('qauth realm import', () => {
   it('prints the secret where standard output is not a terminal with --print-secrets', async () => {
     const path = realmFileOnDisk(realmFile);
     const result = await cli(
-      ['realm', 'import', '--realm', REALM_ID, '--file', path, '--wait', '--print-secrets'],
+      [
+        'realm',
+        'import',
+        '--realm',
+        REALM_ID,
+        '--file',
+        path,
+        '--wait',
+        '--print-secrets',
+      ],
       billingRoutes(billingPlan),
       { terminal: false }
     );
@@ -435,24 +507,28 @@ describe('qauth realm import', () => {
     const dir = mkdtempSync(join(tmpdir(), 'qauth-cli-'));
     const path = realmFileOnDisk(realmFile, dir);
     const plan = billingPlan;
-    const result = await cli(['realm', 'import', '--realm', REALM_ID, '--file', path, '--wait'], {
-      [`POST ${REALM}/imports`]: () => json(200, plan),
-      [`POST ${REALM}/imports/apply`]: (request) =>
-        request.headers['qauth-approval'] === APPROVAL_ID
-          ? json(200, {
-              ...plan,
-              createdClientSecrets: [
-                {
-                  id: '0193a1b2-0000-7000-8000-000000000001',
-                  client_id: 'billing',
-                  clientSecret: SECRET,
-                },
-              ],
-            })
-          : problem(403, 'approval_required', 'needs one'),
-      [`POST ${REALM}/approvals`]: () => json(201, approval('pending')),
-      [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () => json(200, approval('approved')),
-    });
+    const result = await cli(
+      ['realm', 'import', '--realm', REALM_ID, '--file', path, '--wait'],
+      {
+        [`POST ${REALM}/imports`]: () => json(200, plan),
+        [`POST ${REALM}/imports/apply`]: (request) =>
+          request.headers['qauth-approval'] === APPROVAL_ID
+            ? json(200, {
+                ...plan,
+                createdClientSecrets: [
+                  {
+                    id: '0193a1b2-0000-7000-8000-000000000001',
+                    client_id: 'billing',
+                    clientSecret: SECRET,
+                  },
+                ],
+              })
+            : problem(403, 'approval_required', 'needs one'),
+        [`POST ${REALM}/approvals`]: () => json(201, approval('pending')),
+        [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () =>
+          json(200, approval('approved')),
+      }
+    );
     expect(result.code).toBe(EXIT.ok);
     const stdout = result.stdout();
     expect(stdout.split(SECRET)).toHaveLength(2);

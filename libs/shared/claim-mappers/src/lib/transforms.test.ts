@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyClaimTransform, CLAIM_TRANSFORMS, isClaimTransform } from './transforms';
+import {
+  applyClaimTransform,
+  CLAIM_TRANSFORMS,
+  isClaimTransform,
+} from './transforms';
 
 describe('transforms (#703)', () => {
   it('is a fixed list', () => {
-    expect([...CLAIM_TRANSFORMS]).toEqual(['trim', 'lowercase', 'uppercase', 'first']);
+    expect([...CLAIM_TRANSFORMS]).toEqual([
+      'trim',
+      'lowercase',
+      'uppercase',
+      'first',
+    ]);
     expect(isClaimTransform('lowercase')).toBe(true);
     expect(isClaimTransform('script')).toBe(false);
   });
@@ -21,7 +30,10 @@ describe('transforms (#703)', () => {
 
   it('gives no value for a missing claim, whatever the transform', () => {
     for (const transform of CLAIM_TRANSFORMS) {
-      expect(applyClaimTransform(undefined, transform), transform).toBeUndefined();
+      expect(
+        applyClaimTransform(undefined, transform),
+        transform
+      ).toBeUndefined();
     }
     expect(applyClaimTransform(undefined)).toBeUndefined();
     expect(applyClaimTransform([], 'first')).toBeUndefined();

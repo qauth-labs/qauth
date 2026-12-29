@@ -54,8 +54,12 @@ describe('the memory store', () => {
   });
 
   it('refuses a maxEntries that is not a positive integer', () => {
-    expect(() => createMemorySessionStore({ maxEntries: 0 })).toThrow(RangeError);
-    expect(() => createMemorySessionStore({ maxEntries: 1.5 })).toThrow(RangeError);
+    expect(() => createMemorySessionStore({ maxEntries: 0 })).toThrow(
+      RangeError
+    );
+    expect(() => createMemorySessionStore({ maxEntries: 1.5 })).toThrow(
+      RangeError
+    );
   });
 });
 
@@ -68,14 +72,20 @@ describe('a stored record', () => {
   it.each([
     ['another format', { ...RECORD, format: 'qauth-session/0' }],
     ['no tokens', { ...RECORD, tokens: undefined }],
-    ['an empty access token', { ...RECORD, tokens: { ...RECORD.tokens, accessToken: '' } }],
+    [
+      'an empty access token',
+      { ...RECORD, tokens: { ...RECORD.tokens, accessToken: '' } },
+    ],
     [
       'a refresh token that is not a string',
       { ...RECORD, tokens: { ...RECORD.tokens, refreshToken: 1 } },
     ],
     ['an expiry that is not a number', { ...RECORD, expiresAt: '2' }],
     ['an empty sid', { ...RECORD, sid: '' }],
-    ['a sid back-channel logout would not look up', { ...RECORD, sid: 's'.repeat(2049) }],
+    [
+      'a sid back-channel logout would not look up',
+      { ...RECORD, sid: 's'.repeat(2049) },
+    ],
     ['no issuer', { ...RECORD, issuer: undefined }],
     ['no client', { ...RECORD, clientId: '' }],
     ['claims that are not an object', { ...RECORD, claims: 'x' }],
@@ -105,7 +115,10 @@ describe('the Redis store', () => {
           return strings.get(key) ?? null;
         },
         async eval(script: string, numberOfKeys: number, ...args: string[]) {
-          commands.push({ name: 'eval', args: [script, numberOfKeys, ...args] });
+          commands.push({
+            name: 'eval',
+            args: [script, numberOfKeys, ...args],
+          });
           return replies.shift();
         },
       },
@@ -114,7 +127,9 @@ describe('the Redis store', () => {
 
   it('writes a record, its sid entry and its expiry in one script, under the prefix', async () => {
     const redis = recordingClient([1]);
-    const store = createRedisSessionStore(redis.client, { keyPrefix: '{app}:' });
+    const store = createRedisSessionStore(redis.client, {
+      keyPrefix: '{app}:',
+    });
     await store.set('id-1', RECORD, 90.2);
     const write = redis.commands.at(-1);
     expect(write?.name).toBe('eval');
@@ -132,7 +147,10 @@ describe('the Redis store', () => {
     const redis = recordingClient();
     const store = createRedisSessionStore(redis.client);
     redis.strings.set('qauth:session:good', JSON.stringify(RECORD));
-    redis.strings.set('qauth:session:odd', JSON.stringify({ ...RECORD, format: 'x' }));
+    redis.strings.set(
+      'qauth:session:odd',
+      JSON.stringify({ ...RECORD, format: 'x' })
+    );
     redis.strings.set('qauth:session:junk', '{not json');
     expect(await store.get('good')).toEqual(RECORD);
     expect(await store.get('odd')).toBeUndefined();
@@ -148,10 +166,18 @@ describe('the Redis store', () => {
   it('lists only ids whose record still has the sid, and prunes the rest', async () => {
     const redis = recordingClient([['live', 'gone', 'moved'], 2]);
     redis.strings.set('qauth:session:live', JSON.stringify(RECORD));
-    redis.strings.set('qauth:session:moved', JSON.stringify({ ...RECORD, sid: 'sid-2' }));
+    redis.strings.set(
+      'qauth:session:moved',
+      JSON.stringify({ ...RECORD, sid: 'sid-2' })
+    );
     const store = createRedisSessionStore(redis.client);
     expect(await store.findBySid('sid-1')).toEqual(['live']);
-    expect(redis.commands.at(-1)?.args.slice(1)).toEqual([1, 'qauth:sid:sid-1', 'gone', 'moved']);
+    expect(redis.commands.at(-1)?.args.slice(1)).toEqual([
+      1,
+      'qauth:sid:sid-1',
+      'gone',
+      'moved',
+    ]);
   });
 
   it('prunes a long list in calls of at most 1 000 ids', async () => {
@@ -161,9 +187,13 @@ describe('the Redis store', () => {
     const store = createRedisSessionStore(redis.client);
     expect(await store.findBySid('sid-1')).toEqual(['live']);
     // Each prune: the script, the number of keys, the key, and the ids.
-    const prunes = redis.commands.filter(({ name }) => name === 'eval').slice(1);
+    const prunes = redis.commands
+      .filter(({ name }) => name === 'eval')
+      .slice(1);
     const pruned = prunes.map(({ args }) => args.slice(3));
-    expect(Math.max(...pruned.map((ids) => ids.length))).toBeLessThanOrEqual(1_000);
+    expect(Math.max(...pruned.map((ids) => ids.length))).toBeLessThanOrEqual(
+      1_000
+    );
     expect(pruned.flat()).toEqual(gone);
   });
 
@@ -193,14 +223,25 @@ describe('the Redis store', () => {
     expect(await store.lock('id-1', 5_000)).toBeUndefined();
     expect(await store.lock('id-1', 5_000)).toBeUndefined();
     await store.unlock('id-1', token as string);
-    expect(redis.commands.at(-1)?.args.slice(1)).toEqual([1, 'qauth:lock:id-1', token]);
+    expect(redis.commands.at(-1)?.args.slice(1)).toEqual([
+      1,
+      'qauth:lock:id-1',
+      token,
+    ]);
   });
 
   it('expires a record no sooner than its session', async () => {
     const redis = recordingClient([1]);
     const store = createRedisSessionStore(redis.client);
-    await store.set('id-1', { ...RECORD, sid: undefined } as unknown as SessionRecord, 0.2);
-    expect(redis.commands.at(-1)?.args.slice(1, 3)).toEqual([1, 'qauth:session:id-1']);
+    await store.set(
+      'id-1',
+      { ...RECORD, sid: undefined } as unknown as SessionRecord,
+      0.2
+    );
+    expect(redis.commands.at(-1)?.args.slice(1, 3)).toEqual([
+      1,
+      'qauth:session:id-1',
+    ]);
     expect(redis.commands.at(-1)?.args.at(-1)).toBe('1');
   });
 });

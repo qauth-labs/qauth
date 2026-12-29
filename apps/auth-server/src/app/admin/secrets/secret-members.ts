@@ -34,7 +34,8 @@ import { z } from 'zod';
  * writes one: a 96-bit IV (16 base64url characters) and a ciphertext of at
  * least its 128-bit tag (22).
  */
-const CIPHERTEXT_PATTERN = /^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/;
+const CIPHERTEXT_PATTERN =
+  /^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/;
 
 /** The longest value `secrets.seal` seals, in UTF-16 code units. */
 export const MAX_SEALED_SECRET_LENGTH = 8192;
@@ -63,10 +64,14 @@ export const EVERY_MEMBER = '*';
  */
 export const SEALED_VALUE_SCHEMA = z
   .strictObject({
-    sealed: z.string().max(MAX_SEALED_VALUE_LENGTH).regex(CIPHERTEXT_PATTERN).meta({
-      description:
-        'The value, encrypted by secrets.seal for this member of this operation in the realm.',
-    }),
+    sealed: z
+      .string()
+      .max(MAX_SEALED_VALUE_LENGTH)
+      .regex(CIPHERTEXT_PATTERN)
+      .meta({
+        description:
+          'The value, encrypted by secrets.seal for this member of this operation in the realm.',
+      }),
   })
   .meta({
     description:
@@ -80,7 +85,8 @@ export type SealedValue = z.infer<typeof SEALED_VALUE_SCHEMA>;
 const ESCAPED_TOKEN = /^(?:[^~]|~[01])*$/;
 
 /** A reference token written into a pointer: `~` and `/` escaped (RFC 6901). */
-export const pointerToken = (key: string): string => key.replace(/~/g, '~0').replace(/\//g, '~1');
+export const pointerToken = (key: string): string =>
+  key.replace(/~/g, '~0').replace(/\//g, '~1');
 
 /** Whether `text` holds a C0 control character or DEL. */
 function hasControlCharacter(text: string): boolean {
@@ -112,7 +118,8 @@ export function memberTokens(pointer: unknown): string[] | undefined {
     return undefined;
   }
   const raw = pointer.slice(1).split('/');
-  if (raw.some((token) => token === '' || !ESCAPED_TOKEN.test(token))) return undefined;
+  if (raw.some((token) => token === '' || !ESCAPED_TOKEN.test(token)))
+    return undefined;
   return raw.map((token) => token.replace(/~1/g, '/').replace(/~0/g, '~'));
 }
 
@@ -131,10 +138,13 @@ export function isSecretMember(member: unknown): member is string {
 export function secretMemberMatches(pattern: string, member: string): boolean {
   const want = memberTokens(pattern);
   const have = memberTokens(member);
-  if (want === undefined || have === undefined || have.includes(EVERY_MEMBER)) return false;
+  if (want === undefined || have === undefined || have.includes(EVERY_MEMBER))
+    return false;
   return (
     want.length === have.length &&
-    want.every((token, index) => token === EVERY_MEMBER || token === have[index])
+    want.every(
+      (token, index) => token === EVERY_MEMBER || token === have[index]
+    )
   );
 }
 
@@ -157,7 +167,9 @@ function definitionOf(schema: unknown): SchemaDefinition | undefined {
   const zod: unknown = (schema as { _zod?: unknown })._zod;
   if (typeof zod !== 'object' || zod === null) return undefined;
   const def: unknown = (zod as { def?: unknown }).def;
-  return typeof def === 'object' && def !== null ? (def as SchemaDefinition) : undefined;
+  return typeof def === 'object' && def !== null
+    ? (def as SchemaDefinition)
+    : undefined;
 }
 
 /** Wrappers a walk passes through on the way to a member: they change nothing it holds. */
@@ -194,7 +206,10 @@ function unwrapped(schema: unknown, kinds: ReadonlySet<unknown>): unknown {
  * could not say what reaches the handler. At the member, the schema is the
  * sealed one, as it is or `nullable()` / `optional()`.
  */
-export function secretMemberSchemaProblem(body: unknown, pattern: string): string | undefined {
+export function secretMemberSchemaProblem(
+  body: unknown,
+  pattern: string
+): string | undefined {
   const tokens = memberTokens(pattern);
   if (tokens === undefined) {
     return `${JSON.stringify(pattern)} is not a member pointer (RFC 6901)`;
@@ -240,12 +255,19 @@ export interface SealedMember {
  * `patterns` declare: each `{ sealed }` found there, with its concrete member.
  * A member the body leaves out, or that is `null`, holds none.
  */
-export function sealedMembersOf(body: unknown, patterns: readonly string[]): SealedMember[] {
+export function sealedMembersOf(
+  body: unknown,
+  patterns: readonly string[]
+): SealedMember[] {
   const found: SealedMember[] = [];
   for (const pattern of patterns) {
     const tokens = memberTokens(pattern);
     if (tokens === undefined) continue;
-    const walk = (value: unknown, index: number, path: readonly string[]): void => {
+    const walk = (
+      value: unknown,
+      index: number,
+      path: readonly string[]
+    ): void => {
       if (typeof value !== 'object' || value === null) return;
       const token = tokens[index];
       if (token === undefined) {
@@ -256,9 +278,16 @@ export function sealedMembersOf(body: unknown, patterns: readonly string[]): Sea
         return;
       }
       const keys =
-        token === EVERY_MEMBER ? Object.keys(value) : Object.hasOwn(value, token) ? [token] : [];
+        token === EVERY_MEMBER
+          ? Object.keys(value)
+          : Object.hasOwn(value, token)
+            ? [token]
+            : [];
       for (const key of keys) {
-        walk((value as Record<string, unknown>)[key], index + 1, [...path, key]);
+        walk((value as Record<string, unknown>)[key], index + 1, [
+          ...path,
+          key,
+        ]);
       }
     };
     walk(body, 0, []);

@@ -1,4 +1,11 @@
-import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Autocomplete,
   Collection,
@@ -47,7 +54,10 @@ export interface CommandPaletteProps {
    * pauses, and aborts `signal` when a newer query starts or the palette closes. A rejection is
    * announced as a failed search.
    */
-  search: (query: string, signal: AbortSignal) => Promise<readonly CommandPaletteGroup[]>;
+  search: (
+    query: string,
+    signal: AbortSignal
+  ) => Promise<readonly CommandPaletteGroup[]>;
   /** Opens a result's page. */
   onNavigate: (href: string) => void;
   /**
@@ -101,7 +111,8 @@ type SearchState =
   | { readonly kind: 'token' };
 
 /** The key of a row: its group and its id, unique in the list. */
-const rowKey = (groupId: string, resultId: string) => `${groupId}\u0000${resultId}`;
+const rowKey = (groupId: string, resultId: string) =>
+  `${groupId}\u0000${resultId}`;
 
 /** The ids of the palette's own rows, apart from any group's. */
 const OWN_GROUP = '\u0000palette';
@@ -150,7 +161,9 @@ export function CommandPalette({
   const open = isOpen ?? ownOpen;
   const [query, setQuery] = useState(defaultQuery);
   // The query it opened with is searched at once; what is typed after waits for a pause.
-  const openedWith = useRef<string | undefined>(defaultQuery.trim() || undefined);
+  const openedWith = useRef<string | undefined>(
+    defaultQuery.trim() || undefined
+  );
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
   const setOpen = useCallback((next: boolean) => {
@@ -165,7 +178,8 @@ export function CommandPalette({
   useEffect(() => {
     if (!shortcut) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey)) return;
+      if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey))
+        return;
       if (event.altKey || event.shiftKey) return;
       event.preventDefault();
       setOpen(true);
@@ -211,11 +225,17 @@ export function CommandPalette({
   }, [setOpen]);
 
   const groups =
-    state.kind === 'done' ? state.groups.filter((group) => group.results.length > 0) : [];
-  const count = groups.reduce((total, group) => total + group.results.length, 0);
+    state.kind === 'done'
+      ? state.groups.filter((group) => group.results.length > 0)
+      : [];
+  const count = groups.reduce(
+    (total, group) => total + group.results.length,
+    0
+  );
   const hrefs = new Map<string, string>();
   for (const group of groups) {
-    for (const result of group.results) hrefs.set(rowKey(group.id, result.id), result.href);
+    for (const result of group.results)
+      hrefs.set(rowKey(group.id, result.id), result.href);
   }
   const trimmed = query.trim();
   if (state.kind === 'done' && count > 0)
@@ -240,7 +260,11 @@ export function CommandPalette({
   const ownRows: ReactNode[] = [];
   if (hrefs.has(ALL_RESULTS)) {
     ownRows.push(
-      <ListBoxItem key={ALL_RESULTS} id={ALL_RESULTS} textValue={t('ui.command-palette.all')}>
+      <ListBoxItem
+        key={ALL_RESULTS}
+        id={ALL_RESULTS}
+        textValue={t('ui.command-palette.all')}
+      >
         {t('ui.command-palette.all')}
       </ListBoxItem>
     );
@@ -259,7 +283,13 @@ export function CommandPalette({
 
   function openFromTrigger(event: MouseEvent<HTMLAnchorElement>) {
     // A plain click opens the palette; a modified one opens the search page as a link does.
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+    if (
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
       return;
     }
     event.preventDefault();
@@ -304,7 +334,8 @@ export function CommandPalette({
                   className="border-border border-b p-3"
                   onSubmit={(value) => {
                     const submitted = value.trim();
-                    if (submitted.length === 0 || looksLikeToken(submitted)) return;
+                    if (submitted.length === 0 || looksLikeToken(submitted))
+                      return;
                     if (state.kind === 'done' && count > 0) return;
                     close();
                     onNavigate(withQuery(searchPageHref, submitted));
@@ -329,12 +360,18 @@ export function CommandPalette({
                   }}
                   renderEmptyState={() => (
                     <p className="text-muted-foreground px-2 py-3 text-sm">
-                      {announcement === '' ? t('ui.command-palette.hint') : announcement}
+                      {announcement === ''
+                        ? t('ui.command-palette.hint')
+                        : announcement}
                     </p>
                   )}
                 >
                   {groups.map((group) => (
-                    <ListBoxSection key={group.id} id={group.id} className="flex flex-col">
+                    <ListBoxSection
+                      key={group.id}
+                      id={group.id}
+                      className="flex flex-col"
+                    >
                       <Header className="text-muted-foreground px-2 pt-2 pb-1 text-xs font-medium tracking-wide uppercase">
                         {group.label}
                       </Header>
@@ -355,7 +392,9 @@ export function CommandPalette({
                               )
                             }
                           >
-                            <span className="text-foreground">{result.label}</span>
+                            <span className="text-foreground">
+                              {result.label}
+                            </span>
                             {result.description ? (
                               <span className="text-muted-foreground font-mono text-xs">
                                 {result.description}
@@ -367,7 +406,10 @@ export function CommandPalette({
                     </ListBoxSection>
                   ))}
                   {ownRows.length > 0 ? (
-                    <ListBoxSection id={OWN_GROUP} className="border-border mt-1 border-t pt-1">
+                    <ListBoxSection
+                      id={OWN_GROUP}
+                      className="border-border mt-1 border-t pt-1"
+                    >
                       {ownRows}
                     </ListBoxSection>
                   ) : null}

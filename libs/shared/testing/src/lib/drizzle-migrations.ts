@@ -1,4 +1,10 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -30,7 +36,10 @@ import { Pool } from 'pg';
  * `test-integration` targets and `pnpm test:integration` — runs vitest from the
  * workspace root.
  */
-export const QAUTH_MIGRATIONS_FOLDER = path.resolve(process.cwd(), 'libs/infra/db/drizzle');
+export const QAUTH_MIGRATIONS_FOLDER = path.resolve(
+  process.cwd(),
+  'libs/infra/db/drizzle'
+);
 
 /**
  * Apply every generated migration to a database, then disconnect.
@@ -61,14 +70,18 @@ interface JournalEntry {
 }
 
 function readJournal(migrationsFolder: string): { entries: JournalEntry[] } {
-  return JSON.parse(readFileSync(path.join(migrationsFolder, 'meta', '_journal.json'), 'utf8'));
+  return JSON.parse(
+    readFileSync(path.join(migrationsFolder, 'meta', '_journal.json'), 'utf8')
+  );
 }
 
 /**
  * The tags of the generated migrations, oldest first, as the journal lists
  * them (`0035_event_deliveries`).
  */
-export function qauthMigrationTags(migrationsFolder: string = QAUTH_MIGRATIONS_FOLDER): string[] {
+export function qauthMigrationTags(
+  migrationsFolder: string = QAUTH_MIGRATIONS_FOLDER
+): string[] {
   return readJournal(migrationsFolder).entries.map((entry) => entry.tag);
 }
 
@@ -104,14 +117,24 @@ export function qauthMigrationsFolderWithFirst(
  * generated one second after the last one: a newer release's migration, or
  * one that fails.
  */
-export function appendQauthMigration(migrationsFolder: string, tag: string, sql: string): void {
+export function appendQauthMigration(
+  migrationsFolder: string,
+  tag: string,
+  sql: string
+): void {
   const journalPath = path.join(migrationsFolder, 'meta', '_journal.json');
   const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
     entries: (JournalEntry & Record<string, unknown>)[];
   };
   const last = journal.entries.at(-1);
-  if (last === undefined) throw new Error(`${journalPath} has no migration to follow`);
-  journal.entries.push({ ...last, idx: last.idx + 1, tag, when: last.when + 1000 });
+  if (last === undefined)
+    throw new Error(`${journalPath} has no migration to follow`);
+  journal.entries.push({
+    ...last,
+    idx: last.idx + 1,
+    tag,
+    when: last.when + 1000,
+  });
   writeFileSync(journalPath, JSON.stringify(journal, null, 2));
   writeFileSync(path.join(migrationsFolder, `${tag}.sql`), sql);
 }
@@ -186,7 +209,8 @@ export interface TruncateDomainTablesOptions {
 const LOCK_CONFLICT_CODES: ReadonlySet<string> = new Set(['40P01', '55P03']);
 
 function isLockConflict(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null || !('code' in error)) return false;
+  if (typeof error !== 'object' || error === null || !('code' in error))
+    return false;
   const { code } = error as { code: unknown };
   return typeof code === 'string' && LOCK_CONFLICT_CODES.has(code);
 }
@@ -214,12 +238,20 @@ export async function truncateDomainTables(
   db: SqlStatementRunner,
   options: TruncateDomainTablesOptions = {}
 ): Promise<void> {
-  const { tables = QAUTH_DOMAIN_TABLES, lockTimeoutMs = 500, attempts = 5 } = options;
+  const {
+    tables = QAUTH_DOMAIN_TABLES,
+    lockTimeoutMs = 500,
+    attempts = 5,
+  } = options;
   if (!Number.isInteger(lockTimeoutMs) || lockTimeoutMs <= 0) {
-    throw new RangeError('truncateDomainTables: lockTimeoutMs is a positive whole number.');
+    throw new RangeError(
+      'truncateDomainTables: lockTimeoutMs is a positive whole number.'
+    );
   }
   if (!Number.isInteger(attempts) || attempts <= 0) {
-    throw new RangeError('truncateDomainTables: attempts is a positive whole number.');
+    throw new RangeError(
+      'truncateDomainTables: attempts is a positive whole number.'
+    );
   }
   const statement = [
     'DO $truncate$ BEGIN',

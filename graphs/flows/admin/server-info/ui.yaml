@@ -74,7 +74,12 @@ nodes:
     role: combobox
     text: { key: ServerInfo.realmLabel }
     when: "realms == 'several'"
-    in: [server_info_page.shown, server_info_page.refused, server_info_page.failed]
+    in:
+      [
+        server_info_page.shown,
+        server_info_page.refused,
+        server_info_page.failed,
+      ]
     source: apps/admin-console/src/components/console-shell.tsx:355
   realmSwitch:
     type: action
@@ -85,7 +90,12 @@ nodes:
     text: { key: ServerInfo.realmSwitch }
     emits: NAVIGATE
     when: "realms == 'several'"
-    in: [server_info_page.shown, server_info_page.refused, server_info_page.failed]
+    in:
+      [
+        server_info_page.shown,
+        server_info_page.refused,
+        server_info_page.failed,
+      ]
     source: apps/admin-console/src/components/console-shell.tsx:367
   signedInAs:
     type: text
@@ -143,7 +153,12 @@ nodes:
     name: { key: ServerInfo.nav.serverInfo }
     text: { key: ServerInfo.nav.serverInfo }
     emits: NAVIGATE
-    in: [server_info_page.shown, server_info_page.refused, server_info_page.failed]
+    in:
+      [
+        server_info_page.shown,
+        server_info_page.refused,
+        server_info_page.failed,
+      ]
     source: apps/admin-console/src/components/console-shell.tsx:268
 
   # The page.
@@ -255,7 +270,11 @@ nodes:
   switchDescription:
     type: text
     component: Text
-    text: { key: ServerInfo.switches.description, params: { description: row.description } }
+    text:
+      {
+        key: ServerInfo.switches.description,
+        params: { description: row.description },
+      }
     repeat: server.switches
     in: [server_info_page.shown]
     source: apps/admin-console/src/routes/_signed-in/server-info.tsx:126
@@ -271,7 +290,11 @@ nodes:
     type: text
     component: Text
     role: cell
-    text: { key: ServerInfo.switches.value, params: { enabled: row.enabledByDefault } }
+    text:
+      {
+        key: ServerInfo.switches.value,
+        params: { enabled: row.enabledByDefault },
+      }
     repeat: server.switches
     in: [server_info_page.shown]
     source: apps/admin-console/src/routes/_signed-in/server-info.tsx:132
@@ -309,7 +332,11 @@ nodes:
   experimentalDescription:
     type: text
     component: Text
-    text: { key: ServerInfo.experimental.description, params: { description: row.description } }
+    text:
+      {
+        key: ServerInfo.experimental.description,
+        params: { description: row.description },
+      }
     repeat: server.experimental
     when: "features == 'some'"
     in: [server_info_page.shown]
@@ -318,8 +345,10 @@ nodes:
     type: action
     component: LinkButton
     role: link
-    name: { key: ServerInfo.experimental.docs, params: { feature: row.feature } }
-    text: { key: ServerInfo.experimental.docs, params: { feature: row.feature } }
+    name:
+      { key: ServerInfo.experimental.docs, params: { feature: row.feature } }
+    text:
+      { key: ServerInfo.experimental.docs, params: { feature: row.feature } }
     emits: NAVIGATE
     repeat: server.experimental
     when: "features == 'some'"

@@ -1,10 +1,17 @@
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
-import { dpopProof, type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
+import {
+  dpopProof,
+  type DpopTestKey,
+  dpopTestKey,
+} from '../testing/admin-dpop';
 import {
   clientAssertionFields,
   type ClientAssertionKey,
@@ -91,14 +98,20 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
     infra = await startE2eInfrastructure();
     jwt = await generateJwtPem();
     // DPoP on: the token endpoint issues an admin token only with a proof (#520).
-    const environment = { ...baseEnvironment(infra, jwt), DPOP_ENABLED: 'true' };
+    const environment = {
+      ...baseEnvironment(infra, jwt),
+      DPOP_ENABLED: 'true',
+    };
     booted = await bootAuthServer(environment, {
       // Imported from the module registry the booted app loaded (the harness
       // resets it per boot), so the errors are the classes its handler knows.
       routes: async (scope) => {
         const { requireFamilyToken } = await import('./helpers/family-token');
-        const { adminAuthorityError, adminIssuerResolver, resolveAdminAuthority } =
-          await import('./helpers/admin-authority');
+        const {
+          adminAuthorityError,
+          adminIssuerResolver,
+          resolveAdminAuthority,
+        } = await import('./helpers/admin-authority');
         scope.get<{ Params: { realmId: string } }>(
           '/admin/v1-rc.0/realms/:realmId/probe',
           {
@@ -110,7 +123,8 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
           },
           async (request) => {
             const claims = request.jwtPayload;
-            if (claims?.iss === undefined) throw new Error('the guard set no claims');
+            if (claims?.iss === undefined)
+              throw new Error('the guard set no claims');
             const { realmId } = request.params;
             const authority = await resolveAdminAuthority(request.server, {
               iss: claims.iss,
@@ -118,7 +132,8 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
               scopes: claims.scope,
               targetRealmId: realmId,
             });
-            if (!authority.allowed) throw adminAuthorityError(authority.refusal, realmId);
+            if (!authority.allowed)
+              throw adminAuthorityError(authority.refusal, realmId);
             return {
               realm: authority.targetRealm.id,
               operator: authority.operator,
@@ -165,7 +180,12 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
 
   /** An account of `realmId`, written directly: no sign-in needed. */
   async function account(realmId: string): Promise<string> {
-    return (await app().repositories.users.create({ realmId }, testPrimaryCredential())).id;
+    return (
+      await app().repositories.users.create(
+        { realmId },
+        testPrimaryCredential()
+      )
+    ).id;
   }
 
   /** The default realm as the JWT plugin takes it: its id and its issuer (#491). */
@@ -176,7 +196,10 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
   }
 
   /** An admin token of the default realm, signed with its keys, for `userId`. */
-  async function adminToken(userId: string, scope = ALL_ADMIN_SCOPES): Promise<string> {
+  async function adminToken(
+    userId: string,
+    scope = ALL_ADMIN_SCOPES
+  ): Promise<string> {
     return signTestAccessToken(app(), await defaultTokenRealm(), {
       sub: userId,
       clientId: 'admin-console',
@@ -231,7 +254,9 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
     return app().repositories.adminGrants.create({
       userId,
       role:
-        typeof role === 'string' ? { kind: 'built-in', name: role } : { kind: 'custom', ...role },
+        typeof role === 'string'
+          ? { kind: 'built-in', name: role }
+          : { kind: 'custom', ...role },
       targetRealmId,
       createdBy: null,
     });
@@ -267,7 +292,10 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       for (const other of [b, operator]) {
         const refused = await probe(other, token);
         expect(refused.statusCode).toBe(404);
-        expect(refused.json()).toMatchObject({ status: 404, code: 'not_found' });
+        expect(refused.json()).toMatchObject({
+          status: 404,
+          code: 'not_found',
+        });
       }
     });
 
@@ -299,7 +327,9 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
         a,
         await adminToken(admin, 'qauth:admin:read qauth:admin:security')
       );
-      expect(readSecurity.json()).toMatchObject({ permissions: idsOfClasses('read', 'security') });
+      expect(readSecurity.json()).toMatchObject({
+        permissions: idsOfClasses('read', 'security'),
+      });
       expect(
         (readSecurity.json() as { permissions: string[] }).permissions.filter(
           (id) => PERMISSION_REGISTRY.get(id)?.class === 'write'
@@ -370,7 +400,11 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       const comparable = (response: LightMyRequestResponse) => {
         const body = { ...(response.json() as Record<string, unknown>) };
         delete body['trace_id'];
-        return { status: response.statusCode, type: response.headers['content-type'], body };
+        return {
+          status: response.statusCode,
+          type: response.headers['content-type'],
+          body,
+        };
       };
       expect(outside.statusCode).toBe(404);
       expect(comparable(outside)).toEqual(comparable(missing));
@@ -419,8 +453,12 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       });
       await setRole('disabled_at = updated_at', [defined(role).id]);
       expect((await probe(a, token)).statusCode).toBe(404);
-      await setRole(`disabled_at = NULL, permission_ids = '["realms.read"]'`, [defined(role).id]);
-      expect((await probe(a, token)).json()).toMatchObject({ permissions: ['realms.read'] });
+      await setRole(`disabled_at = NULL, permission_ids = '["realms.read"]'`, [
+        defined(role).id,
+      ]);
+      expect((await probe(a, token)).json()).toMatchObject({
+        permissions: ['realms.read'],
+      });
     });
 
     it('a disabled account is refused, by the guard and by resolveAdminAuthority itself', async () => {
@@ -430,7 +468,9 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       const token = await adminToken(admin);
 
       expect((await probe(operator, token)).statusCode).toBe(200);
-      await app().repositories.users.update(operator, admin, { enabled: false });
+      await app().repositories.users.update(operator, admin, {
+        enabled: false,
+      });
       const refused = await probe(operator, token);
       expect(refused.statusCode).toBe(401);
       expect(refused.json()).toMatchObject({ code: 'invalid_access_token' });
@@ -470,24 +510,38 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       const ofAToken = await signTestAccessToken(
         app(),
         { id: realmA.id },
-        { sub: ofA, clientId: 'admin-console', aud: ADMIN, scope: ALL_ADMIN_SCOPES }
+        {
+          sub: ofA,
+          clientId: 'admin-console',
+          aud: ADMIN,
+          scope: ALL_ADMIN_SCOPES,
+        }
       );
       expect((await probe(a, ofAToken)).statusCode).toBe(401);
-      const { deploymentIssuerKeyResolver } = await import('./helpers/admin-authority');
+      const { deploymentIssuerKeyResolver } =
+        await import('./helpers/admin-authority');
       const keys = deploymentIssuerKeyResolver(app());
-      await expect(keys.verifyOwnAccessToken(realmA, ofAToken)).resolves.toMatchObject({
+      await expect(
+        keys.verifyOwnAccessToken(realmA, ofAToken)
+      ).resolves.toMatchObject({
         iss: realmA.issuer,
         sub: ofA,
       });
-      await expect(keys.verifyOwnAccessToken(realmA, await adminToken(admin))).rejects.toThrow();
+      await expect(
+        keys.verifyOwnAccessToken(realmA, await adminToken(admin))
+      ).rejects.toThrow();
 
-      const delegated = await signTestAccessToken(app(), await defaultTokenRealm(), {
-        sub: admin,
-        clientId: 'agent',
-        aud: ADMIN,
-        scope: ALL_ADMIN_SCOPES,
-        act: { sub: 'agent' },
-      });
+      const delegated = await signTestAccessToken(
+        app(),
+        await defaultTokenRealm(),
+        {
+          sub: admin,
+          clientId: 'agent',
+          aud: ADMIN,
+          scope: ALL_ADMIN_SCOPES,
+          act: { sub: 'agent' },
+        }
+      );
       expect((await probe(a, delegated)).statusCode).toBe(401);
     });
   });
@@ -513,7 +567,8 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
     async function signedInWithPasskey(userId: string): Promise<string> {
       // Imported after the boot, as the harness imports the app: the module
       // reads the environment the boot sets.
-      const { signSessionCookie, SESSION_COOKIE_NAME } = await import('./helpers/session-cookie');
+      const { signSessionCookie, SESSION_COOKIE_NAME } =
+        await import('./helpers/session-cookie');
       const realmId = await defaultRealmId();
       const session = await app().sessionService.create({
         realmId,
@@ -528,7 +583,11 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
 
     /** The members that authenticate `clientId` with an assertion of {@link consoleKey}. */
     async function authenticatedAs(clientId: string) {
-      return clientAssertionFields(consoleKey, clientId, (await defaultTokenRealm()).issuer);
+      return clientAssertionFields(
+        consoleKey,
+        clientId,
+        (await defaultTokenRealm()).issuer
+      );
     }
 
     async function adminConsole(userId: string): Promise<string> {
@@ -581,8 +640,11 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
         headers: { cookie },
       });
       expect(response.statusCode).toBe(302);
-      const code = new URL(response.headers['location'] as string).searchParams.get('code');
-      if (code === null) throw new Error(`no code: ${response.headers['location']}`);
+      const code = new URL(
+        response.headers['location'] as string
+      ).searchParams.get('code');
+      if (code === null)
+        throw new Error(`no code: ${response.headers['location']}`);
       return { code, verifier };
     }
 
@@ -609,7 +671,10 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       });
     }
 
-    async function redeem(code: { code: string; verifier: string }, key?: DpopTestKey) {
+    async function redeem(
+      code: { code: string; verifier: string },
+      key?: DpopTestKey
+    ) {
       return tokenRequest(
         {
           grant_type: 'authorization_code',
@@ -624,7 +689,9 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
     }
 
     async function failureReasons(): Promise<unknown[]> {
-      const { rows } = await app().dbPool.query<{ data: Record<string, unknown> }>(
+      const { rows } = await app().dbPool.query<{
+        data: Record<string, unknown>;
+      }>(
         `SELECT data FROM events WHERE type = 'urn:qauth:event:token.request_failed:v1-rc.0' ORDER BY seq`
       );
       return rows.map((row) => row.data['reason']);
@@ -638,22 +705,34 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       const viewer = await grant(userId, null, 'viewer');
       const key = await dpopTestKey();
 
-      const issued = await redeem(await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, ADMIN), key);
+      const issued = await redeem(
+        await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, ADMIN),
+        key
+      );
       expect(issued.statusCode).toBe(200);
-      const body = issued.json<{ access_token: string; refresh_token: string; scope: string }>();
+      const body = issued.json<{
+        access_token: string;
+        refresh_token: string;
+        scope: string;
+      }>();
       expect(body.scope).toBe('openid qauth:admin:read');
       expect(decodeJwtClaims(body.access_token)).toMatchObject({
         aud: ADMIN,
         scope: 'openid qauth:admin:read',
         cnf: { jkt: key.thumbprint },
       });
-      expect((await probe(await defaultRealmId(), body.access_token, key)).json()).toMatchObject({
+      expect(
+        (await probe(await defaultRealmId(), body.access_token, key)).json()
+      ).toMatchObject({
         permissions: idsOfClasses('read'),
       });
 
       // The grant is revoked: the refresh is refused, and the refresh token is
       // left as it was.
-      await app().repositories.adminGrants.revoke(await defaultRealmId(), viewer.id);
+      await app().repositories.adminGrants.revoke(
+        await defaultRealmId(),
+        viewer.id
+      );
       const refresh = async () =>
         tokenRequest(
           {
@@ -684,13 +763,17 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       const cookie = await signedInWithPasskey(userId);
       await adminConsole(userId);
 
-      const refused = await redeem(await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, ADMIN));
+      const refused = await redeem(
+        await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, ADMIN)
+      );
       expect(refused.statusCode).toBe(400);
       expect(refused.json()).toMatchObject({ error: 'invalid_target' });
       expect(await failureReasons()).toEqual(['admin_audience_without_grant']);
 
       // Without the admin audience the token is issued, without the scopes.
-      const plain = await redeem(await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, undefined));
+      const plain = await redeem(
+        await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, undefined)
+      );
       expect(plain.statusCode).toBe(200);
       const body = plain.json<{ access_token: string; scope: string }>();
       expect(body.scope).toBe('openid');
@@ -716,18 +799,26 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
     it('withholds the admin scopes from a sign-in with no passkey, and points the account to its enrolment (#623)', async () => {
       const email = 'password-admin@example.com';
       const userId = await registerPasswordAccount(app(), email);
-      const cookie = (await signInWithPassword(app(), email)).header() as string;
+      const cookie = (
+        await signInWithPassword(app(), email)
+      ).header() as string;
       await adminConsole(userId);
       await grant(userId, null, 'viewer');
       const key = await dpopTestKey();
 
       // The admin audience: refused, whatever the proof, and the code not spent.
-      const toAdmin = await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, ADMIN);
+      const toAdmin = await codeFor(
+        cookie,
+        `openid ${ALL_ADMIN_SCOPES}`,
+        ADMIN
+      );
       const refused = await redeem(toAdmin, key);
       expect(refused.statusCode).toBe(400);
       expect(refused.json()).toMatchObject({
         error: 'invalid_target',
-        error_description: expect.stringContaining('the break-glass command enrol-admin'),
+        error_description: expect.stringContaining(
+          'the break-glass command enrol-admin'
+        ),
       });
       expect(await failureReasons()).toEqual(['admin_account_without_passkey']);
 
@@ -740,10 +831,15 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       expect(plain.json()).toMatchObject({ scope: 'openid' });
 
       // Nothing but admin scopes: refused.
-      const nothingLeft = await redeem(await codeFor(cookie, ALL_ADMIN_SCOPES, undefined), key);
+      const nothingLeft = await redeem(
+        await codeFor(cookie, ALL_ADMIN_SCOPES, undefined),
+        key
+      );
       expect(nothingLeft.statusCode).toBe(400);
       expect(nothingLeft.json()).toMatchObject({ error: 'invalid_scope' });
-      expect((await failureReasons()).at(-1)).toBe('admin_account_without_passkey');
+      expect((await failureReasons()).at(-1)).toBe(
+        'admin_account_without_passkey'
+      );
     });
 
     it('issues an admin token only with a DPoP proof, and withholds admin scopes asked without one (#520)', async () => {
@@ -754,7 +850,11 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       await grant(userId, null, 'viewer');
 
       // The admin audience without a proof: refused, and the code not spent.
-      const toAdmin = await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, ADMIN);
+      const toAdmin = await codeFor(
+        cookie,
+        `openid ${ALL_ADMIN_SCOPES}`,
+        ADMIN
+      );
       const refused = await redeem(toAdmin);
       expect(refused.statusCode).toBe(400);
       expect(refused.json()).toMatchObject({ error: 'invalid_dpop_proof' });
@@ -762,18 +862,24 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       const key = await dpopTestKey();
       const bound = await redeem(toAdmin, key);
       expect(bound.statusCode).toBe(200);
-      expect(decodeJwtClaims(bound.json<{ access_token: string }>().access_token)).toMatchObject({
+      expect(
+        decodeJwtClaims(bound.json<{ access_token: string }>().access_token)
+      ).toMatchObject({
         aud: ADMIN,
         cnf: { jkt: key.thumbprint },
       });
 
       // Another audience: the admin scopes are withheld, the rest issued.
-      const plain = await redeem(await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, undefined));
+      const plain = await redeem(
+        await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, undefined)
+      );
       expect(plain.statusCode).toBe(200);
       expect(plain.json()).toMatchObject({ scope: 'openid' });
 
       // Nothing but admin scopes: refused, never answered with no scope.
-      const nothingLeft = await redeem(await codeFor(cookie, ALL_ADMIN_SCOPES, undefined));
+      const nothingLeft = await redeem(
+        await codeFor(cookie, ALL_ADMIN_SCOPES, undefined)
+      );
       expect(nothingLeft.statusCode).toBe(400);
       expect(nothingLeft.json()).toMatchObject({ error: 'invalid_dpop_proof' });
       expect(await failureReasons()).toEqual([
@@ -824,7 +930,9 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
         key
       );
       expect(issued.statusCode).toBe(200);
-      const { refresh_token: refreshToken } = issued.json<{ refresh_token: string }>();
+      const { refresh_token: refreshToken } = issued.json<{
+        refresh_token: string;
+      }>();
       const refresh = async (proofKey?: DpopTestKey) =>
         tokenRequest(
           {
@@ -843,7 +951,10 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       const noProof = await refresh();
       expect(noProof.statusCode).toBe(400);
       expect(noProof.json()).toMatchObject({ error: 'invalid_dpop_proof' });
-      expect(await failureReasons()).toEqual(['dpop_key_mismatch', 'dpop_missing_proof']);
+      expect(await failureReasons()).toEqual([
+        'dpop_key_mismatch',
+        'dpop_missing_proof',
+      ]);
 
       // The key of the admin token refreshes it.
       const refreshed = await refresh(key);

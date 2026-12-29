@@ -1120,7 +1120,15 @@ entries:
     how: link
     label: Nav.groupsTab
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
-  - from: [user, userCredentials, userConsents, userLinkedAccounts, userRoles, userGroups]
+  - from:
+      [
+        user,
+        userCredentials,
+        userConsents,
+        userLinkedAccounts,
+        userRoles,
+        userGroups,
+      ]
     to: userSessions
     how: link
     label: Nav.sessionsTab
@@ -1154,7 +1162,15 @@ entries:
     label: Nav.linkedAccountsTab
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
   - from:
-      [user, userCredentials, userSessions, userConsents, userLinkedAccounts, userRoles, userGroups]
+      [
+        user,
+        userCredentials,
+        userSessions,
+        userConsents,
+        userLinkedAccounts,
+        userRoles,
+        userGroups,
+      ]
     to: userRequiredActions
     how: link
     label: Nav.requiredActionsTab
@@ -1291,37 +1307,92 @@ entries:
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:104
   # The tabs of a client's page.
   - from:
-      [clientAccess, clientCredentials, clientSessions, clientRoles, clientMappers, clientDanger]
+      [
+        clientAccess,
+        clientCredentials,
+        clientSessions,
+        clientRoles,
+        clientMappers,
+        clientDanger,
+      ]
     to: client
     how: link
     label: Nav.settingsTab
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:351
-  - from: [client, clientCredentials, clientSessions, clientRoles, clientMappers, clientDanger]
+  - from:
+      [
+        client,
+        clientCredentials,
+        clientSessions,
+        clientRoles,
+        clientMappers,
+        clientDanger,
+      ]
     to: clientAccess
     how: link
     label: Nav.accessTab
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:351
-  - from: [client, clientAccess, clientSessions, clientRoles, clientMappers, clientDanger]
+  - from:
+      [
+        client,
+        clientAccess,
+        clientSessions,
+        clientRoles,
+        clientMappers,
+        clientDanger,
+      ]
     to: clientCredentials
     how: link
     label: Nav.clientCredentialsTab
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:351
-  - from: [client, clientAccess, clientCredentials, clientRoles, clientMappers, clientDanger]
+  - from:
+      [
+        client,
+        clientAccess,
+        clientCredentials,
+        clientRoles,
+        clientMappers,
+        clientDanger,
+      ]
     to: clientSessions
     how: link
     label: Nav.clientSessionsTab
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:351
-  - from: [client, clientAccess, clientCredentials, clientSessions, clientMappers, clientDanger]
+  - from:
+      [
+        client,
+        clientAccess,
+        clientCredentials,
+        clientSessions,
+        clientMappers,
+        clientDanger,
+      ]
     to: clientRoles
     how: link
     label: Nav.clientRolesTab
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:351
-  - from: [client, clientAccess, clientCredentials, clientSessions, clientRoles, clientDanger]
+  - from:
+      [
+        client,
+        clientAccess,
+        clientCredentials,
+        clientSessions,
+        clientRoles,
+        clientDanger,
+      ]
     to: clientMappers
     how: link
     label: Nav.mappersTab
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:351
-  - from: [client, clientAccess, clientCredentials, clientSessions, clientRoles, clientMappers]
+  - from:
+      [
+        client,
+        clientAccess,
+        clientCredentials,
+        clientSessions,
+        clientRoles,
+        clientMappers,
+      ]
     to: clientDanger
     how: link
     label: Nav.dangerTab

@@ -352,7 +352,10 @@ states:
     title: Open a realm's page
     source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:120
     response:
-      body: { outcome: "opened: the realm's page loads (flows/admin/realm-lifecycle)" }
+      body:
+        {
+          outcome: "opened: the realm's page loads (flows/admin/realm-lifecycle)",
+        }
 
   operatorRealmOnly:
     type: final

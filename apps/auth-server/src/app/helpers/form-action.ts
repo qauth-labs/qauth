@@ -13,7 +13,8 @@
  */
 
 /** A CSP source expression of a URL's origin, or of a native app's scheme; `undefined` for anything else. */
-const CSP_SOURCE = /^(?:[a-z][a-z0-9+.-]*:\/\/[A-Za-z0-9.\-[\]:]+|[a-z][a-z0-9+.-]*:)$/;
+const CSP_SOURCE =
+  /^(?:[a-z][a-z0-9+.-]*:\/\/[A-Za-z0-9.\-[\]:]+|[a-z][a-z0-9+.-]*:)$/;
 
 /**
  * The CSP source a form whose answer may redirect to `uri` must allow: its
@@ -27,6 +28,9 @@ export function formActionSourceOf(uri: string): string | undefined {
   } catch {
     return undefined;
   }
-  const source = url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : url.protocol;
+  const source =
+    url.protocol === 'https:' || url.protocol === 'http:'
+      ? url.origin
+      : url.protocol;
   return CSP_SOURCE.test(source) ? source : undefined;
 }

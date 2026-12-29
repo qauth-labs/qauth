@@ -65,8 +65,14 @@ export type ConfiguredAttestingIssuers = Readonly<Record<string, string>>;
  * with `Object.create(null)` — which is what `server-config` hardens to — reads
  * correctly.
  */
-function recordsAnything(configured: ConfiguredAttestingIssuers | null | undefined): boolean {
-  if (configured === null || configured === undefined || typeof configured !== 'object') {
+function recordsAnything(
+  configured: ConfiguredAttestingIssuers | null | undefined
+): boolean {
+  if (
+    configured === null ||
+    configured === undefined ||
+    typeof configured !== 'object'
+  ) {
     return false;
   }
   return Object.keys(configured).length > 0;
@@ -83,7 +89,9 @@ function recordsAnything(configured: ConfiguredAttestingIssuers | null | undefin
  * `createStaticAttestingIssuers` by throwing, `strongestAttestedKeyStorage` by
  * skipping.
  */
-function toEntries(configured: ConfiguredAttestingIssuers): readonly AttestingIssuerEntry[] {
+function toEntries(
+  configured: ConfiguredAttestingIssuers
+): readonly AttestingIssuerEntry[] {
   return Object.entries(configured).map(([issuer, keyStorage]) => ({
     issuer,
     keyStorage: keyStorage as AttackPotentialResistance,
@@ -126,7 +134,8 @@ function toEntries(configured: ConfiguredAttestingIssuers): readonly AttestingIs
 export function keyStorageAssuranceProvisioningOf(
   configured: ConfiguredAttestingIssuers | null | undefined
 ): KeyStorageAssuranceProvisioning {
-  if (!recordsAnything(configured)) return NO_KEY_STORAGE_ASSURANCE_PROVISIONING;
+  if (!recordsAnything(configured))
+    return NO_KEY_STORAGE_ASSURANCE_PROVISIONING;
 
   const strongest = strongestAttestedKeyStorage(
     toEntries(configured as ConfiguredAttestingIssuers)

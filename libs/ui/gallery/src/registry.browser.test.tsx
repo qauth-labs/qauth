@@ -18,10 +18,12 @@ describe('the gallery registry', () => {
   it.each(Object.keys(ENTRIES) as EntryPoint[])(
     'lists every export of the %s entry, and nothing else',
     (entryPoint) => {
-      const listed = REGISTRY.filter((entry) => entry.entry === entryPoint).flatMap(
-        (entry) => entry.exports
+      const listed = REGISTRY.filter(
+        (entry) => entry.entry === entryPoint
+      ).flatMap((entry) => entry.exports);
+      expect([...listed].sort()).toEqual(
+        Object.keys(ENTRIES[entryPoint]).sort()
       );
-      expect([...listed].sort()).toEqual(Object.keys(ENTRIES[entryPoint]).sort());
       expect(new Set(listed).size).toBe(listed.length);
     }
   );
@@ -32,14 +34,18 @@ describe('the gallery registry', () => {
     for (const entry of REGISTRY) {
       expect(entry.id).toMatch(/^[a-z]+(-[a-z]+)*$/);
       expect(entry.states.length).toBeGreaterThan(0);
-      expect(new Set(entry.states.map((state) => state.name)).size).toBe(entry.states.length);
+      expect(new Set(entry.states.map((state) => state.name)).size).toBe(
+        entry.states.length
+      );
     }
   });
 
   it('says why a component shows no focus, disabled, invalid or loading cell', () => {
     for (const entry of REGISTRY) {
       const names = new Set(entry.states.map((state) => state.name));
-      const missing = ['focus', 'disabled', 'invalid', 'loading'].filter((s) => !names.has(s));
+      const missing = ['focus', 'disabled', 'invalid', 'loading'].filter(
+        (s) => !names.has(s)
+      );
       if (missing.length > 0) expect(entry.notes, entry.id).toBeTruthy();
     }
   });
@@ -49,9 +55,12 @@ describe('the gallery pages', () => {
   it('the index links to every page', async () => {
     await render(<App path="/" />);
     for (const entry of REGISTRY) {
-      expect(page.getByRole('link', { name: entry.title }).element().getAttribute('href')).toBe(
-        `/${entry.id}`
-      );
+      expect(
+        page
+          .getByRole('link', { name: entry.title })
+          .element()
+          .getAttribute('href')
+      ).toBe(`/${entry.id}`);
     }
   });
 
@@ -60,10 +69,15 @@ describe('the gallery pages', () => {
     async (id, entry) => {
       await render(<App path={`/${id}/`} />);
       for (const mode of ['light', 'dark']) {
-        const panel = page.getByRole('region', { name: `${entry.title}, ${mode}` });
+        const panel = page.getByRole('region', {
+          name: `${entry.title}, ${mode}`,
+        });
         expect(panel.element().getAttribute('data-theme')).toBe(mode);
         for (const state of entry.states) {
-          const heading = panel.getByRole('heading', { level: 3, name: state.name });
+          const heading = panel.getByRole('heading', {
+            level: 3,
+            name: state.name,
+          });
           expect(heading.element()).toBeTruthy();
         }
       }
@@ -91,7 +105,8 @@ describe('the gallery pages', () => {
 
   it.each(OVERLAYS)('%s shows the state open, with no click', async (path) => {
     await render(<App path={path} />);
-    const open = () => document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+    const open = () =>
+      document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
     await expect.poll(open).toHaveLength(1);
   });
 
@@ -110,7 +125,9 @@ describe('the gallery pages', () => {
   it('opens a dialog from its page', async () => {
     await render(<App path="/dialog" />);
     const light = page.getByRole('region', { name: 'Dialog, light' });
-    await userEvent.click(light.getByRole('button', { name: 'Open an alert dialog' }));
+    await userEvent.click(
+      light.getByRole('button', { name: 'Open an alert dialog' })
+    );
     await expect
       .element(page.getByRole('alertdialog', { name: 'Delete this client?' }))
       .toBeVisible();

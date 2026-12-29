@@ -1,7 +1,16 @@
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import {
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -52,7 +61,8 @@ import { NOT_VALID_BEFORE_MARGIN_MS } from './helpers/account-validity';
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const TOKEN_REQUEST_FAILED = 'urn:qauth:event:token.request_failed:v1-rc.0';
-const CLIENT_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+const CLIENT_ASSERTION_TYPE =
+  'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 const SA_CLIENT_ID = 'ci-realm-import';
 
 let infra: E2eInfrastructure | undefined;
@@ -91,8 +101,13 @@ describe('service accounts for the admin API (#522, real containers)', () => {
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
-    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
-    clientKey = { privateKey, jwk: { ...(await exportJWK(publicKey)), kid: 'ci-1' } };
+    const { privateKey, publicKey } = await generateKeyPair('ES256', {
+      extractable: true,
+    });
+    clientKey = {
+      privateKey,
+      jwk: { ...(await exportJWK(publicKey)), kid: 'ci-1' },
+    };
   }, 240_000);
 
   afterAll(async () => {
@@ -106,7 +121,8 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -123,7 +139,8 @@ describe('service accounts for the admin API (#522, real containers)', () => {
   /** The default realm, which is the operator realm of a one-realm deployment. */
   async function operatorRealm(): Promise<{ id: string; issuer: string }> {
     const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
-    if (!realm?.issuer || !realm.isOperator) throw new Error('operator realm missing');
+    if (!realm?.issuer || !realm.isOperator)
+      throw new Error('operator realm missing');
     return { id: realm.id, issuer: realm.issuer };
   }
 
@@ -190,7 +207,10 @@ describe('service accounts for the admin API (#522, real containers)', () => {
   }
 
   /** The service account's token request: `client_credentials`, `private_key_jwt`. */
-  async function serviceAccountToken(key: DpopTestKey | undefined, scope: string) {
+  async function serviceAccountToken(
+    key: DpopTestKey | undefined,
+    scope: string
+  ) {
     return tokenRequest(
       {
         grant_type: 'client_credentials',
@@ -205,7 +225,9 @@ describe('service accounts for the admin API (#522, real containers)', () => {
   }
 
   /** An admin token of the service account, its DPoP key remembered for the calls. */
-  async function adminTokenOf(scope = 'qauth:admin:read qauth:admin:security'): Promise<string> {
+  async function adminTokenOf(
+    scope = 'qauth:admin:read qauth:admin:security'
+  ): Promise<string> {
     const key = await dpopTestKey();
     const issued = await serviceAccountToken(key, scope);
     expect(issued.statusCode, issued.body).toBe(200);
@@ -225,15 +247,18 @@ describe('service accounts for the admin API (#522, real containers)', () => {
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
   async function failureReasons(): Promise<unknown[]> {
-    const { rows } = await app().dbPool.query<{ data: Record<string, unknown> }>(
-      'SELECT data FROM events WHERE type = $1 ORDER BY seq',
-      [TOKEN_REQUEST_FAILED]
-    );
+    const { rows } = await app().dbPool.query<{
+      data: Record<string, unknown>;
+    }>('SELECT data FROM events WHERE type = $1 ORDER BY seq', [
+      TOKEN_REQUEST_FAILED,
+    ]);
     return rows.map((row) => row.data['reason']);
   }
 
@@ -248,14 +273,22 @@ describe('service accounts for the admin API (#522, real containers)', () => {
 
   /** A password account whose address is unconfirmed. */
   function unconfirmedAccount(email: string): Promise<string> {
-    return registerPasswordAccount(app(), email, undefined, { emailVerified: false });
+    return registerPasswordAccount(app(), email, undefined, {
+      emailVerified: false,
+    });
   }
 
   /** A person's admin account with security-admin on the operator realm, old enough to approve. */
-  async function humanApprover(): Promise<{ realmId: string; accountId: string }> {
+  async function humanApprover(): Promise<{
+    realmId: string;
+    accountId: string;
+  }> {
     const realm = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -279,7 +312,10 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     const issued = await serviceAccountToken(key, 'qauth:admin:read');
     expect(issued.statusCode, issued.body).toBe(200);
     const body = issued.json<Record<string, unknown>>();
-    expect(body).toMatchObject({ token_type: 'DPoP', scope: 'qauth:admin:read' });
+    expect(body).toMatchObject({
+      token_type: 'DPoP',
+      scope: 'qauth:admin:read',
+    });
     expect(body).not.toHaveProperty('refresh_token');
     const claims = decodeJwtClaims(body['access_token'] as string);
     expect(claims).toMatchObject({
@@ -291,7 +327,9 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     });
     // The admin token policy: short-lived, at most 900 seconds.
     expect(body['expires_in']).toBeLessThanOrEqual(900);
-    expect((claims['exp'] as number) - (claims['iat'] as number)).toBe(body['expires_in']);
+    expect((claims['exp'] as number) - (claims['iat'] as number)).toBe(
+      body['expires_in']
+    );
 
     const token = body['access_token'] as string;
     rememberTokenKey(token, key);
@@ -335,7 +373,11 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     const basic = `Basic ${Buffer.from(`basic-machine:${secret}`).toString('base64')}`;
     const ask = async () =>
       tokenRequest(
-        { grant_type: 'client_credentials', scope: 'qauth:admin:read', resource: ADMIN },
+        {
+          grant_type: 'client_credentials',
+          scope: 'qauth:admin:read',
+          resource: ADMIN,
+        },
         await dpopTestKey(),
         { authorization: basic }
       );
@@ -343,7 +385,9 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     const refused = await ask();
     expect(refused.statusCode).toBe(400);
     expect(refused.json()).toMatchObject({ error: 'invalid_target' });
-    expect(await failureReasons()).toEqual(['admin_audience_requires_private_key_jwt']);
+    expect(await failureReasons()).toEqual([
+      'admin_audience_requires_private_key_jwt',
+    ]);
 
     // Bound to a service account by hand, it is still no service account's
     // client that may act: it gets no token at all.
@@ -358,7 +402,9 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     const asServiceAccount = await ask();
     expect(asServiceAccount.statusCode).toBe(401);
     expect(asServiceAccount.json()).toMatchObject({ error: 'invalid_client' });
-    expect((await failureReasons()).at(-1)).toBe('service_account_client_not_private_key_jwt');
+    expect((await failureReasons()).at(-1)).toBe(
+      'service_account_client_not_private_key_jwt'
+    );
   });
 
   // Acceptance criterion: a developer API key cannot call the admin API.
@@ -382,7 +428,8 @@ describe('service accounts for the admin API (#522, real containers)', () => {
       enabled: true,
       environment: 'development',
     });
-    const { authenticateApiKey, generateApiKey } = await import('./helpers/api-key');
+    const { authenticateApiKey, generateApiKey } =
+      await import('./helpers/api-key');
     const keyFor = async (clientRowId: string) => {
       const generated = await generateApiKey(app());
       await app().repositories.apiKeys.create({
@@ -399,14 +446,24 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     const key = await keyFor(devClient.id);
     const realmRow = await app().repositories.realms.findById(realm.id);
     if (!realmRow) throw new Error('realm missing');
-    await expect(authenticateApiKey(app(), realmRow, key)).resolves.not.toBeNull();
+    await expect(
+      authenticateApiKey(app(), realmRow, key)
+    ).resolves.not.toBeNull();
 
     const url = `/admin/v1-rc.0/realms/${realm.id}`;
     for (const authorization of [`Bearer ${key}`, `DPoP ${key}`, key]) {
-      const response = await admin().inject({ method: 'GET', url, headers: { authorization } });
+      const response = await admin().inject({
+        method: 'GET',
+        url,
+        headers: { authorization },
+      });
       expect(response.statusCode, authorization).toBe(401);
     }
-    const byHeader = await admin().inject({ method: 'GET', url, headers: { 'x-api-key': key } });
+    const byHeader = await admin().inject({
+      method: 'GET',
+      url,
+      headers: { 'x-api-key': key },
+    });
     expect(byHeader.statusCode).toBe(401);
     expect(await auditRows(realm.id)).toEqual([]);
 
@@ -414,10 +471,13 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     // nothing, whenever it was written.
     const { client } = await serviceAccount();
     // In development, as the key's own client is: only the admin rule refuses it.
-    await app().dbPool.query(`UPDATE oauth_clients SET environment = 'development' WHERE id = $1`, [
-      client.id,
-    ]);
-    await expect(authenticateApiKey(app(), realmRow, await keyFor(client.id))).resolves.toBeNull();
+    await app().dbPool.query(
+      `UPDATE oauth_clients SET environment = 'development' WHERE id = $1`,
+      [client.id]
+    );
+    await expect(
+      authenticateApiKey(app(), realmRow, await keyFor(client.id))
+    ).resolves.toBeNull();
   });
 
   // Acceptance criteria: a service account that files a security operation
@@ -437,12 +497,17 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
-    const filed = await send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, token, {
-      operation: 'users.verify',
-      params: { userId: target },
-      body: {},
-      reason: 'The nightly import confirmed the owner out of band.',
-    });
+    const filed = await send(
+      'POST',
+      `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+      token,
+      {
+        operation: 'users.verify',
+        params: { userId: target },
+        body: {},
+        reason: 'The nightly import confirmed the owner out of band.',
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
     const approval = filed.json<{
       id: string;
@@ -453,7 +518,11 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     // Every approval of its request comes from a human: none is its own.
     expect(approval).toMatchObject({
       status: 'pending',
-      requester: { kind: 'service_account', realmId: realm.id, accountId: robot },
+      requester: {
+        kind: 'service_account',
+        realmId: realm.id,
+        accountId: robot,
+      },
       approvalsRequired: 1,
     });
     // It reads its own approval.
@@ -487,7 +556,11 @@ describe('service accounts for the admin API (#522, real containers)', () => {
       approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     const approved = await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, approver),
@@ -499,7 +572,10 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     expect(done.json()).toMatchObject({ userId: target, verifiedBy: robot });
 
     // The event names the service account as the client acting for itself.
-    const { rows: events } = await app().dbPool.query<{ actor_type: string; actor_id: string }>(
+    const { rows: events } = await app().dbPool.query<{
+      actor_type: string;
+      actor_id: string;
+    }>(
       `SELECT actor_type, actor_id FROM events WHERE type = 'urn:qauth:event:user.verified:v1-rc.0'`
     );
     expect(events).toEqual([{ actor_type: 'client', actor_id: SA_CLIENT_ID }]);
@@ -558,16 +634,25 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     // Another service account with security-admin on the realm, old enough
     // to approve were it a person's: it never counts all the same (the
     // two-admin rule's rule 1), so no one could approve.
-    const { userId: other } = await serviceAccount('security-admin', 'other-robot', 'other-robot');
+    const { userId: other } = await serviceAccount(
+      'security-admin',
+      'other-robot',
+      'other-robot'
+    );
     await ageAdminAccount(app().dbPool, other);
     const token = await adminTokenOf();
     const target = await unconfirmedAccount('nobody-to-approve@example.com');
 
-    const filed = await send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, token, {
-      operation: 'users.verify',
-      params: { userId: target },
-      body: {},
-    });
+    const filed = await send(
+      'POST',
+      `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+      token,
+      {
+        operation: 'users.verify',
+        params: { userId: target },
+        body: {},
+      }
+    );
     expect(filed.statusCode).toBe(409);
     expect(filed.json()).toMatchObject({ code: 'approval_unavailable' });
   });
@@ -580,9 +665,16 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     const url = `/admin/v1-rc.0/realms/${realm.id}`;
     expect((await send('GET', url, token)).statusCode).toBe(200);
 
-    await app().repositories.serviceAccounts.setEnabled(realm.id, account.id, false);
+    await app().repositories.serviceAccounts.setEnabled(
+      realm.id,
+      account.id,
+      false
+    );
 
-    const refused = await serviceAccountToken(await dpopTestKey(), 'qauth:admin:read');
+    const refused = await serviceAccountToken(
+      await dpopTestKey(),
+      'qauth:admin:read'
+    );
     expect(refused.statusCode).toBe(401);
     expect(refused.json()).toMatchObject({ error: 'invalid_client' });
     expect(await failureReasons()).toEqual(['service_account_disabled']);
@@ -590,7 +682,11 @@ describe('service accounts for the admin API (#522, real containers)', () => {
 
     // Enabled again: the token it held before stays refused, since the
     // disable ended what its account was issued (users.not_valid_before).
-    await app().repositories.serviceAccounts.setEnabled(realm.id, account.id, true);
+    await app().repositories.serviceAccounts.setEnabled(
+      realm.id,
+      account.id,
+      true
+    );
     expect((await send('GET', url, token)).statusCode).toBe(401);
     // A token's `iat` is in whole seconds: one minted in the second of the
     // disable would count as issued before it.
@@ -606,14 +702,16 @@ describe('service accounts for the admin API (#522, real containers)', () => {
    * (`NOT_VALID_BEFORE_MARGIN_MS`, #748).
    */
   async function nextSecondAfterDisable(userId: string): Promise<void> {
-    const { rows } = await app().dbPool.query<{ not_valid_before: string | null }>(
-      'SELECT not_valid_before FROM users WHERE id = $1',
-      [userId]
-    );
+    const { rows } = await app().dbPool.query<{
+      not_valid_before: string | null;
+    }>('SELECT not_valid_before FROM users WHERE id = $1', [userId]);
     const notValidBefore = Number(rows[0]?.not_valid_before ?? 0);
     expect(notValidBefore).toBeGreaterThan(0);
-    const from = (Math.floor((notValidBefore + NOT_VALID_BEFORE_MARGIN_MS) / 1000) + 1) * 1000;
-    while (Date.now() < from) await new Promise((resolve) => setTimeout(resolve, 50));
+    const from =
+      (Math.floor((notValidBefore + NOT_VALID_BEFORE_MARGIN_MS) / 1000) + 1) *
+      1000;
+    while (Date.now() < from)
+      await new Promise((resolve) => setTimeout(resolve, 50));
   }
 
   // #522: a service account's client is not deleted while the service account
@@ -627,7 +725,10 @@ describe('service accounts for the admin API (#522, real containers)', () => {
 
     // A human admin who may delete clients.
     const humanId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId: humanId,
@@ -645,7 +746,9 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     const read = await send('GET', clientUrl, human);
     expect(read.statusCode, read.body).toBe(200);
     const etag = read.headers['etag'] as string;
-    const refused = await send('DELETE', clientUrl, human, undefined, { 'if-match': etag });
+    const refused = await send('DELETE', clientUrl, human, undefined, {
+      'if-match': etag,
+    });
     expect(refused.statusCode, refused.body).toBe(409);
     expect(refused.json()).toMatchObject({ code: 'conflict' });
     // The database refuses it too, whoever deletes it.
@@ -655,7 +758,10 @@ describe('service accounts for the admin API (#522, real containers)', () => {
 
     // The binding gone by hand: the account is still a service account's,
     // so its live token makes no admin call, as a person's or otherwise.
-    await app().dbPool.query('DELETE FROM service_accounts WHERE user_id = $1', [robot]);
+    await app().dbPool.query(
+      'DELETE FROM service_accounts WHERE user_id = $1',
+      [robot]
+    );
     expect((await send('GET', url, token)).statusCode).toBe(401);
   });
 
@@ -675,15 +781,24 @@ describe('service accounts for the admin API (#522, real containers)', () => {
     const read = await send('GET', clientUrl, human);
     expect(read.statusCode, read.body).toBe(200);
     const storedKeys = async () =>
-      (await app().repositories.oauthClients.findById(realm.id, client.id))?.jwks;
+      (await app().repositories.oauthClients.findById(realm.id, client.id))
+        ?.jwks;
     const before = await storedKeys();
 
-    for (const body of [{ jwks }, { jwks: null, jwksUri: 'https://other.example/jwks' }]) {
-      const filed = await send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, human, {
-        operation: 'clients.update',
-        params: { clientId: client.id },
-        body,
-      });
+    for (const body of [
+      { jwks },
+      { jwks: null, jwksUri: 'https://other.example/jwks' },
+    ]) {
+      const filed = await send(
+        'POST',
+        `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+        human,
+        {
+          operation: 'clients.update',
+          params: { clientId: client.id },
+          body,
+        }
+      );
       expect(filed.statusCode, filed.body).toBe(409);
       expect(filed.json()).toMatchObject({ code: 'conflict' });
       for (const [method, url] of [

@@ -1,5 +1,12 @@
-import { REALM_POLICY_COLUMNS, realmPolicyRecord, splitRealmPolicies } from '@qauth-labs/infra-db';
-import { defaultsFromEnv, REALM_POLICY_REGISTRY } from '@qauth-labs/server-realm-policy';
+import {
+  REALM_POLICY_COLUMNS,
+  realmPolicyRecord,
+  splitRealmPolicies,
+} from '@qauth-labs/infra-db';
+import {
+  defaultsFromEnv,
+  REALM_POLICY_REGISTRY,
+} from '@qauth-labs/server-realm-policy';
 import { describe, expect, it } from 'vitest';
 
 /**

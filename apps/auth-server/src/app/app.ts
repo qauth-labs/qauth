@@ -5,9 +5,15 @@ import { backchannelLogoutPlugin } from '@qauth-labs/fastify-plugin-backchannel-
 import { cachePlugin } from '@qauth-labs/fastify-plugin-cache';
 import { databasePlugin, hasRepository } from '@qauth-labs/fastify-plugin-db';
 import { dpopPlugin } from '@qauth-labs/fastify-plugin-dpop';
-import { egressPlugin, type EgressPluginOptions } from '@qauth-labs/fastify-plugin-egress';
+import {
+  egressPlugin,
+  type EgressPluginOptions,
+} from '@qauth-labs/fastify-plugin-egress';
 import { emailPlugin } from '@qauth-labs/fastify-plugin-email';
-import { type DeliveryRoute, eventDeliveryPlugin } from '@qauth-labs/fastify-plugin-event-delivery';
+import {
+  type DeliveryRoute,
+  eventDeliveryPlugin,
+} from '@qauth-labs/fastify-plugin-event-delivery';
 import {
   assertAttestingIssuersUsable,
   assertCredentialStatusConfigUsable,
@@ -66,8 +72,14 @@ import {
 } from './helpers/auth-method-plugins';
 import { createServerBreachedPasswords } from './helpers/breached-passwords';
 import { databasePoolSettings } from './helpers/database-pool';
-import { type DefaultRealmBootSettings, emailBaseUrlWarning } from './helpers/default-realm-boot';
-import { createDeploymentNodeList, type DeploymentNodeList } from './helpers/deployment-nodes';
+import {
+  type DefaultRealmBootSettings,
+  emailBaseUrlWarning,
+} from './helpers/default-realm-boot';
+import {
+  createDeploymentNodeList,
+  type DeploymentNodeList,
+} from './helpers/deployment-nodes';
 import { verifyResourceRequestProof } from './helpers/dpop';
 import { logBearerNativeBackendClients } from './helpers/dpop-binding-warning';
 import { realmDpopNonces } from './helpers/dpop-nonces';
@@ -80,8 +92,14 @@ import {
 } from './helpers/event-telemetry';
 import { parseFormBody } from './helpers/form-body';
 import { lookupPqcSignature } from './helpers/hybrid-token';
-import { createAppKeyDenylist, type KeyDenylistTiming } from './helpers/key-denylist';
-import { keyVariableSettings, kidlessTokenKeyIds } from './helpers/key-variables';
+import {
+  createAppKeyDenylist,
+  type KeyDenylistTiming,
+} from './helpers/key-denylist';
+import {
+  keyVariableSettings,
+  kidlessTokenKeyIds,
+} from './helpers/key-variables';
 import { SYSTEM_CLIENT_AUDIENCE } from './helpers/oauth-client';
 import { oid4vpResponseKeySecret } from './helpers/oid4vp-response-key';
 import { createRedisWebAuthnChallenges } from './helpers/passkey-sign-in';
@@ -117,9 +135,18 @@ import {
   provisionedVerifierMaterial,
   verifierSigningMaterial,
 } from './helpers/verifier-identity';
-import { installInternalApi, type InternalApiOptions } from './internal/listener';
-import { createAppRemoteSigner, type RemoteSignerTls } from './internal/remote-signer';
-import { enabledInternalRouteModules, publicInternalRouteProblem } from './internal/route-manifest';
+import {
+  installInternalApi,
+  type InternalApiOptions,
+} from './internal/listener';
+import {
+  createAppRemoteSigner,
+  type RemoteSignerTls,
+} from './internal/remote-signer';
+import {
+  enabledInternalRouteModules,
+  publicInternalRouteProblem,
+} from './internal/route-manifest';
 import { keyRotationIntervalMs } from './jobs/key-rotation';
 import { corsPlugin } from './plugins/cors';
 import { defaultRealmPlugin } from './plugins/default-realm';
@@ -127,7 +154,10 @@ import errorHandler from './plugins/error-handler';
 import { jobsPlugin } from './plugins/jobs';
 import { metricsPlugin } from './plugins/metrics';
 import { rateLimitPlugin } from './plugins/rate-limit';
-import { readinessPlugin, registerRoleReadinessChecks } from './plugins/readiness';
+import {
+  readinessPlugin,
+  registerRoleReadinessChecks,
+} from './plugins/readiness';
 import { realmResolverPlugin } from './plugins/realm-resolver';
 import { requestIdPlugin } from './plugins/request-id';
 import { securityHeadersPlugin } from './plugins/security-headers';
@@ -194,7 +224,9 @@ function cryptoCapabilities(
  * has run, the gate is checked again against the keys the store holds, which
  * for a realm that signs with P-384 are ES384 (#1245).
  */
-const BOOT_TOKEN_SIGNING_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA']);
+const BOOT_TOKEN_SIGNING_ALGORITHMS: readonly string[] = Object.freeze([
+  'EdDSA',
+]);
 
 /**
  * The request-key algorithms the gate is first checked against, while the
@@ -306,7 +338,9 @@ export interface AppOptions {
    * passes one when the process's roles need it (`servesInternalListener`);
    * the app refuses one otherwise. `modules` is test support.
    */
-  internalListener?: Omit<InternalApiOptions, 'roles'> & { readonly server: FastifyInstance };
+  internalListener?: Omit<InternalApiOptions, 'roles'> & {
+    readonly server: FastifyInstance;
+  };
   /**
    * The signer client (ADR-019 Decision 9, #497) of a process without the
    * signer role: the internal TLS files `main.ts` read at boot
@@ -432,7 +466,9 @@ async function registerFederation(
   // The AuthMethod plugins this process loaded (#600), which join the
   // registry after the built-in providers: each is checked against the whole
   // contract again there, and a type that is taken fails the boot.
-  const authMethods = fastify.authMethodPlugins.installed.map((plugin) => plugin.method);
+  const authMethods = fastify.authMethodPlugins.installed.map(
+    (plugin) => plugin.method
+  );
   // Credential-provider registry (ADR-003, #228). The bootstrap remains the
   // single registration point, but WHICH providers exist is now a pure function
   // of config (`createConfiguredProviders`) so the decision is unit-testable
@@ -581,7 +617,9 @@ async function registerFederation(
     // Only the TRANSITIVE path is provisionable today. The direct path
     // (verifying an Appendix D attestation conveyed into the presentation)
     // needs the same certificate surface #233 owes the line below.
-    keyStorageAssuranceProvisioned: keyStorageAssuranceProvisioningOf(env.OID4VP_ATTESTING_ISSUERS),
+    keyStorageAssuranceProvisioned: keyStorageAssuranceProvisioningOf(
+      env.OID4VP_ATTESTING_ISSUERS
+    ),
     // What the operator provisioned for the VERIFIER identity (#377) — the
     // X.509 chain a wallet establishes QAuth's identity from, which names the
     // stored ES256 key (#546). Derived from the material that VALIDATED above rather than from
@@ -610,18 +648,29 @@ async function registerFederation(
   // (#495).
   if (defaultRealmBoot) {
     fastify.addHook('onReady', async () => {
-      const realm = await fastify.repositories.realms.findByName(env.DEFAULT_REALM_NAME);
+      const realm = await fastify.repositories.realms.findByName(
+        env.DEFAULT_REALM_NAME
+      );
       if (realm === undefined) {
-        throw new Error(`The default realm "${env.DEFAULT_REALM_NAME}" does not exist`);
+        throw new Error(
+          `The default realm "${env.DEFAULT_REALM_NAME}" does not exist`
+        );
       }
-      const keys = await fastify.signer.getVerificationKeys('local', realm.id, 'token_signing');
+      const keys = await fastify.signer.getVerificationKeys(
+        'local',
+        realm.id,
+        'token_signing'
+      );
       const requestKeys = await fastify.signer.getVerificationKeys(
         'local',
         realm.id,
         'oid4vp_request_signing'
       );
       const material = verifierSigningMaterial();
-      if (material === undefined && requestKeys.some((key) => key.status === 'active')) {
+      if (
+        material === undefined &&
+        requestKeys.some((key) => key.status === 'active')
+      ) {
         fastify.log.warn(
           { realm: env.DEFAULT_REALM_NAME },
           'The default realm holds an OID4VP request key, but no OID4VP verifier certificate chain is configured: request objects are not signed (#546).'
@@ -630,7 +679,9 @@ async function registerFederation(
       createConfiguredProviders({
         ...providerSettings,
         cryptoCapabilities: cryptoCapabilities(
-          keys.filter((key) => key.status === 'active').map((key) => key.algorithm),
+          keys
+            .filter((key) => key.status === 'active')
+            .map((key) => key.algorithm),
           assertStoredVerifierKeyMatchesChain(material, requestKeys)
         ),
       });
@@ -646,10 +697,17 @@ async function registerEmail(
 ): Promise<void> {
   // EMAIL_BASE_URL is optional and no longer read (#490). Say so when it is
   // set to another base than the default realm's issuer, where the links went.
-  const emailBaseUrlIgnored = emailBaseUrlWarning(env.EMAIL_BASE_URL, env.JWT_ISSUER);
+  const emailBaseUrlIgnored = emailBaseUrlWarning(
+    env.EMAIL_BASE_URL,
+    env.JWT_ISSUER
+  );
   if (emailBaseUrlIgnored !== undefined) {
     fastify.log.warn(
-      { variable: 'EMAIL_BASE_URL', value: env.EMAIL_BASE_URL, issuer: env.JWT_ISSUER },
+      {
+        variable: 'EMAIL_BASE_URL',
+        value: env.EMAIL_BASE_URL,
+        issuer: env.JWT_ISSUER,
+      },
       emailBaseUrlIgnored
     );
   }
@@ -669,7 +727,8 @@ async function registerEmail(
     source: realmMailSource(fastify, secrets, secretSeedsFromEnv(process.env)),
     // The metrics plugin loads after this one, so the counter is read when a
     // notice goes out.
-    onNotice: (notice, result) => fastify.metrics.securityNotices.inc({ notice, result }),
+    onNotice: (notice, result) =>
+      fastify.metrics.securityNotices.inc({ notice, result }),
     // The operator's switches for every realm's smtp transport (review of
     // #937): STARTTLS is required, and only a public address is dialled,
     // unless these say otherwise; no realm policy can change them.
@@ -690,8 +749,15 @@ async function registerEmail(
   if (defaultRealmBoot) {
     fastify.addHook('onReady', async () => {
       await logRefusedMailTransports(
-        { realms: fastify.repositories.realms, policies: fastify.policyStore, log: fastify.log },
-        { allowPlaintext: env.SMTP_ALLOW_PLAINTEXT, allowedHosts: env.SMTP_ALLOWED_HOSTS },
+        {
+          realms: fastify.repositories.realms,
+          policies: fastify.policyStore,
+          log: fastify.log,
+        },
+        {
+          allowPlaintext: env.SMTP_ALLOW_PLAINTEXT,
+          allowedHosts: env.SMTP_ALLOWED_HOSTS,
+        },
         { warnUndelivered: env.NODE_ENV === 'production' }
       );
     });
@@ -730,7 +796,9 @@ async function registerJwt(fastify: FastifyInstance): Promise<void> {
     // ADR-019 Decision 9 (#551): a token whose signature verified is refused
     // when its key's `kid` is on the denylist of emergency retirement, or
     // while this node's copy of the list is not current.
-    ...(fastify.keyDenylist === null ? {} : { keyDenylist: fastify.keyDenylist }),
+    ...(fastify.keyDenylist === null
+      ? {}
+      : { keyDenylist: fastify.keyDenylist }),
     // RFC 9449 §7 (#480): with DPoP on, `requireJwt` also accepts
     // `Authorization: DPoP <token>` for a DPoP-bound token, and this checks the
     // request's proof. Off, a `DPoP` header is no credential, as before. A
@@ -808,7 +876,10 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // one at the routes would spend it under load. A rejection is awaited below;
   // the catch only keeps it from counting as unhandled if the boot fails first.
   const routeModules = Promise.all(
-    routeModulesFor(roles).map(async (entry) => ({ entry, plugin: (await entry.load()).default }))
+    routeModulesFor(roles).map(async (entry) => ({
+      entry,
+      plugin: (await entry.load()).default,
+    }))
   );
   routeModules.catch(() => undefined);
 
@@ -859,7 +930,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // sends what is queued, for a few seconds at most, when the server closes.
   const eventTelemetry = createEventTelemetry(eventTelemetrySettings(env), {
     log: fastify.log,
-    ...(eventTelemetryLimits === undefined ? {} : { limits: eventTelemetryLimits }),
+    ...(eventTelemetryLimits === undefined
+      ? {}
+      : { limits: eventTelemetryLimits }),
   });
   if (eventTelemetry !== undefined) {
     fastify.decorate('eventTelemetry', eventTelemetry);
@@ -886,7 +959,10 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     realmPolicySeeds: {
       userEventRetentionDays: env.EVENT_RETENTION_USER_DAYS,
       adminEventRetentionDays: env.EVENT_RETENTION_ADMIN_DAYS,
-      policies: { document: realmPolicySeeds, schemaVersion: REALM_POLICY_SCHEMA_VERSION },
+      policies: {
+        document: realmPolicySeeds,
+        schemaVersion: REALM_POLICY_SCHEMA_VERSION,
+      },
     },
     config: {
       connectionString: env.DATABASE_URL,
@@ -1102,7 +1178,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
         retiredRetentionDays: env.KEY_RETIRED_RETENTION_DAYS,
         // A day of seconds, for a test of the rotation (#543); the env schema
         // refuses it unless NODE_ENV is test.
-        ...(rotationTestDayMs === undefined ? {} : { dayMs: rotationTestDayMs }),
+        ...(rotationTestDayMs === undefined
+          ? {}
+          : { dayMs: rotationTestDayMs }),
       },
       ...(defaultRealmBoot
         ? {
@@ -1140,15 +1218,25 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
       keyDenylist === null ? {} : { keyDenylist }
     );
     const serverSan = signerServerSan(env);
-    if (remoteSigner !== undefined && env.SIGNER_URL !== undefined && serverSan !== undefined) {
+    if (
+      remoteSigner !== undefined &&
+      env.SIGNER_URL !== undefined &&
+      serverSan !== undefined
+    ) {
       const remote = createAppRemoteSigner(
         { url: env.SIGNER_URL, serverSan, tls: remoteSigner.tls },
-        { publishedKeys, log: fastify.log.child({ component: 'signer-client' }) }
+        {
+          publishedKeys,
+          log: fastify.log.child({ component: 'signer-client' }),
+        }
       );
       fastify.addHook('onClose', async () => remote.close());
       fastify.decorate('signer', remote.signer);
     } else {
-      fastify.decorate('signer', createUnavailableSigner(env.SIGNER_URL, publishedKeys));
+      fastify.decorate(
+        'signer',
+        createUnavailableSigner(env.SIGNER_URL, publishedKeys)
+      );
     }
     // No KEK here, so no provider key can be sealed: the admin API's
     // provider key operations answer 503 on this process (#1073).
@@ -1210,7 +1298,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
       ...(env.EGRESS_ALLOWLIST_PATH === undefined
         ? {}
         : { allowlistPath: env.EGRESS_ALLOWLIST_PATH }),
-      ...(egressClientFactory === undefined ? {} : { createClient: egressClientFactory }),
+      ...(egressClientFactory === undefined
+        ? {}
+        : { createClient: egressClientFactory }),
     });
   }
 
@@ -1303,7 +1393,10 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   const authMethodPlugins = await loadDeploymentAuthMethodPlugins(
     fastify.log,
     {
-      packages: roles.includes('web') || roles.includes('admin') ? env.AUTH_METHOD_PLUGINS : [],
+      packages:
+        roles.includes('web') || roles.includes('admin')
+          ? env.AUTH_METHOD_PLUGINS
+          : [],
       pluginApiEnabled: env.PLUGIN_API_ENABLED,
       nodeEnv: env.NODE_ENV,
       loadCode: roles.includes('web'),
@@ -1311,7 +1404,10 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     authMethodPluginTestSupport
   );
   fastify.decorate('authMethodPlugins', authMethodPlugins.runtime);
-  fastify.decorate('authMethodPluginDescriptions', authMethodPlugins.descriptions);
+  fastify.decorate(
+    'authMethodPluginDescriptions',
+    authMethodPlugins.descriptions
+  );
 
   // Passkey sign-in (#651, #655): WEBAUTHN_ENABLED. Read by the sign-in
   // engines when they are built.
@@ -1321,7 +1417,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // client's own (#1511), read from their rows on every round by the sign-in
   // engines, with a suite's MFA modes in place of theirs when it sets them.
   if (mfaPolicyTestSupport !== undefined && env.NODE_ENV !== 'test') {
-    throw new Error('the mfaPolicy option is test support: refused unless NODE_ENV is test');
+    throw new Error(
+      'the mfaPolicy option is test support: refused unless NODE_ENV is test'
+    );
   }
   fastify.decorate(
     'signInPolicy',
@@ -1329,9 +1427,12 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
       policyStore: fastify.policyStore,
       // Read when a sign-in asks: a process that serves none loads no client.
       clients: {
-        findByClientId: (...query) => fastify.repositories.oauthClients.findByClientId(...query),
+        findByClientId: (...query) =>
+          fastify.repositories.oauthClients.findByClientId(...query),
       },
-      ...(mfaPolicyTestSupport === undefined ? {} : { mfa: mfaPolicyTestSupport }),
+      ...(mfaPolicyTestSupport === undefined
+        ? {}
+        : { mfa: mfaPolicyTestSupport }),
     })
   );
 
@@ -1339,7 +1440,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // passkeys are on, none while they are off, and the test factor of a suite
   // that sets one. Its ceremonies wait in Redis, as a passkey sign-in's do.
   if (approvalFactorTestSupport !== undefined && env.NODE_ENV !== 'test') {
-    throw new Error('the approvalFactor option is test support: refused unless NODE_ENV is test');
+    throw new Error(
+      'the approvalFactor option is test support: refused unless NODE_ENV is test'
+    );
   }
   fastify.decorate(
     'approvalFactor',
@@ -1399,7 +1502,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // resolver.
   await fastify.register(metricsPlugin);
   if (!env.METRICS_ENABLED) {
-    fastify.log.warn('Metrics are DISABLED via METRICS_ENABLED=false: no process serves them');
+    fastify.log.warn(
+      'Metrics are DISABLED via METRICS_ENABLED=false: no process serves them'
+    );
   }
 
   // The Shared Signals Framework transmitter (ADR-018 §3, #410). Off by
@@ -1421,7 +1526,8 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // each client its logout token, signed by the signer role, through the
   // egress client, which checks the address again at every attempt. Only the
   // delivery role builds it; the roles that end sessions only queue.
-  const deliversBackchannelLogout = plugins.has('eventDelivery') && plugins.has('egress');
+  const deliversBackchannelLogout =
+    plugins.has('eventDelivery') && plugins.has('egress');
   if (deliversBackchannelLogout) {
     await fastify.register(backchannelLogoutPlugin, {
       clients: fastify.repositories.backchannelLogoutClients,
@@ -1438,7 +1544,8 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // disables the subscription and records webhook.subscription_disabled.
   // Only the delivery role builds it; `webhooks.test` and every event writer
   // only queue or write.
-  const deliversWebhooks = plugins.has('eventDelivery') && plugins.has('egress');
+  const deliversWebhooks =
+    plugins.has('eventDelivery') && plugins.has('egress');
   if (deliversWebhooks) {
     await fastify.register(webhooksPlugin, {
       subscriptions: fastify.repositories.webhookDestinations,
@@ -1607,7 +1714,10 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
       scope.addHook('onRoute', (route) => {
         route.config = { ...route.config, serviceRoles: entry.roles };
       });
-      await scope.register(plugin, entry.prefix === undefined ? {} : { prefix: entry.prefix });
+      await scope.register(
+        plugin,
+        entry.prefix === undefined ? {} : { prefix: entry.prefix }
+      );
     });
   }
 
@@ -1638,7 +1748,10 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // last: it shares the database, cache, signer, DPoP and JWT plugins above,
   // and closes before them.
   if (adminListener !== undefined) {
-    if (!servesAdminListener(roles, env.ADMIN_API_ENABLED) || !plugins.has('jwt')) {
+    if (
+      !servesAdminListener(roles, env.ADMIN_API_ENABLED) ||
+      !plugins.has('jwt')
+    ) {
       throw new Error(
         `The admin listener runs only on a process that holds the admin role while ADMIN_API_ENABLED is on (SERVICE_ROLES=${describeServiceRoles(roles)}, ADMIN_API_ENABLED=${String(env.ADMIN_API_ENABLED)})`
       );
@@ -1653,13 +1766,19 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // the plugins it shares.
   if (internalListener !== undefined) {
     if (
-      !servesInternalListener(roles, internalListener.modules ?? enabledInternalRouteModules(env))
+      !servesInternalListener(
+        roles,
+        internalListener.modules ?? enabledInternalRouteModules(env)
+      )
     ) {
       throw new Error(
         `The internal listener runs only on a process that holds the signer while the roles are split, or whose roles serve an internal route (SERVICE_ROLES=${describeServiceRoles(roles)})`
       );
     }
     const { server: internalServer, ...internalOptions } = internalListener;
-    await installInternalApi(internalServer, fastify, { ...internalOptions, roles });
+    await installInternalApi(internalServer, fastify, {
+      ...internalOptions,
+      roles,
+    });
   }
 }

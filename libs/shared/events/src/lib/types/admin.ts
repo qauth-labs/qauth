@@ -19,7 +19,8 @@ import { count, FIRST_RELEASE, recordId } from './fields';
  * lower camelCase, as the catalog's own pattern takes them. An underscore and
  * an id of one part stay allowed, as they were before camelCase was (#713).
  */
-export const ADMIN_OPERATION_PATTERN = /^[a-z][a-zA-Z0-9_]*(?:\.[a-z][a-zA-Z0-9_]*)*$/;
+export const ADMIN_OPERATION_PATTERN =
+  /^[a-z][a-zA-Z0-9_]*(?:\.[a-z][a-zA-Z0-9_]*)*$/;
 
 /** What kind of thing an admin operation changed, as a `snake_case` code. */
 export const ADMIN_TARGET_TYPE_PATTERN = /^[a-z][a-z0-9_]*$/;
@@ -159,7 +160,9 @@ export const adminEnrolmentCompleted = defineEventType({
   since: 'v0.2.10',
   subject: 'user',
   data: z.strictObject({
-    credentialId: recordId('The id of the passkey credential the account registered.'),
+    credentialId: recordId(
+      'The id of the passkey credential the account registered.'
+    ),
   }),
 });
 
@@ -182,11 +185,15 @@ export const adminAccessImported = defineEventType({
   severity: 'info',
   since: 'v0.4.0',
   data: z.strictObject({
-    accounts: count('How many of the batch’s accounts were given at least one role or group.'),
+    accounts: count(
+      'How many of the batch’s accounts were given at least one role or group.'
+    ),
     roles: count(
       'How many roles were given to the accounts directly, realm roles and client roles, counted once per account that got one.'
     ),
-    groups: count('How many group memberships were given, counted once per account that got one.'),
+    groups: count(
+      'How many group memberships were given, counted once per account that got one.'
+    ),
   }),
   security: true,
   ssf: 'none',

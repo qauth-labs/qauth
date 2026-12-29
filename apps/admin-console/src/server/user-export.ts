@@ -2,7 +2,12 @@ import { AdminApiError } from '@qauth-labs/admin';
 import { isRedirect } from '@tanstack/react-router';
 
 import { SIGNED_OUT_PATH } from './console-auth';
-import { isSignedOut, loadConsoleView, logged, requireSignedIn } from './console-data';
+import {
+  isSignedOut,
+  loadConsoleView,
+  logged,
+  requireSignedIn,
+} from './console-data';
 import { errorResponse } from './error-document';
 import { exportFileName } from './user-export-path';
 
@@ -29,7 +34,10 @@ function fromOwnPagesOrTyped(request: Request): boolean {
 }
 
 const seeOther = (location: string) =>
-  new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
+  new Response(null, {
+    status: 303,
+    headers: { location, 'cache-control': 'no-store' },
+  });
 
 /**
  * Answer `GET /users/<userId>/export`: the account's export as a JSON file, or
@@ -45,13 +53,18 @@ export async function answerUserExport(
   if (!fromOwnPagesOrTyped(request)) {
     return new Response('Forbidden.', {
       status: 403,
-      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+      },
     });
   }
   try {
     const view = await loadConsoleView();
     const { admin } = await requireSignedIn();
-    const answer = await admin.users.export({ path: { realmId: view.selected.id, userId } });
+    const answer = await admin.users.export({
+      path: { realmId: view.selected.id, userId },
+    });
     return new Response(`${JSON.stringify(answer.data, null, 2)}\n`, {
       status: 200,
       headers: {
@@ -62,10 +75,14 @@ export async function answerUserExport(
     });
   } catch (error) {
     // No session, or one the admin API no longer takes: the signed-out page.
-    if (isRedirect(error) || isSignedOut(error)) return seeOther(SIGNED_OUT_PATH);
+    if (isRedirect(error) || isSignedOut(error))
+      return seeOther(SIGNED_OUT_PATH);
     // An account the realm does not hold, another realm's included, or one the admin may not
     // read: the same not-found page, which says nothing of which.
-    if (error instanceof AdminApiError && (error.status === 403 || error.status === 404)) {
+    if (
+      error instanceof AdminApiError &&
+      (error.status === 403 || error.status === 404)
+    ) {
       return errorResponse('not-found', 404, traceId, locale);
     }
     logged(error, 'the console could not read the account’s export');

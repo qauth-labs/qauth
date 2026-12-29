@@ -4,7 +4,15 @@ import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import * as contract from '@qauth-labs/shared-account-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -59,9 +67,10 @@ const RECOVERY_CODE = /^[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}$/;
 const POLICY_OFF = Object.freeze({ realm: 'off', client: 'off' }) as Awaited<
   ReturnType<MfaPolicySource['read']>
 >;
-const POLICY_REQUIRED = Object.freeze({ realm: 'required', client: 'off' }) as Awaited<
-  ReturnType<MfaPolicySource['read']>
->;
+const POLICY_REQUIRED = Object.freeze({
+  realm: 'required',
+  client: 'off',
+}) as Awaited<ReturnType<MfaPolicySource['read']>>;
 /** The background tasks of the ports this suite builds: run now, failures dropped. */
 const TASKS: BackgroundTasks = {
   run: (task) => {
@@ -96,7 +105,10 @@ function codeAt(secret: Buffer, at: number, offset = 0): string {
   counter.writeBigUInt64BE(BigInt(Math.floor(at / STEP_MS) + offset));
   const mac = createHmac('sha1', secret).update(counter).digest();
   const at4 = mac.readUInt8(19) & 0x0f;
-  return String((mac.readUInt32BE(at4) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  return String((mac.readUInt32BE(at4) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0'
+  );
 }
 
 /** A six-digit code no step of the window at `at` accepts. */
@@ -155,13 +167,19 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     // The notices go out queued: each one is noted as it is handed to the mail service.
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       mails.set(to, [...(mails.get(to) ?? []), mail.template]);
       return original(realm, to, mail, context);
     };
     // Imported after the boot, as the harness imports the app: the modules
     // read the environment the boot sets, and share the app's instances.
-    const { createInteractionEngines } = await import('./helpers/interaction-engines');
+    const { createInteractionEngines } =
+      await import('./helpers/interaction-engines');
     engines = createInteractionEngines(booted.app, { tasks: TASKS });
   }, 240_000);
 
@@ -180,7 +198,8 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
       return;
     }
     await resetE2eState(booted.app);
-    const realm = await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     realmId = realm.id;
   });
@@ -224,9 +243,17 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     {
       sid,
       ...claims
-    }: { authTime?: number; amr?: readonly string[]; sid?: string | null; act?: { sub: string } }
+    }: {
+      authTime?: number;
+      amr?: readonly string[];
+      sid?: string | null;
+      act?: { sub: string };
+    }
   ): Promise<string> {
-    const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
+    const named =
+      sid === undefined
+        ? await signedInSession(app(), realmId, userId, claims)
+        : sid;
     return signTestAccessToken(
       app(),
       { id: realmId },
@@ -273,7 +300,10 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
 
   /** A fresh sign-in with the password and the authenticator app. */
   function otpToken(userId: string): Promise<string> {
-    return token(userId, { authTime: signedInAgo(5), amr: ['pwd', 'otp', 'mfa'] });
+    return token(userId, {
+      authTime: signedInAgo(5),
+      amr: ['pwd', 'otp', 'mfa'],
+    });
   }
 
   function call(
@@ -297,7 +327,9 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
   }
 
   /** Enrol an authenticator app through the API: its secret and the first set. */
-  async function enrol(userId: string): Promise<{ secret: Buffer; first: CodeSet }> {
+  async function enrol(
+    userId: string
+  ): Promise<{ secret: Buffer; first: CodeSet }> {
     const bearer = await passwordToken(userId);
     const enrolment = await startEnrolment(bearer);
     const secret = base32Decode(enrolment.secret);
@@ -328,7 +360,12 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
 
   function redeem(userId: string, code: string) {
     if (engines === undefined) throw new Error('engines not built');
-    return engines.recoveryCodes.redeem({ realmId, userId, clientId: CONSOLE_ID, code });
+    return engines.recoveryCodes.redeem({
+      realmId,
+      userId,
+      clientId: CONSOLE_ID,
+      code,
+    });
   }
 
   function expectChallenge(response: LightMyRequestResponse): void {
@@ -336,7 +373,9 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     expect(response.headers['www-authenticate']).toBe(
       'Bearer error="insufficient_user_authentication", max_age="300"'
     );
-    expect(response.json()).toMatchObject({ code: 'insufficient_user_authentication' });
+    expect(response.json()).toMatchObject({
+      code: 'insufficient_user_authentication',
+    });
   }
 
   it('binds an enrolment only after a valid first code; a wrong code is invalid_code', async () => {
@@ -375,7 +414,8 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     expect(Date.parse(result.enabledAt)).toBeGreaterThan(Date.now() - 60_000);
     // The account's first second factor issues its first set, answered once.
     expect(result.recoveryCodes.codes).toHaveLength(10);
-    for (const code of result.recoveryCodes.codes) expect(code).toMatch(RECOVERY_CODE);
+    for (const code of result.recoveryCodes.codes)
+      expect(code).toMatch(RECOVERY_CODE);
     expect(await totpRows(userId)).toHaveLength(1);
     // The owner is told, at the account's address (ACC-13).
     await expect.poll(() => mailsOf(userId)).toContain('totp_added');
@@ -392,20 +432,32 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     });
     expect(again.statusCode, again.body).toBe(404);
     // An account with an authenticator app starts no second one.
-    const second = await call('POST', '/totp/enrollment', await otpToken(userId));
+    const second = await call(
+      'POST',
+      '/totp/enrollment',
+      await otpToken(userId)
+    );
     expect(second.statusCode, second.body).toBe(409);
     expect(second.json()).toMatchObject({ code: 'conflict' });
     // The status reads the set without its codes.
     const status = await call('GET', '/recovery-codes', bearer);
     expect(status.statusCode, status.body).toBe(200);
-    expect(status.json()).toEqual({ remaining: 10, issuedAt: result.recoveryCodes.issuedAt });
+    expect(status.json()).toEqual({
+      remaining: 10,
+      issuedAt: result.recoveryCodes.issuedAt,
+    });
   });
 
   it('refuses an enrolment without a started one, or for an unclaimed account', async () => {
     const userId = await account();
-    const none = await call('POST', '/totp/enrollment/confirm', await passwordToken(userId), {
-      code: '123456',
-    });
+    const none = await call(
+      'POST',
+      '/totp/enrollment/confirm',
+      await passwordToken(userId),
+      {
+        code: '123456',
+      }
+    );
     expect(none.statusCode, none.body).toBe(404);
     expect(none.json()).toMatchObject({ code: 'not_found' });
 
@@ -414,7 +466,11 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     const unclaimedId = await registerPasswordAccount(app(), email, undefined, {
       emailVerified: false,
     });
-    const unclaimed = await call('POST', '/totp/enrollment', await passwordToken(unclaimedId));
+    const unclaimed = await call(
+      'POST',
+      '/totp/enrollment',
+      await passwordToken(unclaimedId)
+    );
     expect(unclaimed.statusCode, unclaimed.body).toBe(409);
     expect(unclaimed.json()).toMatchObject({ code: 'conflict' });
   });
@@ -429,7 +485,10 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
       ['POST', '/recovery-codes/regenerate', undefined],
     ] as const;
 
-    const stale = await token(userId, { authTime: signedInAgo(301), amr: ['pwd', 'otp', 'mfa'] });
+    const stale = await token(userId, {
+      authTime: signedInAgo(301),
+      amr: ['pwd', 'otp', 'mfa'],
+    });
     for (const [method, path, body] of changes) {
       expectChallenge(await call(method, path, stale, body));
     }
@@ -441,8 +500,12 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     });
     for (const [method, path, body] of changes) {
       const response = await call(method, path, delegated, body);
-      expect(response.statusCode, `${method} ${path}: ${response.body}`).toBe(403);
-      expect(response.json()).toMatchObject({ code: 'delegated_token_refused' });
+      expect(response.statusCode, `${method} ${path}: ${response.body}`).toBe(
+        403
+      );
+      expect(response.json()).toMatchObject({
+        code: 'delegated_token_refused',
+      });
     }
     // Nothing changed: the app is still bound.
     expect(await totpRows(userId)).toHaveLength(1);
@@ -462,11 +525,17 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     const first = await unused();
     expect(first).toHaveLength(10);
 
-    const refused = await call('POST', '/recovery-codes/regenerate', await passwordToken(userId));
+    const refused = await call(
+      'POST',
+      '/recovery-codes/regenerate',
+      await passwordToken(userId)
+    );
 
     expect(refused.statusCode, refused.body).toBe(409);
     expect(refused.json()).toMatchObject({ code: 'conflict' });
-    expect(await eventsOf('user.recovery_codes_regenerated', userId)).toEqual([]);
+    expect(await eventsOf('user.recovery_codes_regenerated', userId)).toEqual(
+      []
+    );
     // The set the app came with stays.
     expect(await unused()).toEqual(first);
   });
@@ -476,7 +545,11 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     const { first } = await enrol(userId);
     const bearer = await otpToken(userId);
 
-    const regenerated = await call('POST', '/recovery-codes/regenerate', bearer);
+    const regenerated = await call(
+      'POST',
+      '/recovery-codes/regenerate',
+      bearer
+    );
     expect(regenerated.statusCode, regenerated.body).toBe(200);
     expect(regenerated.headers['cache-control']).toBe('no-store');
     const next = regenerated.json<CodeSet>();
@@ -487,16 +560,21 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
       { data: {}, client_id: CONSOLE_ID },
     ]);
     // The owner is told, at the account's address (ACC-13).
-    await expect.poll(() => mailsOf(userId)).toContain('recovery_codes_regenerated');
+    await expect
+      .poll(() => mailsOf(userId))
+      .toContain('recovery_codes_regenerated');
 
     // Every code of the old set is refused against what is stored now: the
     // new set's ten rows alone, all unused.
-    const redeemed = await Promise.all(first.codes.map((code) => redeem(userId, code)));
+    const redeemed = await Promise.all(
+      first.codes.map((code) => redeem(userId, code))
+    );
     expect(redeemed).toEqual(first.codes.map(() => ({ kind: 'refused' })));
     expect(
-      await query('SELECT 1 FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NULL', [
-        userId,
-      ])
+      await query(
+        'SELECT 1 FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NULL',
+        [userId]
+      )
     ).toHaveLength(10);
 
     // Never answered again: the read says how many are left, never which.
@@ -514,14 +592,20 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     for (const code of next.codes) {
       const typed = code.replace(/-/g, '').toLowerCase();
       const matches = await Promise.all(
-        hashes.map((row) => app().passwordHasher.verifyPassword(row.code_hash, typed))
+        hashes.map((row) =>
+          app().passwordHasher.verifyPassword(row.code_hash, typed)
+        )
       );
       expect(matches.filter(Boolean), code).toHaveLength(1);
     }
 
     // An account with no second factor and no passkey has no set to regenerate.
     const plain = await account();
-    const refused = await call('POST', '/recovery-codes/regenerate', await passwordToken(plain));
+    const refused = await call(
+      'POST',
+      '/recovery-codes/regenerate',
+      await passwordToken(plain)
+    );
     expect(refused.statusCode, refused.body).toBe(409);
     expect(refused.json()).toMatchObject({ code: 'conflict' });
   });
@@ -559,16 +643,20 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     mails.clear();
     const { bearer } = await signedIn(created.id, ['pop', 'mfa']);
 
-    const regenerated = await call('POST', '/recovery-codes/regenerate', bearer);
+    const regenerated = await call(
+      'POST',
+      '/recovery-codes/regenerate',
+      bearer
+    );
     expect(regenerated.statusCode, regenerated.body).toBe(200);
 
     await expect.poll(unaddressed, { timeout: 5_000 }).toBe(before + 1);
     expect([...mails.keys()]).toEqual([]);
     const log = await call('GET', '/security-log', bearer);
     expect(log.statusCode, log.body).toBe(200);
-    expect(log.json<{ items: { kind: string }[] }>().items.map((entry) => entry.kind)).toEqual([
-      'recovery_codes_regenerated',
-    ]);
+    expect(
+      log.json<{ items: { kind: string }[] }>().items.map((entry) => entry.kind)
+    ).toEqual(['recovery_codes_regenerated']);
     // Its preferences say so: notices go to the log alone.
     const preferences = await call('GET', '/notification-preferences', bearer);
     expect(preferences.statusCode, preferences.body).toBe(200);
@@ -635,7 +723,9 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     );
     policy = POLICY_REQUIRED;
     // The app is lost: the person signs in with a recovery code in its place.
-    const { bearer } = await signedIn(userId, ['pwd'], { recoveryCodeUsed: true });
+    const { bearer } = await signedIn(userId, ['pwd'], {
+      recoveryCodeUsed: true,
+    });
 
     const removal = await call('DELETE', '/totp', bearer);
     expect(removal.statusCode, removal.body).toBe(409);
@@ -659,7 +749,9 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     // Bound after a password-only sign-in, and lost while still new: the
     // recovery code proves nothing beyond the password, so each rebind is new.
     await enrol(userId);
-    const { bearer, sessionId } = await signedIn(userId, ['pwd'], { recoveryCodeUsed: true });
+    const { bearer, sessionId } = await signedIn(userId, ['pwd'], {
+      recoveryCodeUsed: true,
+    });
     const secrets: string[] = [];
     // The second into another device, say: the app keeps its id, which the
     // session names already.
@@ -668,7 +760,9 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
       const rebound = await call('POST', '/totp/enrollment/confirm', bearer, {
         code: codeAt(base32Decode(enrolment.secret), Date.now()),
       });
-      expect(rebound.statusCode, `rebind ${attempt}: ${rebound.body}`).toBe(200);
+      expect(rebound.statusCode, `rebind ${attempt}: ${rebound.body}`).toBe(
+        200
+      );
       const [app] = await query<{ secret: string; new_until: string | null }>(
         "SELECT credential_data->>'secret' AS secret, new_until FROM user_credentials WHERE user_id = $1 AND provider_type = 'totp'",
         [userId]
@@ -718,7 +812,9 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     const enrolment = started.json<Enrolment>();
     const secret = base32Decode(enrolment.secret);
     // The enrolment keeps only the ciphertext.
-    const held = await app().redis.get(REDIS_KEYS.ACCOUNT_TOTP_ENROLMENT(realmId, userId));
+    const held = await app().redis.get(
+      REDIS_KEYS.ACCOUNT_TOTP_ENROLMENT(realmId, userId)
+    );
     expect(held).toEqual(expect.any(String));
     expect(held).not.toContain(enrolment.secret);
     expect(held).not.toContain(enrolment.secret.toLowerCase());
@@ -728,7 +824,11 @@ describe('the account API’s authenticator app and recovery codes (#1109, real 
     });
     expect(confirmed.statusCode, confirmed.body).toBe(200);
     const first = confirmed.json<{ recoveryCodes: CodeSet }>().recoveryCodes;
-    const regenerated = await call('POST', '/recovery-codes/regenerate', await otpToken(userId));
+    const regenerated = await call(
+      'POST',
+      '/recovery-codes/regenerate',
+      await otpToken(userId)
+    );
     expect(regenerated.statusCode, regenerated.body).toBe(200);
     const next = regenerated.json<CodeSet>();
     const status = await call('GET', '/recovery-codes', bearer);

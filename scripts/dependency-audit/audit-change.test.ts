@@ -6,7 +6,14 @@
  * `report.json` of the tree it runs in; the gate itself is the real one.
  */
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +41,10 @@ const OLD = 'GHSA-aaaa-aaaa-aaaa';
 const NEW = 'GHSA-bbbb-bbbb-bbbb';
 
 const report = (...ids: string[]) =>
-  JSON.stringify({ advisories: Object.fromEntries(ids.map(advisory).entries()), metadata: {} });
+  JSON.stringify({
+    advisories: Object.fromEntries(ids.map(advisory).entries()),
+    metadata: {},
+  });
 
 let root: string;
 let repository: string;
@@ -68,18 +78,27 @@ afterEach(() => {
 });
 
 function git(...args: string[]) {
-  const result = spawnSync('git', args, { cwd: repository, env, encoding: 'utf8' });
-  if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+  const result = spawnSync('git', args, {
+    cwd: repository,
+    env,
+    encoding: 'utf8',
+  });
+  if (result.status !== 0)
+    throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
 }
 
 function commit(files: Record<string, string>) {
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(repository, name), text);
+  for (const [name, text] of Object.entries(files))
+    writeFileSync(join(repository, name), text);
   git('add', '--all');
   git('commit', '--quiet', '--message', 'change');
 }
 
 /** Check out a pull request that writes `change`, merged into a base that holds `base`. */
-function mergedPullRequest(base: Record<string, string>, change: Record<string, string>) {
+function mergedPullRequest(
+  base: Record<string, string>,
+  change: Record<string, string>
+) {
   git('init', '--quiet', '--initial-branch', 'base');
   commit({ 'pnpm-lock.yaml': 'base', 'pnpm-workspace.yaml': 'base', ...base });
   git('switch', '--quiet', '--create', 'pull-request');
@@ -94,7 +113,9 @@ function run(...trees: string[]) {
     env,
     encoding: 'utf8',
   });
-  const audits = readFileSync(join(root, 'calls'), 'utf8').trimEnd().split('\n');
+  const audits = readFileSync(join(root, 'calls'), 'utf8')
+    .trimEnd()
+    .split('\n');
   return { ...result, audits };
 }
 
@@ -112,7 +133,10 @@ describe('audit-change', () => {
   });
 
   it('passes a pull request whose new lockfile brings no advisory', () => {
-    mergedPullRequest({ 'report.json': report(OLD) }, { 'pnpm-lock.yaml': 'change' });
+    mergedPullRequest(
+      { 'report.json': report(OLD) },
+      { 'pnpm-lock.yaml': 'change' }
+    );
 
     const result = run();
 
@@ -170,8 +194,13 @@ describe('audit-change', () => {
 
   // pnpm would otherwise take the level from the change's own pnpm-workspace.yaml.
   it('asks for every severity', () => {
-    mergedPullRequest({ 'report.json': report() }, { 'pnpm-workspace.yaml': 'auditLevel: none' });
+    mergedPullRequest(
+      { 'report.json': report() },
+      { 'pnpm-workspace.yaml': 'auditLevel: none' }
+    );
 
-    expect(new Set(run().audits)).toEqual(new Set(['audit --json --audit-level info']));
+    expect(new Set(run().audits)).toEqual(
+      new Set(['audit --json --audit-level info'])
+    );
   });
 });

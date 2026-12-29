@@ -7,7 +7,13 @@
  * refuses a new exception.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,19 +77,29 @@ function repository() {
       repo.write(`${entry.tag}.sql`, sql);
       repo.write(
         'meta/_journal.json',
-        JSON.stringify({ version: '7', dialect: 'postgresql', entries: repo.entries }, null, 2)
+        JSON.stringify(
+          { version: '7', dialect: 'postgresql', entries: repo.entries },
+          null,
+          2
+        )
       );
       return `${entry.tag}.sql`;
     },
     exceptions(frozen: boolean, exceptions: object[]) {
-      repo.write('policy-exceptions.json', JSON.stringify({ frozen, exceptions }, null, 2));
+      repo.write(
+        'policy-exceptions.json',
+        JSON.stringify({ frozen, exceptions }, null, 2)
+      );
     },
     commit(message: string) {
       git(root, 'add', '-A');
       git(root, 'commit', '-q', '-m', message);
     },
   };
-  repo.addMigration('init', 'CREATE TABLE "users" ("id" uuid PRIMARY KEY NOT NULL, "email" text);');
+  repo.addMigration(
+    'init',
+    'CREATE TABLE "users" ("id" uuid PRIMARY KEY NOT NULL, "email" text);'
+  );
   repo.addMigration('drop_email', 'ALTER TABLE "users" DROP COLUMN "email";');
   repo.exceptions(false, []);
   repo.commit('release');
@@ -94,16 +110,25 @@ function repository() {
 function check(root: string, ...args: string[]) {
   const summary = join(root, 'summary.md');
   rmSync(summary, { force: true });
-  const result = spawnSync('node', [SCRIPT, '--root', root, '--summary', summary, ...args], {
-    encoding: 'utf8',
-  });
+  const result = spawnSync(
+    'node',
+    [SCRIPT, '--root', root, '--summary', summary, ...args],
+    {
+      encoding: 'utf8',
+    }
+  );
   let written = '';
   try {
     written = readFileSync(summary, 'utf8');
   } catch {
     // No summary: an input error.
   }
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr, summary: written };
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    summary: written,
+  };
 }
 
 const dropColumnException = {
@@ -120,7 +145,9 @@ describe('migration-policy check CLI', () => {
     const result = check(root);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('✅ Passes · baseline `v0.1.0` · no migration added since it');
+    expect(result.stdout).toContain(
+      '✅ Passes · baseline `v0.1.0` · no migration added since it'
+    );
     expect(result.summary).toBe(`${result.stdout}`);
   });
 
@@ -141,7 +168,10 @@ describe('migration-policy check CLI', () => {
 
   it('fails when a migration file of the baseline tag is edited', () => {
     const repo = repository();
-    repo.write('0000_init.sql', `${repo.read('0000_init.sql')}\n-- a comment is an edit too\n`);
+    repo.write(
+      '0000_init.sql',
+      `${repo.read('0000_init.sql')}\n-- a comment is an edit too\n`
+    );
     const result = check(repo.root);
     expect(result.status).toBe(1);
     expect(result.stdout).toContain(
@@ -161,7 +191,11 @@ describe('migration-policy check CLI', () => {
     repo.entries[1] = { ...repo.entries[1], when: repo.entries[1].when + 1 };
     repo.write(
       'meta/_journal.json',
-      JSON.stringify({ version: '7', dialect: 'postgresql', entries: repo.entries })
+      JSON.stringify({
+        version: '7',
+        dialect: 'postgresql',
+        entries: repo.entries,
+      })
     );
     const result = check(repo.root);
     expect(result.status).toBe(1);
@@ -223,7 +257,10 @@ describe('migration-policy check CLI', () => {
 
   it('with frozen: true, fails a statement added to a migration an exception covers', () => {
     const repo = repository();
-    const name = repo.addMigration('drop_name', 'ALTER TABLE "users" DROP COLUMN "name";');
+    const name = repo.addMigration(
+      'drop_name',
+      'ALTER TABLE "users" DROP COLUMN "name";'
+    );
     repo.exceptions(true, [dropColumnException]);
     repo.commit('freeze with an exception for an unreleased migration');
     repo.write(
@@ -251,7 +288,9 @@ describe('migration-policy check CLI', () => {
     git(repo.root, 'tag', '-d', 'v0.1.0');
     const result = check(repo.root);
     expect(result.status).toBe(2);
-    expect(result.stderr).toContain('no release tag (vX.Y.Z) is reachable from HEAD');
+    expect(result.stderr).toContain(
+      'no release tag (vX.Y.Z) is reachable from HEAD'
+    );
     expect(result.summary).toBe('');
   });
 

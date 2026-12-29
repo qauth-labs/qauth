@@ -23,7 +23,8 @@ const EXAMPLE_KEY = {
 const [kind, client, of] = process.argv.slice(2);
 
 /** RFC 6749 §2.3.1: the id and the secret are form-encoded before they are joined. */
-const formEncoded = (text) => new URLSearchParams([['', text]]).toString().slice(1);
+const formEncoded = (text) =>
+  new URLSearchParams([['', text]]).toString().slice(1);
 
 function basic() {
   const secret = process.env[of];
@@ -34,7 +35,14 @@ function basic() {
 
 function assertion() {
   const now = Math.floor(Date.now() / 1000);
-  const claims = { iss: client, sub: client, aud: of, iat: now, exp: now + 60, jti: randomUUID() };
+  const claims = {
+    iss: client,
+    sub: client,
+    aud: of,
+    iat: now,
+    exp: now + 60,
+    jti: randomUUID(),
+  };
   const signed = [{ alg: 'EdDSA', typ: 'JWT' }, claims]
     .map((part) => Buffer.from(JSON.stringify(part)).toString('base64url'))
     .join('.');
@@ -45,7 +53,9 @@ function assertion() {
 const kinds = { basic, assertion };
 try {
   if (!Object.hasOwn(kinds, kind ?? '') || !client || !of) {
-    throw new Error('basic <client_id> <variable>, or assertion <client_id> <issuer>');
+    throw new Error(
+      'basic <client_id> <variable>, or assertion <client_id> <issuer>'
+    );
   }
   process.stdout.write(kinds[kind]());
 } catch (error) {

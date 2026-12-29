@@ -1,5 +1,14 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Alert, Button, Heading, Input, KeyValueList, Label, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
@@ -18,10 +27,18 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { RequiredActionsTab } from '../../components/required-actions';
 import { GroupsTab, RolesTab } from '../../components/user-access';
-import { CopiedLink, CredentialsTab, type UserReview } from '../../components/user-credentials';
+import {
+  CopiedLink,
+  CredentialsTab,
+  type UserReview,
+} from '../../components/user-credentials';
 import {
   ConsentsTab,
   ExportSection,
@@ -91,7 +108,16 @@ export const Route = createFileRoute('/_signed-in/users_/$userId')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.users.account.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.users.account.title')
+          ),
+        },
+      ],
+    };
   },
   component: UserPage,
 });
@@ -109,19 +135,30 @@ function UserPage() {
         {data.kind === 'shown' ? (
           <UserScreen data={data} view={view} />
         ) : data.kind === 'not-found' ? (
-          <section aria-labelledby="user-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="user-heading"
+            className="flex flex-col gap-3"
+          >
             <ScreenHeading
               id="user-heading"
               heading={t('admin.users.not-found.heading')}
-              body={t('admin.users.not-found.body', { realm: view.selected.name })}
+              body={t('admin.users.not-found.body', {
+                realm: view.selected.name,
+              })}
             />
           </section>
         ) : (
-          <section aria-labelledby="user-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="user-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={1} id="user-heading">
               {t('admin.users.account.title')}
             </Heading>
-            <ListFailureNotice failure={data} refused={t('admin.users.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.users.refused')}
+            />
           </section>
         )}
       </div>
@@ -145,14 +182,24 @@ function userHref(
 }
 
 /** The link a copied link's answer holds, or `null` when the answer is not one. */
-function copiedLinkOf(result: DoneResult): AdminSchemas.AdminUserCopiedLink | null {
+function copiedLinkOf(
+  result: DoneResult
+): AdminSchemas.AdminUserCopiedLink | null {
   const link = (result.data as { link?: unknown } | null | undefined)?.link;
   if (typeof link !== 'object' || link === null) return null;
   const { url, expiresAt } = link as Record<string, unknown>;
-  return typeof url === 'string' && typeof expiresAt === 'string' ? { url, expiresAt } : null;
+  return typeof url === 'string' && typeof expiresAt === 'string'
+    ? { url, expiresAt }
+    : null;
 }
 
-function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: ConsoleView }) {
+function UserScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownUser;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const { user: account, etag } = data;
@@ -160,7 +207,9 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
   const [review, setReview] = useState<UserReview | null>(null);
   const [confirming, setConfirming] = useState(false);
   // A link the admin copied (#682): shown once, in this page's memory alone.
-  const [copied, setCopied] = useState<AdminSchemas.AdminUserCopiedLink | null>(null);
+  const [copied, setCopied] = useState<AdminSchemas.AdminUserCopiedLink | null>(
+    null
+  );
   // The review takes the focus when it opens: its button may be far below it, or in a dialog.
   const reviewRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -197,7 +246,8 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
       // An action the account owed already is no new request: its first one stands (#700).
       const outcome =
         review.done === 'required-action-added' &&
-        (result.data as { changed?: unknown } | null | undefined)?.changed === false
+        (result.data as { changed?: unknown } | null | undefined)?.changed ===
+          false
           ? 'required-action-owed'
           : review.done;
       // The page loads again: the account as it now stands, its new version, and what was done.
@@ -276,7 +326,9 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
   const reviewSwitch = () => {
     const operation = account.enabled ? 'users.disable' : 'users.enable';
     setReview({
-      heading: account.enabled ? t('admin.users.disable.review') : t('admin.users.enable.review'),
+      heading: account.enabled
+        ? t('admin.users.disable.review')
+        : t('admin.users.enable.review'),
       done: account.enabled ? 'disabled' : 'enabled',
       change: describedChange(
         operation,
@@ -357,7 +409,9 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
           {tab === 'roles' || tab === 'groups'
             ? t('admin.users.access-moved')
             : t('admin.users.moved')}{' '}
-          <a href={userHref(view, account.id, tab)}>{t('admin.users.moved-action')}</a>
+          <a href={userHref(view, account.id, tab)}>
+            {t('admin.users.moved-action')}
+          </a>
         </Alert>
       ) : editable && !versioned ? (
         <Alert variant="warning">{t('admin.users.stale')}</Alert>
@@ -381,7 +435,9 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
           link={copied}
           onDone={() =>
             // Replaced, not pushed: Back does not lead to the page that showed the link.
-            window.location.replace(userHref(view, account.id, tab, { done: 'link-copied' }))
+            window.location.replace(
+              userHref(view, account.id, tab, { done: 'link-copied' })
+            )
           }
         />
       )}
@@ -413,7 +469,9 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
           userId={account.id}
           subject={view.subject}
           changeable={editable}
-          nextHref={(cursor) => userHref(view, account.id, 'required-actions', { cursor })}
+          nextHref={(cursor) =>
+            userHref(view, account.id, 'required-actions', { cursor })
+          }
           busy={review !== null}
           onReview={setReview}
         />
@@ -426,7 +484,9 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
           label={label}
           etag={etag}
           versioned={versioned}
-          nextHref={(cursor) => userHref(view, account.id, 'sessions', { cursor })}
+          nextHref={(cursor) =>
+            userHref(view, account.id, 'sessions', { cursor })
+          }
           busy={review !== null}
           onReview={setReview}
         />
@@ -436,14 +496,18 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
           security={data.security}
           realmId={realmId}
           userId={account.id}
-          nextHref={(cursor) => userHref(view, account.id, 'consents', { cursor })}
+          nextHref={(cursor) =>
+            userHref(view, account.id, 'consents', { cursor })
+          }
           busy={review !== null}
           onReview={setReview}
         />
       ) : tab === 'linked-accounts' && data.linkedAccounts !== null ? (
         <LinkedAccountsTab
           list={data.linkedAccounts}
-          nextHref={(cursor) => userHref(view, account.id, 'linked-accounts', { cursor })}
+          nextHref={(cursor) =>
+            userHref(view, account.id, 'linked-accounts', { cursor })
+          }
           credentialsHref={userHref(view, account.id, 'credentials')}
         />
       ) : tab === 'credentials' ? (
@@ -460,7 +524,10 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
         <>
           <AccountDetails account={account} />
           <Attributes account={account} />
-          <ExportSection userId={account.id} href={usersHref(view, userExportPath(account.id))} />
+          <ExportSection
+            userId={account.id}
+            href={usersHref(view, userExportPath(account.id))}
+          />
         </>
       )}
       {tab === 'overview' && editable ? (
@@ -470,7 +537,10 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
             busy={review !== null || !versioned}
             onReview={reviewProfile}
           />
-          <section aria-labelledby="user-access-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="user-access-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={2} id="user-access-heading">
               {t('admin.users.access.heading')}
             </Heading>
@@ -480,7 +550,10 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
               onChange={reviewSwitch}
             />
           </section>
-          <section aria-labelledby="user-delete-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="user-delete-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={2} id="user-delete-heading">
               {t('admin.users.delete.heading')}
             </Heading>
@@ -537,7 +610,11 @@ function TabName({ tab }: { readonly tab: UserTab }) {
 }
 
 /** What the change before this page load did. Each key is written out, so the catalog check reads it. */
-function DoneNotice({ done }: { readonly done: Exclude<UsersDone, 'deleted'> }) {
+function DoneNotice({
+  done,
+}: {
+  readonly done: Exclude<UsersDone, 'deleted'>;
+}) {
   const { t } = useTranslator();
   switch (done) {
     case 'updated':
@@ -551,37 +628,75 @@ function DoneNotice({ done }: { readonly done: Exclude<UsersDone, 'deleted'> }) 
     case 'link-copied':
       return <ChangeOutcome>{t('admin.users.done.link-copied')}</ChangeOutcome>;
     case 'address-changed':
-      return <ChangeOutcome>{t('admin.users.done.address-changed')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.users.done.address-changed')}</ChangeOutcome>
+      );
     case 'passkey-removed':
-      return <ChangeOutcome>{t('admin.users.done.passkey-removed')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.users.done.passkey-removed')}</ChangeOutcome>
+      );
     case 'totp-removed':
-      return <ChangeOutcome>{t('admin.users.done.totp-removed')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.users.done.totp-removed')}</ChangeOutcome>
+      );
     case 'recovery-codes-removed':
-      return <ChangeOutcome>{t('admin.users.done.recovery-codes-removed')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>
+          {t('admin.users.done.recovery-codes-removed')}
+        </ChangeOutcome>
+      );
     case 'account-unlinked':
-      return <ChangeOutcome>{t('admin.users.done.account-unlinked')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.users.done.account-unlinked')}</ChangeOutcome>
+      );
     case 'subject-linked':
-      return <ChangeOutcome>{t('admin.users.done.subject-linked')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.users.done.subject-linked')}</ChangeOutcome>
+      );
     case 'subject-unlinked':
-      return <ChangeOutcome>{t('admin.users.done.subject-unlinked')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.users.done.subject-unlinked')}</ChangeOutcome>
+      );
     case 'session-ended':
-      return <ChangeOutcome>{t('admin.users.done.session-ended')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.users.done.session-ended')}</ChangeOutcome>
+      );
     case 'signed-out':
       return <ChangeOutcome>{t('admin.users.done.signed-out')}</ChangeOutcome>;
     case 'consent-revoked':
-      return <ChangeOutcome>{t('admin.users.done.consent-revoked')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.users.done.consent-revoked')}</ChangeOutcome>
+      );
     case 'required-action-added':
-      return <ChangeOutcome>{t('admin.users.done.required-action-added')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>
+          {t('admin.users.done.required-action-added')}
+        </ChangeOutcome>
+      );
     case 'required-action-owed':
-      return <ChangeOutcome>{t('admin.users.done.required-action-owed')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>
+          {t('admin.users.done.required-action-owed')}
+        </ChangeOutcome>
+      );
     case 'required-action-cleared':
-      return <ChangeOutcome>{t('admin.users.done.required-action-cleared')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>
+          {t('admin.users.done.required-action-cleared')}
+        </ChangeOutcome>
+      );
     case 'role-assigned':
-      return <ChangeOutcome>{t('admin.users.done.role-assigned')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.users.done.role-assigned')}</ChangeOutcome>
+      );
     case 'role-removed':
-      return <ChangeOutcome>{t('admin.users.done.role-removed')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.users.done.role-removed')}</ChangeOutcome>
+      );
     case 'group-joined':
-      return <ChangeOutcome>{t('admin.users.done.group-joined')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.users.done.group-joined')}</ChangeOutcome>
+      );
     case 'group-left':
       return <ChangeOutcome>{t('admin.users.done.group-left')}</ChangeOutcome>;
   }
@@ -591,24 +706,38 @@ function DoneNotice({ done }: { readonly done: Exclude<UsersDone, 'deleted'> }) 
  * The account's facts: its id, its state, when it was created and last signed in. How it signs in
  * and recovers is the credentials tab's.
  */
-function AccountDetails({ account }: { readonly account: AdminSchemas.AdminUserDetail }) {
+function AccountDetails({
+  account,
+}: {
+  readonly account: AdminSchemas.AdminUserDetail;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   return (
-    <section aria-labelledby="user-details-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="user-details-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="user-details-heading">
         {t('admin.users.details')}
       </Heading>
       <KeyValueList
         aria-labelledby="user-details-heading"
         items={[
-          { key: 'id', label: t('admin.users.account-id'), value: account.id, mono: true },
+          {
+            key: 'id',
+            label: t('admin.users.account-id'),
+            value: account.id,
+            mono: true,
+          },
           {
             key: 'state',
             label: t('admin.users.state'),
             value: (
               <span data-enabled={String(account.enabled)}>
-                {account.enabled ? t('admin.users.enabled') : t('admin.users.disabled')}
+                {account.enabled
+                  ? t('admin.users.enabled')
+                  : t('admin.users.disabled')}
               </span>
             ),
           },
@@ -621,12 +750,18 @@ function AccountDetails({ account }: { readonly account: AdminSchemas.AdminUserD
                 },
               ]
             : []),
-          { key: 'created', label: t('admin.users.created'), value: time(account.createdAt) },
+          {
+            key: 'created',
+            label: t('admin.users.created'),
+            value: time(account.createdAt),
+          },
           {
             key: 'last-sign-in',
             label: t('admin.users.last-sign-in'),
             value:
-              account.lastSignInAt === null ? t('admin.users.never') : time(account.lastSignInAt),
+              account.lastSignInAt === null
+                ? t('admin.users.never')
+                : time(account.lastSignInAt),
           },
           {
             key: 'verified',
@@ -643,10 +778,17 @@ function AccountDetails({ account }: { readonly account: AdminSchemas.AdminUserD
 }
 
 /** The account's attributes, read-only: what wrote each, and whether it was verified. */
-function Attributes({ account }: { readonly account: AdminSchemas.AdminUserDetail }) {
+function Attributes({
+  account,
+}: {
+  readonly account: AdminSchemas.AdminUserDetail;
+}) {
   const { t } = useTranslator();
   return (
-    <section aria-labelledby="user-attributes-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="user-attributes-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="user-attributes-heading">
         {t('admin.users.attributes.heading')}
       </Heading>
@@ -656,15 +798,22 @@ function Attributes({ account }: { readonly account: AdminSchemas.AdminUserDetai
       ) : (
         <ul className="flex flex-col gap-2">
           {account.attributes.map((attribute) => (
-            <li key={`${attribute.key}:${attribute.source}`} className="flex flex-col gap-0.5">
+            <li
+              key={`${attribute.key}:${attribute.source}`}
+              className="flex flex-col gap-0.5"
+            >
               <Text as="span">
                 <code className="font-mono">{attribute.key}</code>{' '}
                 <span className="break-all">{attribute.value}</span>
               </Text>
               <Text as="span" size="sm" tone="muted">
                 {attribute.verified
-                  ? t('admin.users.attribute.verified', { label: attribute.source })
-                  : t('admin.users.attribute.source', { label: attribute.source })}
+                  ? t('admin.users.attribute.verified', {
+                      label: attribute.source,
+                    })
+                  : t('admin.users.attribute.source', {
+                      label: attribute.source,
+                    })}
               </Text>
             </li>
           ))}
@@ -723,7 +872,9 @@ function ProfileForm({
         }}
       >
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-first`}>{t('admin.users.field.first-name')}</Label>
+          <Label htmlFor={`${id}-first`}>
+            {t('admin.users.field.first-name')}
+          </Label>
           <Input
             id={`${id}-first`}
             disabled={busy}
@@ -735,7 +886,9 @@ function ProfileForm({
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-last`}>{t('admin.users.field.last-name')}</Label>
+          <Label htmlFor={`${id}-last`}>
+            {t('admin.users.field.last-name')}
+          </Label>
           <Input
             id={`${id}-last`}
             disabled={busy}
@@ -758,7 +911,10 @@ function ProfileForm({
           />
         ))}
         <div>
-          <Button type="submit" disabled={busy || !changed || problems.size > 0}>
+          <Button
+            type="submit"
+            disabled={busy || !changed || problems.size > 0}
+          >
             {t('admin.administration.review')}
           </Button>
         </div>

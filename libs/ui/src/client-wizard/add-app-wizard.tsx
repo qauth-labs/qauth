@@ -151,7 +151,10 @@ function grantLabel(t: Translate, grant: WizardGrantType): string {
   }
 }
 
-function environmentLabel(t: Translate, environment: ClientEnvironment): string {
+function environmentLabel(
+  t: Translate,
+  environment: ClientEnvironment
+): string {
   switch (environment) {
     case 'development':
       return t('ui.client-wizard.environment.development');
@@ -162,7 +165,10 @@ function environmentLabel(t: Translate, environment: ClientEnvironment): string 
   }
 }
 
-function environmentDescription(t: Translate, environment: ClientEnvironment): string {
+function environmentDescription(
+  t: Translate,
+  environment: ClientEnvironment
+): string {
   switch (environment) {
     case 'development':
       return t('ui.client-wizard.environment.development-description');
@@ -223,7 +229,11 @@ function problemMessage(t: Translate, problem: DetailsProblem): string {
 }
 
 /** The redirect URI field's help and example, by form and by whether loopback URLs are allowed. */
-function redirectHelp(t: Translate, form: RedirectForm, environment: ClientEnvironment) {
+function redirectHelp(
+  t: Translate,
+  form: RedirectForm,
+  environment: ClientEnvironment
+) {
   if (form === 'native') {
     return {
       help: t('ui.client-wizard.details.redirect-help-native'),
@@ -251,17 +261,28 @@ const CHOICE_CLASS =
   'rounded-control border-border has-[:checked]:border-primary grid cursor-pointer grid-cols-[auto_1fr] content-start items-start gap-x-3 gap-y-1 border p-3';
 
 /** The steps, the current one marked, as a list a screen reader names. */
-export function WizardSteps({ current, steps }: { current: StepName; steps: readonly StepName[] }) {
+export function WizardSteps({
+  current,
+  steps,
+}: {
+  current: StepName;
+  steps: readonly StepName[];
+}) {
   const { t } = useTranslator();
   return (
-    <ol aria-label={t('ui.client-wizard.steps.label')} className="flex flex-wrap gap-x-4 gap-y-1">
+    <ol
+      aria-label={t('ui.client-wizard.steps.label')}
+      className="flex flex-wrap gap-x-4 gap-y-1"
+    >
       {steps.map((step, index) => (
         <li
           key={step}
           aria-current={step === current ? 'step' : undefined}
           className={cn(
             'text-sm',
-            step === current ? 'text-foreground font-semibold' : 'text-muted-foreground'
+            step === current
+              ? 'text-foreground font-semibold'
+              : 'text-muted-foreground'
           )}
         >
           {index + 1}. {stepLabel(t, step)}
@@ -285,8 +306,17 @@ function Step({
   // Contained inline: a snippet's longest line scrolls inside the step, and never sets the width
   // of what holds it (a grid's auto column, a dialog), so the page keeps a phone's width.
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-6 [contain:inline-size]">
-      <Heading level={2} id={id} ref={headingRef} tabIndex={-1} className="text-2xl">
+    <section
+      aria-labelledby={id}
+      className="flex flex-col gap-6 [contain:inline-size]"
+    >
+      <Heading
+        level={2}
+        id={id}
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-2xl"
+      >
         {title}
       </Heading>
       {children}
@@ -295,7 +325,11 @@ function Step({
 }
 
 function Actions({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center justify-end gap-3">{children}</div>;
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-3">
+      {children}
+    </div>
+  );
 }
 
 export interface AppTypeStepProps {
@@ -331,7 +365,9 @@ export function AppTypeStep({
           aria-describedby={missing ? errorId : undefined}
           aria-invalid={missing || undefined}
         >
-          <legend className="text-body mb-3 text-sm">{t('ui.client-wizard.type.legend')}</legend>
+          <legend className="text-body mb-3 text-sm">
+            {t('ui.client-wizard.type.legend')}
+          </legend>
           {missing ? (
             <p id={errorId} role="alert" className="text-destructive text-sm">
               {t('ui.client-wizard.type.missing')}
@@ -348,7 +384,9 @@ export function AppTypeStep({
                   onChange={() => onSelect(type)}
                   className="row-span-2 mt-1"
                 />
-                <span className="text-foreground text-sm font-semibold">{typeTitle(t, type)}</span>
+                <span className="text-foreground text-sm font-semibold">
+                  {typeTitle(t, type)}
+                </span>
                 <span className="text-muted-foreground col-start-2 text-sm">
                   {typeDescription(t, type)}
                 </span>
@@ -358,10 +396,15 @@ export function AppTypeStep({
         </fieldset>
         <Text size="sm" tone="muted">
           {t('ui.client-wizard.type.advanced-intro')}{' '}
-          <Link href={links.advanced}>{t('ui.client-wizard.type.advanced')}</Link>
+          <Link href={links.advanced}>
+            {t('ui.client-wizard.type.advanced')}
+          </Link>
         </Text>
         <Actions>
-          <a href={links.clients} className={buttonVariants({ variant: 'outline' })}>
+          <a
+            href={links.clients}
+            className={buttonVariants({ variant: 'outline' })}
+          >
             {t('ui.client-wizard.cancel')}
           </a>
           <Button type="submit">{t('ui.client-wizard.continue')}</Button>
@@ -383,11 +426,17 @@ function Field({
   label: string;
   help?: string;
   problem?: string;
-  children: (described: { 'aria-describedby'?: string; 'aria-invalid'?: true }) => ReactNode;
+  children: (described: {
+    'aria-describedby'?: string;
+    'aria-invalid'?: true;
+  }) => ReactNode;
 }) {
   const helpId = `${id}-help`;
   const problemId = `${id}-problem`;
-  const describedBy = [problem ? problemId : undefined, help ? helpId : undefined]
+  const describedBy = [
+    problem ? problemId : undefined,
+    help ? helpId : undefined,
+  ]
     .filter((value) => value !== undefined)
     .join(' ');
   return (
@@ -446,7 +495,8 @@ export function AppDetailsStep({
     const problem = problems.find((candidate) => candidate.field === field);
     return problem === undefined ? undefined : problemMessage(t, problem);
   };
-  const set = (change: Partial<AppDetails>) => onChange({ ...details, ...change });
+  const set = (change: Partial<AppDetails>) =>
+    onChange({ ...details, ...change });
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onContinue();
@@ -455,7 +505,9 @@ export function AppDetailsStep({
 
   return (
     <Step title={t('ui.client-wizard.details.heading')} headingRef={headingRef}>
-      <Text size="sm">{t('ui.client-wizard.details.chosen', { type: typeTitle(t, type) })}</Text>
+      <Text size="sm">
+        {t('ui.client-wizard.details.chosen', { type: typeTitle(t, type) })}
+      </Text>
       {profile.bffNote ? (
         <Alert variant="info" title={t('ui.client-wizard.details.bff-title')}>
           <p>{t('ui.client-wizard.details.bff')}</p>
@@ -606,7 +658,9 @@ export function AppDetailsStep({
                   onChange={() => set({ authMethod: option })}
                   className="mt-1"
                 />
-                <span className="text-foreground text-sm">{methodLabel(t, option)}</span>
+                <span className="text-foreground text-sm">
+                  {methodLabel(t, option)}
+                </span>
               </label>
             ))}
           </fieldset>
@@ -671,7 +725,13 @@ export function AppDetailsStep({
 }
 
 /** The settings the realm's admin sets for the client, as a note, or nothing when there are none. */
-function AdminNote({ settings, title }: { settings: readonly AdminSetting[]; title: string }) {
+function AdminNote({
+  settings,
+  title,
+}: {
+  settings: readonly AdminSetting[];
+  title: string;
+}) {
   const { t } = useTranslator();
   if (settings.length === 0) return null;
   return (
@@ -685,7 +745,13 @@ function AdminNote({ settings, title }: { settings: readonly AdminSetting[]; tit
   );
 }
 
-function ListValue({ items, empty }: { items: readonly string[]; empty: string }) {
+function ListValue({
+  items,
+  empty,
+}: {
+  items: readonly string[];
+  empty: string;
+}) {
   if (items.length === 0) return <>{empty}</>;
   return (
     <ul className="flex flex-col gap-1">
@@ -739,7 +805,11 @@ export function AppReviewStep({
             label: t('ui.client-wizard.review.type'),
             value: typeTitle(t, plan.type),
           },
-          { key: 'name', label: t('ui.client-wizard.details.name'), value: plan.name },
+          {
+            key: 'name',
+            label: t('ui.client-wizard.details.name'),
+            value: plan.name,
+          },
           ...(plan.description === null
             ? []
             : [
@@ -807,7 +877,12 @@ export function AppReviewStep({
           {
             key: 'scopes',
             label: t('ui.client-wizard.details.scopes'),
-            value: <ListValue items={plan.scopes} empty={t('ui.client-wizard.review.no-scopes')} />,
+            value: (
+              <ListValue
+                items={plan.scopes}
+                empty={t('ui.client-wizard.review.no-scopes')}
+              />
+            ),
           },
           ...(plan.jwksUri === null
             ? []
@@ -821,14 +896,24 @@ export function AppReviewStep({
               ]),
         ]}
       />
-      <AdminNote settings={plan.forTheAdmin} title={t('ui.client-wizard.admin.title')} />
+      <AdminNote
+        settings={plan.forTheAdmin}
+        title={t('ui.client-wizard.admin.title')}
+      />
       <form onSubmit={submit}>
         <Actions>
-          <Button type="button" variant="outline" onClick={onBack} disabled={busy}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onBack}
+            disabled={busy}
+          >
             {t('ui.client-wizard.back')}
           </Button>
           <Button type="submit" loading={busy}>
-            {busy ? t('ui.client-wizard.review.creating') : t('ui.client-wizard.review.create')}
+            {busy
+              ? t('ui.client-wizard.review.creating')
+              : t('ui.client-wizard.review.create')}
           </Button>
         </Actions>
       </form>
@@ -849,9 +934,12 @@ function Snippets({
     <div className="flex flex-col gap-6">
       {snippetsForApp(type, values).map((snippet) => (
         <div key={snippet.id} className="flex flex-col gap-3">
-          {snippet.install !== undefined && snippet.packageName !== undefined ? (
+          {snippet.install !== undefined &&
+          snippet.packageName !== undefined ? (
             <CopyField
-              label={t('ui.sdk-snippet.install', { package: snippet.packageName })}
+              label={t('ui.sdk-snippet.install', {
+                package: snippet.packageName,
+              })}
               value={snippet.install}
             />
           ) : null}
@@ -906,15 +994,23 @@ export function AppCreatedStep({
       title={t('ui.client-wizard.created.heading', { app: client.name })}
       headingRef={headingRef}
     >
-      <CopyField label={t('ui.secret-reveal.client-id')} value={client.clientId} />
+      <CopyField
+        label={t('ui.secret-reveal.client-id')}
+        value={client.clientId}
+      />
       {secret !== undefined ? (
         <>
           <Alert variant="warning">
             <p>
-              {rich('ui.secret-reveal.warning', { strong: (chunks) => <strong>{chunks}</strong> })}
+              {rich('ui.secret-reveal.warning', {
+                strong: (chunks) => <strong>{chunks}</strong>,
+              })}
             </p>
           </Alert>
-          <CopyField label={t('ui.secret-reveal.client-secret')} value={secret} />
+          <CopyField
+            label={t('ui.secret-reveal.client-secret')}
+            value={secret}
+          />
         </>
       ) : (
         <Text size="sm">
@@ -927,7 +1023,10 @@ export function AppCreatedStep({
                 : t('ui.client-wizard.created.secret-elsewhere')}
         </Text>
       )}
-      <AdminNote settings={plan.forTheAdmin} title={t('ui.client-wizard.admin.before-use')} />
+      <AdminNote
+        settings={plan.forTheAdmin}
+        title={t('ui.client-wizard.admin.before-use')}
+      />
       <section aria-labelledby={codeId} className="flex flex-col gap-4">
         <Heading level={3} id={codeId} className="text-xl">
           {t('ui.client-wizard.created.next')}
@@ -944,10 +1043,16 @@ export function AppCreatedStep({
         />
       </section>
       <Actions>
-        <a href={links.clients} className={buttonVariants({ variant: 'outline' })}>
+        <a
+          href={links.clients}
+          className={buttonVariants({ variant: 'outline' })}
+        >
           {t('ui.client-wizard.created.clients')}
         </a>
-        <a href={links.client(client.id)} className={buttonVariants({ variant: 'default' })}>
+        <a
+          href={links.client(client.id)}
+          className={buttonVariants({ variant: 'default' })}
+        >
           {t('ui.client-wizard.created.open', { app: client.name })}
         </a>
       </Actions>
@@ -967,15 +1072,26 @@ export interface ResourceServerStepProps {
  * registered as a resource server (DEV-03); until the surface has that registration, the guide
  * shows the way.
  */
-export function ResourceServerStep({ issuer, links, onBack, headingRef }: ResourceServerStepProps) {
+export function ResourceServerStep({
+  issuer,
+  links,
+  onBack,
+  headingRef,
+}: ResourceServerStepProps) {
   const { t } = useTranslator();
   return (
-    <Step title={t('ui.client-wizard.resource-server.heading')} headingRef={headingRef}>
+    <Step
+      title={t('ui.client-wizard.resource-server.heading')}
+      headingRef={headingRef}
+    >
       <Text size="sm">{t('ui.client-wizard.resource-server.explanation')}</Text>
       {links.resourceServer === undefined ? (
         <Text size="sm">
           {t('ui.client-wizard.resource-server.not-yet')}{' '}
-          <Link href="https://docs.qauth.dev/integrate/mcp-quickstart/" target="_blank">
+          <Link
+            href="https://docs.qauth.dev/integrate/mcp-quickstart/"
+            target="_blank"
+          >
             {t('ui.client-wizard.resource-server.quickstart')}
           </Link>
         </Text>
@@ -986,7 +1102,10 @@ export function ResourceServerStep({ issuer, links, onBack, headingRef }: Resour
           {t('ui.client-wizard.back')}
         </Button>
         {links.resourceServer === undefined ? null : (
-          <a href={links.resourceServer} className={buttonVariants({ variant: 'default' })}>
+          <a
+            href={links.resourceServer}
+            className={buttonVariants({ variant: 'default' })}
+          >
             {t('ui.client-wizard.resource-server.register')}
           </a>
         )}
@@ -1008,9 +1127,17 @@ export interface AddAppWizardProps {
 }
 
 type WizardState =
-  | { readonly step: 'type'; readonly type?: AppType; readonly missing: boolean }
+  | {
+      readonly step: 'type';
+      readonly type?: AppType;
+      readonly missing: boolean;
+    }
   | { readonly step: 'details'; readonly type: AppType }
-  | { readonly step: 'review'; readonly type: AppType; readonly plan: ClientPlan }
+  | {
+      readonly step: 'review';
+      readonly type: AppType;
+      readonly plan: ClientPlan;
+    }
   | {
       readonly step: 'created';
       readonly type: AppType;
@@ -1020,7 +1147,9 @@ type WizardState =
     };
 
 function startOf(type: AppType | undefined): WizardState {
-  return type === undefined ? { step: 'type', missing: false } : { step: 'details', type };
+  return type === undefined
+    ? { step: 'type', missing: false }
+    : { step: 'details', type };
 }
 
 /**
@@ -1033,19 +1162,30 @@ function startOf(type: AppType | undefined): WizardState {
  * **Keyboard:** every control is a native radio button, field, checkbox, button or link. Each
  * step's heading takes the focus when the step opens; a refused field takes it after Continue.
  */
-export function AddAppWizard({ host, create, links, issuer, initialType }: AddAppWizardProps) {
+export function AddAppWizard({
+  host,
+  create,
+  links,
+  issuer,
+  initialType,
+}: AddAppWizardProps) {
   const { t } = useTranslator();
   const [state, setState] = useState<WizardState>(() => startOf(initialType));
-  const [details, setDetails] = useState<AppDetails>(() => detailsFor(initialType ?? 'web', host));
+  const [details, setDetails] = useState<AppDetails>(() =>
+    detailsFor(initialType ?? 'web', host)
+  );
   // The answer the details were set up for: another answer starts from its own defaults.
-  const [detailsType, setDetailsType] = useState<AppType | undefined>(initialType);
+  const [detailsType, setDetailsType] = useState<AppType | undefined>(
+    initialType
+  );
   const [problems, setProblems] = useState<readonly DetailsProblem[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const opened = useRef(false);
   // Picking an answer on the first step is no new step: the focus stays on the answer.
-  const stepKey = state.step === 'type' ? 'type' : `${state.step}:${state.type}`;
+  const stepKey =
+    state.step === 'type' ? 'type' : `${state.step}:${state.type}`;
 
   useEffect(() => {
     // Not on the first render: the page's own heading leads there.
@@ -1063,7 +1203,8 @@ export function AddAppWizard({ host, create, links, issuer, initialType }: AddAp
     function forgetSecret() {
       flushSync(() =>
         setState((current) =>
-          current.step === 'created' && current.client.clientSecret !== undefined
+          current.step === 'created' &&
+          current.client.clientSecret !== undefined
             ? {
                 ...current,
                 client: { ...current.client, clientSecret: undefined },
@@ -1079,7 +1220,9 @@ export function AddAppWizard({ host, create, links, issuer, initialType }: AddAp
 
   useEffect(() => {
     if (problems.length === 0) return;
-    const first = document.querySelector<HTMLElement>('[data-qauth-wizard] [aria-invalid="true"]');
+    const first = document.querySelector<HTMLElement>(
+      '[data-qauth-wizard] [aria-invalid="true"]'
+    );
     first?.focus();
   }, [problems]);
 
@@ -1108,7 +1251,12 @@ export function AddAppWizard({ host, create, links, issuer, initialType }: AddAp
     try {
       const outcome = await create(plan);
       if (outcome.ok) {
-        setState({ step: 'created', type: plan.type, plan, client: outcome.client });
+        setState({
+          step: 'created',
+          type: plan.type,
+          plan,
+          client: outcome.client,
+        });
       } else {
         setError(outcome.message);
       }
@@ -1143,7 +1291,9 @@ export function AddAppWizard({ host, create, links, issuer, initialType }: AddAp
       <ResourceServerStep
         issuer={issuer}
         links={links}
-        onBack={() => setState({ step: 'type', type: 'mcp-server', missing: false })}
+        onBack={() =>
+          setState({ step: 'type', type: 'mcp-server', missing: false })
+        }
         headingRef={heading}
       />
     );
@@ -1161,7 +1311,8 @@ export function AddAppWizard({ host, create, links, issuer, initialType }: AddAp
         onContinue={() => {
           const found = detailsProblems(type, details, host);
           setProblems(found);
-          const plan = found.length === 0 ? planOf(type, details, host) : undefined;
+          const plan =
+            found.length === 0 ? planOf(type, details, host) : undefined;
           if (plan !== undefined) {
             setError(undefined);
             setState({ step: 'review', type, plan });
@@ -1200,7 +1351,9 @@ export function AddAppWizard({ host, create, links, issuer, initialType }: AddAp
       <WizardSteps
         current={state.step}
         steps={
-          state.step === 'details' && state.type === 'mcp-server' ? ['type', 'details'] : steps
+          state.step === 'details' && state.type === 'mcp-server'
+            ? ['type', 'details']
+            : steps
         }
       />
       {body}

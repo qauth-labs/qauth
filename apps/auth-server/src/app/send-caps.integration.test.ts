@@ -4,7 +4,16 @@ import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { createRedisSendCaps } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -58,7 +67,8 @@ const TIMING_FLOOR_MS = 500;
  * written out: a dynamic import of the sign-in engine plugin here would make
  * it a lazy-loaded library for every static import of the app.
  */
-const mailPassHash = (pass: string) => createHash('sha256').update(pass).digest('base64url');
+const mailPassHash = (pass: string) =>
+  createHash('sha256').update(pass).digest('base64url');
 
 /** What the stand-in start route takes. */
 interface SendCodeBody {
@@ -85,41 +95,47 @@ async function sendCapRoutes(app: FastifyInstance): Promise<void> {
   const { ensureMinimumResponseTime } = await import('./helpers/timing');
   const mailer = createEngineMailer(app);
 
-  app.post('/test/send-code', { config: { surface: 'browser' } }, async (request, reply) => {
-    const startedAt = Date.now();
-    const body = request.body as SendCodeBody;
-    const realm = requestRealm(request);
-    const address = body.address.toLowerCase();
-    const credential = await app.repositories.userCredentials.findByRealmProviderSub(
-      realm.id,
-      'password',
-      address
-    );
-    const outcome = await mailer.sendCode(request, {
-      realm,
-      address,
-      ...(credential
-        ? {
-            mail: {
-              template: 'code',
-              purpose: 'recovery',
-              code: '12345678',
-              expiresInSeconds: 600,
-            } as const,
-          }
-        : {}),
-      flow: body.flow ?? 'reset',
-      ...(body.passHash === undefined ? {} : { passHash: body.passHash }),
-    });
-    if (body.floor !== false) await ensureMinimumResponseTime(startedAt, TIMING_FLOOR_MS);
-    if (outcome.kind === 'capped') {
-      return reply
-        .code(429)
-        .header('Retry-After', String(outcome.retryAfterSeconds))
-        .send({ code: 'temporarily_unavailable' });
+  app.post(
+    '/test/send-code',
+    { config: { surface: 'browser' } },
+    async (request, reply) => {
+      const startedAt = Date.now();
+      const body = request.body as SendCodeBody;
+      const realm = requestRealm(request);
+      const address = body.address.toLowerCase();
+      const credential =
+        await app.repositories.userCredentials.findByRealmProviderSub(
+          realm.id,
+          'password',
+          address
+        );
+      const outcome = await mailer.sendCode(request, {
+        realm,
+        address,
+        ...(credential
+          ? {
+              mail: {
+                template: 'code',
+                purpose: 'recovery',
+                code: '12345678',
+                expiresInSeconds: 600,
+              } as const,
+            }
+          : {}),
+        flow: body.flow ?? 'reset',
+        ...(body.passHash === undefined ? {} : { passHash: body.passHash }),
+      });
+      if (body.floor !== false)
+        await ensureMinimumResponseTime(startedAt, TIMING_FLOOR_MS);
+      if (outcome.kind === 'capped') {
+        return reply
+          .code(429)
+          .header('Retry-After', String(outcome.retryAfterSeconds))
+          .send({ code: 'temporarily_unavailable' });
+      }
+      return { step: 'email_code' };
     }
-    return { step: 'email_code' };
-  });
+  );
 }
 
 describe('the engine mail and its send caps (#637, real containers)', () => {
@@ -179,13 +195,26 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     ip: string,
     body: SendCodeBody
   ): Promise<LightMyRequestResponse> {
-    return app.inject({ method: 'POST', url: '/test/send-code', remoteAddress: ip, payload: body });
+    return app.inject({
+      method: 'POST',
+      url: '/test/send-code',
+      remoteAddress: ip,
+      payload: body,
+    });
   }
 
   /** Spend `count` sends of `address` from as many IPs, none of them `127.0.0.1`. */
-  async function spend(app: FastifyInstance, address: string, count: number, net = 100) {
+  async function spend(
+    app: FastifyInstance,
+    address: string,
+    count: number,
+    net = 100
+  ) {
     for (let i = 1; i <= count; i++) {
-      const response = await sendCode(app, `198.51.${net}.${i}`, { address, floor: false });
+      const response = await sendCode(app, `198.51.${net}.${i}`, {
+        address,
+        floor: false,
+      });
       expect(response.statusCode, response.body).toBe(200);
     }
   }
@@ -195,7 +224,11 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     sent.filter((entry) => entry.to === to && entry.mail.template === template);
 
   /** Wait until `count` mails of `template` went to `to`, then a moment for any more. */
-  async function settle(to: string, template: EngineMail['template'], count: number) {
+  async function settle(
+    to: string,
+    template: EngineMail['template'],
+    count: number
+  ) {
     const deadline = Date.now() + 5_000;
     while (mailsTo(to, template).length < count && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -207,13 +240,17 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
   /** The pass the last send-ceiling notice to `to` carried. */
   async function noticedPass(to: string): Promise<string> {
     const [notice] = await settle(to, 'send_ceiling', 1);
-    if (notice?.mail.template !== 'send_ceiling') throw new Error(`no notice went to ${to}`);
+    if (notice?.mail.template !== 'send_ceiling')
+      throw new Error(`no notice went to ${to}`);
     return notice.mail.pass;
   }
 
   /** Open a pass link; the interaction's id when it redirects. */
   async function openPass(app: FastifyInstance, pass: string) {
-    const response = await app.inject({ method: 'GET', url: `/auth/pass?pass=${pass}` });
+    const response = await app.inject({
+      method: 'GET',
+      url: `/auth/pass?pass=${pass}`,
+    });
     const id = /^\/ui\/interaction\/([A-Za-z0-9_-]{43})$/.exec(
       String(response.headers.location ?? '')
     )?.[1];
@@ -221,17 +258,30 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
   }
 
   /** The pass hash the interaction `id` holds. */
-  async function passHashOf(app: FastifyInstance, id: string): Promise<string | undefined> {
+  async function passHashOf(
+    app: FastifyInstance,
+    id: string
+  ): Promise<string | undefined> {
     const { interactionIdHash, readInteractionRecord } =
       await import('./helpers/interaction-record');
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('no realm');
-    const record = await readInteractionRecord(app.redis, app.log, realm.id, interactionIdHash(id));
-    return record?.purpose === 'mailed_pass' ? record.request.passHash : undefined;
+    const record = await readInteractionRecord(
+      app.redis,
+      app.log,
+      realm.id,
+      interactionIdHash(id)
+    );
+    return record?.purpose === 'mailed_pass'
+      ? record.request.passHash
+      : undefined;
   }
 
   /** Spend a pass, as the interaction does once the start it carries finishes. */
-  async function spendPass(app: FastifyInstance, passHash: string): Promise<void> {
+  async function spendPass(
+    app: FastifyInstance,
+    passHash: string
+  ): Promise<void> {
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('no realm');
     await createRedisSendCaps(app.redis).spendPass(realm.id, passHash);
@@ -294,16 +344,25 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     const unknown = await sendCode(app, '203.0.113.11', { address: UNKNOWN });
     for (const response of [owner, unknown]) {
       expect(response.statusCode).toBe(429);
-      expect(Number(response.headers['retry-after'])).toBeGreaterThan(DAY_MS / 1000 - 120);
+      expect(Number(response.headers['retry-after'])).toBeGreaterThan(
+        DAY_MS / 1000 - 120
+      );
     }
     expect(owner.body).toBe(unknown.body);
 
     // Two more refusals: still one alert per address, and one notice.
-    expect((await sendCode(app, '203.0.113.12', { address: OWNER })).statusCode).toBe(429);
-    expect((await sendCode(app, '203.0.113.13', { address: UNKNOWN })).statusCode).toBe(429);
+    expect(
+      (await sendCode(app, '203.0.113.12', { address: OWNER })).statusCode
+    ).toBe(429);
+    expect(
+      (await sendCode(app, '203.0.113.13', { address: UNKNOWN })).statusCode
+    ).toBe(429);
     const notices = await settle(OWNER, 'send_ceiling', 1);
     expect(notices).toHaveLength(1);
-    expect(notices[0]?.mail).toMatchObject({ template: 'send_ceiling', flow: 'reset' });
+    expect(notices[0]?.mail).toMatchObject({
+      template: 'send_ceiling',
+      flow: 'reset',
+    });
     expect(notices[0]?.baseUrl).toBe('https://auth.example.com');
     // A reset start for an address with no account sends no notice.
     expect(mailsTo(UNKNOWN, 'send_ceiling')).toHaveLength(0);
@@ -320,7 +379,11 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     // address with no account has no log to write it to.
     const recorded = async () =>
       (
-        await app.dbPool.query<{ subject_id: string; actor_id: string | null; data: unknown }>(
+        await app.dbPool.query<{
+          subject_id: string;
+          actor_id: string | null;
+          data: unknown;
+        }>(
           `SELECT subject_id, actor_id, data FROM events
             WHERE type = 'urn:qauth:event:user.send_ceiling_reached:v1-rc.0'`
         )
@@ -331,7 +394,12 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
 
     // On a registration start the address with no account gets its notice.
     expect(
-      (await sendCode(app, '203.0.113.14', { address: UNKNOWN, flow: 'register' })).statusCode
+      (
+        await sendCode(app, '203.0.113.14', {
+          address: UNKNOWN,
+          flow: 'register',
+        })
+      ).statusCode
     ).toBe(429);
     const registration = await settle(UNKNOWN, 'send_ceiling', 1);
     expect(registration).toHaveLength(1);
@@ -343,7 +411,9 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     await registerPasswordAccount(app, OWNER);
     await spend(app, OWNER, 30, 100);
     await spend(app, UNKNOWN, 30, 101);
-    expect((await sendCode(app, '203.0.113.20', { address: OWNER })).statusCode).toBe(429);
+    expect(
+      (await sendCode(app, '203.0.113.20', { address: OWNER })).statusCode
+    ).toBe(429);
     const pass = await noticedPass(OWNER);
 
     // Valid 24 hours: a day later the link opens nothing; until then it does.
@@ -357,33 +427,39 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     for (const opened of [first, second]) {
       expect(opened.response.statusCode).toBe(303);
       expect(opened.id).toBeDefined();
-      expect(String(opened.response.headers['set-cookie'])).toContain('__Host-qauth_flow=');
+      expect(String(opened.response.headers['set-cookie'])).toContain(
+        '__Host-qauth_flow='
+      );
     }
     const passHash = await passHashOf(app, first.id as string);
     expect(passHash).toBe(mailPassHash(pass));
     expect(await passHashOf(app, second.id as string)).toBe(passHash);
 
     // Bound to its address: another address at its ceiling is still refused.
-    expect((await sendCode(app, '203.0.113.21', { address: UNKNOWN, passHash })).statusCode).toBe(
-      429
-    );
+    expect(
+      (await sendCode(app, '203.0.113.21', { address: UNKNOWN, passHash }))
+        .statusCode
+    ).toBe(429);
     // The owner's start goes through, and the code is mailed.
     const before = mailsTo(OWNER, 'code').length;
-    expect((await sendCode(app, '203.0.113.22', { address: OWNER, passHash })).statusCode).toBe(
-      200
-    );
+    expect(
+      (await sendCode(app, '203.0.113.22', { address: OWNER, passHash }))
+        .statusCode
+    ).toBe(200);
     expect(await settle(OWNER, 'code', before + 1)).toHaveLength(before + 1);
     // A send spends nothing: a new code of the same start, after a lost mail, goes through too.
-    expect((await sendCode(app, '203.0.113.23', { address: OWNER, passHash })).statusCode).toBe(
-      200
-    );
+    expect(
+      (await sendCode(app, '203.0.113.23', { address: OWNER, passHash }))
+        .statusCode
+    ).toBe(200);
     expect(await settle(OWNER, 'code', before + 2)).toHaveLength(before + 2);
     // Single use: once the start it carries finishes and spends it, the next
     // start with it meets the ceiling, and its link opens nothing.
     await spendPass(app, passHash as string);
-    expect((await sendCode(app, '203.0.113.24', { address: OWNER, passHash })).statusCode).toBe(
-      429
-    );
+    expect(
+      (await sendCode(app, '203.0.113.24', { address: OWNER, passHash }))
+        .statusCode
+    ).toBe(429);
     expect((await openPass(app, pass)).response.statusCode).toBe(400);
   }, 120_000);
 
@@ -394,18 +470,23 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     await signInWithPassword(app, OWNER);
 
     for (let i = 0; i < 5; i++) {
-      expect((await sendCode(app, '127.0.0.1', { address: OWNER, floor: false })).statusCode).toBe(
-        200
-      );
+      expect(
+        (await sendCode(app, '127.0.0.1', { address: OWNER, floor: false }))
+          .statusCode
+      ).toBe(200);
     }
     // Past the quiet 3 per 15 minutes of an address and an IP.
     expect(await settle(OWNER, 'code', 5)).toHaveLength(5);
 
     // The first 3 of them counted toward the ceiling, as any address's would.
     await spend(app, OWNER, 27, 100);
-    expect((await sendCode(app, '203.0.113.30', { address: OWNER })).statusCode).toBe(429);
+    expect(
+      (await sendCode(app, '203.0.113.30', { address: OWNER })).statusCode
+    ).toBe(429);
     // Past the ceiling too.
-    expect((await sendCode(app, '127.0.0.1', { address: OWNER })).statusCode).toBe(200);
+    expect(
+      (await sendCode(app, '127.0.0.1', { address: OWNER })).statusCode
+    ).toBe(200);
     expect(await settle(OWNER, 'code', 33)).toHaveLength(33);
   }, 120_000);
 
@@ -418,7 +499,10 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     const answers = async (address: string) => {
       const seen: { status: number; body: string }[] = [];
       for (let i = 0; i < 14; i += 1) {
-        const response = await sendCode(app, '127.0.0.1', { address, floor: false });
+        const response = await sendCode(app, '127.0.0.1', {
+          address,
+          floor: false,
+        });
         seen.push({ status: response.statusCode, body: response.body });
       }
       return seen;
@@ -442,8 +526,14 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
       }
     }
     await freeIp();
-    const atCeiling = await sendCode(app, '127.0.0.1', { address: OWNER, floor: false });
-    const unknown = await sendCode(app, '127.0.0.1', { address: UNKNOWN, floor: false });
+    const atCeiling = await sendCode(app, '127.0.0.1', {
+      address: OWNER,
+      floor: false,
+    });
+    const unknown = await sendCode(app, '127.0.0.1', {
+      address: UNKNOWN,
+      floor: false,
+    });
     expect(unknown.statusCode).toBe(atCeiling.statusCode);
     expect(unknown.body).toBe(atCeiling.body);
   }, 120_000);
@@ -454,25 +544,33 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     // The third party spends the address-and-IP tier of nine IPs, three each.
     for (let ip = 1; ip <= 9; ip++) {
       for (let i = 0; i < 4; i++) {
-        await sendCode(app, `198.51.100.${ip}`, { address: OWNER, floor: false });
+        await sendCode(app, `198.51.100.${ip}`, {
+          address: OWNER,
+          floor: false,
+        });
       }
     }
     // The owner, on an IP the account does not know, still gets the code.
-    expect((await sendCode(app, '203.0.113.40', { address: OWNER })).statusCode).toBe(200);
+    expect(
+      (await sendCode(app, '203.0.113.40', { address: OWNER })).statusCode
+    ).toBe(200);
     expect(await settle(OWNER, 'code', 28)).toHaveLength(28);
 
     // The third party drives the address to its ceiling.
     await spend(app, OWNER, 2, 102);
     // The owner meets the 429, never a quiet drop, and the notice's pass.
-    expect((await sendCode(app, '203.0.113.40', { address: OWNER })).statusCode).toBe(429);
+    expect(
+      (await sendCode(app, '203.0.113.40', { address: OWNER })).statusCode
+    ).toBe(429);
     const pass = await noticedPass(OWNER);
     const { id } = await openPass(app, pass);
     const passHash = await passHashOf(app, id as string);
     expect(passHash).toBeDefined();
 
-    expect((await sendCode(app, '203.0.113.40', { address: OWNER, passHash })).statusCode).toBe(
-      200
-    );
+    expect(
+      (await sendCode(app, '203.0.113.40', { address: OWNER, passHash }))
+        .statusCode
+    ).toBe(200);
     expect(await settle(OWNER, 'code', 31)).toHaveLength(31);
   }, 120_000);
 });

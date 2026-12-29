@@ -52,7 +52,10 @@ const GATES = {
 };
 
 /** A validated credential, with a genuine branded issuer. */
-function credentialFor(claims: Record<string, unknown>, expiresAt?: number): ValidatedCredential {
+function credentialFor(
+  claims: Record<string, unknown>,
+  expiresAt?: number
+): ValidatedCredential {
   return {
     queryId: 'pid',
     format: 'dc+sd-jwt',
@@ -99,22 +102,27 @@ function fakeFastify() {
   const userCredentials = {
     findAllByRealmAndExternalSub: vi.fn().mockResolvedValue([]),
     findByRealmProviderSub: vi.fn().mockResolvedValue(undefined),
-    create: vi
-      .fn()
-      .mockImplementation(async (data: unknown) => ({ id: 'cred-new', ...(data as object) })),
+    create: vi.fn().mockImplementation(async (data: unknown) => ({
+      id: 'cred-new',
+      ...(data as object),
+    })),
   };
   const userAttributes = {
     upsertMany: vi.fn().mockResolvedValue([]),
     findByUserIdAndSource: vi.fn().mockResolvedValue([]),
     setVerified: vi.fn().mockResolvedValue(undefined),
   };
-  const users = { create: vi.fn().mockResolvedValue({ id: 'user-new', realmId: REALM_ID }) };
+  const users = {
+    create: vi.fn().mockResolvedValue({ id: 'user-new', realmId: REALM_ID }),
+  };
 
   const fastify = {
     log: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
     repositories: { userCredentials, userAttributes, users },
     db: {
-      transaction: vi.fn().mockImplementation(async (run: (tx: unknown) => unknown) => run('tx')),
+      transaction: vi
+        .fn()
+        .mockImplementation(async (run: (tx: unknown) => unknown) => run('tx')),
     },
   } as unknown as FastifyInstance;
 
@@ -185,10 +193,9 @@ describe('createWalletAccountLookup (the SubjectAccountLookup port over user_cre
       }),
     ]);
 
-    const candidates = await createWalletAccountLookup(fastify).byAssertedIdentifier(
-      REALM_ID,
-      'alice@example.com'
-    );
+    const candidates = await createWalletAccountLookup(
+      fastify
+    ).byAssertedIdentifier(REALM_ID, 'alice@example.com');
 
     // The password row MUST be visible. A lookup scoped to wallet rows would
     // report "no account" for an email that already has one, and "no account"
@@ -216,7 +223,10 @@ describe('createWalletAccountLookup (the SubjectAccountLookup port over user_cre
     ]);
 
     expect(
-      await createWalletAccountLookup(fastify).byAssertedIdentifier(REALM_ID, 'alice@example.com')
+      await createWalletAccountLookup(fastify).byAssertedIdentifier(
+        REALM_ID,
+        'alice@example.com'
+      )
     ).toEqual([{ userId: 'user-1', walletBinding: 'wb1:deadbeef' }]);
   });
 
@@ -227,16 +237,22 @@ describe('createWalletAccountLookup (the SubjectAccountLookup port over user_cre
     ]);
 
     expect(
-      await createWalletAccountLookup(fastify).byAssertedIdentifier(REALM_ID, 'alice@example.com')
+      await createWalletAccountLookup(fastify).byAssertedIdentifier(
+        REALM_ID,
+        'alice@example.com'
+      )
     ).toEqual([{ userId: 'user-1', walletBinding: null }]);
   });
 
   it('is realm-scoped on the wallet-subject lookup and reports nothing found as []', async () => {
     const { fastify, userCredentials } = fakeFastify();
 
-    expect(await createWalletAccountLookup(fastify).byWalletSubject(REALM_ID, 'isc1:x')).toEqual(
-      []
-    );
+    expect(
+      await createWalletAccountLookup(fastify).byWalletSubject(
+        REALM_ID,
+        'isc1:x'
+      )
+    ).toEqual([]);
     expect(userCredentials.findByRealmProviderSub).toHaveBeenCalledWith(
       REALM_ID,
       'wallet',
@@ -260,7 +276,11 @@ describe('resolveWalletAccount — sign-in never creates an account (ADR-009 §1
     const result = await resolve(
       harness.fastify,
       credentialFor(
-        { given_name: 'Mallory', family_name: 'Vane', email: 'mallory@example.com' },
+        {
+          given_name: 'Mallory',
+          family_name: 'Vane',
+          email: 'mallory@example.com',
+        },
         4_102_444_800
       ),
       'nobody@example.com'
@@ -269,7 +289,9 @@ describe('resolveWalletAccount — sign-in never creates an account (ADR-009 §1
     expect(result).toEqual({ status: 'rejected' });
     expectNothingWritten(harness);
     // One lookup, as for a taken identifier, and the reason for the operator.
-    expect(harness.userCredentials.findAllByRealmAndExternalSub).toHaveBeenCalledTimes(1);
+    expect(
+      harness.userCredentials.findAllByRealmAndExternalSub
+    ).toHaveBeenCalledTimes(1);
     expect(harness.fastify.log.info).toHaveBeenCalledWith(
       expect.objectContaining({ realmId: REALM_ID }),
       expect.stringContaining('wallet sign-in creates no accounts')
@@ -280,30 +302,56 @@ describe('resolveWalletAccount — sign-in never creates an account (ADR-009 §1
     // The scanner's reproducer, at the layer that decides it: the SAME valid
     // credential on Alice's wallet account, on a password-only account, and on
     // an identifier nobody has. Only the account store differs.
-    const mallory = credentialFor({ given_name: 'Mallory', family_name: 'Vane' });
+    const mallory = credentialFor({
+      given_name: 'Mallory',
+      family_name: 'Vane',
+    });
 
-    seedReturningAccount(harness, credentialFor({ given_name: 'Alice', family_name: 'Doe' }));
-    const walletAccount = await resolve(harness.fastify, mallory, 'alice@example.com');
+    seedReturningAccount(
+      harness,
+      credentialFor({ given_name: 'Alice', family_name: 'Doe' })
+    );
+    const walletAccount = await resolve(
+      harness.fastify,
+      mallory,
+      'alice@example.com'
+    );
 
     harness.userCredentials.findAllByRealmAndExternalSub.mockResolvedValue([
-      credentialRow({ providerType: 'password', credentialData: { password_hash: 'x' } }),
+      credentialRow({
+        providerType: 'password',
+        credentialData: { password_hash: 'x' },
+      }),
     ]);
-    const passwordAccount = await resolve(harness.fastify, mallory, 'bob@example.com');
+    const passwordAccount = await resolve(
+      harness.fastify,
+      mallory,
+      'bob@example.com'
+    );
 
     harness.userCredentials.findAllByRealmAndExternalSub.mockResolvedValue([]);
-    const unused = await resolve(harness.fastify, mallory, 'nobody@example.com');
+    const unused = await resolve(
+      harness.fastify,
+      mallory,
+      'nobody@example.com'
+    );
 
     expect(unused).toEqual({ status: 'rejected' });
     expect(walletAccount).toEqual(unused);
     expect(passwordAccount).toEqual(unused);
     expect(Object.keys(walletAccount)).toEqual(Object.keys(unused));
     // One lookup each, and nothing else touched the store on any of them.
-    expect(harness.userCredentials.findAllByRealmAndExternalSub).toHaveBeenCalledTimes(3);
+    expect(
+      harness.userCredentials.findAllByRealmAndExternalSub
+    ).toHaveBeenCalledTimes(3);
     expectNothingWritten(harness);
   });
 
   it('signs in a returning account whose stored binding the credential re-derives, writing no account rows', async () => {
-    const credential = credentialFor({ given_name: 'Alice', family_name: 'Doe' });
+    const credential = credentialFor({
+      given_name: 'Alice',
+      family_name: 'Doe',
+    });
     seedReturningAccount(harness, credential);
 
     expect(await resolve(harness.fastify, credential)).toEqual({
@@ -318,7 +366,10 @@ describe('resolveWalletAccount — sign-in never creates an account (ADR-009 §1
 
   it("reports external_sub EXACTLY as #300's strategy resolved it", async () => {
     const strategy = createSubjectResolutionStrategy(CONFIG);
-    const credential = credentialFor({ given_name: 'Alice', family_name: 'Doe' });
+    const credential = credentialFor({
+      given_name: 'Alice',
+      family_name: 'Doe',
+    });
     seedReturningAccount(harness, credential);
     const context = {
       realmId: REALM_ID,
@@ -341,7 +392,11 @@ describe('resolveWalletAccount — sign-in never creates an account (ADR-009 §1
     // The normalized asserted identifier (ADR-009 §1) — never a wallet key, a
     // thumbprint or a DID (ADR-009 Finding 1).
     expect(expected).toBe('alice@example.com');
-    expect(result).toEqual({ status: 'authenticated', userId: 'user-1', externalSub: expected });
+    expect(result).toEqual({
+      status: 'authenticated',
+      userId: 'user-1',
+      externalSub: expected,
+    });
   });
 
   it('writes the disclosed claims as verified wallet attributes with the credential’s expiry', async () => {
@@ -382,7 +437,10 @@ describe('resolveWalletAccount — sign-in never creates an account (ADR-009 §1
   });
 
   it('writes a null expiry when the credential carries no exp', async () => {
-    const credential = credentialFor({ given_name: 'Alice', family_name: 'Doe' });
+    const credential = credentialFor({
+      given_name: 'Alice',
+      family_name: 'Doe',
+    });
     seedReturningAccount(harness, credential);
 
     await resolve(harness.fastify, credential);
@@ -398,17 +456,26 @@ describe('resolveWalletAccount — sign-in never creates an account (ADR-009 §1
   it('refuses a credential that withholds a configured binding claim, before any lookup', async () => {
     // The holder withheld `family_name`, so no binding can be re-derived and
     // the real strategy refuses without touching the account store.
-    const result = await resolve(harness.fastify, credentialFor({ given_name: 'Alice' }));
+    const result = await resolve(
+      harness.fastify,
+      credentialFor({ given_name: 'Alice' })
+    );
 
     expect(result).toEqual({ status: 'rejected' });
-    expect(harness.userCredentials.findAllByRealmAndExternalSub).not.toHaveBeenCalled();
+    expect(
+      harness.userCredentials.findAllByRealmAndExternalSub
+    ).not.toHaveBeenCalled();
     expectNothingWritten(harness);
   });
 });
 
 describe('resolveWalletAccount — what a wallet attribute rests on (ANT-2026-ULJIA4P4)', () => {
-  const STATUS = { status_list: { idx: 7, uri: 'https://status.example.com/lists/1' } };
-  const REPLACEMENT_STATUS = { status_list: { idx: 8, uri: 'https://status.example.com/lists/1' } };
+  const STATUS = {
+    status_list: { idx: 7, uri: 'https://status.example.com/lists/1' },
+  };
+  const REPLACEMENT_STATUS = {
+    status_list: { idx: 8, uri: 'https://status.example.com/lists/1' },
+  };
 
   let harness: ReturnType<typeof fakeFastify>;
 
@@ -449,7 +516,11 @@ describe('resolveWalletAccount — what a wallet attribute rests on (ANT-2026-UL
   });
 
   it('records the issuer and the issuer-signed status reference on every row it writes', async () => {
-    const credential = credentialFor({ given_name: 'Alice', family_name: 'Doe', status: STATUS });
+    const credential = credentialFor({
+      given_name: 'Alice',
+      family_name: 'Doe',
+      status: STATUS,
+    });
     returningAccount(credential);
 
     await resolve(harness.fastify, credential);
@@ -462,7 +533,8 @@ describe('resolveWalletAccount — what a wallet attribute rests on (ANT-2026-UL
     expect(
       rows.every(
         (row) =>
-          JSON.stringify(row.provenance) === JSON.stringify({ ...PROVENANCE, status: STATUS })
+          JSON.stringify(row.provenance) ===
+          JSON.stringify({ ...PROVENANCE, status: STATUS })
       )
     ).toBe(true);
   });
@@ -480,13 +552,21 @@ describe('resolveWalletAccount — what a wallet attribute rests on (ANT-2026-UL
       staleEmailRow({ ...PROVENANCE, status: STATUS }),
     ]);
 
-    const result = await resolve(harness.fastify, replacement, 'alice@example.com', {
-      ...GATES,
-      credentialStatus: checkerRevoking(STATUS),
-    });
+    const result = await resolve(
+      harness.fastify,
+      replacement,
+      'alice@example.com',
+      {
+        ...GATES,
+        credentialStatus: checkerRevoking(STATUS),
+      }
+    );
 
     expect(result).toMatchObject({ status: 'authenticated', userId: 'user-1' });
-    expect(harness.userAttributes.findByUserIdAndSource).toHaveBeenCalledWith('user-1', 'wallet');
+    expect(harness.userAttributes.findByUserIdAndSource).toHaveBeenCalledWith(
+      'user-1',
+      'wallet'
+    );
     expect(harness.userAttributes.setVerified).toHaveBeenCalledWith(
       'user-1',
       'wallet',
@@ -496,10 +576,16 @@ describe('resolveWalletAccount — what a wallet attribute rests on (ANT-2026-UL
   });
 
   it('withdraws a row whose issuer the realm no longer trusts', async () => {
-    const credential = credentialFor({ given_name: 'Alice', family_name: 'Doe' });
+    const credential = credentialFor({
+      given_name: 'Alice',
+      family_name: 'Doe',
+    });
     returningAccount(credential);
     harness.userAttributes.findByUserIdAndSource.mockResolvedValue([
-      staleEmailRow({ issuer: 'https://former-issuer.example.com', issuer_key_resolution: 'x5c' }),
+      staleEmailRow({
+        issuer: 'https://former-issuer.example.com',
+        issuer_key_resolution: 'x5c',
+      }),
     ]);
 
     await resolve(harness.fastify, credential);
@@ -559,7 +645,10 @@ describe('resolveWalletAccount — when the wallet email counts as verified (ANT
     harness = fakeFastify();
     // The binding covers `given_name` and `family_name` only, so every
     // credential below signs in to this account whatever email it carries.
-    seedReturningAccount(harness, credentialFor({ given_name: 'Alice', family_name: 'Doe' }));
+    seedReturningAccount(
+      harness,
+      credentialFor({ given_name: 'Alice', family_name: 'Doe' })
+    );
   });
 
   function emailRow(): { verified: boolean } | undefined {
@@ -575,7 +664,11 @@ describe('resolveWalletAccount — when the wallet email counts as verified (ANT
     // the issuer signed: it may have been `email_verified: false`, withheld.
     await resolve(
       harness.fastify,
-      credentialFor({ given_name: 'Alice', family_name: 'Doe', email: 'alice@example.com' })
+      credentialFor({
+        given_name: 'Alice',
+        family_name: 'Doe',
+        email: 'alice@example.com',
+      })
     );
 
     expect(emailRow()).toMatchObject({ verified: false });
@@ -598,7 +691,11 @@ describe('resolveWalletAccount — when the wallet email counts as verified (ANT
   it('writes it verified for an issuer the operator lists in OID4VP_EMAIL_VERIFYING_ISSUERS', async () => {
     await resolve(
       harness.fastify,
-      credentialFor({ given_name: 'Alice', family_name: 'Doe', email: 'alice@example.com' }),
+      credentialFor({
+        given_name: 'Alice',
+        family_name: 'Doe',
+        email: 'alice@example.com',
+      }),
       'alice@example.com',
       GATES,
       [ISSUER]
@@ -621,7 +718,10 @@ describe('resolveWalletAccount — the refusals, none of which writes anything',
     // any holder of any trusted credential claim an existing account by
     // asserting its email. That path is linking (#238), under a session.
     harness.userCredentials.findAllByRealmAndExternalSub.mockResolvedValue([
-      credentialRow({ providerType: 'password', credentialData: { password_hash: 'x' } }),
+      credentialRow({
+        providerType: 'password',
+        credentialData: { password_hash: 'x' },
+      }),
     ]);
 
     const result = await resolve(
@@ -666,7 +766,10 @@ describe('resolveWalletAccount — the refusals, none of which writes anything',
     // provider type, so anyone can add a password row on the identifier a
     // wallet-only account enrolled under. That unbound row must not veto the
     // account that holds the proof.
-    const credential = credentialFor({ given_name: 'Alice', family_name: 'Doe' });
+    const credential = credentialFor({
+      given_name: 'Alice',
+      family_name: 'Doe',
+    });
     const enrolled = walletCredentialDataSchema.parse({
       credential_format: 'dc+sd-jwt',
       credential_type: VCT,
@@ -697,18 +800,33 @@ describe('resolveWalletAccount — the refusals, none of which writes anything',
     // ...and it opens nothing: another holder asserting the same identifier is
     // still refused.
     expect(
-      await resolve(harness.fastify, credentialFor({ given_name: 'Mallory', family_name: 'Doe' }))
+      await resolve(
+        harness.fastify,
+        credentialFor({ given_name: 'Mallory', family_name: 'Doe' })
+      )
     ).toEqual({ status: 'rejected' });
   });
 
   it('refuses an AMBIGUOUS lookup rather than picking an account', async () => {
     harness.userCredentials.findAllByRealmAndExternalSub.mockResolvedValue([
-      credentialRow({ userId: 'user-1', providerType: 'password', credentialData: {} }),
-      credentialRow({ id: 'cred-2', userId: 'user-2', providerType: 'wallet', credentialData: {} }),
+      credentialRow({
+        userId: 'user-1',
+        providerType: 'password',
+        credentialData: {},
+      }),
+      credentialRow({
+        id: 'cred-2',
+        userId: 'user-2',
+        providerType: 'wallet',
+        credentialData: {},
+      }),
     ]);
 
     expect(
-      await resolve(harness.fastify, credentialFor({ given_name: 'Alice', family_name: 'Doe' }))
+      await resolve(
+        harness.fastify,
+        credentialFor({ given_name: 'Alice', family_name: 'Doe' })
+      )
     ).toEqual({ status: 'rejected' });
     expect(harness.users.create).not.toHaveBeenCalled();
   });
@@ -719,14 +837,21 @@ describe('resolveWalletAccount — the refusals, none of which writes anything',
     );
 
     expect(
-      await resolve(harness.fastify, credentialFor({ given_name: 'Alice', family_name: 'Doe' }))
+      await resolve(
+        harness.fastify,
+        credentialFor({ given_name: 'Alice', family_name: 'Doe' })
+      )
     ).toEqual({ status: 'rejected' });
     expect(harness.fastify.log.error).toHaveBeenCalled();
   });
 
   it('refuses when no identifier was asserted', async () => {
     expect(
-      await resolve(harness.fastify, credentialFor({ given_name: 'Alice', family_name: 'Doe' }), '')
+      await resolve(
+        harness.fastify,
+        credentialFor({ given_name: 'Alice', family_name: 'Doe' }),
+        ''
+      )
     ).toEqual({ status: 'rejected' });
     expect(harness.users.create).not.toHaveBeenCalled();
   });
@@ -750,7 +875,9 @@ describe('resolveWalletAccount — the refusals, none of which writes anything',
 
     const result = await resolve(
       harness.fastify,
-      credentialFor(JSON.parse('{"given_name":"Alice","family_name":202601150000001234}'))
+      credentialFor(
+        JSON.parse('{"given_name":"Alice","family_name":202601150000001234}')
+      )
     );
 
     expect(result).toEqual({ status: 'rejected' });
@@ -767,7 +894,11 @@ describe('resolveWalletAccount — the refusals, none of which writes anything',
     // claim would be refused before the lookup and prove nothing about it.
     const probe = credentialFor({ given_name: 'Alice', family_name: 'Doe' });
 
-    const unknownIdentifier = await resolve(harness.fastify, probe, 'nobody@example.com');
+    const unknownIdentifier = await resolve(
+      harness.fastify,
+      probe,
+      'nobody@example.com'
+    );
 
     harness.userCredentials.findAllByRealmAndExternalSub.mockResolvedValue([
       credentialRow({ providerType: 'password', credentialData: {} }),
@@ -776,7 +907,9 @@ describe('resolveWalletAccount — the refusals, none of which writes anything',
 
     expect(unknownIdentifier).toEqual({ status: 'rejected' });
     expect(unknownIdentifier).toEqual(existingAccount);
-    expect(harness.userCredentials.findAllByRealmAndExternalSub).toHaveBeenCalledTimes(2);
+    expect(
+      harness.userCredentials.findAllByRealmAndExternalSub
+    ).toHaveBeenCalledTimes(2);
     expectNothingWritten(harness);
   });
 });
@@ -807,8 +940,13 @@ describe('resolveWalletAccount — issuer-scoped-claim honours the asserted iden
   });
 
   /** Seed the holder's account: its own identifier, and its wallet keyed on the subject. */
-  function seedHolder(credential: ValidatedCredential, ownIdentifier = 'alice@example.com') {
-    const subject = createSubjectResolutionStrategy(ISSUER_SCOPED).deriveExternalSub(credential, {
+  function seedHolder(
+    credential: ValidatedCredential,
+    ownIdentifier = 'alice@example.com'
+  ) {
+    const subject = createSubjectResolutionStrategy(
+      ISSUER_SCOPED
+    ).deriveExternalSub(credential, {
       realmId: REALM_ID,
       assertedIdentifier: ownIdentifier,
       lookup: createWalletAccountLookup(harness.fastify),
@@ -822,14 +960,29 @@ describe('resolveWalletAccount — issuer-scoped-claim honours the asserted iden
     harness.userCredentials.findAllByRealmAndExternalSub.mockImplementation(
       async (_realmId: string, externalSub: string) =>
         externalSub === ownIdentifier
-          ? [credentialRow({ userId: 'holder', providerType: 'password', externalSub })]
+          ? [
+              credentialRow({
+                userId: 'holder',
+                providerType: 'password',
+                externalSub,
+              }),
+            ]
           : externalSub === 'starter@example.com'
-            ? [credentialRow({ userId: 'starter', providerType: 'password', externalSub })]
+            ? [
+                credentialRow({
+                  userId: 'starter',
+                  providerType: 'password',
+                  externalSub,
+                }),
+              ]
             : []
     );
   }
 
-  async function signIn(credential: ValidatedCredential, assertedIdentifier: string) {
+  async function signIn(
+    credential: ValidatedCredential,
+    assertedIdentifier: string
+  ) {
     return resolveWalletAccount(harness.fastify, {
       realmId: REALM_ID,
       credential,
@@ -847,7 +1000,10 @@ describe('resolveWalletAccount — issuer-scoped-claim honours the asserted iden
 
     const resolution = await signIn(credential, 'Alice@Example.com');
 
-    expect(resolution).toMatchObject({ status: 'authenticated', userId: 'holder' });
+    expect(resolution).toMatchObject({
+      status: 'authenticated',
+      userId: 'holder',
+    });
   });
 
   it('refuses a credential whose account is not the one asserted, exactly as an identifier with no account, writing nothing', async () => {
@@ -863,14 +1019,21 @@ describe('resolveWalletAccount — issuer-scoped-claim honours the asserted iden
     expect(otherAccount).toEqual(noAccount);
     expectNothingWritten(harness);
     // Both probes did the same store work: the subject and the identifier.
-    expect(harness.userCredentials.findByRealmProviderSub).toHaveBeenCalledTimes(2);
-    expect(harness.userCredentials.findAllByRealmAndExternalSub).toHaveBeenCalledTimes(2);
+    expect(
+      harness.userCredentials.findByRealmProviderSub
+    ).toHaveBeenCalledTimes(2);
+    expect(
+      harness.userCredentials.findAllByRealmAndExternalSub
+    ).toHaveBeenCalledTimes(2);
   });
 
   it('refuses an unknown subject exactly as a known one under another account', async () => {
     const holder = credentialFor(HOLDER_CLAIMS);
     seedHolder(holder);
-    const stranger = credentialFor({ ...HOLDER_CLAIMS, personal_administrative_number: 'PAN-2' });
+    const stranger = credentialFor({
+      ...HOLDER_CLAIMS,
+      personal_administrative_number: 'PAN-2',
+    });
 
     const unknownSubject = await signIn(stranger, 'starter@example.com');
     const knownSubject = await signIn(holder, 'starter@example.com');

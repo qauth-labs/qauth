@@ -87,11 +87,15 @@ const OWN_SIGN_IN_ROUTES = [
  * anything else means it did not search.
  */
 function found(cwd: string, pattern: string, ...args: string[]): string[] {
-  const { status, stdout, stderr } = spawnSync('git', ['grep', '-nIP', '-e', pattern, ...args], {
-    cwd,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const { status, stdout, stderr } = spawnSync(
+    'git',
+    ['grep', '-nIP', '-e', pattern, ...args],
+    {
+      cwd,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    }
+  );
   expect([0, 1], stderr).toContain(status);
   return stdout.split('\n').filter((line) => line !== '');
 }
@@ -100,7 +104,9 @@ const without = (paths: readonly string[]) => paths.map((path) => `:!${path}`);
 
 describe('the removed password routes (#711)', () => {
   it('are named by no tracked source', { timeout: 60_000 }, () => {
-    expect(found(ROOT, REMOVED, '--', ...SEARCHED, ...without(NAMES_THEM_AS_GONE))).toEqual([]);
+    expect(
+      found(ROOT, REMOVED, '--', ...SEARCHED, ...without(NAMES_THEM_AS_GONE))
+    ).toEqual([]);
   });
 
   it(

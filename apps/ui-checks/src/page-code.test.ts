@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { loadFormContract } from './ceremony.js';
-import { foreignRequests, type FormFacts, formProblems, leakProblems } from './page-code.js';
+import {
+  foreignRequests,
+  type FormFacts,
+  formProblems,
+  leakProblems,
+} from './page-code.js';
 
 const ORIGIN = 'http://127.0.0.1:4430';
 /** What the Interaction API's published contract asks of a form. */
@@ -45,7 +50,11 @@ describe('the form check', () => {
       `/interaction/v1-rc.0/${ID}/answer/x`,
     ]) {
       expect(
-        formProblems([form({ action: path, resolvedAction: `${ORIGIN}${path}` })], ORIGIN, CSRF),
+        formProblems(
+          [form({ action: path, resolvedAction: `${ORIGIN}${path}` })],
+          ORIGIN,
+          CSRF
+        ),
         path
       ).toEqual([
         `form 1 (action "${path}") posts to ${path}, which is no operation of the Interaction ` +
@@ -57,12 +66,25 @@ describe('the form check', () => {
 
   it('fails a form without an action, or one that leaves the origin', () => {
     expect(
-      formProblems([form({ action: null, resolvedAction: `${ORIGIN}/ui/x` })], ORIGIN, CSRF)
-    ).toEqual(['form 1 has no action: without JavaScript it posts to the page itself']);
-    expect(formProblems([form({ action: ' ' })], ORIGIN, CSRF)[0]).toContain('has no action');
+      formProblems(
+        [form({ action: null, resolvedAction: `${ORIGIN}/ui/x` })],
+        ORIGIN,
+        CSRF
+      )
+    ).toEqual([
+      'form 1 has no action: without JavaScript it posts to the page itself',
+    ]);
+    expect(formProblems([form({ action: ' ' })], ORIGIN, CSRF)[0]).toContain(
+      'has no action'
+    );
     expect(
       formProblems(
-        [form({ action: 'https://evil.test/a', resolvedAction: 'https://evil.test/a' })],
+        [
+          form({
+            action: 'https://evil.test/a',
+            resolvedAction: 'https://evil.test/a',
+          }),
+        ],
         ORIGIN,
         CSRF
       )
@@ -72,18 +94,22 @@ describe('the form check', () => {
   });
 
   it('fails a form without a method, with GET, or with an encoding the API does not take', () => {
-    expect(formProblems([form({ method: null })], ORIGIN, CSRF)[0]).toContain('has no method');
+    expect(formProblems([form({ method: null })], ORIGIN, CSRF)[0]).toContain(
+      'has no method'
+    );
     expect(formProblems([form({ method: 'get' })], ORIGIN, CSRF)[0]).toContain(
       'has method "get": an answer is a POST'
     );
-    expect(formProblems([form({ method: 'dialog' })], ORIGIN, CSRF)).toHaveLength(1);
+    expect(
+      formProblems([form({ method: 'dialog' })], ORIGIN, CSRF)
+    ).toHaveLength(1);
     // A keyword is matched whole: the browser sends " post " as a GET.
-    expect(formProblems([form({ method: ' post ' })], ORIGIN, CSRF)[0]).toContain(
-      'has method " post "'
-    );
-    expect(formProblems([form({ enctype: 'multipart/form-data' })], ORIGIN, CSRF)[0]).toContain(
-      'has enctype "multipart/form-data"'
-    );
+    expect(
+      formProblems([form({ method: ' post ' })], ORIGIN, CSRF)[0]
+    ).toContain('has method " post "');
+    expect(
+      formProblems([form({ enctype: 'multipart/form-data' })], ORIGIN, CSRF)[0]
+    ).toContain('has enctype "multipart/form-data"');
   });
 
   it('fails a form without the CSRF input, with two, or with one it would not send', () => {
@@ -91,11 +117,15 @@ describe('the form check', () => {
       'carries no "csrf" input'
     );
     const input = { type: 'hidden', value: VALUE, disabled: false };
-    expect(formProblems([form({ csrfInputs: [input, input] })], ORIGIN, CSRF)[0]).toContain(
-      'carries 2 "csrf" inputs'
-    );
     expect(
-      formProblems([form({ csrfInputs: [{ ...input, disabled: true }] })], ORIGIN, CSRF)
+      formProblems([form({ csrfInputs: [input, input] })], ORIGIN, CSRF)[0]
+    ).toContain('carries 2 "csrf" inputs');
+    expect(
+      formProblems(
+        [form({ csrfInputs: [{ ...input, disabled: true }] })],
+        ORIGIN,
+        CSRF
+      )
     ).toEqual([
       `form 1 (action "${ANSWER}"): its "csrf" input is disabled, so the form does not send it`,
       `form 1 (action "${ANSWER}") carries no "csrf" input: the step's CSRF value, under the name the Interaction API gives it`,
@@ -105,10 +135,18 @@ describe('the form check', () => {
   it('fails a CSRF input that is not hidden, or whose value is not a CSRF value', () => {
     const input = { type: 'hidden', value: VALUE, disabled: false };
     expect(
-      formProblems([form({ csrfInputs: [{ ...input, type: 'text' }] })], ORIGIN, CSRF)[0]
+      formProblems(
+        [form({ csrfInputs: [{ ...input, type: 'text' }] })],
+        ORIGIN,
+        CSRF
+      )[0]
     ).toContain('is of type "text", not hidden');
     expect(
-      formProblems([form({ csrfInputs: [{ ...input, value: '' }] })], ORIGIN, CSRF)[0]
+      formProblems(
+        [form({ csrfInputs: [{ ...input, value: '' }] })],
+        ORIGIN,
+        CSRF
+      )[0]
     ).toContain('is not a CSRF value of the contract (^[A-Za-z0-9_-]{43}$)');
   });
 
@@ -120,7 +158,11 @@ describe('the form check', () => {
       formmethod: 'get',
       formenctype: 'text/plain',
     };
-    const problems = formProblems([form({ submitters: [submitter] })], ORIGIN, CSRF);
+    const problems = formProblems(
+      [form({ submitters: [submitter] })],
+      ORIGIN,
+      CSRF
+    );
     expect(problems).toHaveLength(3);
     expect(problems[0]).toContain(
       'button <button> "Sign in", posts to https://evil.test/a (formaction), off'
@@ -137,9 +179,18 @@ describe('the form check', () => {
           },
         ],
       });
-    expect(formProblems([button(`/interaction/v1-rc.0/${ID}/cancel`)], ORIGIN, CSRF)).toEqual([]);
+    expect(
+      formProblems([button(`/interaction/v1-rc.0/${ID}/cancel`)], ORIGIN, CSRF)
+    ).toEqual([]);
     const padded = form({
-      submitters: [{ ...submitter, formaction: null, formmethod: 'post ', formenctype: null }],
+      submitters: [
+        {
+          ...submitter,
+          formaction: null,
+          formmethod: 'post ',
+          formenctype: null,
+        },
+      ],
     });
     expect(formProblems([padded], ORIGIN, CSRF)).toEqual([
       `form 1 (action "${ANSWER}"), button <button> "Sign in", has formmethod "post ": an answer is a POST`,
@@ -150,7 +201,9 @@ describe('the form check', () => {
   });
 
   it('numbers the forms of a page', () => {
-    expect(formProblems([form(), form({ action: null })], ORIGIN, CSRF)[0]).toMatch(/^form 2 /);
+    expect(
+      formProblems([form(), form({ action: null })], ORIGIN, CSRF)[0]
+    ).toMatch(/^form 2 /);
   });
 });
 
@@ -177,35 +230,56 @@ describe('a start’s form (#622)', () => {
     const more = `form 1 (action "${START}") posts to ${START}, the admin_enrolment step's start, which takes one hidden member "token" and nothing else; it sends `;
     expect(
       formProblems(
-        [start({ members: [token, { name: 'next', type: 'hidden', disabled: false }] })],
+        [
+          start({
+            members: [token, { name: 'next', type: 'hidden', disabled: false }],
+          }),
+        ],
         ORIGIN,
         CSRF
       )
     ).toEqual([`${more}"token" (hidden), "next" (hidden)`]);
-    expect(formProblems([start({ members: [{ ...token, type: 'text' }] })], ORIGIN, CSRF)).toEqual([
-      `${more}"token" (text)`,
+    expect(
+      formProblems(
+        [start({ members: [{ ...token, type: 'text' }] })],
+        ORIGIN,
+        CSRF
+      )
+    ).toEqual([`${more}"token" (text)`]);
+    expect(formProblems([start({ members: [] })], ORIGIN, CSRF)).toEqual([
+      `${more}nothing`,
     ]);
-    expect(formProblems([start({ members: [] })], ORIGIN, CSRF)).toEqual([`${more}nothing`]);
   });
 
   it('judges a start with a query, or on another origin, as any other form', () => {
     expect(
       formProblems(
-        [start({ action: `${START}?x=1`, resolvedAction: `${ORIGIN}${START}?x=1` })],
+        [
+          start({
+            action: `${START}?x=1`,
+            resolvedAction: `${ORIGIN}${START}?x=1`,
+          }),
+        ],
         ORIGIN,
         CSRF
       )[0]
     ).toContain('which is no operation of the Interaction API a form answers');
     expect(
-      formProblems([start({ resolvedAction: `https://attacker.example${START}` })], ORIGIN, CSRF)[0]
+      formProblems(
+        [start({ resolvedAction: `https://attacker.example${START}` })],
+        ORIGIN,
+        CSRF
+      )[0]
     ).toContain('off http://127.0.0.1:4430');
   });
 
   it('still asks a start for a post, URL-encoded', () => {
-    expect(formProblems([start({ method: 'get' })], ORIGIN, CSRF)[0]).toContain('has method "get"');
-    expect(formProblems([start({ enctype: 'multipart/form-data' })], ORIGIN, CSRF)[0]).toContain(
-      'has enctype "multipart/form-data"'
+    expect(formProblems([start({ method: 'get' })], ORIGIN, CSRF)[0]).toContain(
+      'has method "get"'
     );
+    expect(
+      formProblems([start({ enctype: 'multipart/form-data' })], ORIGIN, CSRF)[0]
+    ).toContain('has enctype "multipart/form-data"');
   });
 });
 
@@ -284,7 +358,10 @@ describe('the content check (#708)', () => {
       '    at async resolveClient (/app/dist/main.js:1203:17)',
       'at async resolveClient (/app/dist/main.js:1203:17)',
     ],
-    ['    at async /app/dist/main.js:1203:17', 'at async /app/dist/main.js:1203:17'],
+    [
+      '    at async /app/dist/main.js:1203:17',
+      'at async /app/dist/main.js:1203:17',
+    ],
   ])('fails a stack frame alone, an async one too: %s', (text, frame) => {
     expect(leakProblems(text)).toEqual([`shows a stack frame: "${frame}"`]);
   });

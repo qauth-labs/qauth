@@ -1,5 +1,11 @@
-import { PROFILE_FIELD_NAME_PATTERN, PROFILE_MAX_FIELDS } from '@qauth-labs/shared-user-profile';
-import { normalizeEmail, personNameSchema } from '@qauth-labs/shared-validation';
+import {
+  PROFILE_FIELD_NAME_PATTERN,
+  PROFILE_MAX_FIELDS,
+} from '@qauth-labs/shared-user-profile';
+import {
+  normalizeEmail,
+  personNameSchema,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -13,8 +19,14 @@ import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
-import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
+import {
+  type BackgroundTasks,
+  createBackgroundTasks,
+} from '../../helpers/background-tasks';
 import { realmMailLink } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
 import { accountProfileOf, profileFieldsOf } from '../../helpers/user-profile';
@@ -102,7 +114,9 @@ const filterText = (max: number) =>
     .string()
     .min(1)
     .max(max)
-    .refine((value) => !/\p{Cc}/u.test(value), { message: 'A filter holds no control character' });
+    .refine((value) => !/\p{Cc}/u.test(value), {
+      message: 'A filter holds no control character',
+    });
 
 export const adminUserListQuerySchema = pageQuerySchema
   .extend({
@@ -114,28 +128,40 @@ export const adminUserListQuerySchema = pageQuerySchema
       description: 'Only enabled, or only disabled, accounts.',
     }),
     attribute: filterText(255).optional().meta({
-      description: 'Only the accounts that hold an attribute of this key, from any source.',
+      description:
+        'Only the accounts that hold an attribute of this key, from any source.',
     }),
     attributeValue: filterText(1024).optional().meta({
       description:
         'With attribute: only the accounts whose attribute of that key holds this value.',
     }),
-    role: z.uuid().optional().meta({ description: 'Only the accounts that hold this realm role.' }),
+    role: z
+      .uuid()
+      .optional()
+      .meta({ description: 'Only the accounts that hold this realm role.' }),
     credentialType: filterText(64).optional().meta({
       description:
         'Only the accounts that hold a credential of this provider type (password, webauthn, totp, …), disabled or not.',
     }),
     createdAfter: time('Only the accounts created at or after this time'),
     createdBefore: time('Only the accounts created before this time'),
-    lastSignInAfter: time('Only the accounts last signed in at or after this time'),
+    lastSignInAfter: time(
+      'Only the accounts last signed in at or after this time'
+    ),
     lastSignInBefore: time('Only the accounts last signed in before this time'),
   })
-  .refine((query) => query.attributeValue === undefined || query.attribute !== undefined, {
-    message: 'attributeValue narrows attribute: name the attribute too',
-    path: ['attributeValue'],
-  });
+  .refine(
+    (query) =>
+      query.attributeValue === undefined || query.attribute !== undefined,
+    {
+      message: 'attributeValue narrows attribute: name the attribute too',
+      path: ['attributeValue'],
+    }
+  );
 
-const userPageSchema = pageSchema(adminUserSchema).meta({ id: 'AdminUserPage' });
+const userPageSchema = pageSchema(adminUserSchema).meta({
+  id: 'AdminUserPage',
+});
 
 const createBody = z
   .strictObject({
@@ -156,7 +182,9 @@ const createBody = z
  */
 const profilePatch = z
   .record(
-    z.string().regex(PROFILE_FIELD_NAME_PATTERN, { message: 'is a profile field name' }),
+    z.string().regex(PROFILE_FIELD_NAME_PATTERN, {
+      message: 'is a profile field name',
+    }),
     z.string().max(1024).nullable()
   )
   .refine((profile) => Object.keys(profile).length <= PROFILE_MAX_FIELDS, {
@@ -186,7 +214,10 @@ const emptyBody = (id: string) =>
     .optional()
     .meta({ id, description: 'No body, or an empty object.' });
 
-type AccountOperations = Record<keyof typeof ACCOUNT_OPERATION_IDS, AdminOperation>;
+type AccountOperations = Record<
+  keyof typeof ACCOUNT_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The account operations in the pipeline's registry, or `undefined` when it
@@ -195,7 +226,9 @@ type AccountOperations = Record<keyof typeof ACCOUNT_OPERATION_IDS, AdminOperati
  *
  * @throws {Error} when it holds some and not the others
  */
-function accountOperations(fastify: FastifyInstance): AccountOperations | undefined {
+function accountOperations(
+  fastify: FastifyInstance
+): AccountOperations | undefined {
   const entries = Object.entries(ACCOUNT_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -204,7 +237,10 @@ function accountOperations(fastify: FastifyInstance): AccountOperations | undefi
   if (missing.length > 0) {
     throw new Error(
       `The admin operation registry holds only some account operations; it lacks ${missing
-        .map(([key]) => ACCOUNT_OPERATION_IDS[key as keyof typeof ACCOUNT_OPERATION_IDS])
+        .map(
+          ([key]) =>
+            ACCOUNT_OPERATION_IDS[key as keyof typeof ACCOUNT_OPERATION_IDS]
+        )
         .join(', ')}`
     );
   }
@@ -220,23 +256,36 @@ type UserRow = Awaited<
 >[number];
 
 function filterOf(query: z.infer<typeof adminUserListQuerySchema>): UserFilter {
-  const at = (value: string | undefined) => (value === undefined ? undefined : Date.parse(value));
+  const at = (value: string | undefined) =>
+    value === undefined ? undefined : Date.parse(value);
   return {
     ...(query.q === undefined ? {} : { search: query.q }),
-    ...(query.enabled === undefined ? {} : { enabled: query.enabled === 'true' }),
+    ...(query.enabled === undefined
+      ? {}
+      : { enabled: query.enabled === 'true' }),
     ...(query.attribute === undefined
       ? {}
       : {
           attribute: {
             key: query.attribute,
-            ...(query.attributeValue === undefined ? {} : { value: query.attributeValue }),
+            ...(query.attributeValue === undefined
+              ? {}
+              : { value: query.attributeValue }),
           },
         }),
     ...(query.role === undefined ? {} : { roleId: query.role }),
-    ...(query.credentialType === undefined ? {} : { credentialType: query.credentialType }),
-    ...(query.createdAfter === undefined ? {} : { createdAfter: at(query.createdAfter) }),
-    ...(query.createdBefore === undefined ? {} : { createdBefore: at(query.createdBefore) }),
-    ...(query.lastSignInAfter === undefined ? {} : { lastSignInAfter: at(query.lastSignInAfter) }),
+    ...(query.credentialType === undefined
+      ? {}
+      : { credentialType: query.credentialType }),
+    ...(query.createdAfter === undefined
+      ? {}
+      : { createdAfter: at(query.createdAfter) }),
+    ...(query.createdBefore === undefined
+      ? {}
+      : { createdBefore: at(query.createdBefore) }),
+    ...(query.lastSignInAfter === undefined
+      ? {}
+      : { lastSignInAfter: at(query.lastSignInAfter) }),
     ...(query.lastSignInBefore === undefined
       ? {}
       : { lastSignInBefore: at(query.lastSignInBefore) }),
@@ -268,7 +317,8 @@ function mailInvitation(
         },
         realmMailLink(realm)
       );
-      if (!result.success) throw new Error('the mail transport refused the invitation');
+      if (!result.success)
+        throw new Error('the mail transport refused the invitation');
     }, 'an invitation mail was not sent');
   });
 }
@@ -291,7 +341,11 @@ function changeOf(request: FastifyRequest, operation: AdminOperation) {
 }
 
 /** Record a change in the audit row and answer the account as it now stands. */
-function answerChange(request: FastifyRequest, reply: FastifyReply, change: AccountChange) {
+function answerChange(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  change: AccountChange
+) {
   recordAdminChange(request, {
     change: {
       before: auditedAccount(change.before.state),
@@ -393,13 +447,16 @@ export function accountRoutes(fastify: FastifyInstance): void {
         tx
       );
       const fields = await profileFieldsOf(request.server, realmId, tx);
-      reply.header('etag', accountEntityTag(state)).header('cache-control', 'no-store');
+      reply
+        .header('etag', accountEntityTag(state))
+        .header('cache-control', 'no-store');
       return {
         ...user,
         recoveryCodes,
         attributes: attributes.map((attribute) => ({
           ...attribute,
-          expiresAt: attribute.expiresAt === null ? null : rfc3339(attribute.expiresAt),
+          expiresAt:
+            attribute.expiresAt === null ? null : rfc3339(attribute.expiresAt),
         })),
         profile: accountProfileOf(fields, attributes),
       };
@@ -449,7 +506,10 @@ export function accountRoutes(fastify: FastifyInstance): void {
       reply
         .code(201)
         .header('etag', accountEntityTag(state))
-        .header('location', `/admin/v1-rc.0/realms/${realm.id}/users/${user.id}`)
+        .header(
+          'location',
+          `/admin/v1-rc.0/realms/${realm.id}/users/${user.id}`
+        )
         .header('cache-control', 'no-store');
       return user;
     }

@@ -112,7 +112,8 @@ nodes:
     component: TextField
     role: textbox
     text: { key: NewWebhook.description }
-    value: { key: NewWebhook.descriptionValue, params: { description: description } }
+    value:
+      { key: NewWebhook.descriptionValue, params: { description: description } }
     in: [formShown, reviewing, steppingUp, notMade, revealing, createdUnread]
     source: apps/admin-console/src/components/webhooks.tsx:354
   descriptionHelp:

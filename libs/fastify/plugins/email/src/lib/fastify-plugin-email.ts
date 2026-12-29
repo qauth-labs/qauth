@@ -52,8 +52,12 @@ export const emailPlugin = fp<EmailPluginOptions>(
       'emailService',
       createRealmMailService({
         source: options.source,
-        ...(options.serviceConfig === undefined ? {} : { serviceConfig: options.serviceConfig }),
-        ...(options.onNotice === undefined ? {} : { onNotice: options.onNotice }),
+        ...(options.serviceConfig === undefined
+          ? {}
+          : { serviceConfig: options.serviceConfig }),
+        ...(options.onNotice === undefined
+          ? {}
+          : { onNotice: options.onNotice }),
         onLogoError: (realmId, error) =>
           fastify.log.warn(
             { err: error, realmId },
@@ -61,7 +65,9 @@ export const emailPlugin = fp<EmailPluginOptions>(
           ),
         smtp: {
           allowPlaintext: options.smtp?.allowPlaintext === true,
-          allowedHosts: new Set((options.smtp?.allowedHosts ?? []).map(normalizeSmtpHost)),
+          allowedHosts: new Set(
+            (options.smtp?.allowedHosts ?? []).map(normalizeSmtpHost)
+          ),
         },
         // The key exchange each realm's SMTP relay negotiates (#1210): a
         // classical one is a warning.
@@ -72,7 +78,9 @@ export const emailPlugin = fp<EmailPluginOptions>(
       })
     );
 
-    fastify.log.debug('Email plugin registered: each realm sends through its own transport');
+    fastify.log.debug(
+      'Email plugin registered: each realm sends through its own transport'
+    );
   },
   {
     name: packageJson.name,

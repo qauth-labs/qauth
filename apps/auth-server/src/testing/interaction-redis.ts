@@ -25,14 +25,25 @@ export interface MemoryInteractionRedis {
    * Run once, just before the next `GETDEL` of a key that `match` accepts:
    * another client's commands, landing between a request's read and its take.
    */
-  beforeNextGetdel(match: (key: string) => boolean, action: () => Promise<void>): void;
+  beforeNextGetdel(
+    match: (key: string) => boolean,
+    action: () => Promise<void>
+  ): void;
   get(key: string): Promise<string | null>;
   getdel(key: string): Promise<string | null>;
-  set(key: string, value: string, ...args: (string | number)[]): Promise<'OK' | null>;
+  set(
+    key: string,
+    value: string,
+    ...args: (string | number)[]
+  ): Promise<'OK' | null>;
   del(...keys: string[]): Promise<number>;
   zadd(key: string, ...args: (string | number)[]): Promise<number>;
   zrem(key: string, member: string): Promise<number>;
-  zremrangebyscore(key: string, min: string | number, max: string | number): Promise<number>;
+  zremrangebyscore(
+    key: string,
+    min: string | number,
+    max: string | number
+  ): Promise<number>;
   pexpireat(key: string, at: number): Promise<number>;
   zrangebyscore(
     key: string,
@@ -76,14 +87,20 @@ export function createMemoryInteractionRedis<Base extends object>(
     return entry.value;
   }
 
-  function bound(value: string | number, inclusive = true): (score: number) => boolean {
+  function bound(
+    value: string | number,
+    inclusive = true
+  ): (score: number) => boolean {
     if (value === '-inf') return () => true;
     if (value === '+inf') return () => true;
     const limit = Number(value);
     return inclusive ? (score) => score <= limit : (score) => score < limit;
   }
 
-  const hooks: { match: (key: string) => boolean; action: () => Promise<void> }[] = [];
+  const hooks: {
+    match: (key: string) => boolean;
+    action: () => Promise<void>;
+  }[] = [];
 
   const own = {
     strings,
@@ -97,7 +114,10 @@ export function createMemoryInteractionRedis<Base extends object>(
       await tick();
       return live(key);
     }),
-    beforeNextGetdel(match: (key: string) => boolean, action: () => Promise<void>) {
+    beforeNextGetdel(
+      match: (key: string) => boolean,
+      action: () => Promise<void>
+    ) {
       hooks.push({ match, action });
     },
     getdel: vi.fn(async (key: string) => {
@@ -108,26 +128,33 @@ export function createMemoryInteractionRedis<Base extends object>(
       strings.delete(key);
       return value;
     }),
-    set: vi.fn(async (key: string, value: string, ...args: (string | number)[]) => {
-      await tick();
-      const upper = args.map((arg) => (typeof arg === 'string' ? arg.toUpperCase() : arg));
-      if (upper.includes('NX') && live(key) !== null) return null;
-      if (upper.includes('XX') && live(key) === null) return null;
-      const at = upper.indexOf('PXAT');
-      const px = upper.indexOf('PX');
-      const deadline =
-        at !== -1
-          ? Number(upper[at + 1])
-          : px !== -1
-            ? Date.now() + Number(upper[px + 1])
-            : undefined;
-      if (deadline !== undefined && deadline <= Date.now()) {
-        strings.delete(key);
+    set: vi.fn(
+      async (key: string, value: string, ...args: (string | number)[]) => {
+        await tick();
+        const upper = args.map((arg) =>
+          typeof arg === 'string' ? arg.toUpperCase() : arg
+        );
+        if (upper.includes('NX') && live(key) !== null) return null;
+        if (upper.includes('XX') && live(key) === null) return null;
+        const at = upper.indexOf('PXAT');
+        const px = upper.indexOf('PX');
+        const deadline =
+          at !== -1
+            ? Number(upper[at + 1])
+            : px !== -1
+              ? Date.now() + Number(upper[px + 1])
+              : undefined;
+        if (deadline !== undefined && deadline <= Date.now()) {
+          strings.delete(key);
+          return 'OK' as const;
+        }
+        strings.set(key, {
+          value,
+          ...(deadline === undefined ? {} : { deadline }),
+        });
         return 'OK' as const;
       }
-      strings.set(key, { value, ...(deadline === undefined ? {} : { deadline }) });
-      return 'OK' as const;
-    }),
+    ),
     del: vi.fn(async (...keys: string[]) => {
       await tick();
       let removed = 0;
@@ -146,7 +173,8 @@ export function createMemoryInteractionRedis<Base extends object>(
       const [score, member] = [Number(args[0]), String(args[1])];
       const set = liveSet(key) ?? new Map<string, number>();
       const present = set.has(member);
-      if ((flags.has('NX') && present) || (flags.has('XX') && !present)) return 0;
+      if ((flags.has('NX') && present) || (flags.has('XX') && !present))
+        return 0;
       set.set(member, score);
       sortedSets.set(key, set);
       return present ? 0 : 1;
@@ -158,22 +186,25 @@ export function createMemoryInteractionRedis<Base extends object>(
       if (set.size === 0) sortedSets.delete(key);
       return 1;
     }),
-    zremrangebyscore: vi.fn(async (key: string, min: string | number, max: string | number) => {
-      await tick();
-      const set = liveSet(key);
-      if (set === undefined) return 0;
-      const above = min === '-inf' ? () => true : (score: number) => score >= Number(min);
-      const below = bound(max);
-      let removed = 0;
-      for (const [member, score] of [...set.entries()]) {
-        if (above(score) && below(score)) {
-          set.delete(member);
-          removed += 1;
+    zremrangebyscore: vi.fn(
+      async (key: string, min: string | number, max: string | number) => {
+        await tick();
+        const set = liveSet(key);
+        if (set === undefined) return 0;
+        const above =
+          min === '-inf' ? () => true : (score: number) => score >= Number(min);
+        const below = bound(max);
+        let removed = 0;
+        for (const [member, score] of [...set.entries()]) {
+          if (above(score) && below(score)) {
+            set.delete(member);
+            removed += 1;
+          }
         }
+        if (set.size === 0) sortedSets.delete(key);
+        return removed;
       }
-      if (set.size === 0) sortedSets.delete(key);
-      return removed;
-    }),
+    ),
     pexpireat: vi.fn(async (key: string, at: number) => {
       await tick();
       if (liveSet(key) === undefined) return 0;
@@ -188,14 +219,19 @@ export function createMemoryInteractionRedis<Base extends object>(
         ...args: (string | number)[]
       ) => {
         await tick();
-        const above = min === '-inf' ? () => true : (score: number) => score >= Number(min);
+        const above =
+          min === '-inf' ? () => true : (score: number) => score >= Number(min);
         const below = bound(max);
-        const upper = args.map((arg) => (typeof arg === 'string' ? arg.toUpperCase() : arg));
+        const upper = args.map((arg) =>
+          typeof arg === 'string' ? arg.toUpperCase() : arg
+        );
         const withScores = upper.includes('WITHSCORES');
         const at = upper.indexOf('LIMIT');
         const offset = at === -1 ? 0 : Number(upper[at + 1]);
         const count = at === -1 ? Infinity : Number(upper[at + 2]);
-        const sorted = [...(liveSet(key) ?? new Map<string, number>()).entries()]
+        const sorted = [
+          ...(liveSet(key) ?? new Map<string, number>()).entries(),
+        ]
           .filter(([, score]) => above(score) && below(score))
           .sort(([a, x], [b, y]) => x - y || a.localeCompare(b))
           .slice(offset, offset + count);
@@ -206,7 +242,10 @@ export function createMemoryInteractionRedis<Base extends object>(
     ),
   };
 
-  const combined = Object.assign(base, own) as unknown as MemoryInteractionRedis &
+  const combined = Object.assign(
+    base,
+    own
+  ) as unknown as MemoryInteractionRedis &
     Base &
     Record<string, (...args: unknown[]) => Promise<unknown>>;
   combined.multi = () => {

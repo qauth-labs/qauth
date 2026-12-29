@@ -81,12 +81,15 @@ describe('migration 0038 — refresh-token family start (seed-then-migrate)', ()
   async function seedOwner(): Promise<{ userId: string; clientId: string }> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     const {
       rows: [user],
-    } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      defined(realm).id,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [defined(realm).id]
+    );
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -107,7 +110,14 @@ describe('migration 0038 — refresh-token family start (seed-then-migrate)', ()
     await db().query(
       `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, family_id, expires_at, created_at)
        VALUES (repeat($1, 64), $2, $3, $4, $5, $6)`,
-      [hashChar, owner.userId, owner.clientId, familyId, createdAt + 1_000_000, createdAt]
+      [
+        hashChar,
+        owner.userId,
+        owner.clientId,
+        familyId,
+        createdAt + 1_000_000,
+        createdAt,
+      ]
     );
   }
 
@@ -144,7 +154,9 @@ describe('migration 0038 — refresh-token family start (seed-then-migrate)', ()
        FROM information_schema.columns
        WHERE table_name = 'refresh_tokens' AND column_name = 'family_created_at'`
     );
-    expect(rows).toEqual([{ data_type: 'bigint', is_nullable: 'NO', column_default: null }]);
+    expect(rows).toEqual([
+      { data_type: 'bigint', is_nullable: 'NO', column_default: null },
+    ]);
   });
 
   it('gives a token inserted without a start the start of the family it joins', async () => {
@@ -301,9 +313,13 @@ describe('migration 0038 — refresh-token family start (seed-then-migrate)', ()
     await migrate();
 
     await expect(
-      db().query(`INSERT INTO realms (name, sso_max_lifespan) VALUES ('zero', 0)`)
+      db().query(
+        `INSERT INTO realms (name, sso_max_lifespan) VALUES ('zero', 0)`
+      )
     ).rejects.toThrow(/realms_sso_max_lifespan_positive/);
-    await db().query(`INSERT INTO realms (name, sso_max_lifespan) VALUES ('hour', 3600)`);
+    await db().query(
+      `INSERT INTO realms (name, sso_max_lifespan) VALUES ('hour', 3600)`
+    );
     await expect(
       db().query(`UPDATE realms SET sso_max_lifespan = -1 WHERE name = 'hour'`)
     ).rejects.toThrow(/realms_sso_max_lifespan_positive/);
@@ -326,7 +342,9 @@ describe('migration 0038 — refresh-token family start (seed-then-migrate)', ()
       { name: 'idle-zero', sso_idle_timeout: null },
     ]);
     await expect(
-      db().query(`UPDATE realms SET sso_idle_timeout = 0 WHERE name = 'idle-half-hour'`)
+      db().query(
+        `UPDATE realms SET sso_idle_timeout = 0 WHERE name = 'idle-half-hour'`
+      )
     ).rejects.toThrow(/realms_sso_idle_timeout_positive/);
   });
 
@@ -339,7 +357,8 @@ describe('migration 0038 — refresh-token family start (seed-then-migrate)', ()
          WHERE datname = current_database() AND wait_event_type = 'Lock'`
       );
       if ((rows[0]?.waiting ?? 0) >= count) return;
-      if (Date.now() > deadline) throw new Error(`fewer than ${count} sessions wait on a lock`);
+      if (Date.now() > deadline)
+        throw new Error(`fewer than ${count} sessions wait on a lock`);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
@@ -362,8 +381,12 @@ describe('migration 0038 — refresh-token family start (seed-then-migrate)', ()
        VALUES ('code-1', $1, $2, 'https://app.example.com/cb', 'challenge', $3) RETURNING id`,
       [owner.clientId, owner.userId, Date.now() + 60_000]
     );
-    const rotation = new Client({ connectionString: container.connectionString });
-    const redemption = new Client({ connectionString: container.connectionString });
+    const rotation = new Client({
+      connectionString: container.connectionString,
+    });
+    const redemption = new Client({
+      connectionString: container.connectionString,
+    });
     await rotation.connect();
     await redemption.connect();
     try {
@@ -402,7 +425,8 @@ describe('migration 0038 — refresh-token family start (seed-then-migrate)', ()
         outcomes.map((outcome) =>
           outcome.status === 'fulfilled'
             ? 'committed'
-            : ((outcome.reason as { code?: string }).code ?? String(outcome.reason))
+            : ((outcome.reason as { code?: string }).code ??
+              String(outcome.reason))
         )
       ).toEqual(['committed', 'committed']);
     } finally {

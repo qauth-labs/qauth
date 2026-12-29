@@ -25,7 +25,10 @@ import {
   holdsAdminScope,
   listDirection,
 } from '../clients/fields';
-import { type AdminClient, shownFirstPartyPolicy } from '../clients/representation';
+import {
+  type AdminClient,
+  shownFirstPartyPolicy,
+} from '../clients/representation';
 
 /**
  * THE FIELDS OF A `clients` ENTRY, AS AN IMPORT COMPARES THEM (ADR-019
@@ -100,7 +103,8 @@ export interface ImportClientField {
 }
 
 /** Strings in UTF-16 code unit order, as RFC 8785 orders object members. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /** A list that is a set: each value once, sorted. */
 export const sortedSet = (values: readonly string[]): string[] =>
@@ -114,7 +118,9 @@ const listOrEmpty = (values: readonly string[] | null | undefined): string[] =>
  * A key set with each key's members in code unit order and the keys as
  * written: the order the realm file's canonical form keeps (#515).
  */
-function canonicalKeySet(jwks: { readonly keys: readonly Record<string, unknown>[] }): unknown {
+function canonicalKeySet(jwks: {
+  readonly keys: readonly Record<string, unknown>[];
+}): unknown {
   return {
     keys: jwks.keys.map((key) =>
       Object.fromEntries(
@@ -142,7 +148,9 @@ export function signInPolicyOfEntry(
     methods: policy.methods ?? null,
     mfa: policy.mfa ?? null,
     passkeyFirst: policy.passkey_first ?? null,
-    stepUp: { freshSignInSeconds: policy.step_up?.fresh_sign_in_seconds ?? null },
+    stepUp: {
+      freshSignInSeconds: policy.step_up?.fresh_sign_in_seconds ?? null,
+    },
   });
 }
 
@@ -154,7 +162,9 @@ export function entrySignInPolicyOf(
   if (stored === null) return null;
   const { methods, mfa, passkeyFirst, stepUp } = stored;
   return {
-    ...(methods === null ? {} : { methods: sortedSet(methods) as typeof methods }),
+    ...(methods === null
+      ? {}
+      : { methods: sortedSet(methods) as typeof methods }),
     ...(mfa === null ? {} : { mfa }),
     ...(passkeyFirst === null ? {} : { passkey_first: passkeyFirst }),
     ...(stepUp.freshSignInSeconds === null
@@ -181,12 +191,16 @@ export const storedServiceAccountRoles = (
     .sort((a, b) => byCodeUnit(roleKeyOf(a), roleKeyOf(b)));
 
 /** A stored client's `service_account_roles`. */
-export const serviceAccountRolesOf = (client: StoredClient): readonly StoredServiceAccountRole[] =>
+export const serviceAccountRolesOf = (
+  client: StoredClient
+): readonly StoredServiceAccountRole[] =>
   client.service_account_roles as readonly StoredServiceAccountRole[];
 
 /** The keys of a list of roles a client holds as itself. */
 const roleKeysOf = (roles: unknown): string[] =>
-  Array.isArray(roles) ? (roles as StoredServiceAccountRole[]).map(roleKeyOf) : [];
+  Array.isArray(roles)
+    ? (roles as StoredServiceAccountRole[]).map(roleKeyOf)
+    : [];
 
 /** No change moves. */
 const neutral = (): ChangeDirection => 'neutral';
@@ -215,7 +229,9 @@ const rankedDirection =
     const was = rank(before);
     const now = rank(after);
     if (now === was) {
-      return now === -1 && !isDeepStrictEqual(before, after) ? 'loosening' : 'neutral';
+      return now === -1 && !isDeepStrictEqual(before, after)
+        ? 'loosening'
+        : 'neutral';
     }
     return now > was ? 'tightening' : 'loosening';
   };
@@ -239,7 +255,8 @@ const AUTH_METHOD_RANK: Readonly<Record<string, number>> = Object.freeze({
 });
 
 const authMethodDirection = rankedDirection((value) => {
-  const known = typeof value === 'string' && Object.hasOwn(AUTH_METHOD_RANK, value);
+  const known =
+    typeof value === 'string' && Object.hasOwn(AUTH_METHOD_RANK, value);
   return (known ? AUTH_METHOD_RANK[value] : undefined) ?? -1;
 });
 
@@ -256,7 +273,10 @@ const environmentDirection = rankedDirection((value) =>
 );
 
 /** Setting or changing where logout tokens go loosens; removing it tightens. */
-const destinationDirection = (before: unknown, after: unknown): ChangeDirection => {
+const destinationDirection = (
+  before: unknown,
+  after: unknown
+): ChangeDirection => {
   if (isDeepStrictEqual(before, after)) return 'neutral';
   return after === null ? 'tightening' : 'loosening';
 };
@@ -282,7 +302,8 @@ export const environmentBoundUris = (value: unknown): string[] =>
     ? [
         ...new Set(
           value.filter(
-            (uri): uri is string => typeof uri === 'string' && isEnvironmentBoundUri(uri)
+            (uri): uri is string =>
+              typeof uri === 'string' && isEnvironmentBoundUri(uri)
           )
         ),
       ]
@@ -293,7 +314,10 @@ export const environmentBoundUris = (value: unknown): string[] =>
  * the other, in code unit order: what a change from `before` to `after` adds
  * or removes of them.
  */
-export function changedEnvironmentBoundUris(before: unknown, after: unknown): string[] {
+export function changedEnvironmentBoundUris(
+  before: unknown,
+  after: unknown
+): string[] {
   const was = new Set(environmentBoundUris(before));
   const now = new Set(environmentBoundUris(after));
   return [
@@ -347,7 +371,9 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
   audience: {
     // An empty list or none: the token endpoint names the client itself.
     stored: (entry) =>
-      entry.audience === undefined || entry.audience === null || entry.audience.length === 0
+      entry.audience === undefined ||
+      entry.audience === null ||
+      entry.audience.length === 0
         ? null
         : sortedSet(entry.audience),
     direction: entriesDirection,
@@ -387,7 +413,8 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
   },
   token_endpoint_auth_method: {
     admin: 'tokenEndpointAuthMethod',
-    stored: (entry) => entry.token_endpoint_auth_method ?? 'client_secret_basic',
+    stored: (entry) =>
+      entry.token_endpoint_auth_method ?? 'client_secret_basic',
     direction: authMethodDirection,
   },
   is_agent: {
@@ -406,7 +433,8 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
   },
   jwks: {
     admin: 'jwks',
-    stored: (entry) => (entry.jwks === undefined ? null : canonicalKeySet(entry.jwks)),
+    stored: (entry) =>
+      entry.jwks === undefined ? null : canonicalKeySet(entry.jwks),
     direction: unknownDirection,
   },
   jwks_uri: {
@@ -423,7 +451,8 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
     // DPoP is on by default for a `native_backend` client (ADR-017 question
     // 24, #716), and off for any other: the operator writes the other value.
     stored: (entry) =>
-      entry.dpop_bound_access_tokens ?? entry.first_party_profile === 'native_backend',
+      entry.dpop_bound_access_tokens ??
+      entry.first_party_profile === 'native_backend',
     direction: requirementDirection,
   },
   verified_domain: {
@@ -444,7 +473,9 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
   first_party_reason: {
     admin: 'firstPartyReason',
     stored: (entry) =>
-      entry.first_party_profile === undefined ? null : (entry.first_party_reason ?? null),
+      entry.first_party_profile === undefined
+        ? null
+        : (entry.first_party_reason ?? null),
     direction: unknownDirection,
   },
   hosted_flows: {
@@ -473,7 +504,8 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
   sign_in_policy: {
     admin: 'signInPolicy',
     // In the entry's own names, one that sets nothing as none.
-    stored: (entry) => entrySignInPolicyOf(signInPolicyOfEntry(entry.sign_in_policy)),
+    stored: (entry) =>
+      entrySignInPolicyOf(signInPolicyOfEntry(entry.sign_in_policy)),
     direction: (before, after): ChangeDirection =>
       clientSignInPolicyDirection(
         signInPolicyOfEntry(before as RealmFileClient['sign_in_policy'] | null),
@@ -506,9 +538,8 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
 } satisfies Record<ImportClientFieldName, ImportClientField>);
 
 /** The members, in table order. */
-export const IMPORT_CLIENT_FIELD_NAMES: readonly ImportClientFieldName[] = Object.freeze(
-  Object.keys(IMPORT_CLIENT_FIELDS) as ImportClientFieldName[]
-);
+export const IMPORT_CLIENT_FIELD_NAMES: readonly ImportClientFieldName[] =
+  Object.freeze(Object.keys(IMPORT_CLIENT_FIELDS) as ImportClientFieldName[]);
 
 /** An entry as it stores: every member of the table with its value. */
 export type StoredClient = Readonly<Record<ImportClientFieldName, unknown>> & {
@@ -519,7 +550,9 @@ export type StoredClient = Readonly<Record<ImportClientFieldName, unknown>> & {
 export function storedClientOf(entry: RealmFileClient): StoredClient {
   const stored: Record<string, unknown> = { client_id: entry.client_id };
   for (const name of IMPORT_CLIENT_FIELD_NAMES) {
-    stored[name] = (IMPORT_CLIENT_FIELDS[name] as ImportClientField).stored(entry);
+    stored[name] = (IMPORT_CLIENT_FIELDS[name] as ImportClientField).stored(
+      entry
+    );
   }
   return stored as StoredClient;
 }
@@ -543,7 +576,8 @@ export function adminViewOf(client: StoredClient): AdminClient {
     enabled: true,
     suspended: false,
     suspendedAt: null,
-    backchannelLogoutUriSource: client.backchannel_logout_uri === null ? null : 'admin',
+    backchannelLogoutUriSource:
+      client.backchannel_logout_uri === null ? null : 'admin',
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
     introspectionRateLimit: null,
@@ -554,9 +588,12 @@ export function adminViewOf(client: StoredClient): AdminClient {
   for (const name of IMPORT_CLIENT_FIELD_NAMES) {
     const admin = (IMPORT_CLIENT_FIELDS[name] as ImportClientField).admin;
     if (admin === undefined) continue;
-    if (name === 'first_party_policy') view[admin] = shownFirstPartyPolicy(client[name]);
+    if (name === 'first_party_policy')
+      view[admin] = shownFirstPartyPolicy(client[name]);
     else if (name === 'sign_in_policy') {
-      view[admin] = signInPolicyOfEntry(client[name] as RealmFileClient['sign_in_policy'] | null);
+      view[admin] = signInPolicyOfEntry(
+        client[name] as RealmFileClient['sign_in_policy'] | null
+      );
     } else view[admin] = client[name];
   }
   return view as AdminClient;
@@ -570,11 +607,13 @@ function unmappedClassification(
 ): Classification {
   const effects: SecurityEffect[] = ['token-content'];
   const namesAdminAudience = (client: StoredClient) =>
-    Array.isArray(client.audience) && client.audience.includes(ADMIN_API_AUDIENCE);
+    Array.isArray(client.audience) &&
+    client.audience.includes(ADMIN_API_AUDIENCE);
   if (
     holdsAdminScope({ scopes: before.scopes as string[] }) ||
     holdsAdminScope({ scopes: after.scopes as string[] }) ||
-    (name === 'audience' && (namesAdminAudience(before) || namesAdminAudience(after)))
+    (name === 'audience' &&
+      (namesAdminAudience(before) || namesAdminAudience(after)))
   ) {
     effects.push('administration');
     return {
@@ -603,7 +642,10 @@ export interface ClientFieldChange {
  * `native_backend` without it, though the stored value may stay `false`
  * (`declinesDpopDefault`).
  */
-export function clientFieldChanges(before: StoredClient, after: StoredClient): ClientFieldChange[] {
+export function clientFieldChanges(
+  before: StoredClient,
+  after: StoredClient
+): ClientFieldChange[] {
   const state = adminViewOf(before);
   const client = adminViewOf(after);
   const changes: ClientFieldChange[] = [];
@@ -612,7 +654,8 @@ export function clientFieldChanges(before: StoredClient, after: StoredClient): C
     if (field.createOnly === true) continue;
     const was = before[name];
     const now = after[name];
-    const declined = name === 'dpop_bound_access_tokens' && declinesDpopDefault(state, client);
+    const declined =
+      name === 'dpop_bound_access_tokens' && declinesDpopDefault(state, client);
     if (isDeepStrictEqual(was, now) && !declined) continue;
     changes.push({
       name,
@@ -634,10 +677,9 @@ export function clientFieldChanges(before: StoredClient, after: StoredClient): C
  * by one (#555): a URI that describes the environment is withheld alone, and
  * the others are promoted.
  */
-export const URI_LIST_MEMBERS: readonly ImportClientFieldName[] = Object.freeze([
-  'redirect_uris',
-  'post_logout_redirect_uris',
-]);
+export const URI_LIST_MEMBERS: readonly ImportClientFieldName[] = Object.freeze(
+  ['redirect_uris', 'post_logout_redirect_uris']
+);
 
 /**
  * Why a stored client describes the environment it runs in (ADR-019 Decision
@@ -650,8 +692,13 @@ export function environmentBoundReasons(client: StoredClient): string[] {
   if (client.environment !== 'production') {
     reasons.push(`its environment is ${String(client.environment)}`);
   }
-  if (client.backchannel_logout_uri !== null) reasons.push('it has a back-channel logout URI');
-  if (URI_LIST_MEMBERS.some((member) => environmentBoundUris(client[member]).length > 0)) {
+  if (client.backchannel_logout_uri !== null)
+    reasons.push('it has a back-channel logout URI');
+  if (
+    URI_LIST_MEMBERS.some(
+      (member) => environmentBoundUris(client[member]).length > 0
+    )
+  ) {
     reasons.push('it has a redirect URI that uses http or a loopback host');
   }
   return reasons;
@@ -663,7 +710,10 @@ export function isEnvironmentBoundClient(client: StoredClient): boolean {
 }
 
 /** The ways a client authenticates with a secret, which the realm keeps and a file never holds. */
-const SECRET_METHODS: ReadonlySet<unknown> = new Set(['client_secret_basic', 'client_secret_post']);
+const SECRET_METHODS: ReadonlySet<unknown> = new Set([
+  'client_secret_basic',
+  'client_secret_post',
+]);
 
 /** Whether a stored client authenticates with a client secret. */
 export const authenticatesWithSecret = (client: StoredClient): boolean =>

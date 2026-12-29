@@ -46,7 +46,16 @@ nodes:
   rolesPage:
     type: page
     component: Page
-    in: [listShown, creating, createRefused, reviewingCreate, savingRole, createNotMade, deleted]
+    in:
+      [
+        listShown,
+        creating,
+        createRefused,
+        reviewingCreate,
+        savingRole,
+        createNotMade,
+        deleted,
+      ]
     frame: never
     source: apps/admin-console/src/routes/_signed-in/roles.tsx:53
   rolesHeading:
@@ -54,13 +63,31 @@ nodes:
     component: Heading
     role: heading
     text: { key: Roles.pageHeading }
-    in: [listShown, creating, createRefused, reviewingCreate, savingRole, createNotMade, deleted]
+    in:
+      [
+        listShown,
+        creating,
+        createRefused,
+        reviewingCreate,
+        savingRole,
+        createNotMade,
+        deleted,
+      ]
     source: apps/admin-console/src/components/administration.tsx:476
   rolesBody:
     type: text
     component: Text
     text: { key: Roles.pageBody, params: { realm: realm } }
-    in: [listShown, creating, createRefused, reviewingCreate, savingRole, createNotMade, deleted]
+    in:
+      [
+        listShown,
+        creating,
+        createRefused,
+        reviewingCreate,
+        savingRole,
+        createNotMade,
+        deleted,
+      ]
     source: apps/admin-console/src/components/administration.tsx:479
   # The deletion before this page load: a success alert that takes the focus.
   deletedNotice:
@@ -140,7 +167,11 @@ nodes:
   createError:
     type: text
     component: Text
-    text: { oneOf: [Roles.nameInvalid, Roles.descriptionInvalid, Roles.clientInvalid] }
+    text:
+      {
+        oneOf:
+          [Roles.nameInvalid, Roles.descriptionInvalid, Roles.clientInvalid],
+      }
     in: [createRefused]
     source: apps/admin-console/src/components/roles-groups.tsx:272
   createReviewButton:
@@ -418,7 +449,16 @@ nodes:
     tone: neutral
     text: { key: Roles.unchanged }
     when: saidUnchanged
-    in: [roleShown, updateRefused, confirmingDelete, reviewing, steppingUp, notMade, roleMoved]
+    in:
+      [
+        roleShown,
+        updateRefused,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        roleMoved,
+      ]
     source: apps/admin-console/src/components/roles-groups.tsx:213
   updateReviewButton:
     type: action
@@ -581,7 +621,15 @@ nodes:
     component: List
     role: table
     name: { key: Roles.changesCaption }
-    in: [reviewingCreate, savingRole, createNotMade, reviewing, steppingUp, notMade]
+    in:
+      [
+        reviewingCreate,
+        savingRole,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
     source: libs/ui/src/interactive/diff-before-save.tsx:176
   saveButton:
     type: action
@@ -591,7 +639,15 @@ nodes:
     name: { key: Roles.save }
     text: { key: Roles.save }
     emits: SAVE
-    in: [reviewingCreate, savingRole, createNotMade, reviewing, steppingUp, notMade]
+    in:
+      [
+        reviewingCreate,
+        savingRole,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
     disabledIn: [savingRole, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:266
   backButton:
@@ -602,7 +658,15 @@ nodes:
     name: { key: Roles.backToEditing }
     text: { key: Roles.backToEditing }
     emits: CANCEL
-    in: [reviewingCreate, savingRole, createNotMade, reviewing, steppingUp, notMade]
+    in:
+      [
+        reviewingCreate,
+        savingRole,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
     disabledIn: [savingRole, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:263
   # Why the new role was not created: the admin API refused it, or the session ended.
@@ -620,7 +684,16 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [Roles.closed, Roles.refusedChange, Roles.signInAgain, Roles.signedOut] }
+    text:
+      {
+        oneOf:
+          [
+            Roles.closed,
+            Roles.refusedChange,
+            Roles.signInAgain,
+            Roles.signedOut,
+          ],
+      }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161
 

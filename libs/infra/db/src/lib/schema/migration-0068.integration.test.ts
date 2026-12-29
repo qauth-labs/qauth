@@ -29,7 +29,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 const MIGRATION_IDX = 68;
 
 /** A passkey's `credential_data` as a release before 0068 stored it, with no `user_verified`. */
-const PASSKEY_DATA = { public_key: 'pk', rp_id: 'auth.example.com', user_handle: 'h' };
+const PASSKEY_DATA = {
+  public_key: 'pk',
+  rp_id: 'auth.example.com',
+  user_handle: 'h',
+};
 
 describe('migration 0068 — primary credential (seed-then-migrate)', () => {
   let container: StartedPostgres | undefined;
@@ -97,7 +101,10 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
     providerType: string,
     externalSub: string,
     createdAt: number,
-    options: { readonly id?: string; readonly data?: Record<string, unknown> } = {}
+    options: {
+      readonly id?: string;
+      readonly data?: Record<string, unknown>;
+    } = {}
   ): Promise<string> {
     const { rows } = await db().query<{ id: string }>(
       `INSERT INTO user_credentials
@@ -172,7 +179,8 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
       `SELECT user_id, id FROM user_credentials WHERE is_primary ORDER BY user_id, id`
     );
     const byUser = new Map<string, string[]>();
-    for (const row of rows) byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row.id]);
+    for (const row of rows)
+      byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row.id]);
     return byUser;
   }
 
@@ -184,25 +192,60 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
     // against the database's rounded one).
     const password = await oldUser(realmId);
     await credential(realmId, password, 'totp', password, 900);
-    const passwordFirst = await credential(realmId, password, 'password', 'a@example.com', 1_000);
-    await credential(realmId, password, 'webauthn', 'cred-a', 2_000, { data: PASSKEY_DATA });
-    // A passkey-only account with a second passkey.
-    const passkey = await oldUser(realmId);
-    const passkeyFirst = await credential(realmId, passkey, 'webauthn', 'cred-b', 1_000, {
+    const passwordFirst = await credential(
+      realmId,
+      password,
+      'password',
+      'a@example.com',
+      1_000
+    );
+    await credential(realmId, password, 'webauthn', 'cred-a', 2_000, {
       data: PASSKEY_DATA,
     });
-    await credential(realmId, passkey, 'webauthn', 'cred-c', 3_000, { data: PASSKEY_DATA });
+    // A passkey-only account with a second passkey.
+    const passkey = await oldUser(realmId);
+    const passkeyFirst = await credential(
+      realmId,
+      passkey,
+      'webauthn',
+      'cred-b',
+      1_000,
+      {
+        data: PASSKEY_DATA,
+      }
+    );
+    await credential(realmId, passkey, 'webauthn', 'cred-c', 3_000, {
+      data: PASSKEY_DATA,
+    });
     // An upstream account that later set a password.
     const upstream = await oldUser(realmId);
-    const upstreamFirst = await credential(realmId, upstream, 'oidc_corp', 'sub-1', 1_000, {
-      data: { kind: 'upstream', iss: 'https://idp.example.com', verified: true },
-    });
+    const upstreamFirst = await credential(
+      realmId,
+      upstream,
+      'oidc_corp',
+      'sub-1',
+      1_000,
+      {
+        data: {
+          kind: 'upstream',
+          iss: 'https://idp.example.com',
+          verified: true,
+        },
+      }
+    );
     await credential(realmId, upstream, 'password', 'u@example.com', 5_000);
     // Two credentials written with the account: the lower id is the older.
     const tied = await oldUser(realmId);
-    const tiedFirst = await credential(realmId, tied, 'password', 't@example.com', 1_000, {
-      id: '00000000-0000-7000-8000-000000000001',
-    });
+    const tiedFirst = await credential(
+      realmId,
+      tied,
+      'password',
+      't@example.com',
+      1_000,
+      {
+        id: '00000000-0000-7000-8000-000000000001',
+      }
+    );
     await credential(realmId, tied, 'wallet', 'did:example:t', 1_000, {
       id: '00000000-0000-7000-8000-000000000002',
     });
@@ -254,14 +297,18 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
     );
     expect(rows.length).toBeGreaterThanOrEqual(9);
     for (const row of rows) {
-      expect(row.primary_ids).toEqual(row.creating === null ? [] : [row.creating]);
+      expect(row.primary_ids).toEqual(
+        row.creating === null ? [] : [row.creating]
+      );
     }
   });
 
   it("leaves every credential's data as it was", async () => {
     const realmId = await realm();
     const owner = await user(realmId);
-    await credential(realmId, owner, 'webauthn', 'cred-a', 1_000, { data: PASSKEY_DATA });
+    await credential(realmId, owner, 'webauthn', 'cred-a', 1_000, {
+      data: PASSKEY_DATA,
+    });
     const password = await user(realmId);
     await credential(realmId, password, 'password', 'p@example.com', 1_000, {
       data: { password_hash: 'h', email_verified: false },
@@ -271,11 +318,17 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
 
     // A passkey with no user_verified was registered by a release whose
     // registration required the flag: the rule reads it as checked.
-    const { rows } = await db().query<{ provider_type: string; data: Record<string, unknown> }>(
+    const { rows } = await db().query<{
+      provider_type: string;
+      data: Record<string, unknown>;
+    }>(
       `SELECT provider_type, credential_data AS data FROM user_credentials ORDER BY provider_type`
     );
     expect(rows).toEqual([
-      { provider_type: 'password', data: { password_hash: 'h', email_verified: false } },
+      {
+        provider_type: 'password',
+        data: { password_hash: 'h', email_verified: false },
+      },
       { provider_type: 'webauthn', data: PASSKEY_DATA },
     ]);
   });
@@ -290,7 +343,13 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
         'password',
         'n@example.com'
       );
-      const later = await credential(realmId, owner, 'webauthn', 'cred-n', 2_000);
+      const later = await credential(
+        realmId,
+        owner,
+        'webauthn',
+        'cred-n',
+        2_000
+      );
       expect((await primaries()).get(owner)).toEqual([first]);
       expect(later).not.toBe(first);
     });
@@ -309,7 +368,10 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
            VALUES ($1, $2, 'webauthn', 'cred-claim', true)`,
           [other, realmId]
         )
-      ).rejects.toMatchObject({ code: '23514', constraint: 'user_credentials_primary_first' });
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'user_credentials_primary_first',
+      });
     });
 
     it('marks no authenticator app, and refuses one that claims the mark', async () => {
@@ -325,20 +387,30 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
            VALUES ($1::uuid, $2, 'totp', $1::text, true)`,
           [other, realmId]
         )
-      ).rejects.toMatchObject({ code: '23514', constraint: 'user_credentials_primary_first' });
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'user_credentials_primary_first',
+      });
     });
 
     it('refuses a later credential that claims the mark', async () => {
       await migrate();
       const realmId = await realm();
-      const { userId: owner } = await account(realmId, 'password', 'l@example.com');
+      const { userId: owner } = await account(
+        realmId,
+        'password',
+        'l@example.com'
+      );
       await expect(
         db().query(
           `INSERT INTO user_credentials (user_id, realm_id, provider_type, external_sub, is_primary)
            VALUES ($1, $2, 'webauthn', 'cred-l', true)`,
           [owner, realmId]
         )
-      ).rejects.toMatchObject({ code: '23514', constraint: 'user_credentials_primary_first' });
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'user_credentials_primary_first',
+      });
     });
 
     it('never moves the mark', async () => {
@@ -349,18 +421,42 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
         'password',
         'm@example.com'
       );
-      const later = await credential(realmId, owner, 'webauthn', 'cred-m', 2_000);
+      const later = await credential(
+        realmId,
+        owner,
+        'webauthn',
+        'cred-m',
+        2_000
+      );
       const stranger = await user(realmId);
 
       await expect(
-        db().query(`UPDATE user_credentials SET is_primary = false WHERE id = $1`, [first])
-      ).rejects.toMatchObject({ code: '23514', constraint: 'user_credentials_primary_permanent' });
+        db().query(
+          `UPDATE user_credentials SET is_primary = false WHERE id = $1`,
+          [first]
+        )
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'user_credentials_primary_permanent',
+      });
       await expect(
-        db().query(`UPDATE user_credentials SET is_primary = true WHERE id = $1`, [later])
-      ).rejects.toMatchObject({ code: '23514', constraint: 'user_credentials_primary_permanent' });
+        db().query(
+          `UPDATE user_credentials SET is_primary = true WHERE id = $1`,
+          [later]
+        )
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'user_credentials_primary_permanent',
+      });
       await expect(
-        db().query(`UPDATE user_credentials SET user_id = $2 WHERE id = $1`, [first, stranger])
-      ).rejects.toMatchObject({ code: '23514', constraint: 'user_credentials_primary_permanent' });
+        db().query(`UPDATE user_credentials SET user_id = $2 WHERE id = $1`, [
+          first,
+          stranger,
+        ])
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'user_credentials_primary_permanent',
+      });
 
       // Any other change of the primary credential goes through.
       await db().query(
@@ -374,15 +470,27 @@ describe('migration 0068 — primary credential (seed-then-migrate)', () => {
     it('leaves an account with no primary credential once it is deleted', async () => {
       await migrate();
       const realmId = await realm();
-      const { userId: owner, credentialId: first } = await account(realmId, 'webauthn', 'cred-d1');
-      const second = await credential(realmId, owner, 'webauthn', 'cred-d2', 2_000);
+      const { userId: owner, credentialId: first } = await account(
+        realmId,
+        'webauthn',
+        'cred-d1'
+      );
+      const second = await credential(
+        realmId,
+        owner,
+        'webauthn',
+        'cred-d2',
+        2_000
+      );
       expect((await primaries()).get(owner)).toEqual([first]);
       await db().query(`DELETE FROM user_credentials WHERE id = $1`, [first]);
       await credential(realmId, owner, 'webauthn', 'cred-d3', 3_000);
       expect((await primaries()).has(owner)).toBe(false);
 
       // Nor once every credential is gone: the next one is written later.
-      await db().query(`DELETE FROM user_credentials WHERE user_id = $1`, [owner]);
+      await db().query(`DELETE FROM user_credentials WHERE user_id = $1`, [
+        owner,
+      ]);
       await credential(realmId, owner, 'webauthn', 'cred-d4', 4_000);
       expect((await primaries()).has(owner)).toBe(false);
       expect(second).not.toBe(first);

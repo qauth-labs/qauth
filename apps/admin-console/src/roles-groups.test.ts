@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { csrfValue } from './server/csrf';
 import { userTabOf } from './server/users';
-import { EMPTY_REALM_ID, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import {
+  EMPTY_REALM_ID,
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
 import {
   ANALYST_ROLE_ID,
   BILLING_ROLE_ID,
@@ -12,7 +16,11 @@ import {
   SUPPORT_GROUP_ID,
   SUPPORT_ROLE_ID,
 } from './testing/fake-roles-groups';
-import { ALAN_USER_ID, GRACE_USER_ID, MARY_USER_ID } from './testing/fake-users';
+import {
+  ALAN_USER_ID,
+  GRACE_USER_ID,
+  MARY_USER_ID,
+} from './testing/fake-users';
 import { CONSOLE_ORIGIN } from './testing/render';
 import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
 
@@ -26,7 +34,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * refused before an approval is filed when the admin API would refuse it.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -34,7 +44,10 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 /** `text` as a regular expression matches it. */
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -49,7 +62,10 @@ const versionOf = (html: string, kind: 'role' | 'group', id: string) => {
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
@@ -59,15 +75,22 @@ async function signedIn() {
     return (await response.json()) as Record<string, unknown>;
   };
   /** Start `operation`, approve its approval as the approval page would, and run it. */
-  const runApproved = async (operation: string, request: Record<string, unknown>) => {
+  const runApproved = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const started = await post({ action: 'start', operation, request });
     expect(started['kind'], JSON.stringify(started)).toBe('approval');
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return post({ action: 'continue', approvalId });
   };
   /** Start `operation`, expecting it refused at once, with no approval filed. */
-  const refusedAtOnce = async (operation: string, request: Record<string, unknown>) => {
+  const refusedAtOnce = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const asked = setup.realm.approvals().length;
     const answer = await post({ action: 'start', operation, request });
     expect(setup.realm.approvals(), operation).toHaveLength(asked);
@@ -87,7 +110,9 @@ describe('the roles page', () => {
     for (const id of [SUPPORT_ROLE_ID, BILLING_ROLE_ID, EDITOR_ROLE_ID]) {
       expect(html, id).toContain(`href="/roles/${id}"`);
     }
-    expect(html).toContain(en.t('admin.realm-roles.kind.client', { client: 'docs-app' }));
+    expect(html).toContain(
+      en.t('admin.realm-roles.kind.client', { client: 'docs-app' })
+    );
     // Another realm's role is not this realm's.
     expect(html).not.toContain(ANALYST_ROLE_ID);
   });
@@ -99,8 +124,12 @@ describe('the roles page', () => {
     expect(html).not.toContain(`href="/roles/${SUPPORT_ROLE_ID}"`);
     expect(html).toContain(en.t('admin.realm-roles.filter.clear'));
     const acme = await page(`/roles?realm=${TENANT_REALM_ID}`);
-    expect(acme).toContain(`href="/roles/${ANALYST_ROLE_ID}?realm=${TENANT_REALM_ID}"`);
-    expect(acme).toContain(`<input type="hidden" name="realm" value="${TENANT_REALM_ID}"/>`);
+    expect(acme).toContain(
+      `href="/roles/${ANALYST_ROLE_ID}?realm=${TENANT_REALM_ID}"`
+    );
+    expect(acme).toContain(
+      `<input type="hidden" name="realm" value="${TENANT_REALM_ID}"/>`
+    );
   });
 
   it('creates a role at once, a write, and refuses a name taken and a client the realm lacks', async () => {
@@ -112,20 +141,34 @@ describe('the roles page', () => {
         request: { path: { realmId: OPERATOR_REALM_ID }, body },
       });
     const asked = realm.approvals().length;
-    const created = await create({ name: 'auditor', description: 'Reads the audit log' });
-    expect(created).toMatchObject({ kind: 'done', status: 201, data: { name: 'auditor' } });
+    const created = await create({
+      name: 'auditor',
+      description: 'Reads the audit log',
+    });
+    expect(created).toMatchObject({
+      kind: 'done',
+      status: 201,
+      data: { name: 'auditor' },
+    });
     expect(realm.approvals()).toHaveLength(asked);
     const id = (created['data'] as { id: string }).id;
     expect(await page('/roles')).toContain(`href="/roles/${id}"`);
     expect(await page(`/roles/${id}?done=created`)).toContain(
       en.t('admin.realm-roles.done.created')
     );
-    expect(await create({ name: 'auditor' })).toMatchObject({ kind: 'refused', status: 409 });
-    expect(await create({ name: 'auditor', client_id: 'docs-app' })).toMatchObject({
+    expect(await create({ name: 'auditor' })).toMatchObject({
+      kind: 'refused',
+      status: 409,
+    });
+    expect(
+      await create({ name: 'auditor', client_id: 'docs-app' })
+    ).toMatchObject({
       kind: 'done',
       status: 201,
     });
-    expect(await create({ name: 'reader', client_id: 'nowhere' })).toMatchObject({
+    expect(
+      await create({ name: 'reader', client_id: 'nowhere' })
+    ).toMatchObject({
       kind: 'refused',
       status: 422,
     });
@@ -144,18 +187,29 @@ describe('a role’s page', () => {
     // A client role keeps its client, and the accounts list filters by realm roles alone.
     const client = await page(`/roles/${EDITOR_ROLE_ID}`);
     expect(client).toContain(
-      escaped(en.t('admin.realm-roles.client-role-label', { role: 'editor', client: 'docs-app' }))
+      escaped(
+        en.t('admin.realm-roles.client-role-label', {
+          role: 'editor',
+          client: 'docs-app',
+        })
+      )
     );
     expect(client).not.toContain(`href="/users?role=${EDITOR_ROLE_ID}"`);
     expect(await page(`/roles/${ANALYST_ROLE_ID}`)).toContain(
       en.t('admin.realm-roles.not-found.heading')
     );
-    expect(await page('/roles/not-a-role')).toContain(en.t('admin.realm-roles.not-found.heading'));
+    expect(await page('/roles/not-a-role')).toContain(
+      en.t('admin.realm-roles.not-found.heading')
+    );
   });
 
   it('renames a role only once approved, with its version, and refuses a stale or taken one at once', async () => {
     const { page, runApproved, refusedAtOnce } = await signedIn();
-    const etag = versionOf(await page(`/roles/${BILLING_ROLE_ID}`), 'role', BILLING_ROLE_ID);
+    const etag = versionOf(
+      await page(`/roles/${BILLING_ROLE_ID}`),
+      'role',
+      BILLING_ROLE_ID
+    );
     const request = {
       path: { realmId: OPERATOR_REALM_ID, roleId: BILLING_ROLE_ID },
       headers: { 'if-match': etag },
@@ -167,7 +221,9 @@ describe('a role’s page', () => {
         body: { name: 'support' },
       })
     ).toMatchObject({ kind: 'refused', status: 409 });
-    expect(await refusedAtOnce('roles.update', { ...request, headers: {} })).toMatchObject({
+    expect(
+      await refusedAtOnce('roles.update', { ...request, headers: {} })
+    ).toMatchObject({
       kind: 'refused',
       status: 428,
     });
@@ -186,17 +242,28 @@ describe('a role’s page', () => {
 
   it('deletes a role once approved: no account holds it and no group carries it', async () => {
     const { page, post, runApproved } = await signedIn();
-    const etag = versionOf(await page(`/roles/${SUPPORT_ROLE_ID}`), 'role', SUPPORT_ROLE_ID);
+    const etag = versionOf(
+      await page(`/roles/${SUPPORT_ROLE_ID}`),
+      'role',
+      SUPPORT_ROLE_ID
+    );
     const request = {
       path: { realmId: OPERATOR_REALM_ID, roleId: SUPPORT_ROLE_ID },
       headers: { 'if-match': etag },
     };
-    expect(await post({ action: 'start', operation: 'roles.delete', request })).toMatchObject({
+    expect(
+      await post({ action: 'start', operation: 'roles.delete', request })
+    ).toMatchObject({
       kind: 'approval',
       approval: { title: 'Delete a role' },
     });
-    expect(await runApproved('roles.delete', request)).toMatchObject({ kind: 'done', status: 204 });
-    expect(await page('/roles?done=deleted')).toContain(en.t('admin.realm-roles.done.deleted'));
+    expect(await runApproved('roles.delete', request)).toMatchObject({
+      kind: 'done',
+      status: 204,
+    });
+    expect(await page('/roles?done=deleted')).toContain(
+      en.t('admin.realm-roles.done.deleted')
+    );
     expect(await page(`/roles/${SUPPORT_ROLE_ID}`)).toContain(
       en.t('admin.realm-roles.not-found.heading')
     );
@@ -228,12 +295,18 @@ describe('the groups page', () => {
       path: { realmId: TENANT_REALM_ID },
       body: { name: 'Analysts', attributes: { team: 'data' }, default: true },
     };
-    expect(await post({ action: 'start', operation: 'groups.create', request })).toMatchObject({
+    expect(
+      await post({ action: 'start', operation: 'groups.create', request })
+    ).toMatchObject({
       kind: 'approval',
       approval: { title: 'Create a group' },
     });
     const created = await runApproved('groups.create', request);
-    expect(created).toMatchObject({ kind: 'done', status: 201, data: { name: 'Analysts' } });
+    expect(created).toMatchObject({
+      kind: 'done',
+      status: 201,
+      data: { name: 'Analysts' },
+    });
     const id = (created['data'] as { id: string }).id;
     expect(await page(`/groups?realm=${TENANT_REALM_ID}`)).toContain(
       `href="/groups/${id}?realm=${TENANT_REALM_ID}"`
@@ -285,9 +358,9 @@ describe('a group’s page', () => {
     expect(html).toContain('team');
     expect(html).toContain(en.t('admin.groups.picker.heading'));
     expect(html).not.toContain('data-found=');
-    expect(await page(`/groups/${SUPPORT_GROUP_ID}?realm=${TENANT_REALM_ID}`)).toContain(
-      en.t('admin.groups.not-found.heading')
-    );
+    expect(
+      await page(`/groups/${SUPPORT_GROUP_ID}?realm=${TENANT_REALM_ID}`)
+    ).toContain(en.t('admin.groups.not-found.heading'));
   });
 
   it('finds accounts to add with the member picker, and marks a member as one', async () => {
@@ -313,21 +386,34 @@ describe('a group’s page', () => {
 
   it('says a member search failed rather than that no account matches', async () => {
     const { page, realm } = await signedIn();
-    realm.failAdminApi('the member search', { route: 'GET users', status: 500 });
+    realm.failAdminApi('the member search', {
+      route: 'GET users',
+      status: 500,
+    });
     const html = await page(`/groups/${SUPPORT_GROUP_ID}?q=grace`);
     expect(html).toContain(en.t('admin.groups.picker.failed'));
-    expect(html).not.toContain(escaped(en.t('admin.groups.picker.none', { phrase: 'grace' })));
+    expect(html).not.toContain(
+      escaped(en.t('admin.groups.picker.none', { phrase: 'grace' }))
+    );
     expect(html).toContain(`data-member="${GRACE_USER_ID}"`);
   });
 
   it('carries a role and adds a member only once approved, and each member then holds it', async () => {
     const { page, post, runApproved } = await signedIn();
     const role = {
-      path: { realmId: OPERATOR_REALM_ID, groupId: SUPPORT_GROUP_ID, roleId: EDITOR_ROLE_ID },
+      path: {
+        realmId: OPERATOR_REALM_ID,
+        groupId: SUPPORT_GROUP_ID,
+        roleId: EDITOR_ROLE_ID,
+      },
       headers: { 'if-match': '*' },
     };
     expect(
-      await post({ action: 'start', operation: 'groups.roles.assign', request: role })
+      await post({
+        action: 'start',
+        operation: 'groups.roles.assign',
+        request: role,
+      })
     ).toMatchObject({
       kind: 'approval',
       approval: { title: 'Make a group carry a role' },
@@ -337,7 +423,11 @@ describe('a group’s page', () => {
       data: { carried: true, changed: true },
     });
     const member = {
-      path: { realmId: OPERATOR_REALM_ID, groupId: SUPPORT_GROUP_ID, userId: ALAN_USER_ID },
+      path: {
+        realmId: OPERATOR_REALM_ID,
+        groupId: SUPPORT_GROUP_ID,
+        userId: ALAN_USER_ID,
+      },
       headers: { 'if-match': '*' },
     };
     expect(await runApproved('groups.members.add', member)).toMatchObject({
@@ -349,7 +439,9 @@ describe('a group’s page', () => {
     expect(group).toContain(`data-member="${ALAN_USER_ID}"`);
     const tab = await page(`/users/${ALAN_USER_ID}?tab=roles`);
     expect(tab).toContain(`data-held="${EDITOR_ROLE_ID}"`);
-    expect(tab).toContain(escaped(en.t('admin.users.roles.through', { group: 'Support team' })));
+    expect(tab).toContain(
+      escaped(en.t('admin.users.roles.through', { group: 'Support team' }))
+    );
     // Taken out once approved, it holds none of them.
     expect(await runApproved('groups.members.remove', member)).toMatchObject({
       kind: 'done',
@@ -364,7 +456,9 @@ describe('a group’s page', () => {
     const { refusedAtOnce } = await signedIn();
     const path = { realmId: OPERATOR_REALM_ID, groupId: SUPPORT_GROUP_ID };
     expect(
-      await refusedAtOnce('groups.roles.assign', { path: { ...path, roleId: EDITOR_ROLE_ID } })
+      await refusedAtOnce('groups.roles.assign', {
+        path: { ...path, roleId: EDITOR_ROLE_ID },
+      })
     ).toMatchObject({ kind: 'refused', status: 428 });
     expect(
       await refusedAtOnce('groups.roles.assign', {
@@ -382,7 +476,11 @@ describe('a group’s page', () => {
 
   it('changes its settings and deletes it once approved, with its version', async () => {
     const { page, runApproved, refusedAtOnce } = await signedIn();
-    const etag = versionOf(await page(`/groups/${EVERYONE_GROUP_ID}`), 'group', EVERYONE_GROUP_ID);
+    const etag = versionOf(
+      await page(`/groups/${EVERYONE_GROUP_ID}`),
+      'group',
+      EVERYONE_GROUP_ID
+    );
     const path = { realmId: OPERATOR_REALM_ID, groupId: EVERYONE_GROUP_ID };
     expect(
       await refusedAtOnce('groups.update', {
@@ -397,13 +495,26 @@ describe('a group’s page', () => {
         headers: { 'if-match': etag },
         body: { default: false, attributes: { site: 'all' } },
       })
-    ).toMatchObject({ kind: 'done', data: { default: false, attributes: { site: 'all' } } });
+    ).toMatchObject({
+      kind: 'done',
+      data: { default: false, attributes: { site: 'all' } },
+    });
     expect(
-      await refusedAtOnce('groups.delete', { path, headers: { 'if-match': etag } })
+      await refusedAtOnce('groups.delete', {
+        path,
+        headers: { 'if-match': etag },
+      })
     ).toMatchObject({ kind: 'refused', status: 412 });
-    const moved = versionOf(await page(`/groups/${EVERYONE_GROUP_ID}`), 'group', EVERYONE_GROUP_ID);
+    const moved = versionOf(
+      await page(`/groups/${EVERYONE_GROUP_ID}`),
+      'group',
+      EVERYONE_GROUP_ID
+    );
     expect(
-      await runApproved('groups.delete', { path, headers: { 'if-match': moved } })
+      await runApproved('groups.delete', {
+        path,
+        headers: { 'if-match': moved },
+      })
     ).toMatchObject({
       kind: 'done',
       status: 204,
@@ -416,18 +527,28 @@ describe('a group’s page', () => {
 
 describe('the Roles and Groups tabs of an account’s page', () => {
   it('are the tabs ?tab=roles and ?tab=groups name', () => {
-    expect(userTabOf(new URL('https://console.example/users/x?tab=roles'))).toBe('roles');
-    expect(userTabOf(new URL('https://console.example/users/x?tab=groups'))).toBe('groups');
+    expect(
+      userTabOf(new URL('https://console.example/users/x?tab=roles'))
+    ).toBe('roles');
+    expect(
+      userTabOf(new URL('https://console.example/users/x?tab=groups'))
+    ).toBe('groups');
   });
 
   it('shows every role the account holds and how, with a removal for direct roles alone', async () => {
     const { page } = await signedIn();
     const html = await page(`/users/${GRACE_USER_ID}?tab=roles`);
-    expect(html).toContain(`href="/users/${GRACE_USER_ID}?tab=roles" aria-current="page"`);
-    expect(html).toContain(`data-held="${SUPPORT_ROLE_ID}" data-direct="true"`);
-    expect(html).toContain(`data-held="${BILLING_ROLE_ID}" data-direct="false"`);
     expect(html).toContain(
-      escaped(en.t('admin.users.roles.direct-and-through', { group: 'Support team' }))
+      `href="/users/${GRACE_USER_ID}?tab=roles" aria-current="page"`
+    );
+    expect(html).toContain(`data-held="${SUPPORT_ROLE_ID}" data-direct="true"`);
+    expect(html).toContain(
+      `data-held="${BILLING_ROLE_ID}" data-direct="false"`
+    );
+    expect(html).toContain(
+      escaped(
+        en.t('admin.users.roles.direct-and-through', { group: 'Support team' })
+      )
     );
     expect(html).toContain(
       `aria-label="${en.t('admin.users.roles.remove-label', { role: 'support' })}"`
@@ -443,25 +564,35 @@ describe('the Roles and Groups tabs of an account’s page', () => {
   it('assigns and removes a direct role only once approved, and says it was done', async () => {
     const { page, post, runApproved } = await signedIn();
     const request = {
-      path: { realmId: OPERATOR_REALM_ID, userId: ALAN_USER_ID, roleId: BILLING_ROLE_ID },
+      path: {
+        realmId: OPERATOR_REALM_ID,
+        userId: ALAN_USER_ID,
+        roleId: BILLING_ROLE_ID,
+      },
       headers: { 'if-match': '*' },
     };
-    expect(await post({ action: 'start', operation: 'users.roles.assign', request })).toMatchObject(
-      {
-        kind: 'approval',
-        approval: { title: 'Assign a role to an account' },
-      }
+    expect(
+      await post({ action: 'start', operation: 'users.roles.assign', request })
+    ).toMatchObject({
+      kind: 'approval',
+      approval: { title: 'Assign a role to an account' },
+    });
+    expect(await page(`/users/${ALAN_USER_ID}?tab=roles`)).not.toContain(
+      'data-held='
     );
-    expect(await page(`/users/${ALAN_USER_ID}?tab=roles`)).not.toContain('data-held=');
     expect(await runApproved('users.roles.assign', request)).toMatchObject({
       kind: 'done',
       data: { held: true, changed: true },
     });
-    const html = await page(`/users/${ALAN_USER_ID}?tab=roles&done=role-assigned`);
+    const html = await page(
+      `/users/${ALAN_USER_ID}?tab=roles&done=role-assigned`
+    );
     expect(html).toContain(en.t('admin.users.done.role-assigned'));
     expect(html).toContain(`data-held="${BILLING_ROLE_ID}" data-direct="true"`);
     // The role filter of the accounts list reads direct roles.
-    expect(await page(`/users?role=${BILLING_ROLE_ID}`)).toContain(`href="/users/${ALAN_USER_ID}"`);
+    expect(await page(`/users?role=${BILLING_ROLE_ID}`)).toContain(
+      `href="/users/${ALAN_USER_ID}"`
+    );
     expect(await runApproved('users.roles.remove', request)).toMatchObject({
       kind: 'done',
       data: { held: false, changed: true },
@@ -479,11 +610,17 @@ describe('the Roles and Groups tabs of an account’s page', () => {
     expect(html).not.toContain(`<option value="${SUPPORT_GROUP_ID}"`);
     expect(
       await runApproved('groups.members.add', {
-        path: { realmId: OPERATOR_REALM_ID, groupId: EVERYONE_GROUP_ID, userId: GRACE_USER_ID },
+        path: {
+          realmId: OPERATOR_REALM_ID,
+          groupId: EVERYONE_GROUP_ID,
+          userId: GRACE_USER_ID,
+        },
         headers: { 'if-match': '*' },
       })
     ).toMatchObject({ kind: 'done', data: { member: true } });
-    const joined = await page(`/users/${GRACE_USER_ID}?tab=groups&done=group-joined`);
+    const joined = await page(
+      `/users/${GRACE_USER_ID}?tab=groups&done=group-joined`
+    );
     expect(joined).toContain(en.t('admin.users.done.group-joined'));
     expect(joined).toContain(`data-member-of="${EVERYONE_GROUP_ID}"`);
     expect(joined).toContain(en.t('admin.users.groups.all-joined'));
@@ -496,7 +633,11 @@ describe('the Roles and Groups tabs of an account’s page', () => {
       operation: 'users.create',
       request: {
         path: { realmId: OPERATOR_REALM_ID },
-        body: { email: 'joan@example.com', firstName: 'Joan', lastName: 'Clarke' },
+        body: {
+          email: 'joan@example.com',
+          firstName: 'Joan',
+          lastName: 'Clarke',
+        },
       },
     });
     expect(created).toMatchObject({ kind: 'done', status: 201 });

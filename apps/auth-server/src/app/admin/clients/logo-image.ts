@@ -44,4 +44,8 @@ export const reencodedClientLogoAside = async (
   realmId: string,
   base64: string
 ): Promise<ReencodedPng> =>
-  reencodePngAside(realmId, decodePngUpload(base64, CLIENT_LOGO_RULES), CLIENT_LOGO_RULES);
+  reencodePngAside(
+    realmId,
+    decodePngUpload(base64, CLIENT_LOGO_RULES),
+    CLIENT_LOGO_RULES
+  );

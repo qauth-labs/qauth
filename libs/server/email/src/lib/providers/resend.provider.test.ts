@@ -79,7 +79,12 @@ describe('ResendEmailProvider', () => {
         subject: 'Test Subject',
         html: '<img src="cid:logo@qauth.mail">',
         inlineImages: [
-          { contentId: 'logo@qauth.mail', filename: 'logo.png', contentType: 'image/png', content },
+          {
+            contentId: 'logo@qauth.mail',
+            filename: 'logo.png',
+            contentType: 'image/png',
+            content,
+          },
         ],
       });
 
@@ -201,7 +206,9 @@ describe('ResendEmailProvider', () => {
       const result = await provider.sendEmail(emailOptions);
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('Either html or text content must be provided');
+      expect(result.error).toContain(
+        'Either html or text content must be provided'
+      );
     });
   });
 
@@ -226,7 +233,11 @@ describe('ResendEmailProvider', () => {
     ) {
       return {
         data: null,
-        error: { statusCode, name, message: `The address ${emailOptions.to} was refused` },
+        error: {
+          statusCode,
+          name,
+          message: `The address ${emailOptions.to} was refused`,
+        },
         headers,
       };
     }
@@ -273,7 +284,9 @@ describe('ResendEmailProvider', () => {
       'tries again after a resolved %s %s, with the same idempotency key',
       async (statusCode, name) => {
         const provider = new ResendEmailProvider(config);
-        mockSend.mockResolvedValueOnce(failed(statusCode, name)).mockResolvedValueOnce(sent);
+        mockSend
+          .mockResolvedValueOnce(failed(statusCode, name))
+          .mockResolvedValueOnce(sent);
 
         const result = await sendWithTimers(provider);
 
@@ -370,23 +383,33 @@ describe('ResendEmailProvider', () => {
 
       const result = await sendWithTimers(provider);
 
-      expect(result.error).toBe('Failed to send email via Resend (status 400, unknown)');
+      expect(result.error).toBe(
+        'Failed to send email via Resend (status 400, unknown)'
+      );
     });
 
     it('does not retry an answer that names no status', async () => {
       const provider = new ResendEmailProvider(config);
-      mockSend.mockResolvedValue({ data: null, error: { message: 'Bad gateway' }, headers: {} });
+      mockSend.mockResolvedValue({
+        data: null,
+        error: { message: 'Bad gateway' },
+        headers: {},
+      });
 
       const result = await sendWithTimers(provider);
 
-      expect(result.error).toBe('Failed to send email via Resend (status unknown, unknown)');
+      expect(result.error).toBe(
+        'Failed to send email via Resend (status unknown, unknown)'
+      );
       expect(mockSend).toHaveBeenCalledTimes(1);
     });
 
     it('waits as long as a Retry-After in seconds asks when it is longer than the backoff', async () => {
       const provider = new ResendEmailProvider(config);
       mockSend
-        .mockResolvedValueOnce(failed(429, 'rate_limit_exceeded', { 'retry-after': '6' }))
+        .mockResolvedValueOnce(
+          failed(429, 'rate_limit_exceeded', { 'retry-after': '6' })
+        )
         .mockResolvedValueOnce(sent);
 
       const promise = provider.sendEmail(emailOptions);
@@ -394,7 +417,10 @@ describe('ResendEmailProvider', () => {
       expect(mockSend).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(1);
       expect(mockSend).toHaveBeenCalledTimes(2);
-      await expect(promise).resolves.toEqual({ success: true, messageId: 'msg_123' });
+      await expect(promise).resolves.toEqual({
+        success: true,
+        messageId: 'msg_123',
+      });
     });
 
     it('reads a Retry-After that is an HTTP date', async () => {
@@ -402,7 +428,9 @@ describe('ResendEmailProvider', () => {
       const provider = new ResendEmailProvider(config);
       mockSend
         .mockResolvedValueOnce(
-          failed(503, 'application_error', { 'Retry-After': 'Sun, 15 Nov 2026 00:00:05 GMT' })
+          failed(503, 'application_error', {
+            'Retry-After': 'Sun, 15 Nov 2026 00:00:05 GMT',
+          })
         )
         .mockResolvedValueOnce(sent);
 
@@ -417,7 +445,9 @@ describe('ResendEmailProvider', () => {
     it('keeps the backoff when a Retry-After asks for less', async () => {
       const provider = new ResendEmailProvider(config);
       mockSend
-        .mockResolvedValueOnce(failed(429, 'rate_limit_exceeded', { 'retry-after': '1' }))
+        .mockResolvedValueOnce(
+          failed(429, 'rate_limit_exceeded', { 'retry-after': '1' })
+        )
         .mockResolvedValueOnce(sent);
 
       const promise = provider.sendEmail(emailOptions);
@@ -430,7 +460,9 @@ describe('ResendEmailProvider', () => {
 
     it('gives up at once when a Retry-After asks for more than the ceiling', async () => {
       const provider = new ResendEmailProvider(config);
-      mockSend.mockResolvedValue(failed(429, 'rate_limit_exceeded', { 'retry-after': '60' }));
+      mockSend.mockResolvedValue(
+        failed(429, 'rate_limit_exceeded', { 'retry-after': '60' })
+      );
 
       const result = await sendWithTimers(provider);
 
@@ -446,9 +478,13 @@ describe('ResendEmailProvider', () => {
         .mockImplementationOnce(
           (_payload: unknown, { signal }: { signal: AbortSignal }) =>
             new Promise((resolve) =>
-              signal.addEventListener('abort', () => resolve(failed(null, 'application_error')), {
-                once: true,
-              })
+              signal.addEventListener(
+                'abort',
+                () => resolve(failed(null, 'application_error')),
+                {
+                  once: true,
+                }
+              )
             )
         )
         .mockResolvedValueOnce(sent);
@@ -460,7 +496,10 @@ describe('ResendEmailProvider', () => {
       expect(mockSend.mock.calls[0]?.[1]?.signal.aborted).toBe(true);
       await vi.runAllTimersAsync();
 
-      await expect(promise).resolves.toEqual({ success: true, messageId: 'msg_123' });
+      await expect(promise).resolves.toEqual({
+        success: true,
+        messageId: 'msg_123',
+      });
       expect(mockSend).toHaveBeenCalledTimes(2);
       expect(keysSent()[1]).toBe(keysSent()[0]);
       expect(mockSend.mock.calls[1]?.[1]?.signal.aborted).toBe(false);
@@ -472,7 +511,9 @@ describe('ResendEmailProvider', () => {
         .mockImplementationOnce(
           (_payload: unknown, { signal }: { signal: AbortSignal }) =>
             new Promise((_resolve, reject) =>
-              signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+              signal.addEventListener('abort', () => reject(signal.reason), {
+                once: true,
+              })
             )
         )
         .mockResolvedValueOnce(sent);
@@ -485,7 +526,9 @@ describe('ResendEmailProvider', () => {
 
     it('does not retry a send that throws for another reason, and reports no message', async () => {
       const provider = new ResendEmailProvider(config);
-      mockSend.mockRejectedValue(new TypeError(`Cannot send to ${emailOptions.to}`));
+      mockSend.mockRejectedValue(
+        new TypeError(`Cannot send to ${emailOptions.to}`)
+      );
 
       const result = await sendWithTimers(provider);
 

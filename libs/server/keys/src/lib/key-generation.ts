@@ -164,10 +164,14 @@ export async function generateKeyMaterial(
   }
 }
 
-async function generateSigningKey(algorithm: JwsAlgorithm): Promise<GeneratedKeyMaterial> {
+async function generateSigningKey(
+  algorithm: JwsAlgorithm
+): Promise<GeneratedKeyMaterial> {
   // Extractable so the private half can be exported once, to be sealed. The
   // key objects are dropped when this function returns.
-  const { privateKey, publicKey } = await generateSigningKeyPair(algorithm, { extractable: true });
+  const { privateKey, publicKey } = await generateSigningKeyPair(algorithm, {
+    extractable: true,
+  });
   const publicJwk = await exportPublicSigningJwk(publicKey, { alg: algorithm });
   return withThumbprintKid(algorithm, await exportPkcs8(privateKey), publicJwk);
 }
@@ -191,7 +195,9 @@ function generateMlDsaKey(
 ): Promise<GeneratedKeyMaterial> {
   // The registry gates the backend on SIGNING_ALGORITHM_MODE as well.
   const backend = getSignatureBackend(algorithm, enabledSignatureAlgorithms);
-  const { privateKey, publicKey } = backend.generateKeyPair({ extractable: true });
+  const { privateKey, publicKey } = backend.generateKeyPair({
+    extractable: true,
+  });
   try {
     // `exportKey` of a private key is its 32-byte seed, as base64url.
     const material = Buffer.from(backend.exportKey(privateKey), 'base64url');
@@ -215,7 +221,9 @@ function generateSlhDsaKey(
 ): Promise<GeneratedKeyMaterial> {
   // The registry gates the backend on SIGNING_ALGORITHM_MODE, as for ML-DSA.
   const backend = getSignatureBackend(algorithm, enabledSignatureAlgorithms);
-  const { privateKey, publicKey } = backend.generateKeyPair({ extractable: true });
+  const { privateKey, publicKey } = backend.generateKeyPair({
+    extractable: true,
+  });
   try {
     // `exportKey` of a private key is its 64 FIPS 205 bytes, as base64url.
     const material = Buffer.from(backend.exportKey(privateKey), 'base64url');
@@ -233,7 +241,9 @@ function generateSlhDsaKey(
   }
 }
 
-function generateSymmetricKey(algorithm: 'HS256' | 'A256GCM'): Promise<GeneratedKeyMaterial> {
+function generateSymmetricKey(
+  algorithm: 'HS256' | 'A256GCM'
+): Promise<GeneratedKeyMaterial> {
   return Promise.resolve(
     Object.freeze({
       algorithm,
@@ -260,7 +270,12 @@ async function withThumbprintKid(
   publicJwk: JWK
 ): Promise<GeneratedKeyMaterial> {
   const kid = await jwkThumbprintKid(publicJwk);
-  return Object.freeze({ algorithm, kid, material, publicJwk: { ...publicJwk, kid } });
+  return Object.freeze({
+    algorithm,
+    kid,
+    material,
+    publicJwk: { ...publicJwk, kid },
+  });
 }
 
 /**

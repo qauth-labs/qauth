@@ -77,7 +77,10 @@ export interface ApprovalFactor {
   /** Its name, stored with each approval it verified: `webauthn`, `test`. */
   readonly name: string;
   /** A fresh challenge for `approver` to answer for `approval`. */
-  createChallenge(approval: ApprovalForFactor, approver: Approver): Promise<ApprovalChallenge>;
+  createChallenge(
+    approval: ApprovalForFactor,
+    approver: Approver
+  ): Promise<ApprovalChallenge>;
   /**
    * Verify an answer to a challenge this factor made for the same approval
    * and approver, once: the challenge cannot be answered again.
@@ -104,7 +107,10 @@ export interface ApprovalFactor {
    * before the account approves, and says so when each one is registered to
    * the requester's account, or gave the request an approval already.
    */
-  credentialsOf(account: Approver, read?: ApprovalFactorReadOptions): Promise<readonly string[]>;
+  credentialsOf(
+    account: Approver,
+    read?: ApprovalFactorReadOptions
+  ): Promise<readonly string[]>;
 }
 
 /** An answer a factor refused. Its message is logged, never sent. */

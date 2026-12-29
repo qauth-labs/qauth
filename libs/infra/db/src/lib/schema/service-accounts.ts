@@ -76,7 +76,9 @@ export const serviceAccounts = pgTable(
       .notNull()
       .references(() => realms.id, { onDelete: 'cascade' }),
     /** Unique in its realm, in the grammar of {@link SERVICE_ACCOUNT_NAME_PATTERN}. */
-    name: varchar('name', { length: SERVICE_ACCOUNT_NAME_MAX_LENGTH }).notNull(),
+    name: varchar('name', {
+      length: SERVICE_ACCOUNT_NAME_MAX_LENGTH,
+    }).notNull(),
     /** The account: a user of the realm with no credential. Its admin grants name it. */
     userId: uuid('user_id').notNull(),
     /**
@@ -95,8 +97,12 @@ export const serviceAccounts = pgTable(
      * created it, or when that admin's account was deleted since; the admin
      * audit log keeps who it was.
      */
-    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdBy: uuid('created_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     unique('service_accounts_realm_name_unique').on(t.realmId, t.name),

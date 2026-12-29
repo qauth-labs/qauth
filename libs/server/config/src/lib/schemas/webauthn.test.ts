@@ -12,7 +12,9 @@ import { webauthnEnvSchema } from './webauthn';
 function bootErrors(env: Record<string, string>): string[] {
   const result = webauthnEnvSchema.safeParse(env);
   if (result.success) return [];
-  return result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+  return result.error.issues.map(
+    (issue) => `${issue.path.join('.')}: ${issue.message}`
+  );
 }
 
 const FINGERPRINT =
@@ -22,13 +24,19 @@ describe('webauthnEnvSchema', () => {
   describe('WEBAUTHN_ENABLED', () => {
     it('is off when unset or blank, and false is accepted', () => {
       expect(webauthnEnvSchema.parse({}).WEBAUTHN_ENABLED).toBe(false);
-      expect(webauthnEnvSchema.parse({ WEBAUTHN_ENABLED: '' }).WEBAUTHN_ENABLED).toBe(false);
-      expect(webauthnEnvSchema.parse({ WEBAUTHN_ENABLED: 'false' }).WEBAUTHN_ENABLED).toBe(false);
+      expect(
+        webauthnEnvSchema.parse({ WEBAUTHN_ENABLED: '' }).WEBAUTHN_ENABLED
+      ).toBe(false);
+      expect(
+        webauthnEnvSchema.parse({ WEBAUTHN_ENABLED: 'false' }).WEBAUTHN_ENABLED
+      ).toBe(false);
     });
 
     it('turns passkeys on with true, now that ADR-017 phase F2b is complete (#655)', () => {
       expect(bootErrors({ WEBAUTHN_ENABLED: 'true' })).toEqual([]);
-      expect(webauthnEnvSchema.parse({ WEBAUTHN_ENABLED: 'true' }).WEBAUTHN_ENABLED).toBe(true);
+      expect(
+        webauthnEnvSchema.parse({ WEBAUTHN_ENABLED: 'true' }).WEBAUTHN_ENABLED
+      ).toBe(true);
     });
 
     it('refuses a value that is not true or false', () => {
@@ -40,32 +48,43 @@ describe('webauthnEnvSchema', () => {
   describe('WEBAUTHN_RP_ID', () => {
     it("is unset by default, which means the realm's host", () => {
       expect(webauthnEnvSchema.parse({}).WEBAUTHN_RP_ID).toBeUndefined();
-      expect(webauthnEnvSchema.parse({ WEBAUTHN_RP_ID: '  ' }).WEBAUTHN_RP_ID).toBeUndefined();
+      expect(
+        webauthnEnvSchema.parse({ WEBAUTHN_RP_ID: '  ' }).WEBAUTHN_RP_ID
+      ).toBeUndefined();
     });
 
     it('comes out in the stored host form', () => {
-      expect(webauthnEnvSchema.parse({ WEBAUTHN_RP_ID: 'Auth.Example.COM.' }).WEBAUTHN_RP_ID).toBe(
-        'auth.example.com'
-      );
+      expect(
+        webauthnEnvSchema.parse({ WEBAUTHN_RP_ID: 'Auth.Example.COM.' })
+          .WEBAUTHN_RP_ID
+      ).toBe('auth.example.com');
     });
 
-    it.each(['https://auth.example.com', '192.0.2.10', '*.example.com', 'auth example.com'])(
-      'refuses %s, naming the variable',
-      (raw) => {
-        expect(bootErrors({ WEBAUTHN_RP_ID: raw })).toEqual([
-          expect.stringMatching(/^WEBAUTHN_RP_ID: WEBAUTHN_RP_ID ".*" is not a host name/),
-        ]);
-      }
-    );
+    it.each([
+      'https://auth.example.com',
+      '192.0.2.10',
+      '*.example.com',
+      'auth example.com',
+    ])('refuses %s, naming the variable', (raw) => {
+      expect(bootErrors({ WEBAUTHN_RP_ID: raw })).toEqual([
+        expect.stringMatching(
+          /^WEBAUTHN_RP_ID: WEBAUTHN_RP_ID ".*" is not a host name/
+        ),
+      ]);
+    });
   });
 
   it('takes the parent-domain opt-in as an explicit true only', () => {
-    expect(webauthnEnvSchema.parse({}).WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN).toBe(false);
+    expect(webauthnEnvSchema.parse({}).WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN).toBe(
+      false
+    );
     expect(
       webauthnEnvSchema.parse({ WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN: 'true' })
         .WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN
     ).toBe(true);
-    expect(bootErrors({ WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN: '1' })).toHaveLength(1);
+    expect(
+      bootErrors({ WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN: '1' })
+    ).toHaveLength(1);
   });
 
   describe('WEBAUTHN_APPLE_APP_IDS', () => {
@@ -73,19 +92,22 @@ describe('webauthnEnvSchema', () => {
       expect(webauthnEnvSchema.parse({}).WEBAUTHN_APPLE_APP_IDS).toEqual([]);
       expect(
         webauthnEnvSchema.parse({
-          WEBAUTHN_APPLE_APP_IDS: ' ABCDE12345.com.example.app, ABCDE12345.com.example.app ,',
+          WEBAUTHN_APPLE_APP_IDS:
+            ' ABCDE12345.com.example.app, ABCDE12345.com.example.app ,',
         }).WEBAUTHN_APPLE_APP_IDS
       ).toEqual(['ABCDE12345.com.example.app']);
     });
 
-    it.each(['com.example.app', 'abcde12345.com.example.app', 'ABCDE12345.', 'ABCDE1234.com.x'])(
-      'refuses %s',
-      (raw) => {
-        expect(bootErrors({ WEBAUTHN_APPLE_APP_IDS: raw })).toEqual([
-          expect.stringContaining('is not an Apple app identifier'),
-        ]);
-      }
-    );
+    it.each([
+      'com.example.app',
+      'abcde12345.com.example.app',
+      'ABCDE12345.',
+      'ABCDE1234.com.x',
+    ])('refuses %s', (raw) => {
+      expect(bootErrors({ WEBAUTHN_APPLE_APP_IDS: raw })).toEqual([
+        expect.stringContaining('is not an Apple app identifier'),
+      ]);
+    });
   });
 
   describe('WEBAUTHN_ANDROID_APPS', () => {
@@ -108,7 +130,11 @@ describe('webauthnEnvSchema', () => {
         JSON.stringify({ app: [FINGERPRINT] }),
         'is not an Android package name',
       ],
-      ['no fingerprint', JSON.stringify({ 'com.example.app': [] }), 'must list 1 to 10'],
+      [
+        'no fingerprint',
+        JSON.stringify({ 'com.example.app': [] }),
+        'must list 1 to 10',
+      ],
       [
         'a short fingerprint',
         JSON.stringify({ 'com.example.app': ['FA:C6'] }),
@@ -116,7 +142,9 @@ describe('webauthnEnvSchema', () => {
       ],
       [
         'a base64 fingerprint',
-        JSON.stringify({ 'com.example.app': ['sYUC8p5I9SxqFernBPHmDxz_YVZXmVJdW8s-m3RTTqE'] }),
+        JSON.stringify({
+          'com.example.app': ['sYUC8p5I9SxqFernBPHmDxz_YVZXmVJdW8s-m3RTTqE'],
+        }),
         'is not a SHA-256 fingerprint',
       ],
     ])('refuses %s', (_name, raw, message) => {
@@ -130,9 +158,13 @@ describe('webauthnEnvSchema', () => {
         bootErrors({
           WEBAUTHN_ANDROID_APPS: `{"com.example.app":["${FINGERPRINT}"],"__proto__":["${FINGERPRINT}"]}`,
         })
-      ).toEqual([expect.stringContaining('"__proto__" is not an Android package name')]);
+      ).toEqual([
+        expect.stringContaining('"__proto__" is not an Android package name'),
+      ]);
       const apps = webauthnEnvSchema.parse({
-        WEBAUTHN_ANDROID_APPS: JSON.stringify({ 'com.example.app': [FINGERPRINT] }),
+        WEBAUTHN_ANDROID_APPS: JSON.stringify({
+          'com.example.app': [FINGERPRINT],
+        }),
       }).WEBAUTHN_ANDROID_APPS;
       expect(Object.getPrototypeOf(apps)).toBeNull();
       expect(Object.isFrozen(apps)).toBe(true);

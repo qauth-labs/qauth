@@ -79,7 +79,8 @@ context:
       'false': 'no change made on the page was refused for naming an old version'
       'true': 'the admin API refused one with 412: the account changed since the page loaded'
   target:
-    values: [none, passkey, totp, recoveryCodes, linkedAccount, enterpriseSubject]
+    values:
+      [none, passkey, totp, recoveryCodes, linkedAccount, enterpriseSubject]
     initial: none
     say:
       none: 'no removal is asked yet'

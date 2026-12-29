@@ -52,17 +52,25 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  * (`database-users/grants-map.ts`) gives the `delivery` role these grants,
  * which `db:grants` and the migration runner apply to its user.
  */
-export const EVENT_DELIVERY_GRANTS: Readonly<Record<string, readonly TablePrivilege[]>> =
-  Object.freeze({
-    events: Object.freeze(['SELECT'] as const),
-    event_deliveries: Object.freeze(['SELECT', 'INSERT', 'UPDATE'] as const),
-    event_delivery_positions: Object.freeze(['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as const),
-    event_delivery_attempts: Object.freeze(['INSERT'] as const),
-    ssf_streams: Object.freeze(['SELECT'] as const),
-  });
+export const EVENT_DELIVERY_GRANTS: Readonly<
+  Record<string, readonly TablePrivilege[]>
+> = Object.freeze({
+  events: Object.freeze(['SELECT'] as const),
+  event_deliveries: Object.freeze(['SELECT', 'INSERT', 'UPDATE'] as const),
+  event_delivery_positions: Object.freeze([
+    'SELECT',
+    'INSERT',
+    'UPDATE',
+    'DELETE',
+  ] as const),
+  event_delivery_attempts: Object.freeze(['INSERT'] as const),
+  ssf_streams: Object.freeze(['SELECT'] as const),
+});
 
 /** The columns the delivery role may read of tables it reads only in part, by table. */
-export const EVENT_DELIVERY_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+export const EVENT_DELIVERY_COLUMNS: Readonly<
+  Record<string, readonly string[]>
+> = Object.freeze({
   realms: Object.freeze(['id', 'ssf_transmitter_enabled', 'issuer', 'name']),
   oauth_clients: Object.freeze([
     'id',
@@ -120,9 +128,12 @@ export function eventDeliveryGrantStatements(role: string): string[] {
   const tables = Object.entries(EVENT_DELIVERY_GRANTS);
   const columns = Object.entries(EVENT_DELIVERY_COLUMNS);
   return [
-    ...[...tables, ...columns].map(([table]) => `REVOKE ALL ON TABLE "${table}" FROM ${grantee}`),
+    ...[...tables, ...columns].map(
+      ([table]) => `REVOKE ALL ON TABLE "${table}" FROM ${grantee}`
+    ),
     ...tables.map(
-      ([table, privileges]) => `GRANT ${privileges.join(', ')} ON TABLE "${table}" TO ${grantee}`
+      ([table, privileges]) =>
+        `GRANT ${privileges.join(', ')} ON TABLE "${table}" TO ${grantee}`
     ),
     ...columns.map(
       ([table, names]) =>

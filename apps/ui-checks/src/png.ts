@@ -22,11 +22,17 @@ export function solidPng(
   // 8 bits a channel, truecolour; deflate, no filter method but 0, not interlaced.
   header.set([8, 2, 0, 0, 0], 8);
   // Each row: its filter (none), then its pixels.
-  const row = Buffer.from([0, ...Array.from({ length: width }, () => colour).flat()]);
+  const row = Buffer.from([
+    0,
+    ...Array.from({ length: width }, () => colour).flat(),
+  ]);
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
+    chunk(
+      'IDAT',
+      deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))
+    ),
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }

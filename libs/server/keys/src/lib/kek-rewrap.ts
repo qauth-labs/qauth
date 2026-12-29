@@ -12,7 +12,11 @@ import {
 } from './approved-operation';
 import { LOCAL_KEK_PROVIDER } from './default-kek-provider';
 import { rewrapDataKey, unwrapDataKey } from './envelope';
-import { isKeyCustodyError, KekUnavailableError, type KeyCustodyErrorCode } from './errors';
+import {
+  isKeyCustodyError,
+  KekUnavailableError,
+  type KeyCustodyErrorCode,
+} from './errors';
 import type { KekProvider } from './kek-provider';
 import type { WrappedSignerKey } from './signer-key-store';
 
@@ -94,7 +98,10 @@ export interface KekRewrapStore<Tx> {
     limit: number
   ): Promise<readonly KekRewrapCandidate[]>;
   /** A key's sealed row, as the signer reads it, or `undefined`. */
-  getWrappedKey(realmId: string, kid: string): Promise<WrappedSignerKey | undefined>;
+  getWrappedKey(
+    realmId: string,
+    kid: string
+  ): Promise<WrappedSignerKey | undefined>;
   /**
    * Write a key's new wrap in one statement, its own transaction: only when
    * the row still holds `change.fromKekRef` and `change.fromWrappedDek`. Only
@@ -103,7 +110,11 @@ export interface KekRewrapStore<Tx> {
    * @returns whether the row changed: `false` when another writer moved or
    *   deleted it first
    */
-  replaceWrappedDek(realmId: string, kid: string, change: WrappedDekChange): Promise<boolean>;
+  replaceWrappedDek(
+    realmId: string,
+    kid: string,
+    change: WrappedDekChange
+  ): Promise<boolean>;
 }
 
 /** What a KEK rotation is built from. */
@@ -307,7 +318,8 @@ export class KekRewrapRefusedError extends Error {
     super(message);
     this.name = 'KekRewrapRefusedError';
     this.reason = reason;
-    this.statusCode = reason === 'INVALID_KEK_REF' || reason === 'SAME_KEK_REF' ? 400 : 409;
+    this.statusCode =
+      reason === 'INVALID_KEK_REF' || reason === 'SAME_KEK_REF' ? 400 : 409;
     Object.setPrototypeOf(this, KekRewrapRefusedError.prototype);
     if (Error.captureStackTrace) {
       Error.captureStackTrace(this, KekRewrapRefusedError);
@@ -334,7 +346,9 @@ function identityOf(row: WrappedSignerKey) {
 /**
  * Build the KEK rotation of a deployment. See the module comment.
  */
-export function createKekRewrap<Tx>(options: KekRewrapOptions<Tx>): KekRewrap<Tx> {
+export function createKekRewrap<Tx>(
+  options: KekRewrapOptions<Tx>
+): KekRewrap<Tx> {
   const { store, kekProvider } = options;
 
   /** The reference the provider wraps under. */
@@ -342,7 +356,9 @@ export function createKekRewrap<Tx>(options: KekRewrapOptions<Tx>): KekRewrap<Tx
     const health = await kekProvider.health();
     if (!health.ok) {
       throw new KekUnavailableError({
-        cause: new Error(`${health.provider}: ${health.reason ?? 'no reason given'}`),
+        cause: new Error(
+          `${health.provider}: ${health.reason ?? 'no reason given'}`
+        ),
       });
     }
     return health.kekRef;
@@ -353,8 +369,14 @@ export function createKekRewrap<Tx>(options: KekRewrapOptions<Tx>): KekRewrap<Tx
    * opens, the provider's error when it does not, `null` when no listed key
    * could be read. Errors that are no key-custody error are thrown.
    */
-  async function probe(kekRef: string): Promise<true | null | { code: KeyCustodyErrorCode }> {
-    for (const candidate of await store.listByKekRef(kekRef, null, PROBE_CANDIDATES)) {
+  async function probe(
+    kekRef: string
+  ): Promise<true | null | { code: KeyCustodyErrorCode }> {
+    for (const candidate of await store.listByKekRef(
+      kekRef,
+      null,
+      PROBE_CANDIDATES
+    )) {
       const row = await store.getWrappedKey(candidate.realmId, candidate.kid);
       if (row === undefined || row.kekRef !== kekRef) continue;
       try {
@@ -371,7 +393,9 @@ export function createKekRewrap<Tx>(options: KekRewrapOptions<Tx>): KekRewrap<Tx
     return null;
   }
 
-  async function censusWith(current: string | undefined): Promise<readonly KekRefCensus[]> {
+  async function censusWith(
+    current: string | undefined
+  ): Promise<readonly KekRefCensus[]> {
     const entries: KekRefCensus[] = [];
     for (const { kekRef, rows } of await store.countByKekRef()) {
       if (rows === 0) continue;
@@ -382,14 +406,18 @@ export function createKekRewrap<Tx>(options: KekRewrapOptions<Tx>): KekRewrap<Tx
           rows,
           current: kekRef === current,
           opens: result === null ? null : result === true,
-          ...(result === null || result === true ? {} : { reason: result.code }),
+          ...(result === null || result === true
+            ? {}
+            : { reason: result.code }),
         })
       );
     }
     return Object.freeze(entries);
   }
 
-  async function rewrapAll(input: RewrapAllInput<Tx>): Promise<KekRewrapReport> {
+  async function rewrapAll(
+    input: RewrapAllInput<Tx>
+  ): Promise<KekRewrapReport> {
     const approval = checkedApproval<Tx>(
       input?.approval,
       KEK_ROTATE_OPERATION,
@@ -438,14 +466,22 @@ export function createKekRewrap<Tx>(options: KekRewrapOptions<Tx>): KekRewrap<Tx
         `This node holds no KEK named '${from}': ${fromKekRemedy(kekProvider.name)}`
       );
     }
-    if (held !== true && held !== null && held.code !== 'KEY_DECRYPTION_FAILED') {
+    if (
+      held !== true &&
+      held !== null &&
+      held.code !== 'KEY_DECRYPTION_FAILED'
+    ) {
       // The provider's backend refused or failed: no key would move.
       throw new KekUnavailableError({
-        cause: new Error(`The KEK named '${from}' could not be used: ${held.code}`),
+        cause: new Error(
+          `The KEK named '${from}' could not be used: ${held.code}`
+        ),
       });
     }
 
-    const rows = (await store.countByKekRef()).find((entry) => entry.kekRef === from)?.rows ?? 0;
+    const rows =
+      (await store.countByKekRef()).find((entry) => entry.kekRef === from)
+        ?.rows ?? 0;
     // The record is built from what this call does, never handed in: the
     // approval approves it only if it was filed for exactly this digest.
     const operation = kekRotationOperation({
@@ -497,7 +533,11 @@ export function createKekRewrap<Tx>(options: KekRewrapOptions<Tx>): KekRewrap<Tx
         else if (outcome === 'moved') moved += 1;
         if (input.onKey !== undefined) {
           await input.onKey(
-            Object.freeze({ realmId: candidate.realmId, kid: candidate.kid, outcome })
+            Object.freeze({
+              realmId: candidate.realmId,
+              kid: candidate.kid,
+              outcome,
+            })
           );
         }
       }
@@ -540,7 +580,11 @@ export function createKekRewrap<Tx>(options: KekRewrapOptions<Tx>): KekRewrap<Tx
     } catch (error) {
       if (!isKeyCustodyError(error, 'KEY_DECRYPTION_FAILED')) throw error;
       failures.push(
-        Object.freeze({ realmId: row.realmId, kid: row.kid, code: 'KEY_DECRYPTION_FAILED' })
+        Object.freeze({
+          realmId: row.realmId,
+          kid: row.kid,
+          code: 'KEY_DECRYPTION_FAILED',
+        })
       );
       return 'failed';
     }

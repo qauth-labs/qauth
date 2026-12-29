@@ -48,13 +48,21 @@ const ALLOWED_READERS: readonly string[] = [
 ];
 
 /** The reads of the key in `source`, with the line of each. */
-function readsIn(source: string, fileName = 'sample.ts'): { what: string; line: number }[] {
+function readsIn(
+  source: string,
+  fileName = 'sample.ts'
+): { what: string; line: number }[] {
   const reads: { what: string; line: number }[] = [];
   // A file that names neither the key nor the resolver cannot read it: parse
   // only the others, which keeps the walk of the workspace to a few files.
-  if (!source.includes('OID4VP_VERIFIER_SIGNING_KEY') && !source.includes(RESOLVER)) return reads;
+  if (
+    !source.includes('OID4VP_VERIFIER_SIGNING_KEY') &&
+    !source.includes(RESOLVER)
+  )
+    return reads;
   const file = compiler.createSourceFile(fileName, source).sourceFile;
-  const lineOf = (node: ts.Node) => file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+  const lineOf = (node: ts.Node) =>
+    file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
   const found = (what: string, node: ts.Node) => {
     if (KEYS.has(what)) reads.push({ what, line: lineOf(node) });
   };
@@ -66,14 +74,21 @@ function readsIn(source: string, fileName = 'sample.ts'): { what: string; line: 
       ts.isStringLiteralLikeNode(node.argumentExpression)
     ) {
       found(node.argumentExpression.text, node.argumentExpression);
-    } else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+    } else if (
+      ts.isBindingElement(node) &&
+      ts.isObjectBindingPattern(node.parent)
+    ) {
       const name = node.propertyName ?? node.name;
-      if (name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteralLikeNode(name))) {
+      if (
+        name !== undefined &&
+        (ts.isIdentifier(name) || ts.isStringLiteralLikeNode(name))
+      ) {
         found(name.text, name);
       }
     } else if (ts.isCallExpression(node)) {
       for (const argument of node.arguments) {
-        if (ts.isStringLiteralLikeNode(argument)) found(argument.text, argument);
+        if (ts.isStringLiteralLikeNode(argument))
+          found(argument.text, argument);
       }
       const callee = ts.isPropertyAccessExpression(node.expression)
         ? node.expression.name
@@ -174,7 +189,10 @@ describe('the OID4VP verifier key is read only by its import (#546)', () => {
 
   it('allows only readers that still read it', () => {
     for (const path of ALLOWED_READERS) {
-      const reads = readsIn(readFileSync(join(WORKSPACE_ROOT, path), 'utf8'), path);
+      const reads = readsIn(
+        readFileSync(join(WORKSPACE_ROOT, path), 'utf8'),
+        path
+      );
       expect(reads.length, path).toBeGreaterThan(0);
     }
   });

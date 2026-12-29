@@ -18,7 +18,12 @@ function sessions() {
 
 function context(signal = new AbortController().signal) {
   const log = { info: vi.fn() };
-  return { signal, now: () => NOW, log: log as unknown as FastifyBaseLogger, info: log.info };
+  return {
+    signal,
+    now: () => NOW,
+    log: log as unknown as FastifyBaseLogger,
+    info: log.info,
+  };
 }
 
 // The SQL is proved against Postgres in the repository's integration suite
@@ -27,7 +32,10 @@ function context(signal = new AbortController().signal) {
 // This pins the job around them.
 describe('session-purge (#550)', () => {
   it('runs hourly on the web role, keeping 30 days by default', () => {
-    const job = createSessionPurgeJob({ sessions: sessions(), retentionDays: 30 });
+    const job = createSessionPurgeJob({
+      sessions: sessions(),
+      retentionDays: 30,
+    });
 
     expect(job.name).toBe(SESSION_PURGE_JOB_NAME);
     expect(job.role).toBe('web');
@@ -43,8 +51,14 @@ describe('session-purge (#550)', () => {
 
     await job.run(ctx);
 
-    expect(service.purge).toHaveBeenCalledWith({ endedBefore: NOW - 7 * DAY, signal: ctx.signal });
-    expect(ctx.info).toHaveBeenCalledWith({ deleted: 9 }, 'old sessions purged');
+    expect(service.purge).toHaveBeenCalledWith({
+      endedBefore: NOW - 7 * DAY,
+      signal: ctx.signal,
+    });
+    expect(ctx.info).toHaveBeenCalledWith(
+      { deleted: 9 },
+      'old sessions purged'
+    );
   });
 
   it('does nothing once its signal is aborted', async () => {
@@ -53,7 +67,9 @@ describe('session-purge (#550)', () => {
     controller.abort(new Error('shutdown'));
     const job = createSessionPurgeJob({ sessions: service, retentionDays: 30 });
 
-    await expect(job.run(context(controller.signal))).rejects.toThrow('shutdown');
+    await expect(job.run(context(controller.signal))).rejects.toThrow(
+      'shutdown'
+    );
 
     expect(service.purge).not.toHaveBeenCalled();
   });
@@ -66,9 +82,9 @@ describe('session-purge (#550)', () => {
       } as unknown as SessionPurgeJobOptions)
     ).toThrow('fastify.sessionService');
     for (const retentionDays of [0, -1, 1.5, Number.NaN]) {
-      expect(() => createSessionPurgeJob({ sessions: sessions(), retentionDays })).toThrow(
-        'SESSION_RETENTION_DAYS'
-      );
+      expect(() =>
+        createSessionPurgeJob({ sessions: sessions(), retentionDays })
+      ).toThrow('SESSION_RETENTION_DAYS');
     }
   });
 });

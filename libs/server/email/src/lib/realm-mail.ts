@@ -1,16 +1,36 @@
-import { createTlsGroupRecorder, type TlsKeyExchangeLogger } from '@qauth-labs/core-crypto';
+import {
+  createTlsGroupRecorder,
+  type TlsKeyExchangeLogger,
+} from '@qauth-labs/core-crypto';
 import type { NoticeName } from '@qauth-labs/shared-account-contract';
 
-import type { EmailProvider, EmailResult, EmailService, EmailServiceConfig } from '../types';
+import type {
+  EmailProvider,
+  EmailResult,
+  EmailService,
+  EmailServiceConfig,
+} from '../types';
 import { createEmailService } from './email-service';
-import { type MailBrand, type MailStoredLogo, resolveMailBrand } from './engine-mail/brand';
-import { noticeOf, noticesSwitchedOff, type NoticeSwitches } from './engine-mail/notices';
+import {
+  type MailBrand,
+  type MailStoredLogo,
+  resolveMailBrand,
+} from './engine-mail/brand';
+import {
+  noticeOf,
+  noticesSwitchedOff,
+  type NoticeSwitches,
+} from './engine-mail/notices';
 import {
   type EngineMail,
   type EngineMailSendContext,
   isSwitchedOffByRealm,
 } from './engine-mail/registry';
-import { createEmailProvider, formatMailbox, type MailTransport } from './provider-factory';
+import {
+  createEmailProvider,
+  formatMailbox,
+  type MailTransport,
+} from './provider-factory';
 import type { SmtpConnectionPolicy } from './smtp-destination';
 
 /**
@@ -50,7 +70,10 @@ export interface RealmMailBrand {
   /** The footer notice in English. */
   readonly footer: string | null;
   /** The light colours: a mail has no dark mode of its own. */
-  readonly colors: { readonly primary: string; readonly background: string } | null;
+  readonly colors: {
+    readonly primary: string;
+    readonly background: string;
+  } | null;
 }
 
 /** The secret fields of a realm's mail transport, by their policy path. */
@@ -135,7 +158,10 @@ export interface RealmEmailService {
    * development stack). Never throws for a realm that cannot send; an error
    * reading the realm's policies rejects, so a caller fails closed.
    */
-  canSend(realmId: string, options?: { readonly mockSends?: boolean }): Promise<boolean>;
+  canSend(
+    realmId: string,
+    options?: { readonly mockSends?: boolean }
+  ): Promise<boolean>;
 }
 
 /** What became of a security notice handed to the realm's mail service. */
@@ -185,7 +211,11 @@ const DEFAULT_MAX_REALMS = 256;
 const MAX_BUILD_ATTEMPTS = 3;
 
 /** What a realm's transport needs before it can send, as policy paths. */
-function missing(realmId: string, path: string, provider: string): RealmMailUnavailableError {
+function missing(
+  realmId: string,
+  path: string,
+  provider: string
+): RealmMailUnavailableError {
   return new RealmMailUnavailableError(
     realmId,
     `${path} is not set, and mail.provider is ${provider}`
@@ -197,16 +227,22 @@ function missing(realmId: string, path: string, provider: string): RealmMailUnav
  *
  * @throws RealmMailUnavailableError naming the first path it lacks
  */
-async function transportOf(realmId: string, read: RealmMailRead): Promise<MailTransport> {
+async function transportOf(
+  realmId: string,
+  read: RealmMailRead
+): Promise<MailTransport> {
   const { mail } = read;
   if (mail.provider === 'mock') return { provider: 'mock' };
-  if (mail.fromAddress === null) throw missing(realmId, 'mail.fromAddress', mail.provider);
+  if (mail.fromAddress === null)
+    throw missing(realmId, 'mail.fromAddress', mail.provider);
   const secret = async (path: RealmMailSecretPath) => {
     let value: string | undefined;
     try {
       value = await read.secretOf(path);
     } catch (error) {
-      throw new RealmMailUnavailableError(realmId, `${path} cannot be read`, { cause: error });
+      throw new RealmMailUnavailableError(realmId, `${path} cannot be read`, {
+        cause: error,
+      });
     }
     if (value === undefined) throw missing(realmId, path, mail.provider);
     return value;
@@ -233,12 +269,16 @@ async function transportOf(realmId: string, read: RealmMailRead): Promise<MailTr
  * reads the realm's mail policies, and the sender built for the counter it
  * read is reused until the counter moves (#529).
  */
-export function createRealmMailService(options: RealmMailServiceOptions): RealmEmailService {
+export function createRealmMailService(
+  options: RealmMailServiceOptions
+): RealmEmailService {
   const { source } = options;
   const createProvider =
     options.createProvider ??
-    ((transport: MailTransport, recordKeyExchange?: (group: string | undefined) => void) =>
-      createEmailProvider(transport, options.smtp, recordKeyExchange));
+    ((
+      transport: MailTransport,
+      recordKeyExchange?: (group: string | undefined) => void
+    ) => createEmailProvider(transport, options.smtp, recordKeyExchange));
   const maxRealms = options.maxRealms ?? DEFAULT_MAX_REALMS;
   /** By realm id, in the order they were last used. */
   const senders = new Map<
@@ -277,7 +317,10 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
     }
   }
 
-  async function build(realmId: string, first: RealmMailRead): Promise<EmailService> {
+  async function build(
+    realmId: string,
+    first: RealmMailRead
+  ): Promise<EmailService> {
     const { read, transport } = await consistentTransport(realmId, first);
     // Each sender records its relay's key exchange: logged at its first
     // connection, and again only when the relay's answer changes. The line
@@ -288,19 +331,25 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
         ? createProvider(transport)
         : createProvider(
             transport,
-            createTlsGroupRecorder(`SMTP relay of realm ${realmId}`, keyExchangeLog)
+            createTlsGroupRecorder(
+              `SMTP relay of realm ${realmId}`,
+              keyExchangeLog
+            )
           );
     const { fromAddress, fromName } = read.mail;
     return createEmailService(provider, {
       ...options.serviceConfig,
-      ...(fromAddress === null ? {} : { defaultFrom: formatMailbox(fromName, fromAddress) }),
+      ...(fromAddress === null
+        ? {}
+        : { defaultFrom: formatMailbox(fromName, fromAddress) }),
     });
   }
 
   /** The realm's policies as they are now. */
   async function readRealm(realmId: string): Promise<RealmMailRead> {
     const read = await source.read(realmId);
-    if (read === undefined) throw new RealmMailUnavailableError(realmId, 'there is no such realm');
+    if (read === undefined)
+      throw new RealmMailUnavailableError(realmId, 'there is no such realm');
     return read;
   }
 
@@ -310,7 +359,10 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
    * that cannot be read is left out, since a notice is worth more than its
    * look.
    */
-  async function brandOf(realmId: string, read: RealmMailRead): Promise<MailBrand> {
+  async function brandOf(
+    realmId: string,
+    read: RealmMailRead
+  ): Promise<MailBrand> {
     let logo: MailStoredLogo | undefined;
     try {
       logo = await read.logo();
@@ -328,7 +380,10 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
     });
   }
 
-  async function serviceOf(realmId: string, read: RealmMailRead): Promise<EmailService> {
+  async function serviceOf(
+    realmId: string,
+    read: RealmMailRead
+  ): Promise<EmailService> {
     const kept = senders.get(realmId);
     senders.delete(realmId);
     if (kept !== undefined && kept.version === read.version) {
@@ -365,7 +420,9 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
       };
       try {
         const read = await readRealm(realmId);
-        if (isSwitchedOffByRealm(mail.template, noticesSwitchedOff(read.notices))) {
+        if (
+          isSwitchedOffByRealm(mail.template, noticesSwitchedOff(read.notices))
+        ) {
           told('switched_off');
           return { success: true, switchedOff: true };
         }
@@ -383,7 +440,10 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
       }
     },
 
-    async canSend(realmId: string, canOptions?: { readonly mockSends?: boolean }) {
+    async canSend(
+      realmId: string,
+      canOptions?: { readonly mockSends?: boolean }
+    ) {
       const read = await source.read(realmId);
       if (read === undefined) return false;
       if (read.mail.provider === 'mock') return canOptions?.mockSends === true;

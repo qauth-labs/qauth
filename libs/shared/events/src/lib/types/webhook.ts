@@ -24,7 +24,9 @@ export const webhookTest = defineEventType({
 });
 
 /** Why the sender disabled a subscription on its own: the set may grow in a minor release. */
-export const WEBHOOK_SENDER_DISABLED_REASONS = ['consecutive_failures'] as const;
+export const WEBHOOK_SENDER_DISABLED_REASONS = [
+  'consecutive_failures',
+] as const;
 
 export const webhookSubscriptionDisabled = defineEventType({
   name: 'webhook.subscription_disabled',
@@ -45,8 +47,13 @@ export const webhookSubscriptionDisabled = defineEventType({
       .number()
       .int()
       .min(1)
-      .describe('How many events in a row failed for good, the last of them included.'),
+      .describe(
+        'How many events in a row failed for good, the last of them included.'
+      ),
   }),
 });
 
-export const WEBHOOK_EVENT_TYPES = [webhookTest, webhookSubscriptionDisabled] as const;
+export const WEBHOOK_EVENT_TYPES = [
+  webhookTest,
+  webhookSubscriptionDisabled,
+] as const;

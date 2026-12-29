@@ -2,7 +2,12 @@ import { Heading, Link, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 
-import { headTranslator, pageTitle, sectionName, SECTIONS } from '../../components/console-shell';
+import {
+  headTranslator,
+  pageTitle,
+  sectionName,
+  SECTIONS,
+} from '../../components/console-shell';
 import { type SectionId, sectionIntro } from '../../components/section';
 
 /**
@@ -13,7 +18,13 @@ import { type SectionId, sectionIntro } from '../../components/section';
 export const Route = createFileRoute('/_signed-in/')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('account.overview.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(translator, translator.t('account.overview.title')),
+        },
+      ],
+    };
   },
   component: OverviewPage,
 });

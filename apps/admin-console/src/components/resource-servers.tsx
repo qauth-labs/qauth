@@ -36,7 +36,8 @@ import { accountLabel, userPath, usersHref } from './users';
  */
 
 /** The page of one resource server. */
-export const resourceServerPath = (id: string) => `/resource-servers/${encodeURIComponent(id)}`;
+export const resourceServerPath = (id: string) =>
+  `/resource-servers/${encodeURIComponent(id)}`;
 
 /** The longest name. */
 const NAME_MAX_LENGTH = 200;
@@ -55,12 +56,21 @@ const SCOPE_PATTERN = /^[!#$%&'()*+,\-./0-9:;=?@A-Z[\]^_`a-z{|}~]+$/;
 const DISPLAY_TEXT =
   /^[^<>\p{C}\p{Z}\u115F\u1160\u3164\uFFA0](?:[^<>\p{C}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]*[^<>\p{C}\p{Z}\u115F\u1160\u3164\uFFA0])?$/u;
 /** QAuth's own scopes, which a resource server never defines. */
-const QAUTH_SCOPES: ReadonlySet<string> = new Set(['openid', 'profile', 'email', 'offline_access']);
+const QAUTH_SCOPES: ReadonlySet<string> = new Set([
+  'openid',
+  'profile',
+  'email',
+  'offline_access',
+]);
 
 /** Whether `scope` is one of QAuth's own: OpenID Connect's, an agent mode or `qauth:`, in any case. */
 function isQauthScope(scope: string): boolean {
   const folded = scope.toLowerCase();
-  return QAUTH_SCOPES.has(folded) || folded.startsWith('agent:') || folded.startsWith('qauth:');
+  return (
+    QAUTH_SCOPES.has(folded) ||
+    folded.startsWith('agent:') ||
+    folded.startsWith('qauth:')
+  );
 }
 
 /** What a resource server is called on a page: its name, or its indicator when it has none. */
@@ -69,7 +79,9 @@ export const resourceServerTitle = (
 ) => server.name ?? server.resource;
 
 /** A state's name. Each key is written out, so the catalog check reads it. */
-export function useResourceServerStatusName(): (status: ResourceServerStatus) => string {
+export function useResourceServerStatusName(): (
+  status: ResourceServerStatus
+) => string {
   const { t } = useTranslator();
   return (status) => {
     switch (status) {
@@ -109,13 +121,21 @@ export function useResourceServerLabel(): (path: string) => string | undefined {
 }
 
 /** One scope as a diff or a page shows it: the value, its English text, and whether it is sensitive. */
-export function useScopeEntryText(): (entry: AdminSchemas.AdminResourceServerScope) => string {
+export function useScopeEntryText(): (
+  entry: AdminSchemas.AdminResourceServerScope
+) => string {
   const { t } = useTranslator();
   return (entry) => {
     const text = entry.text[FALLBACK_LOCALE] ?? '';
     return entry.sensitive
-      ? t('admin.resource-servers.scope-entry-sensitive', { scope: entry.scope, consent: text })
-      : t('admin.resource-servers.scope-entry', { scope: entry.scope, consent: text });
+      ? t('admin.resource-servers.scope-entry-sensitive', {
+          scope: entry.scope,
+          consent: text,
+        })
+      : t('admin.resource-servers.scope-entry', {
+          scope: entry.scope,
+          consent: text,
+        });
   };
 }
 
@@ -144,15 +164,21 @@ export function useResourceServerPreview(
   const valueOf = (path: string, value: unknown): unknown => {
     switch (path) {
       case 'status':
-        return typeof value === 'string' ? statusName(value as ResourceServerStatus) : value;
+        return typeof value === 'string'
+          ? statusName(value as ResourceServerStatus)
+          : value;
       case 'scopes':
         return Array.isArray(value)
           ? (value as AdminSchemas.AdminResourceServerScope[]).map(scopeText)
           : value;
       case 'clients':
-        return clientsValue(value as AdminSchemas.AdminResourceServer['clients'] | null);
+        return clientsValue(
+          value as AdminSchemas.AdminResourceServer['clients'] | null
+        );
       case 'accessTokenSigningAlg':
-        return value === null ? t('admin.resource-servers.algorithm.realm') : value;
+        return value === null
+          ? t('admin.resource-servers.algorithm.realm')
+          : value;
       default:
         return value;
     }
@@ -198,7 +224,9 @@ export function resourceServerDraftOf(
       text: entry.text[FALLBACK_LOCALE] ?? '',
       sensitive: entry.sensitive,
       others: Object.fromEntries(
-        Object.entries(entry.text).filter(([locale]) => locale !== FALLBACK_LOCALE)
+        Object.entries(entry.text).filter(
+          ([locale]) => locale !== FALLBACK_LOCALE
+        )
       ),
     })),
     anyClient: server.clients === ANY_CLIENT,
@@ -207,7 +235,9 @@ export function resourceServerDraftOf(
 }
 
 /** A scope list as JSON with each text's locales in order, so two lists compare by what they hold. */
-const canonicalScopes = (scopes: readonly AdminSchemas.AdminResourceServerScope[]) =>
+const canonicalScopes = (
+  scopes: readonly AdminSchemas.AdminResourceServerScope[]
+) =>
   JSON.stringify(
     scopes.map((entry) => ({
       scope: entry.scope,
@@ -230,9 +260,11 @@ export function resourceServerPatchOf(
     text: { [FALLBACK_LOCALE]: row.text, ...row.others },
     sensitive: row.sensitive,
   }));
-  if (canonicalScopes(scopes) !== canonicalScopes(server.scopes)) patch['scopes'] = scopes;
+  if (canonicalScopes(scopes) !== canonicalScopes(server.scopes))
+    patch['scopes'] = scopes;
   const clients = draft.anyClient ? ANY_CLIENT : [...draft.clients];
-  if (JSON.stringify(clients) !== JSON.stringify(server.clients)) patch['clients'] = clients;
+  if (JSON.stringify(clients) !== JSON.stringify(server.clients))
+    patch['clients'] = clients;
   return patch;
 }
 
@@ -272,20 +304,29 @@ export function ResourceServerForm({
   const [errors, setErrors] = useState<FormErrors>({});
   const [unchanged, setUnchanged] = useState(false);
   const setRow = (index: number, row: ScopeRow) =>
-    setScopes((current) => current.map((entry, at) => (at === index ? row : entry)));
+    setScopes((current) =>
+      current.map((entry, at) => (at === index ? row : entry))
+    );
 
   const submit = (event: { preventDefault(): void }) => {
     event.preventDefault();
     if (locked) return;
     const typedName = name.trim();
     // A value is stored as shown: the admin API refuses spaces at either end, so they are trimmed.
-    const rows = scopes.map((row) => ({ ...row, scope: row.scope.trim(), text: row.text.trim() }));
+    const rows = scopes.map((row) => ({
+      ...row,
+      scope: row.scope.trim(),
+      text: row.text.trim(),
+    }));
     const values = new Set(rows.map((row) => row.scope));
     const found: FormErrors = {
       name:
-        typedName === '' || (typedName.length <= NAME_MAX_LENGTH && DISPLAY_TEXT.test(typedName))
+        typedName === '' ||
+        (typedName.length <= NAME_MAX_LENGTH && DISPLAY_TEXT.test(typedName))
           ? undefined
-          : t('admin.resource-servers.name-invalid', { count: NAME_MAX_LENGTH }),
+          : t('admin.resource-servers.name-invalid', {
+              count: NAME_MAX_LENGTH,
+            }),
       scopes:
         rows.length >= 1 &&
         rows.length <= SCOPES_MAX &&
@@ -308,7 +349,12 @@ export function ResourceServerForm({
     setErrors(found);
     if (Object.values(found).some((error) => error !== undefined)) return;
     setUnchanged(
-      !onReview({ name: typedName, scopes: rows, anyClient, clients: anyClient ? [] : clients })
+      !onReview({
+        name: typedName,
+        scopes: rows,
+        anyClient,
+        clients: anyClient ? [] : clients,
+      })
     );
   };
 
@@ -363,8 +409,12 @@ export function ResourceServerForm({
                     maxLength={SCOPE_MAX_LENGTH}
                     autoComplete="off"
                     spellCheck={false}
-                    onChange={(event) => setRow(index, { ...row, scope: event.target.value })}
-                    aria-invalid={errors.scopes === undefined ? undefined : true}
+                    onChange={(event) =>
+                      setRow(index, { ...row, scope: event.target.value })
+                    }
+                    aria-invalid={
+                      errors.scopes === undefined ? undefined : true
+                    }
                     className="font-mono sm:max-w-64"
                   />
                 </div>
@@ -377,8 +427,12 @@ export function ResourceServerForm({
                     value={row.text}
                     maxLength={TEXT_MAX_LENGTH}
                     autoComplete="off"
-                    onChange={(event) => setRow(index, { ...row, text: event.target.value })}
-                    aria-invalid={errors.scopes === undefined ? undefined : true}
+                    onChange={(event) =>
+                      setRow(index, { ...row, text: event.target.value })
+                    }
+                    aria-invalid={
+                      errors.scopes === undefined ? undefined : true
+                    }
                     className="sm:max-w-96"
                   />
                 </div>
@@ -386,8 +440,14 @@ export function ResourceServerForm({
                   type="button"
                   variant="outline"
                   disabled={scopes.length <= 1}
-                  onClick={() => setScopes((current) => current.filter((_, at) => at !== index))}
-                  aria-label={t('admin.resource-servers.scope.remove-label', { count: number })}
+                  onClick={() =>
+                    setScopes((current) =>
+                      current.filter((_, at) => at !== index)
+                    )
+                  }
+                  aria-label={t('admin.resource-servers.scope.remove-label', {
+                    count: number,
+                  })}
                 >
                   {t('admin.resource-servers.scope.remove')}
                 </Button>
@@ -400,7 +460,9 @@ export function ResourceServerForm({
               </NativeCheckbox>
               {others.length === 0 ? null : (
                 <Text size="sm" tone="muted">
-                  {t('admin.resource-servers.scope.other-texts', { languages: others.join(', ') })}
+                  {t('admin.resource-servers.scope.other-texts', {
+                    languages: others.join(', '),
+                  })}
                 </Text>
               )}
             </div>
@@ -422,7 +484,10 @@ export function ResourceServerForm({
           </Button>
         </div>
       </fieldset>
-      <fieldset className="flex flex-col gap-3" aria-describedby={`${id}-clients-help`}>
+      <fieldset
+        className="flex flex-col gap-3"
+        aria-describedby={`${id}-clients-help`}
+      >
         <legend className="text-foreground mb-1 font-semibold">
           {t('admin.resource-servers.field.clients')}
         </legend>
@@ -450,7 +515,11 @@ export function ResourceServerForm({
           {t('admin.scopes.clients.listed-option')}
         </Choice>
         {anyClient ? null : (
-          <ClientPicker choices={choices} picked={clients} onChange={setClients} />
+          <ClientPicker
+            choices={choices}
+            picked={clients}
+            onChange={setClients}
+          />
         )}
       </fieldset>
       {unchanged ? (
@@ -474,7 +543,8 @@ export function ResourceServerClients({
   readonly clients: AdminSchemas.AdminResourceServer['clients'];
 }) {
   const { t } = useTranslator();
-  if (clients === ANY_CLIENT) return <>{t('admin.resource-servers.clients.any')}</>;
+  if (clients === ANY_CLIENT)
+    return <>{t('admin.resource-servers.clients.any')}</>;
   return (
     <ul className="flex flex-col gap-1">
       {clients.map((clientId) => (
@@ -516,7 +586,9 @@ export function ResourceServerOwner({
     <>
       {labelled ? `${t('admin.resource-servers.owner.developer')} ` : null}
       <Link href={usersHref(view, userPath(owner))} className="wrap-anywhere">
-        {account === undefined || account === null ? owner : accountLabel(account)}
+        {account === undefined || account === null
+          ? owner
+          : accountLabel(account)}
       </Link>
     </>
   );

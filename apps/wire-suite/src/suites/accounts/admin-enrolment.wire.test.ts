@@ -22,7 +22,10 @@ const HTML_CONTENT_TYPE = /^text\/html\b/i;
 const SAME_ORIGIN = { 'sec-fetch-site': 'same-origin' };
 
 /** Assert the one page a start that enrols nothing gets. */
-async function expectRefusedPage(response: Response, sent?: string): Promise<void> {
+async function expectRefusedPage(
+  response: Response,
+  sent?: string
+): Promise<void> {
   const body = await response.text();
   expect(response.status, body.slice(0, 500)).toBe(400);
   expect(response.headers.get('content-type') ?? '').toMatch(HTML_CONTENT_TYPE);
@@ -37,14 +40,20 @@ async function expectRefusedPage(response: Response, sent?: string): Promise<voi
 describe('[POST /auth/admin-enrolment] ADR-019 Decision 7 — a start that enrols nothing', () => {
   it('answers a post with no token with the refusal page and starts nothing', async () => {
     await expectRefusedPage(
-      await call('POST /auth/admin-enrolment', { headers: SAME_ORIGIN, form: {} })
+      await call('POST /auth/admin-enrolment', {
+        headers: SAME_ORIGIN,
+        form: {},
+      })
     );
   });
 
   it('answers a damaged token with the same page, and repeats none of it', async () => {
     const damaged = `damaged-${randomBytes(6).toString('hex')}`;
     await expectRefusedPage(
-      await call('POST /auth/admin-enrolment', { headers: SAME_ORIGIN, form: { token: damaged } }),
+      await call('POST /auth/admin-enrolment', {
+        headers: SAME_ORIGIN,
+        form: { token: damaged },
+      }),
       damaged
     );
   });
@@ -52,14 +61,20 @@ describe('[POST /auth/admin-enrolment] ADR-019 Decision 7 — a start that enrol
   it('answers a well-formed token the server never minted with the same page', async () => {
     const unknown = randomBytes(32).toString('base64url');
     await expectRefusedPage(
-      await call('POST /auth/admin-enrolment', { headers: SAME_ORIGIN, form: { token: unknown } }),
+      await call('POST /auth/admin-enrolment', {
+        headers: SAME_ORIGIN,
+        form: { token: unknown },
+      }),
       unknown
     );
   });
 
   it('refuses a post from another site with 403, and starts nothing', async () => {
     const response = await call('POST /auth/admin-enrolment', {
-      headers: { 'sec-fetch-site': 'cross-site', origin: 'https://other.example' },
+      headers: {
+        'sec-fetch-site': 'cross-site',
+        origin: 'https://other.example',
+      },
       form: { token: randomBytes(32).toString('base64url') },
     });
     expect(response.status).toBe(403);
@@ -77,16 +92,24 @@ describe('[GET /auth/admin-enrolment/status] ADR-019 Decision 7 — the page an 
     );
     const body = await response.text();
     expect(response.status, body.slice(0, 500)).toBe(200);
-    expect(response.headers.get('content-type') ?? '').toMatch(HTML_CONTENT_TYPE);
+    expect(response.headers.get('content-type') ?? '').toMatch(
+      HTML_CONTENT_TYPE
+    );
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('set-cookie')).toBeNull();
     return body;
   }
 
   it('tells each ending its own page', async () => {
-    expect(await statusPage('enrolled')).toContain('Your passkey is registered');
-    expect(await statusPage('cancelled')).toContain('The enrolment was cancelled');
-    expect(await statusPage('refused')).toContain('This enrolment link is no longer valid');
+    expect(await statusPage('enrolled')).toContain(
+      'Your passkey is registered'
+    );
+    expect(await statusPage('cancelled')).toContain(
+      'The enrolment was cancelled'
+    );
+    expect(await statusPage('refused')).toContain(
+      'This enrolment link is no longer valid'
+    );
   });
 
   it('reads a value that is not an ending, or none, as refused', async () => {

@@ -38,7 +38,9 @@ const BASE: Record<string, string> = {
 const SETTINGS = [
   ...new Set(
     EXPERIMENTAL_ITEMS.flatMap((item) => [
-      ...(item.switchKey !== null && item.surface === 'server' ? [item.switchKey] : []),
+      ...(item.switchKey !== null && item.surface === 'server'
+        ? [item.switchKey]
+        : []),
       ...item.requires.map((setting) => setting.split('=')[0]),
     ])
   ),
@@ -86,13 +88,14 @@ const PILOT_ON: ExperimentalSwitchConfig = {
   FIRST_PARTY_LOGIN_ENABLED: false,
 };
 
-const BUILT_SERVER_ITEMS: readonly ExperimentalItem[] = EXPERIMENTAL_ITEMS.filter(
-  (item) => item.built && item.surface === 'server'
-);
+const BUILT_SERVER_ITEMS: readonly ExperimentalItem[] =
+  EXPERIMENTAL_ITEMS.filter((item) => item.built && item.surface === 'server');
 
-const UNBUILT_SERVER_SWITCHES: readonly ExperimentalItem[] = EXPERIMENTAL_ITEMS.filter(
-  (item) => !item.built && item.surface === 'server' && item.switchKey !== null
-);
+const UNBUILT_SERVER_SWITCHES: readonly ExperimentalItem[] =
+  EXPERIMENTAL_ITEMS.filter(
+    (item) =>
+      !item.built && item.surface === 'server' && item.switchKey !== null
+  );
 
 describe('logExperimentalFeatures', () => {
   // The acceptance criterion of #476: enabling an experimental switch logs one
@@ -165,35 +168,45 @@ describe('logExperimentalFeatures', () => {
     ],
     ['a process without the signer', ['web', 'admin'], 1],
     ['a signer process that loads no plugin', ['api', 'signer'], 1],
-  ])('warns once more that plugin code runs beside the keys in %s', async (_case, roles, lines) => {
-    const { logExperimentalFeatures, PLUGIN_CODE_BESIDE_SIGNER_WARNING } = await loadWith([]);
-    const log = recordingLog();
-    const pluginApiOn = {
-      WALLET_FEDERATION_ENABLED: false,
-      OID4VP_VERIFIER_PROFILE: undefined,
-      PLUGIN_API_ENABLED: true,
-      FIRST_PARTY_LOGIN_ENABLED: false,
-    };
+  ])(
+    'warns once more that plugin code runs beside the keys in %s',
+    async (_case, roles, lines) => {
+      const { logExperimentalFeatures, PLUGIN_CODE_BESIDE_SIGNER_WARNING } =
+        await loadWith([]);
+      const log = recordingLog();
+      const pluginApiOn = {
+        WALLET_FEDERATION_ENABLED: false,
+        OID4VP_VERIFIER_PROFILE: undefined,
+        PLUGIN_API_ENABLED: true,
+        FIRST_PARTY_LOGIN_ENABLED: false,
+      };
 
-    logExperimentalFeatures(log, pluginApiOn, roles);
+      logExperimentalFeatures(log, pluginApiOn, roles);
 
-    expect(log.lines).toHaveLength(lines);
-    if (lines === 2) {
-      expect(log.lines[1]).toEqual({
-        object: {
-          experimentalFeature: 'plugin-api',
-          docs: 'https://docs.qauth.dev/reference/experimental-features/#plugin-api',
-          besideSigner: true,
-        },
-        message: PLUGIN_CODE_BESIDE_SIGNER_WARNING,
-      });
-      expect(PLUGIN_CODE_BESIDE_SIGNER_WARNING).toContain('signing keys and the KEK');
+      expect(log.lines).toHaveLength(lines);
+      if (lines === 2) {
+        expect(log.lines[1]).toEqual({
+          object: {
+            experimentalFeature: 'plugin-api',
+            docs: 'https://docs.qauth.dev/reference/experimental-features/#plugin-api',
+            besideSigner: true,
+          },
+          message: PLUGIN_CODE_BESIDE_SIGNER_WARNING,
+        });
+        expect(PLUGIN_CODE_BESIDE_SIGNER_WARNING).toContain(
+          'signing keys and the KEK'
+        );
+      }
+      // With the plugin API off, a signer process loads no third-party code.
+      const off = recordingLog();
+      logExperimentalFeatures(
+        off,
+        { ...pluginApiOn, PLUGIN_API_ENABLED: false },
+        roles
+      );
+      expect(off.lines).toEqual([]);
     }
-    // With the plugin API off, a signer process loads no third-party code.
-    const off = recordingLog();
-    logExperimentalFeatures(off, { ...pluginApiOn, PLUGIN_API_ENABLED: false }, roles);
-    expect(off.lines).toEqual([]);
-  });
+  );
 
   // #600: the plugin API warns at boot while its switch is on.
   it('logs one warning for the plugin API while PLUGIN_API_ENABLED is on', async () => {
@@ -281,30 +294,42 @@ describe('listEnabledExperimental', () => {
   // The registry says, as `KEY=value`, what turns each built item on; the
   // reader in experimental-features.ts says it in code. Each case sets the
   // raw environment, so the env schema's own parsing sits between the two.
-  describe.each(BUILT_SERVER_ITEMS.map((item) => [item.id, item] as const))('%s', (id, item) => {
-    const switchSetting = `${item.switchKey}=${item.switchValue}`;
+  describe.each(BUILT_SERVER_ITEMS.map((item) => [item.id, item] as const))(
+    '%s',
+    (id, item) => {
+      const switchSetting = `${item.switchKey}=${item.switchValue}`;
 
-    it(`is on with ${[switchSetting, ...item.requires].join(' and ')}`, async () => {
-      const { listEnabledExperimental } = await loadWith([switchSetting, ...item.requires]);
-      expect(listEnabledExperimental().map((enabled) => enabled.id)).toContain(id);
-    });
-
-    it('is off without its switch', async () => {
-      const { listEnabledExperimental } = await loadWith(item.requires);
-      expect(listEnabledExperimental().map((enabled) => enabled.id)).not.toContain(id);
-    });
-
-    it.each(item.requires.map((setting) => [setting] as const))(
-      'is off without %s',
-      async (setting) => {
+      it(`is on with ${[switchSetting, ...item.requires].join(' and ')}`, async () => {
         const { listEnabledExperimental } = await loadWith([
           switchSetting,
-          ...item.requires.filter((other) => other !== setting),
+          ...item.requires,
         ]);
-        expect(listEnabledExperimental().map((enabled) => enabled.id)).not.toContain(id);
-      }
-    );
-  });
+        expect(
+          listEnabledExperimental().map((enabled) => enabled.id)
+        ).toContain(id);
+      });
+
+      it('is off without its switch', async () => {
+        const { listEnabledExperimental } = await loadWith(item.requires);
+        expect(
+          listEnabledExperimental().map((enabled) => enabled.id)
+        ).not.toContain(id);
+      });
+
+      it.each(item.requires.map((setting) => [setting] as const))(
+        'is off without %s',
+        async (setting) => {
+          const { listEnabledExperimental } = await loadWith([
+            switchSetting,
+            ...item.requires.filter((other) => other !== setting),
+          ]);
+          expect(
+            listEnabledExperimental().map((enabled) => enabled.id)
+          ).not.toContain(id);
+        }
+      );
+    }
+  );
 });
 
 /**
@@ -315,7 +340,9 @@ describe('an experimental item whose switch is on', () => {
   const ISSUER = 'https://auth.example.com';
 
   /** Both discovery documents, as the well-known routes build them for `experimentalItems`. */
-  async function discoveryDocuments(experimentalItems: readonly ExperimentalItem[]) {
+  async function discoveryDocuments(
+    experimentalItems: readonly ExperimentalItem[]
+  ) {
     const { buildAuthorizationServerMetadata, buildOpenIdConfiguration } =
       await import('../app/helpers/discovery');
     return [
@@ -324,41 +351,51 @@ describe('an experimental item whose switch is on', () => {
     ];
   }
 
-  describe.each(BUILT_SERVER_ITEMS.map((item) => [item.id, item] as const))('%s', (id, item) => {
-    const switchSetting = `${item.switchKey}=${item.switchValue}`;
+  describe.each(BUILT_SERVER_ITEMS.map((item) => [item.id, item] as const))(
+    '%s',
+    (id, item) => {
+      const switchSetting = `${item.switchKey}=${item.switchValue}`;
 
-    it('adds its discovery members and logs its boot warning', async () => {
-      const { listEnabledExperimental, logExperimentalFeatures } = await loadWith([
-        switchSetting,
-        ...item.requires,
-      ]);
-      const log = recordingLog();
+      it('adds its discovery members and logs its boot warning', async () => {
+        const { listEnabledExperimental, logExperimentalFeatures } =
+          await loadWith([switchSetting, ...item.requires]);
+        const log = recordingLog();
 
-      for (const document of await discoveryDocuments(listEnabledExperimental())) {
-        for (const member of item.discoveryMembers) expect(document).toHaveProperty(member);
-      }
-      logExperimentalFeatures(log);
-      expect(log.lines).toContainEqual({
-        object: { experimentalFeature: id, docs: experimentalBootWarning(item).docs },
-        message: experimentalBootWarning(item).message,
-      });
-    });
-
-    it('adds neither without its switch', async () => {
-      const { listEnabledExperimental, logExperimentalFeatures } = await loadWith(item.requires);
-      const log = recordingLog();
-
-      for (const document of await discoveryDocuments(listEnabledExperimental())) {
-        for (const member of item.discoveryMembers) {
-          expect(Object.keys(document)).not.toContain(member);
+        for (const document of await discoveryDocuments(
+          listEnabledExperimental()
+        )) {
+          for (const member of item.discoveryMembers)
+            expect(document).toHaveProperty(member);
         }
-      }
-      logExperimentalFeatures(log);
-      expect(log.lines.map((line) => line.object)).not.toContainEqual(
-        expect.objectContaining({ experimentalFeature: id })
-      );
-    });
-  });
+        logExperimentalFeatures(log);
+        expect(log.lines).toContainEqual({
+          object: {
+            experimentalFeature: id,
+            docs: experimentalBootWarning(item).docs,
+          },
+          message: experimentalBootWarning(item).message,
+        });
+      });
+
+      it('adds neither without its switch', async () => {
+        const { listEnabledExperimental, logExperimentalFeatures } =
+          await loadWith(item.requires);
+        const log = recordingLog();
+
+        for (const document of await discoveryDocuments(
+          listEnabledExperimental()
+        )) {
+          for (const member of item.discoveryMembers) {
+            expect(Object.keys(document)).not.toContain(member);
+          }
+        }
+        logExperimentalFeatures(log);
+        expect(log.lines.map((line) => line.object)).not.toContainEqual(
+          expect.objectContaining({ experimentalFeature: id })
+        );
+      });
+    }
+  );
 
   // The registry's only built item adds no discovery member, so the whole
   // path, from the switch to the members and the warning, is also run for an
@@ -378,12 +415,19 @@ describe('an experimental item whose switch is on', () => {
         config.SAMPLE_FEATURE_ENABLED,
     } as unknown as ExperimentalSwitches<{ SAMPLE_FEATURE_ENABLED: boolean }>;
     const values = {
-      'sample-feature': (issuer: string) => ({ sample_endpoint: `${issuer}/sample` }),
+      'sample-feature': (issuer: string) => ({
+        sample_endpoint: `${issuer}/sample`,
+      }),
     };
 
     async function boot(on: boolean) {
-      const { buildAuthorizationServerMetadata } = await import('../app/helpers/discovery');
-      const enabled = enabledExperimentalItems({ SAMPLE_FEATURE_ENABLED: on }, switches, [SAMPLE]);
+      const { buildAuthorizationServerMetadata } =
+        await import('../app/helpers/discovery');
+      const enabled = enabledExperimentalItems(
+        { SAMPLE_FEATURE_ENABLED: on },
+        switches,
+        [SAMPLE]
+      );
       return {
         document: buildAuthorizationServerMetadata({
           issuer: ISSUER,
@@ -418,10 +462,16 @@ describe('the experimental-feature registry and the configuration key registry',
   it.each(BUILT_SERVER_ITEMS.map((item) => [item.id, item] as const))(
     '%s switches on through a key marked experimental',
     (_id, item) => {
-      const key = CONFIG_KEY_REGISTRY.find((candidate) => candidate.name === item.switchKey);
-      expect(key, `${item.switchKey} is not in the configuration key registry`).toBeDefined();
+      const key = CONFIG_KEY_REGISTRY.find(
+        (candidate) => candidate.name === item.switchKey
+      );
       expect(
-        key?.tier === 'experimental' || key?.experimentalValues.includes(item.switchValue ?? ''),
+        key,
+        `${item.switchKey} is not in the configuration key registry`
+      ).toBeDefined();
+      expect(
+        key?.tier === 'experimental' ||
+          key?.experimentalValues.includes(item.switchValue ?? ''),
         `${item.switchKey}=${item.switchValue} is not marked experimental`
       ).toBe(true);
     }
@@ -431,20 +481,25 @@ describe('the experimental-feature registry and the configuration key registry',
   // (#476), and that pull request marks it built. Until then the key must not
   // exist: the server would read it, but listEnabledExperimental() and the
   // boot warning skip an item that is not built.
-  it.each(UNBUILT_SERVER_SWITCHES.map((item) => [item.id, item.switchKey] as const))(
+  it.each(
+    UNBUILT_SERVER_SWITCHES.map((item) => [item.id, item.switchKey] as const)
+  )(
     '%s is not built, so its switch %s is not a key the server reads yet',
     (_id, switchKey) => {
-      expect(CONFIG_KEY_REGISTRY.map((key) => key.name)).not.toContain(switchKey);
+      expect(CONFIG_KEY_REGISTRY.map((key) => key.name)).not.toContain(
+        switchKey
+      );
     }
   );
 
-  it.each(BUILT_SERVER_ITEMS.flatMap((item) => item.requires.map((setting) => [item.id, setting])))(
-    '%s requires %s, a registered key',
-    (_id, setting) => {
-      const name = setting.split('=')[0];
-      expect(CONFIG_KEY_REGISTRY.map((key) => key.name)).toContain(name);
-    }
-  );
+  it.each(
+    BUILT_SERVER_ITEMS.flatMap((item) =>
+      item.requires.map((setting) => [item.id, setting])
+    )
+  )('%s requires %s, a registered key', (_id, setting) => {
+    const name = setting.split('=')[0];
+    expect(CONFIG_KEY_REGISTRY.map((key) => key.name)).toContain(name);
+  });
 });
 
 /** Find `app/app.ts` from the cwd, as `main.invariants.test.ts` finds `main.ts`. */
@@ -461,7 +516,9 @@ function resolveAppPath(): string {
     if (parent === dir) break;
     dir = parent;
   }
-  throw new Error('Could not locate apps/auth-server/src/app/app.ts from cwd ' + process.cwd());
+  throw new Error(
+    'Could not locate apps/auth-server/src/app/app.ts from cwd ' + process.cwd()
+  );
 }
 
 // Behaviour is tested above and, against a booted server, in
@@ -475,6 +532,8 @@ describe('app.ts', () => {
       .replace(/^\s*\/\/.*$/gm, '');
     // With the parsed environment and the process's roles, for the line that
     // says plugin code runs beside the signer.
-    expect(code).toMatch(/\blogExperimentalFeatures\(\s*fastify\.log,\s*env,\s*roles\s*\)/);
+    expect(code).toMatch(
+      /\blogExperimentalFeatures\(\s*fastify\.log,\s*env,\s*roles\s*\)/
+    );
   });
 });

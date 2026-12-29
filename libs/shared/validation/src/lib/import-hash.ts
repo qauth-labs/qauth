@@ -48,7 +48,8 @@ const ARGON2ID_PHC =
 const PBKDF2_PHC =
   /^\$pbkdf2-sha(?:1|256|512)\$i=([1-9]\d{0,9})(?:,pad=([1-9]\d{0,9}))?\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/;
 
-const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const BASE64 =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 /**
  * The bytes of unpadded base64, or `undefined` for text no encoder writes: a
@@ -59,14 +60,19 @@ function base64Bytes(text: string): number | undefined {
   const bits = text.length * 6;
   const spare = bits % 8;
   const last = BASE64.indexOf(text.charAt(text.length - 1));
-  return spare === 6 || last % 2 ** spare !== 0 ? undefined : (bits - spare) / 8;
+  return spare === 6 || last % 2 ** spare !== 0
+    ? undefined
+    : (bits - spare) / 8;
 }
 
 /** Why a hash is not taken over: another format, or a cost or size past the limits. */
 export type ImportHashRefusal = 'unsupported_hash' | 'hash_out_of_limits';
 
 const sizesWithin = (salt: number, tag: number): boolean =>
-  salt >= SALT_BYTES.min && salt <= SALT_BYTES.max && tag >= TAG_BYTES.min && tag <= TAG_BYTES.max;
+  salt >= SALT_BYTES.min &&
+  salt <= SALT_BYTES.max &&
+  tag >= TAG_BYTES.min &&
+  tag <= TAG_BYTES.max;
 
 /**
  * Whether `hash` can be taken over as it is; the reason when it cannot. An

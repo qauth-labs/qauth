@@ -18,24 +18,34 @@ describe('seedKeysSetIn', () => {
         PATH: '/usr/bin',
       })
     ).toEqual([
-      { key: 'ACCESS_TOKEN_LIFESPAN', path: 'tokens.accessTokenLifespanSeconds' },
+      {
+        key: 'ACCESS_TOKEN_LIFESPAN',
+        path: 'tokens.accessTokenLifespanSeconds',
+      },
       { key: 'PASSWORD_MIN_SCORE', path: 'password.minScore' },
     ]);
   });
 
   it('counts a blank value as unset, as the server reads it', () => {
-    expect(seedKeysSetIn({ PASSWORD_MIN_SCORE: '  ', ACCESS_TOKEN_LIFESPAN: '' })).toEqual([]);
+    expect(
+      seedKeysSetIn({ PASSWORD_MIN_SCORE: '  ', ACCESS_TOKEN_LIFESPAN: '' })
+    ).toEqual([]);
     expect(seedKeysSetIn({ PASSWORD_MIN_SCORE: undefined })).toEqual([]);
   });
 
   it('counts an old key name under its current one', () => {
     expect(seedKeysSetIn({ REQUIRE_EMAIL_VERIFIED: 'false' })).toEqual([
-      { key: 'REQUIRE_VERIFIED_ACCOUNT', path: 'accounts.requireVerifiedAccount' },
+      {
+        key: 'REQUIRE_VERIFIED_ACCOUNT',
+        path: 'accounts.requireVerifiedAccount',
+      },
     ]);
   });
 
   it('leaves out the seed keys of secret fields, which seed the secret store', () => {
-    expect(seedKeysSetIn({ SMTP_PASSWORD: 'secret', RESEND_API_KEY: 'key' })).toEqual([]);
+    expect(
+      seedKeysSetIn({ SMTP_PASSWORD: 'secret', RESEND_API_KEY: 'key' })
+    ).toEqual([]);
   });
 
   it('can name every non-secret seed key of the registry', () => {
@@ -54,13 +64,18 @@ describe('seedKeysSetIn', () => {
 
 describe('realmSecretPaths', () => {
   it('lists the secret fields of the built-in groups', () => {
-    expect(realmSecretPaths()).toEqual(['mail.smtp.password', 'mail.resend.apiKey']);
+    expect(realmSecretPaths()).toEqual([
+      'mail.smtp.password',
+      'mail.resend.apiKey',
+    ]);
   });
 });
 
 describe('compareSeedWithStored (#529)', () => {
   it('finds the same value, a set in any order included', () => {
-    expect(compareSeedWithStored('tokens.accessTokenLifespanSeconds', 600, 600)).toBe('same');
+    expect(
+      compareSeedWithStored('tokens.accessTokenLifespanSeconds', 600, 600)
+    ).toBe('same');
     expect(
       compareSeedWithStored(
         'registration.dynamicRegistrationAllowedScopes',
@@ -68,15 +83,23 @@ describe('compareSeedWithStored (#529)', () => {
         ['profile', 'openid']
       )
     ).toBe('same');
-    expect(compareSeedWithStored('mail.smtp.host', 'smtp.example.com', 'smtp.example.com')).toBe(
-      'same'
-    );
+    expect(
+      compareSeedWithStored(
+        'mail.smtp.host',
+        'smtp.example.com',
+        'smtp.example.com'
+      )
+    ).toBe('same');
   });
 
   it('says which way an ordered field moves, from the stored value to the environment', () => {
     // A shorter lifetime is stricter.
-    expect(compareSeedWithStored('tokens.accessTokenLifespanSeconds', 300, 900)).toBe('stricter');
-    expect(compareSeedWithStored('tokens.accessTokenLifespanSeconds', 900, 300)).toBe('looser');
+    expect(
+      compareSeedWithStored('tokens.accessTokenLifespanSeconds', 300, 900)
+    ).toBe('stricter');
+    expect(
+      compareSeedWithStored('tokens.accessTokenLifespanSeconds', 900, 300)
+    ).toBe('looser');
     // Fewer allowed scopes is stricter.
     expect(
       compareSeedWithStored(
@@ -88,13 +111,21 @@ describe('compareSeedWithStored (#529)', () => {
   });
 
   it('calls a change of a field with no order different', () => {
-    expect(compareSeedWithStored('mail.smtp.host', 'new.example.com', 'old.example.com')).toBe(
+    expect(
+      compareSeedWithStored(
+        'mail.smtp.host',
+        'new.example.com',
+        'old.example.com'
+      )
+    ).toBe('different');
+    expect(compareSeedWithStored('mail.provider', 'smtp', 'mock')).toBe(
       'different'
     );
-    expect(compareSeedWithStored('mail.provider', 'smtp', 'mock')).toBe('different');
   });
 
   it('refuses a path that is not a field', () => {
-    expect(() => compareSeedWithStored('mail.nothing', 1, 2)).toThrow(TypeError);
+    expect(() => compareSeedWithStored('mail.nothing', 1, 2)).toThrow(
+      TypeError
+    );
   });
 });

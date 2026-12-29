@@ -192,7 +192,8 @@ context:
         the store that keeps the used jti values does not answer, so the assertion cannot be shown to be new
       replayed: 'the jti of the assertion was used before'
   publicClient:
-    values: [known, unnamed, documentUnavailable, unknown, disabled, confidential]
+    values:
+      [known, unnamed, documentUnavailable, unknown, disabled, confidential]
     initial: any
     say:
       known: 'client_id names an enabled public client of the realm'
@@ -579,9 +580,12 @@ failures:
     busy: [temporarily_unavailable]
     unreachable: [temporarily_unavailable]
     server: [server_error]
-  redeemingCode: { from: AuthorizationCode.consume, lostRace: [already_used], server: [5xx] }
-  revokingCodeFamily: { from: RefreshToken.revokeFamilyByAuthorizationCode, server: [5xx] }
-  rotatingRefreshToken: { from: RefreshToken.rotate, lostRace: [already_revoked], server: [5xx] }
+  redeemingCode:
+    { from: AuthorizationCode.consume, lostRace: [already_used], server: [5xx] }
+  revokingCodeFamily:
+    { from: RefreshToken.revokeFamilyByAuthorizationCode, server: [5xx] }
+  rotatingRefreshToken:
+    { from: RefreshToken.rotate, lostRace: [already_revoked], server: [5xx] }
   revokingFamily: { from: RefreshToken.revokeFamily, server: [5xx] }
   endingFamily: { from: RefreshToken.revokeFamily, server: [5xx] }
 

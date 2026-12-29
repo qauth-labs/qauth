@@ -14,7 +14,10 @@ import { describe, expect, it } from 'vitest';
 
 import { FUNCTION_GRANTS } from '../database-users/grants-map';
 import { users } from './core';
-import { SERVICE_ACCOUNT_NAME_PATTERN, serviceAccounts } from './service-accounts';
+import {
+  SERVICE_ACCOUNT_NAME_PATTERN,
+  serviceAccounts,
+} from './service-accounts';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
 const MIGRATION_TAG = '0078_service_accounts';
@@ -46,23 +49,33 @@ function statementsOf(tag: string): string[] {
 
 describe('migration 0078 (service accounts)', () => {
   const statements = statementsOf(MIGRATION_TAG);
-  const table = statements.find((statement) => statement.startsWith('CREATE TABLE')) ?? '';
+  const table =
+    statements.find((statement) => statement.startsWith('CREATE TABLE')) ?? '';
 
   it('is in the journal, after 0077', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0077_deployment_nodes');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0077_deployment_nodes'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     // The migrator runs a migration only when it is newer than the last one applied.
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
@@ -70,7 +83,9 @@ describe('migration 0078 (service accounts)', () => {
 
   it('creates one new table, one users column with a default, and its functions and trigger', () => {
     expect(statements[0]).toMatch(/^CREATE TABLE "service_accounts" \(/);
-    expect(statements.filter((statement) => statement.startsWith('CREATE TABLE'))).toHaveLength(1);
+    expect(
+      statements.filter((statement) => statement.startsWith('CREATE TABLE'))
+    ).toHaveLength(1);
     for (const statement of statements.slice(1)) {
       expect(statement).toMatch(
         /^(ALTER TABLE "service_accounts" ADD CONSTRAINT "service_accounts_[a-z_]+" FOREIGN KEY|CREATE INDEX "idx_service_accounts_|ALTER TABLE "users" ADD COLUMN "is_service_account" boolean DEFAULT false NOT NULL;$|CREATE FUNCTION "(users_service_account_permanent|service_accounts_end_tokens)"|CREATE TRIGGER "users_service_account_permanent"|REVOKE ALL ON FUNCTION "service_accounts_end_tokens"\(uuid, uuid\) FROM PUBLIC;$)/
@@ -78,7 +93,9 @@ describe('migration 0078 (service accounts)', () => {
     }
     // Nothing runs now that rewrites or removes a row: the one UPDATE is the
     // body of a function a caller runs later.
-    const runNow = statements.filter((statement) => !statement.startsWith('CREATE FUNCTION'));
+    const runNow = statements.filter(
+      (statement) => !statement.startsWith('CREATE FUNCTION')
+    );
     expect(runNow.join('\n')).not.toMatch(
       /\b(DROP|DELETE FROM|INSERT INTO|RENAME|TRUNCATE)\b|^UPDATE\b/m
     );
@@ -86,16 +103,22 @@ describe('migration 0078 (service accounts)', () => {
 
   it('marks a service account for good, with a constant default no row is rewritten for', () => {
     expect(
-      getTableConfig(users).columns.find((column) => column.name === 'is_service_account')
+      getTableConfig(users).columns.find(
+        (column) => column.name === 'is_service_account'
+      )
     ).toMatchObject({ notNull: true, default: false });
     const permanent =
       statements.find((statement) =>
-        statement.startsWith('CREATE FUNCTION "users_service_account_permanent"')
+        statement.startsWith(
+          'CREATE FUNCTION "users_service_account_permanent"'
+        )
       ) ?? '';
     expect(permanent).toContain(
       'IF NEW."is_service_account" IS DISTINCT FROM OLD."is_service_account" THEN'
     );
-    expect(permanent).toContain("CONSTRAINT = 'users_service_account_permanent'");
+    expect(permanent).toContain(
+      "CONSTRAINT = 'users_service_account_permanent'"
+    );
     expect(permanent).toContain('SET search_path = pg_catalog, pg_temp');
     expect(statements).toContain(
       'CREATE TRIGGER "users_service_account_permanent"\n  BEFORE UPDATE OF "is_service_account" ON "users"\n  FOR EACH ROW\n  EXECUTE FUNCTION "users_service_account_permanent"();'
@@ -112,7 +135,9 @@ describe('migration 0078 (service accounts)', () => {
     expect(end).toContain('coalesce(u."not_valid_before", 0)');
     expect(end).toContain('s."client_id" = p_client_id');
     expect(end).toContain('u."realm_id" = s."realm_id"');
-    expect(FUNCTION_GRANTS['"service_accounts_end_tokens"(uuid, uuid)']).toEqual(['admin']);
+    expect(
+      FUNCTION_GRANTS['"service_accounts_end_tokens"(uuid, uuid)']
+    ).toEqual(['admin']);
   });
 
   it('keeps a bound client from being deleted, and lets the realm cascade pass', () => {
@@ -134,7 +159,9 @@ describe('migration 0078 (service accounts)', () => {
     );
     const config = getTableConfig(serviceAccounts);
     expect(
-      config.foreignKeys.map((fk) => getTableConfig(fk.reference().foreignTable).name).sort()
+      config.foreignKeys
+        .map((fk) => getTableConfig(fk.reference().foreignTable).name)
+        .sort()
     ).toEqual(['oauth_clients', 'realms', 'users', 'users']);
   });
 
@@ -145,7 +172,15 @@ describe('migration 0078 (service accounts)', () => {
     for (const name of ['ci', 'ci-realm-import', 'rp2-account-closing']) {
       expect(SERVICE_ACCOUNT_NAME_PATTERN.test(name), name).toBe(true);
     }
-    for (const name of ['CI', '-ci', 'ci-', 'ci--import', '1ci', 'ci import', 'çi']) {
+    for (const name of [
+      'CI',
+      '-ci',
+      'ci-',
+      'ci--import',
+      '1ci',
+      'ci import',
+      'çi',
+    ]) {
       expect(SERVICE_ACCOUNT_NAME_PATTERN.test(name), name).toBe(false);
     }
   });

@@ -78,9 +78,13 @@ export interface IdTokenExpectations {
 export const JWS_PART = /^[A-Za-z0-9_-]+$/;
 
 /** A JSON object decoded from UTF-8 `bytes`, or `undefined`. */
-export function parseObject(bytes: Uint8Array): Record<string, unknown> | undefined {
+export function parseObject(
+  bytes: Uint8Array
+): Record<string, unknown> | undefined {
   try {
-    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    const value: unknown = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    );
     return typeof value === 'object' && value !== null && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : undefined;
@@ -90,7 +94,9 @@ export function parseObject(bytes: Uint8Array): Record<string, unknown> | undefi
 }
 
 /** A JSON object decoded from a base64url segment, or `undefined`. */
-export function decodeObject(segment: string): Record<string, unknown> | undefined {
+export function decodeObject(
+  segment: string
+): Record<string, unknown> | undefined {
   if (!JWS_PART.test(segment)) return undefined;
   try {
     return parseObject(base64url.decode(segment));
@@ -99,7 +105,8 @@ export function decodeObject(segment: string): Record<string, unknown> | undefin
   }
 }
 
-const fail = (reason: IdTokenFailure) => new LoginError('id_token_invalid', { reason });
+const fail = (reason: IdTokenFailure) =>
+  new LoginError('id_token_invalid', { reason });
 
 /** Whether `alg` is one an ID token can never be accepted in. */
 export function isForbiddenAlgorithm(alg: string): boolean {
@@ -138,19 +145,28 @@ export async function validateIdToken(
   const parts = token.split('.');
   if (parts.length !== 3 || !JWS_PART.test(parts[2] ?? '') || parts[2] === '') {
     // An empty signature part is the unsecured JWS of `alg: none`.
-    const header = parts.length === 3 ? decodeObject(parts[0] ?? '') : undefined;
+    const header =
+      parts.length === 3 ? decodeObject(parts[0] ?? '') : undefined;
     throw fail(header !== undefined && parts[2] === '' ? 'alg' : 'malformed');
   }
   const header = decodeObject(parts[0] ?? '');
-  if (header === undefined || decodeObject(parts[1] ?? '') === undefined) throw fail('malformed');
+  if (header === undefined || decodeObject(parts[1] ?? '') === undefined)
+    throw fail('malformed');
 
   const alg = header['alg'];
-  if (typeof alg !== 'string' || isForbiddenAlgorithm(alg) || !expected.algorithms.includes(alg)) {
+  if (
+    typeof alg !== 'string' ||
+    isForbiddenAlgorithm(alg) ||
+    !expected.algorithms.includes(alg)
+  ) {
     throw fail('alg');
   }
   const typ = header['typ'];
   if (typ !== undefined) {
-    const type = typeof typ === 'string' ? typ.toLowerCase().replace(/^application\//, '') : '';
+    const type =
+      typeof typ === 'string'
+        ? typ.toLowerCase().replace(/^application\//, '')
+        : '';
     if (type !== 'jwt') throw fail('typ');
   }
 
@@ -164,7 +180,10 @@ export async function validateIdToken(
     ) {
       throw fail('signature');
     }
-    if (error instanceof errors.JOSEAlgNotAllowed || error instanceof errors.JOSENotSupported) {
+    if (
+      error instanceof errors.JOSEAlgNotAllowed ||
+      error instanceof errors.JOSENotSupported
+    ) {
       throw fail('alg');
     }
     if (error instanceof errors.JWSInvalid) throw fail('malformed');
@@ -182,10 +201,14 @@ const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
 /** The claim checks, in the order the vector file states. */
-function checkClaims(claims: Record<string, unknown>, expected: IdTokenExpectations): void {
+function checkClaims(
+  claims: Record<string, unknown>,
+  expected: IdTokenExpectations
+): void {
   const { now, clockTolerance: tolerance } = expected;
   if (claims['iss'] !== expected.issuer) throw fail('iss');
-  if (typeof claims['sub'] !== 'string' || claims['sub'] === '') throw fail('sub');
+  if (typeof claims['sub'] !== 'string' || claims['sub'] === '')
+    throw fail('sub');
 
   const aud = claims['aud'];
   const audiences = typeof aud === 'string' ? [aud] : aud;
@@ -198,15 +221,18 @@ function checkClaims(claims: Record<string, unknown>, expected: IdTokenExpectati
   ) {
     throw fail('aud');
   }
-  if (claims['azp'] !== undefined && claims['azp'] !== expected.clientId) throw fail('azp');
+  if (claims['azp'] !== undefined && claims['azp'] !== expected.clientId)
+    throw fail('azp');
 
   const exp = claims['exp'];
   if (!isNumber(exp) || exp <= now - tolerance) throw fail('exp');
   const nbf = claims['nbf'];
-  if (nbf !== undefined && (!isNumber(nbf) || nbf > now + tolerance)) throw fail('nbf');
+  if (nbf !== undefined && (!isNumber(nbf) || nbf > now + tolerance))
+    throw fail('nbf');
   if (!isNumber(claims['iat'])) throw fail('iat');
 
-  if (expected.nonce === '' || claims['nonce'] !== expected.nonce) throw fail('nonce');
+  if (expected.nonce === '' || claims['nonce'] !== expected.nonce)
+    throw fail('nonce');
 
   if (expected.maxAge !== undefined) {
     const authTime = claims['auth_time'];

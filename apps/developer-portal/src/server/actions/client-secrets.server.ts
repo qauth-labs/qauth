@@ -29,7 +29,11 @@ export async function addClientSecretHandler({
 }): Promise<Result<ClientSecretWithValue>> {
   const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
-  const result = await authServerClient.addClientSecret(token, data.clientId, data.input);
+  const result = await authServerClient.addClientSecret(
+    token,
+    data.clientId,
+    data.input
+  );
   // The value is carried once: the browser must never cache it.
   if (result.ok) setResponseHeader('Cache-Control', 'no-store');
   return result;
@@ -42,5 +46,9 @@ export async function retireClientSecretHandler({
 }): Promise<Result<null>> {
   const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
-  return authServerClient.retireClientSecret(token, data.clientId, data.secretId);
+  return authServerClient.retireClientSecret(
+    token,
+    data.clientId,
+    data.secretId
+  );
 }

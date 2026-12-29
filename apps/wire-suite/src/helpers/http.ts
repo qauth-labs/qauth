@@ -25,9 +25,14 @@ export async function getJsonObject(
   const context = `GET ${url} answered ${response.status}: ${text.slice(0, 500)}`;
 
   expect(response.status, context).toBe(200);
-  expect(response.headers.get('content-type') ?? '', context).toMatch(contentType);
+  expect(response.headers.get('content-type') ?? '', context).toMatch(
+    contentType
+  );
 
   const body: unknown = JSON.parse(text);
-  expect(body !== null && typeof body === 'object' && !Array.isArray(body), context).toBe(true);
+  expect(
+    body !== null && typeof body === 'object' && !Array.isArray(body),
+    context
+  ).toBe(true);
   return { response, body: body as Record<string, unknown> };
 }

@@ -54,9 +54,12 @@ export async function logBearerNativeBackendClients(
   const { clients, dpopEnabled, log } = deps;
   await logNativeBackendClients(
     {
-      read: (limit) => clients.findBearerNativeBackendClients({ dpopEnabled, limit }),
-      applies: (client) => resolveFirstPartyProfile(client)?.profile === 'native_backend',
-      warning: (realmName, clientId) => dpopBindingWarning(realmName, clientId, dpopEnabled),
+      read: (limit) =>
+        clients.findBearerNativeBackendClients({ dpopEnabled, limit }),
+      applies: (client) =>
+        resolveFirstPartyProfile(client)?.profile === 'native_backend',
+      warning: (realmName, clientId) =>
+        dpopBindingWarning(realmName, clientId, dpopEnabled),
       which: 'of the native_backend profile are not DPoP-bound',
     },
     log

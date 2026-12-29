@@ -40,8 +40,12 @@ describe('setup_mfa required by an admin (#700)', () => {
     expect(built.required.cleared).toEqual([]);
 
     const bound = await firstCode(built, offered, ctx);
-    expect(built.totp.rows.get(`${REALM}:${USER}`)).toMatchObject({ disabled: false });
-    expect(built.required.cleared).toEqual([{ realmId: REALM, userId: USER, action: 'setup_mfa' }]);
+    expect(built.totp.rows.get(`${REALM}:${USER}`)).toMatchObject({
+      disabled: false,
+    });
+    expect(built.required.cleared).toEqual([
+      { realmId: REALM, userId: USER, action: 'setup_mfa' },
+    ]);
     expect(owed(built)).toEqual([]);
     // The first TOTP issues the recovery codes, then the sign-in completes.
     expect(stepOf(bound)).toBe('recovery_codes');
@@ -64,14 +68,18 @@ describe('setup_mfa required by an admin (#700)', () => {
     if (built.secret === null) throw new Error('no TOTP');
     const done = await built.engine.advance(
       kept(offered),
-      answer('totp', { otp: totpCode(built.secret, totpStep(built.clock.now())) }),
+      answer('totp', {
+        otp: totpCode(built.secret, totpStep(built.clock.now())),
+      }),
       ctx
     );
     expect(done).toMatchObject({
       kind: 'complete',
       signIn: { subject: USER, amr: ['pwd', 'otp', 'mfa'] },
     });
-    expect(built.required.cleared).toEqual([{ realmId: REALM, userId: USER, action: 'setup_mfa' }]);
+    expect(built.required.cleared).toEqual([
+      { realmId: REALM, userId: USER, action: 'setup_mfa' },
+    ]);
   });
 
   it('redirects where the transport cannot serve the set-up, and never completes', async () => {
@@ -80,7 +88,11 @@ describe('setup_mfa required by an admin (#700)', () => {
 
     const result = await signIn(built, ctx);
 
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
     expect(built.totp.rows.size).toBe(0);
     expect(built.required.cleared).toEqual([]);
     expect(owed(built)).toEqual(['setup_mfa']);
@@ -89,17 +101,26 @@ describe('setup_mfa required by an admin (#700)', () => {
   it('redirects in an engine built without TOTP', async () => {
     const built = await build(['setup_mfa'], { deps: { totp: undefined } });
     const result = await signIn(built, context(built));
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
   });
 
   it('completes once met in an engine built without the port to clear it, which leaves it listed', async () => {
-    const built = await build(['setup_mfa'], { totp: true, deps: { requiredActions: undefined } });
+    const built = await build(['setup_mfa'], {
+      totp: true,
+      deps: { requiredActions: undefined },
+    });
     const ctx = context(built);
     const offered = await signIn(built, ctx);
     if (built.secret === null) throw new Error('no TOTP');
     const done = await built.engine.advance(
       kept(offered),
-      answer('totp', { otp: totpCode(built.secret, totpStep(built.clock.now())) }),
+      answer('totp', {
+        otp: totpCode(built.secret, totpStep(built.clock.now())),
+      }),
       ctx
     );
     expect(done).toMatchObject({ kind: 'complete' });
@@ -117,7 +138,11 @@ describe('setup_passkey required by an admin (#700)', () => {
     expect(paramsOf(offered)).toMatchObject({ optional: false });
 
     // No response declines nothing: the step stays.
-    const empty = await built.engine.advance(kept(offered), answer('webauthn_create', {}), ctx);
+    const empty = await built.engine.advance(
+      kept(offered),
+      answer('webauthn_create', {}),
+      ctx
+    );
     expect(empty).toMatchObject({ kind: 'refused', reason: 'invalid_answer' });
     expect(built.required.cleared).toEqual([]);
 
@@ -130,7 +155,9 @@ describe('setup_passkey required by an admin (#700)', () => {
       }),
       ctx
     );
-    expect(built.passkeys.passkeys.get('credential-new')).toMatchObject({ userId: USER });
+    expect(built.passkeys.passkeys.get('credential-new')).toMatchObject({
+      userId: USER,
+    });
     expect(built.required.cleared).toEqual([
       { realmId: REALM, userId: USER, action: 'setup_passkey' },
     ]);
@@ -140,7 +167,10 @@ describe('setup_passkey required by an admin (#700)', () => {
       answer('recovery_codes', { acknowledged: true }),
       ctx
     );
-    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
   });
 
   it('is asked of an account with a TOTP only after its TOTP step', async () => {
@@ -153,7 +183,9 @@ describe('setup_passkey required by an admin (#700)', () => {
     if (built.secret === null) throw new Error('no TOTP');
     const next = await built.engine.advance(
       kept(offered),
-      answer('totp', { otp: totpCode(built.secret, totpStep(built.clock.now())) }),
+      answer('totp', {
+        otp: totpCode(built.secret, totpStep(built.clock.now())),
+      }),
       ctx
     );
     expect(stepOf(next)).toBe('webauthn_create');
@@ -173,14 +205,24 @@ describe('setup_passkey required by an admin (#700)', () => {
       serves: HOSTED.filter((step) => step !== 'webauthn_create'),
     });
     const result = await signIn(built, ctx);
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
     expect(owed(built)).toEqual(['setup_passkey']);
   });
 
   it('redirects in an engine built without passkeys', async () => {
-    const built = await build(['setup_passkey'], { deps: { passkeys: undefined } });
+    const built = await build(['setup_passkey'], {
+      deps: { passkeys: undefined },
+    });
     const result = await signIn(built, context(built));
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
   });
 });
 
@@ -193,6 +235,8 @@ describe('both actions at once (#700)', () => {
     expect(stepOf(offered)).toBe('totp_setup');
     const afterTotp = await firstCode(built, offered, ctx);
     expect(stepOf(afterTotp)).toBe('webauthn_create');
-    expect(built.required.cleared.map((entry) => entry.action)).toEqual(['setup_mfa']);
+    expect(built.required.cleared.map((entry) => entry.action)).toEqual([
+      'setup_mfa',
+    ]);
   });
 });

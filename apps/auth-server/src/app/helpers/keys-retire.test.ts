@@ -42,7 +42,14 @@ const RECORD: KeyRetirementRecord = {
   purpose: 'token_signing',
   kid: 'ed-1',
   retiredAt: 1_800_000_000_000,
-  retired: [{ kid: 'ed-1', algorithm: 'EdDSA', previousStatus: 'active', activateAt: ACTIVATED }],
+  retired: [
+    {
+      kid: 'ed-1',
+      algorithm: 'EdDSA',
+      previousStatus: 'active',
+      activateAt: ACTIVATED,
+    },
+  ],
   replacements: [{ kid: 'ed-2', algorithm: 'EdDSA' }],
   signedSince: ACTIVATED,
 };
@@ -73,19 +80,25 @@ async function run(
         return OUTCOME;
       })
   );
-  const findCompromisedKey = vi.fn(async (): Promise<CompromisedKey | undefined> => {
-    if (answers.compromised instanceof Error) throw answers.compromised;
-    return answers.compromised;
-  });
+  const findCompromisedKey = vi.fn(
+    async (): Promise<CompromisedKey | undefined> => {
+      if (answers.compromised instanceof Error) throw answers.compromised;
+      return answers.compromised;
+    }
+  );
   const revokeAllForRealm = vi.fn<
-    (input: unknown) => Promise<{ readonly ended: number; readonly batches: number }>
+    (
+      input: unknown
+    ) => Promise<{ readonly ended: number; readonly batches: number }>
   >(async () => {
     if (answers.sessions !== undefined) throw answers.sessions;
     return { ended: 4, batches: 1 };
   });
-  const recordRepeat = vi.fn<(repeat: KeyRetirementRepeat) => Promise<void>>(async () => {
-    if (answers.record !== undefined) throw answers.record;
-  });
+  const recordRepeat = vi.fn<(repeat: KeyRetirementRepeat) => Promise<void>>(
+    async () => {
+      if (answers.record !== undefined) throw answers.record;
+    }
+  );
   const realmIdOf = vi.fn(async (name: string) =>
     name === (answers.realm ?? 'qauth') ? REALM : undefined
   );
@@ -113,11 +126,15 @@ async function run(
 
 describe('parseKeysRetireArguments', () => {
   it('reads --kid and --realm, the realm defaulting to DEFAULT_REALM_NAME', () => {
-    expect(parseKeysRetireArguments(['--kid', 'ed-1', '--yes'], 'qauth')).toEqual({
+    expect(
+      parseKeysRetireArguments(['--kid', 'ed-1', '--yes'], 'qauth')
+    ).toEqual({
       kid: 'ed-1',
       realmName: 'qauth',
     });
-    expect(parseKeysRetireArguments(['--kid=ed-1', '--realm=acme', '--yes'], 'qauth')).toEqual({
+    expect(
+      parseKeysRetireArguments(['--kid=ed-1', '--realm=acme', '--yes'], 'qauth')
+    ).toEqual({
       kid: 'ed-1',
       realmName: 'acme',
     });
@@ -131,7 +148,10 @@ describe('parseKeysRetireArguments', () => {
     [['--yes', '--kid', '-abc']],
     [['--kid', '-abc', '--realm', 'qauth', '--yes']],
   ])('reads a kid that starts with a dash from %j', (argv) => {
-    expect(parseKeysRetireArguments(argv, 'qauth')).toEqual({ kid: '-abc', realmName: 'qauth' });
+    expect(parseKeysRetireArguments(argv, 'qauth')).toEqual({
+      kid: '-abc',
+      realmName: 'qauth',
+    });
   });
 
   it.each([
@@ -145,7 +165,9 @@ describe('parseKeysRetireArguments', () => {
     [['--kid', 'ed-1', '--yes', '--force']],
     [['ed-1', '--yes']],
   ])('refuses %j with the usage', (argv) => {
-    expect(() => parseKeysRetireArguments(argv, 'qauth')).toThrow(KeysRetireUsageError);
+    expect(() => parseKeysRetireArguments(argv, 'qauth')).toThrow(
+      KeysRetireUsageError
+    );
     try {
       parseKeysRetireArguments(argv, 'qauth');
     } catch (error) {
@@ -159,14 +181,17 @@ describe('hostKeyRetirementApproval', () => {
     const approval = hostKeyRetirementApproval('qauth-ops');
     const other = hostKeyRetirementApproval('qauth-ops');
     expect(approval.operation).toBe(KEY_RETIRE_OPERATION);
-    expect(approval.requester).toEqual({ kind: 'break_glass', operatingSystemUser: 'qauth-ops' });
+    expect(approval.requester).toEqual({
+      kind: 'break_glass',
+      operatingSystemUser: 'qauth-ops',
+    });
     expect(isOperationNonce(approval.nonce)).toBe(true);
     expect(approval.nonce).not.toBe(other.nonce);
     expect(approval.id).not.toBe(other.id);
     await approval.consume(Buffer.alloc(32), undefined as never);
-    await expect(approval.consume(Buffer.alloc(32), undefined as never)).rejects.toBeInstanceOf(
-      OperationApprovalError
-    );
+    await expect(
+      approval.consume(Buffer.alloc(32), undefined as never)
+    ).rejects.toBeInstanceOf(OperationApprovalError);
   });
 });
 
@@ -178,7 +203,9 @@ describe('formatKeyRetirement', () => {
     expect(lines[0]).toContain('ab'.repeat(32));
     expect(lines).toContain('Retired ed-1 (EdDSA, was active): compromised.');
     expect(lines).toContain('Signing now with ed-2 (EdDSA).');
-    expect(lines.join('\n')).toContain('Revoked 3 refresh token families (7 tokens)');
+    expect(lines.join('\n')).toContain(
+      'Revoked 3 refresh token families (7 tokens)'
+    );
   });
 
   it('says so when no key was needed, and nothing revoked for a key that never signed', () => {
@@ -189,7 +216,9 @@ describe('formatKeyRetirement', () => {
     expect(lines).toContain(
       'No new key was needed: the realm went on signing with the key it had.'
     );
-    expect(lines).toContain('The key never signed: no refresh token or session was revoked.');
+    expect(lines).toContain(
+      'The key never signed: no refresh token or session was revoked.'
+    );
   });
 });
 
@@ -224,7 +253,10 @@ describe('the keys:retire command', () => {
 
   it('on a refusal, says why and that nothing changed, exiting 1', async () => {
     for (const refusal of [
-      new KeyChangeRefusedError('UNKNOWN_KEY', 'The realm holds no key with that kid'),
+      new KeyChangeRefusedError(
+        'UNKNOWN_KEY',
+        'The realm holds no key with that kid'
+      ),
       new OperationApprovalError('refused', 'A host approval is used once'),
     ]) {
       const result = await run(['--kid', 'ed-1', '--yes'], {
@@ -233,7 +265,9 @@ describe('the keys:retire command', () => {
         },
       });
       expect(result.code).toBe(1);
-      expect(result.err).toEqual([`keys:retire: ${refusal.message}. Nothing was changed.`]);
+      expect(result.err).toEqual([
+        `keys:retire: ${refusal.message}. Nothing was changed.`,
+      ]);
       expect(result.findCompromisedKey).not.toHaveBeenCalled();
     }
   });
@@ -241,7 +275,10 @@ describe('the keys:retire command', () => {
   it('for a key retired already, records and announces the run, then ends the sessions again since it may have signed, exiting 0', async () => {
     const result = await run(['--kid', 'ed-1', '--yes'], {
       retire: async () => {
-        throw new KeyChangeRefusedError('ALREADY_COMPROMISED', 'The key is compromised already');
+        throw new KeyChangeRefusedError(
+          'ALREADY_COMPROMISED',
+          'The key is compromised already'
+        );
       },
       compromised: COMPROMISED,
     });
@@ -273,11 +310,18 @@ describe('the keys:retire command', () => {
     for (let run_ = 0; run_ < 2; run_ += 1) {
       const result = await run(['--kid', 'ed-1', '--yes'], {
         retire: async () => {
-          throw new KeyChangeRefusedError('ALREADY_COMPROMISED', 'The key is compromised already');
+          throw new KeyChangeRefusedError(
+            'ALREADY_COMPROMISED',
+            'The key is compromised already'
+          );
         },
         compromised: COMPROMISED,
       });
-      digests.push(result.recordRepeat.mock.calls[0]?.[0].operationDigest.toString('hex') ?? '');
+      digests.push(
+        result.recordRepeat.mock.calls[0]?.[0].operationDigest.toString(
+          'hex'
+        ) ?? ''
+      );
     }
     expect(new Set(digests).size).toBe(2);
   });
@@ -285,20 +329,28 @@ describe('the keys:retire command', () => {
   it('for a key retired already that never signed, records the run and ends nothing', async () => {
     const result = await run(['--kid', 'ed-1', '--yes'], {
       retire: async () => {
-        throw new KeyChangeRefusedError('ALREADY_COMPROMISED', 'The key is compromised already');
+        throw new KeyChangeRefusedError(
+          'ALREADY_COMPROMISED',
+          'The key is compromised already'
+        );
       },
       compromised: { ...COMPROMISED, signedSince: null },
     });
     expect(result.code).toBe(0);
     expect(result.recordRepeat).toHaveBeenCalledTimes(1);
     expect(result.revokeAllForRealm).not.toHaveBeenCalled();
-    expect(result.out.at(-1)).toBe('The key never signed: no session was ended.');
+    expect(result.out.at(-1)).toBe(
+      'The key never signed: no session was ended.'
+    );
   });
 
   it('exits 1 and ends nothing when the run again cannot be recorded', async () => {
     const result = await run(['--kid', 'ed-1', '--yes'], {
       retire: async () => {
-        throw new KeyChangeRefusedError('ALREADY_COMPROMISED', 'The key is compromised already');
+        throw new KeyChangeRefusedError(
+          'ALREADY_COMPROMISED',
+          'The key is compromised already'
+        );
       },
       compromised: COMPROMISED,
       record: new Error('audit log down'),
@@ -311,7 +363,10 @@ describe('the keys:retire command', () => {
   it('exits 3 when the sessions of a key retired already cannot be ended', async () => {
     const result = await run(['--kid', 'ed-1', '--yes'], {
       retire: async () => {
-        throw new KeyChangeRefusedError('ALREADY_COMPROMISED', 'The key is compromised already');
+        throw new KeyChangeRefusedError(
+          'ALREADY_COMPROMISED',
+          'The key is compromised already'
+        );
       },
       compromised: COMPROMISED,
       sessions: new Error('sessions down'),
@@ -352,7 +407,9 @@ describe('the keys:retire command', () => {
       },
     });
     expect(result.code).toBe(1);
-    expect(result.err).toEqual(['keys:retire: Error: connection reset. Nothing was changed.']);
+    expect(result.err).toEqual([
+      'keys:retire: Error: connection reset. Nothing was changed.',
+    ]);
   });
 });
 
@@ -382,6 +439,8 @@ describe('describeKeysRetireError', () => {
       'the database refused a query: Error: canceling statement due to statement timeout'
     );
     expect(printed).not.toContain(secret);
-    expect(describeKeysRetireError(new TypeError('bad'))).toBe('TypeError: bad');
+    expect(describeKeysRetireError(new TypeError('bad'))).toBe(
+      'TypeError: bad'
+    );
   });
 });

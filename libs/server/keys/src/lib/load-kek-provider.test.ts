@@ -2,7 +2,11 @@ import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 import { describe, expect, it, vi } from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
-import type { KekProvider, KekProviderContext, KekWarning } from './kek-provider';
+import type {
+  KekProvider,
+  KekProviderContext,
+  KekWarning,
+} from './kek-provider';
 import {
   DEFAULT_KEK_PROVIDER,
   type ImportKekProviderModule,
@@ -11,8 +15,14 @@ import {
   loadKekProvider,
 } from './load-kek-provider';
 
-function context(env: Record<string, string>, warnings: KekWarning[] = []): KekProviderContext {
-  return { env: { NODE_ENV: 'test', ...env }, warn: (warning) => warnings.push(warning) };
+function context(
+  env: Record<string, string>,
+  warnings: KekWarning[] = []
+): KekProviderContext {
+  return {
+    env: { NODE_ENV: 'test', ...env },
+    warn: (warning) => warnings.push(warning),
+  };
 }
 
 const noImport: ImportKekProviderModule = async (specifier) => {
@@ -24,7 +34,9 @@ function adapterProvider(name: string): KekProvider {
   return { ...localProvider({ KEK: KEK_A }), name };
 }
 
-async function refusal(promise: Promise<unknown>): Promise<InvalidConfigurationError> {
+async function refusal(
+  promise: Promise<unknown>
+): Promise<InvalidConfigurationError> {
   const error = await promise.then(
     () => undefined,
     (reason: unknown) => reason
@@ -36,9 +48,16 @@ async function refusal(promise: Promise<unknown>): Promise<InvalidConfigurationE
 describe('loadKekProvider', () => {
   it('selects the default provider when KEK_PROVIDER is unset or blank', async () => {
     expect(DEFAULT_KEK_PROVIDER).toBe('local');
-    expect((await loadKekProvider(context({ KEK: KEK_A }), noImport)).name).toBe('local');
     expect(
-      (await loadKekProvider(context({ KEK: KEK_A, KEK_PROVIDER: '  ' }), noImport)).name
+      (await loadKekProvider(context({ KEK: KEK_A }), noImport)).name
+    ).toBe('local');
+    expect(
+      (
+        await loadKekProvider(
+          context({ KEK: KEK_A, KEK_PROVIDER: '  ' }),
+          noImport
+        )
+      ).name
     ).toBe('local');
   });
 
@@ -62,7 +81,10 @@ describe('loadKekProvider', () => {
   it('loads an adapter by name from @qauth-labs/keys-<name> and hands it the context', async () => {
     const createKekProvider = vi.fn(() => adapterProvider('cloud-kms'));
     const importAdapter = vi.fn(async () => ({ createKekProvider }));
-    const ctx = context({ KEK_PROVIDER: 'cloud-kms', KEK_CLOUD_KMS_KEY_ID: 'alias/qauth' });
+    const ctx = context({
+      KEK_PROVIDER: 'cloud-kms',
+      KEK_CLOUD_KMS_KEY_ID: 'alias/qauth',
+    });
 
     const provider = await loadKekProvider(ctx, importAdapter);
 
@@ -72,21 +94,37 @@ describe('loadKekProvider', () => {
   });
 
   it('accepts an adapter whose factory is async or arrives as a CommonJS default export', async () => {
-    const asyncFactory = await loadKekProvider(context({ KEK_PROVIDER: 'vault' }), async () => ({
-      createKekProvider: async () => adapterProvider('vault'),
-    }));
-    const commonJs = await loadKekProvider(context({ KEK_PROVIDER: 'pkcs11' }), async () => ({
-      default: { createKekProvider: () => adapterProvider('pkcs11') },
-    }));
+    const asyncFactory = await loadKekProvider(
+      context({ KEK_PROVIDER: 'vault' }),
+      async () => ({
+        createKekProvider: async () => adapterProvider('vault'),
+      })
+    );
+    const commonJs = await loadKekProvider(
+      context({ KEK_PROVIDER: 'pkcs11' }),
+      async () => ({
+        default: { createKekProvider: () => adapterProvider('pkcs11') },
+      })
+    );
 
     expect(asyncFactory.name).toBe('vault');
     expect(commonJs.name).toBe('pkcs11');
   });
 
-  it.each(['CLOUD-KMS', 'cloud_kms', '-kms', 'kms-', '../evil', '@scope/pkg', 'a--b'])(
+  it.each([
+    'CLOUD-KMS',
+    'cloud_kms',
+    '-kms',
+    'kms-',
+    '../evil',
+    '@scope/pkg',
+    'a--b',
+  ])(
     'refuses the malformed name %j before importing anything',
     async (name) => {
-      const error = await refusal(loadKekProvider(context({ KEK_PROVIDER: name }), noImport));
+      const error = await refusal(
+        loadKekProvider(context({ KEK_PROVIDER: name }), noImport)
+      );
 
       expect(error.details).toEqual({ variable: 'KEK_PROVIDER', value: name });
     }
@@ -123,7 +161,9 @@ describe('loadKekProvider', () => {
 
   it('refuses a package that does not export createKekProvider', async () => {
     const error = await refusal(
-      loadKekProvider(context({ KEK_PROVIDER: 'vault' }), async () => ({ createProvider: () => 1 }))
+      loadKekProvider(context({ KEK_PROVIDER: 'vault' }), async () => ({
+        createProvider: () => 1,
+      }))
     );
 
     expect(error.message).toContain('does not export createKekProvider');
@@ -146,11 +186,16 @@ describe('loadKekProvider', () => {
       }))
     );
 
-    expect(error.details).toMatchObject({ value: 'vault', provider: 'cloud-kms' });
+    expect(error.details).toMatchObject({
+      value: 'vault',
+      provider: 'cloud-kms',
+    });
   });
 
   it("lets the adapter's own configuration error stop the boot", async () => {
-    const missing = new InvalidConfigurationError('KEK_CLOUD_KMS_KEY_ID must be set.');
+    const missing = new InvalidConfigurationError(
+      'KEK_CLOUD_KMS_KEY_ID must be set.'
+    );
 
     await expect(
       loadKekProvider(context({ KEK_PROVIDER: 'cloud-kms' }), async () => ({
@@ -169,8 +214,10 @@ describe('kekProviderPackage and KEK_PROVIDER_NAME', () => {
       '@qauth-labs/keys-vault',
       '@qauth-labs/keys-pkcs11',
     ]);
-    expect(['local', 'cloud-kms', 'vault', 'pkcs11'].every((n) => KEK_PROVIDER_NAME.test(n))).toBe(
-      true
-    );
+    expect(
+      ['local', 'cloud-kms', 'vault', 'pkcs11'].every((n) =>
+        KEK_PROVIDER_NAME.test(n)
+      )
+    ).toBe(true);
   });
 });

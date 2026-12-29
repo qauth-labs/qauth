@@ -22,7 +22,9 @@ import type {
 export const STEP_UP_URL = '/actions/step-up';
 
 /** How the browser posts to the step-up function: `fetch` by default. */
-export type StepUpPost = (body: Record<string, unknown>) => Promise<StepUpResult>;
+export type StepUpPost = (
+  body: Record<string, unknown>
+) => Promise<StepUpResult>;
 
 /** Post `body` to the step-up function from the console's own page. */
 export const postStepUp: StepUpPost = async (body) => {
@@ -43,8 +45,15 @@ export const postStepUp: StepUpPost = async (body) => {
  * stopped answering.
  */
 export async function previewOperation(
-  operation: { readonly operation: string; readonly request: OperationRequestInput },
-  options: { readonly csrf: string; readonly returnTo: string; readonly post?: StepUpPost }
+  operation: {
+    readonly operation: string;
+    readonly request: OperationRequestInput;
+  },
+  options: {
+    readonly csrf: string;
+    readonly returnTo: string;
+    readonly post?: StepUpPost;
+  }
 ): Promise<PreviewResult | undefined> {
   const post = options.post ?? postStepUp;
   try {
@@ -93,11 +102,21 @@ export async function runSecurityOperation(
   const post = options.post ?? postStepUp;
   const common = { csrf: options.csrf, returnTo: options.returnTo };
   let result = await post({ ...common, action: 'start', ...operation });
-  for (let call = 0; result.kind === 'approval' && call < MAX_CONTINUES; call += 1) {
+  for (
+    let call = 0;
+    result.kind === 'approval' && call < MAX_CONTINUES;
+    call += 1
+  ) {
     options.onApproval?.(result.approval);
-    result = await post({ ...common, action: 'continue', approvalId: result.approval.approvalId });
+    result = await post({
+      ...common,
+      action: 'continue',
+      approvalId: result.approval.approvalId,
+    });
   }
-  return result.kind === 'approval' ? { kind: 'closed', reason: 'expired' } : result;
+  return result.kind === 'approval'
+    ? { kind: 'closed', reason: 'expired' }
+    : result;
 }
 
 /** Where a security operation of the page stands. */
@@ -137,8 +156,13 @@ export function useSecurityOperation(
   const [state, setState] = useState<SecurityOperationState>({ kind: 'idle' });
   const running = useRef(false);
   const run = useCallback(
-    async (operation: string, request: OperationRequestInput, reason?: string) => {
-      if (running.current) return { kind: 'closed', reason: 'unknown' } as const;
+    async (
+      operation: string,
+      request: OperationRequestInput,
+      reason?: string
+    ) => {
+      if (running.current)
+        return { kind: 'closed', reason: 'unknown' } as const;
       running.current = true;
       setState({ kind: 'running' });
       try {
@@ -175,7 +199,11 @@ export function useSecurityOperation(
  * recommended or mandatory there. With no other admin able to approve, it
  * says so: as a warning when a second approval is mandatory.
  */
-export function ApprovalNotice({ approval }: { readonly approval: ApprovalView }) {
+export function ApprovalNotice({
+  approval,
+}: {
+  readonly approval: ApprovalView;
+}) {
   const { t } = useTranslator();
   const headingId = useId();
   const mandatory = approval.twoAdmin === 'mandatory';
@@ -185,7 +213,9 @@ export function ApprovalNotice({ approval }: { readonly approval: ApprovalView }
       <Heading level={2} id={headingId}>
         {t('admin.step-up.heading')}
       </Heading>
-      {approval.title === null ? null : <Text className="font-semibold">{approval.title}</Text>}
+      {approval.title === null ? null : (
+        <Text className="font-semibold">{approval.title}</Text>
+      )}
       <Text>{t('admin.step-up.body')}</Text>
       <Text>
         {mandatory
@@ -193,7 +223,9 @@ export function ApprovalNotice({ approval }: { readonly approval: ApprovalView }
           : t('admin.step-up.recommended')}
       </Text>
       {alone ? (
-        <Alert variant={mandatory ? 'warning' : 'info'}>{t('admin.step-up.single-admin')}</Alert>
+        <Alert variant={mandatory ? 'warning' : 'info'}>
+          {t('admin.step-up.single-admin')}
+        </Alert>
       ) : null}
       <Link href={approval.approvalUrl} target="_blank">
         {t('admin.step-up.open')}
@@ -218,7 +250,9 @@ export function StepUpOutcome({
       return <Alert variant="success">{t('admin.step-up.done')}</Alert>;
     case 'closed':
       return (
-        <Alert variant="warning">{t('admin.step-up.closed', { reason: result.reason })}</Alert>
+        <Alert variant="warning">
+          {t('admin.step-up.closed', { reason: result.reason })}
+        </Alert>
       );
     case 'signInAgain':
       return (
@@ -235,7 +269,10 @@ export function StepUpOutcome({
           {t('admin.step-up.refused', { errorCode: result.code })}
           {result.issues === undefined || result.issues.length === 0 ? null : (
             // What the admin API named at fault: its messages name a member, never a value.
-            <ul data-refusal-issues="" className="flex list-disc flex-col gap-1 ps-5 pt-2">
+            <ul
+              data-refusal-issues=""
+              className="flex list-disc flex-col gap-1 ps-5 pt-2"
+            >
               {result.issues.map((issue) => {
                 const label = labelOf?.(issue.pointer);
                 return (

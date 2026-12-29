@@ -1,5 +1,14 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Button, Card, Heading, Input, KeyValueList, Label, Link, Text } from '@qauth-labs/ui';
+import {
+  Button,
+  Card,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
@@ -16,7 +25,11 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   accountLabel,
   accountName,
@@ -27,7 +40,11 @@ import {
   usersHref,
 } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
-import { loadUsers, type UserFilters, type UsersView } from '../../server/users';
+import {
+  loadUsers,
+  type UserFilters,
+  type UsersView,
+} from '../../server/users';
 import { useConsoleView } from '../_signed-in';
 
 const users = createServerOnlyFn(loadUsers);
@@ -53,7 +70,11 @@ export const Route = createFileRoute('/_signed-in/users')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.users.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.users.title')) },
+      ],
+    };
   },
   component: UsersPage,
 });
@@ -73,7 +94,10 @@ function UsersPage() {
         {data.kind === 'shown' ? (
           <UsersScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.users.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.users.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -85,7 +109,11 @@ type ShownUsers = Extract<UsersView, { readonly kind: 'shown' }>;
 /** What the page is doing besides listing. */
 type Editing =
   | { readonly kind: 'invite'; readonly invite: Invitation }
-  | { readonly kind: 'review'; readonly change: ProposedChange; readonly invite: Invitation };
+  | {
+      readonly kind: 'review';
+      readonly change: ProposedChange;
+      readonly invite: Invitation;
+    };
 
 /** What the last change did, as the page says it. */
 type Outcome =
@@ -97,9 +125,17 @@ type Outcome =
     }
   | { readonly kind: 'deleted' };
 
-function UsersScreen({ data, view }: { readonly data: ShownUsers; readonly view: ConsoleView }) {
+function UsersScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownUsers;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
-  const [rows, setRows] = useState<readonly AdminSchemas.AdminUser[]>(data.users);
+  const [rows, setRows] = useState<readonly AdminSchemas.AdminUser[]>(
+    data.users
+  );
   const [editing, setEditing] = useState<Editing | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(
     data.done === 'deleted' ? { kind: 'deleted' } : null
@@ -113,9 +149,16 @@ function UsersScreen({ data, view }: { readonly data: ShownUsers; readonly view:
     (result: DoneResult) => {
       if (editing?.kind !== 'review') return;
       const created = result.data as AdminSchemas.AdminUser;
-      setRows((current) => [created, ...current.filter((row) => row.id !== created.id)]);
+      setRows((current) => [
+        created,
+        ...current.filter((row) => row.id !== created.id),
+      ]);
       const address = editing.invite.email;
-      setOutcome({ kind: 'invited', user: created, address: address === '' ? null : address });
+      setOutcome({
+        kind: 'invited',
+        user: created,
+        address: address === '' ? null : address,
+      });
       setEditing(null);
     },
     [editing]
@@ -196,7 +239,9 @@ function UsersScreen({ data, view }: { readonly data: ShownUsers; readonly view:
           heading={t('admin.users.invite.review')}
           change={editing.change}
           csrf={view.csrf}
-          onCancel={() => setEditing({ kind: 'invite', invite: editing.invite })}
+          onCancel={() =>
+            setEditing({ kind: 'invite', invite: editing.invite })
+          }
           onDone={done}
         />
       ) : null}
@@ -209,13 +254,22 @@ function UsersScreen({ data, view }: { readonly data: ShownUsers; readonly view:
       ) : null}
       {editing === null ? (
         <div>
-          <Button type="button" onClick={() => begin({ kind: 'invite', invite: NO_INVITATION })}>
+          <Button
+            type="button"
+            onClick={() => begin({ kind: 'invite', invite: NO_INVITATION })}
+          >
             {t('admin.users.invite.open')}
           </Button>
         </div>
       ) : null}
-      {rows.length === 0 && !filtered && data.firstPage && data.nextCursor === null ? (
-        <section aria-labelledby="users-empty-heading" className="flex flex-col gap-2">
+      {rows.length === 0 &&
+      !filtered &&
+      data.firstPage &&
+      data.nextCursor === null ? (
+        <section
+          aria-labelledby="users-empty-heading"
+          className="flex flex-col gap-2"
+        >
           <Heading level={2} id="users-empty-heading">
             {t('admin.users.empty.heading')}
           </Heading>
@@ -260,12 +314,19 @@ function InviteForm({
   const [error, setError] = useState<string | undefined>();
   const review = () => {
     const address = email.trim();
-    if (address !== '' && (!EMAIL_PATTERN.test(address) || address.length > 254)) {
+    if (
+      address !== '' &&
+      (!EMAIL_PATTERN.test(address) || address.length > 254)
+    ) {
       setError(t('admin.users.field.email-invalid'));
       return;
     }
     setError(undefined);
-    onReview({ firstName: firstName.trim(), lastName: lastName.trim(), email: address });
+    onReview({
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      email: address,
+    });
   };
   return (
     <section
@@ -277,7 +338,9 @@ function InviteForm({
       </Heading>
       <Text>{t('admin.users.invite.body')}</Text>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-first`}>{t('admin.users.field.first-name')}</Label>
+        <Label htmlFor={`${id}-first`}>
+          {t('admin.users.field.first-name')}
+        </Label>
         <Input
           id={`${id}-first`}
           autoComplete="off"
@@ -314,7 +377,9 @@ function InviteForm({
         <p
           id={`${id}-email-help`}
           className={
-            error === undefined ? 'text-muted-foreground text-sm' : 'text-destructive text-sm'
+            error === undefined
+              ? 'text-muted-foreground text-sm'
+              : 'text-destructive text-sm'
           }
         >
           {error ?? t('admin.users.field.email-help')}
@@ -346,7 +411,9 @@ function UsersOutcome({
   return (
     <ChangeOutcome>
       <div className="flex flex-col gap-3">
-        <p>{t('admin.users.invited', { person: accountLabel(outcome.user) })}</p>
+        <p>
+          {t('admin.users.invited', { person: accountLabel(outcome.user) })}
+        </p>
         <p>
           {outcome.address === null
             ? t('admin.users.invited.no-mail')
@@ -372,7 +439,10 @@ function FilterSelect({
   readonly name: string;
   readonly label: string;
   readonly value: string | undefined;
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
 }) {
   const id = useId();
   return (
@@ -450,7 +520,13 @@ function FilterField({
  * without JavaScript and the list it shows has an address. The filters other
  * than the search are in a disclosure, open while any is set.
  */
-function UserSearch({ data, view }: { readonly data: ShownUsers; readonly view: ConsoleView }) {
+function UserSearch({
+  data,
+  view,
+}: {
+  readonly data: ShownUsers;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const methodName = useMethodName();
   const { filters } = data;
@@ -485,7 +561,10 @@ function UserSearch({ data, view }: { readonly data: ShownUsers; readonly view: 
           />
         </div>
       </div>
-      <details open={filtered} className="rounded-surface border-border border p-4">
+      <details
+        open={filtered}
+        className="rounded-surface border-border border p-4"
+      >
         <summary className="text-foreground cursor-pointer font-medium">
           {t('admin.users.filters')}
         </summary>
@@ -506,7 +585,10 @@ function UserSearch({ data, view }: { readonly data: ShownUsers; readonly view: 
             value={filters.credentialType}
             options={[
               { value: '', label: t('admin.users.filter.any') },
-              ...methods.map((type) => ({ value: type, label: methodName(type) })),
+              ...methods.map((type) => ({
+                value: type,
+                label: methodName(type),
+              })),
             ]}
           />
           {data.roles === null && filters.role === undefined ? null : (
@@ -516,7 +598,10 @@ function UserSearch({ data, view }: { readonly data: ShownUsers; readonly view: 
               value={filters.role}
               options={[
                 { value: '', label: t('admin.users.filter.any') },
-                ...(data.roles ?? []).map((role) => ({ value: role.id, label: role.name })),
+                ...(data.roles ?? []).map((role) => ({
+                  value: role.id,
+                  label: role.name,
+                })),
                 // A role the page could not name (past the roles it read, or none read) stays
                 // chosen by its id, so searching again keeps the filter the list shows.
                 ...(filters.role !== undefined &&
@@ -573,7 +658,9 @@ function UserSearch({ data, view }: { readonly data: ShownUsers; readonly view: 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button type="submit">{t('admin.users.search.submit')}</Button>
         {Object.keys(filters).length === 0 ? null : (
-          <Link href={usersHref(view, '/users')}>{t('admin.users.filter.clear')}</Link>
+          <Link href={usersHref(view, '/users')}>
+            {t('admin.users.filter.clear')}
+          </Link>
         )}
       </div>
     </form>
@@ -615,7 +702,9 @@ function UserList({
       </Heading>
       {rows.length === 0 ? (
         <Text data-empty>
-          {filtered ? t('admin.users.empty.filtered') : t('admin.users.empty.page')}
+          {filtered
+            ? t('admin.users.empty.filtered')
+            : t('admin.users.empty.page')}
         </Text>
       ) : (
         <ul className="flex flex-col gap-3">
@@ -623,11 +712,17 @@ function UserList({
             const headingId = `${listId}-${row.id}`;
             const name = accountName(row);
             const invitation = invitationText(row.invitation);
-            const methods = [...new Set(row.credentials.map((credential) => credential.type))];
+            const methods = [
+              ...new Set(row.credentials.map((credential) => credential.type)),
+            ];
             return (
               <li key={row.id}>
                 <Card className="flex flex-col gap-3 p-4" data-user={row.id}>
-                  <Heading level={3} id={headingId} className="text-base break-all">
+                  <Heading
+                    level={3}
+                    id={headingId}
+                    className="text-base break-all"
+                  >
                     <a
                       href={usersHref(view, userPath(row.id))}
                       className="text-primary-text underline underline-offset-4"
@@ -638,7 +733,12 @@ function UserList({
                   <KeyValueList
                     aria-labelledby={headingId}
                     items={[
-                      { key: 'id', label: t('admin.users.account-id'), value: row.id, mono: true },
+                      {
+                        key: 'id',
+                        label: t('admin.users.account-id'),
+                        value: row.id,
+                        mono: true,
+                      },
                       {
                         key: 'state',
                         label: t('admin.users.state'),
@@ -691,7 +791,10 @@ function UserList({
         </ul>
       )}
       {next === null ? null : (
-        <a href={next} className="text-primary-text underline underline-offset-4">
+        <a
+          href={next}
+          className="text-primary-text underline underline-offset-4"
+        >
           {t('admin.administration.next-page')}
         </a>
       )}

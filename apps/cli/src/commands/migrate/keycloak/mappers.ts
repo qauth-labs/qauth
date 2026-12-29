@@ -13,7 +13,11 @@ import {
 import { systemScope } from '@qauth-labs/shared-validation';
 
 import type { ConvertedClient } from './clients';
-import type { KeycloakClient, KeycloakProtocolMapper, KeycloakRealm } from './export-model';
+import type {
+  KeycloakClient,
+  KeycloakProtocolMapper,
+  KeycloakRealm,
+} from './export-model';
 import { attributesOf, ProfileFields } from './profile-fields';
 import { elementOf, type Finding, type ReportLine } from './report';
 import { DEFAULT_ROLES_GROUP } from './roles-groups';
@@ -26,7 +30,14 @@ import {
   type ScopeOutcome,
   signsPeopleIn,
 } from './scopes';
-import { cut, elementNamed, filled, holdsSecret, textsOf, tooLongToApprove } from './values';
+import {
+  cut,
+  elementNamed,
+  filled,
+  holdsSecret,
+  textsOf,
+  tooLongToApprove,
+} from './values';
 
 /**
  * The protocol mappers of an export (#1340), of its clients and of its client
@@ -38,7 +49,10 @@ import { cut, elementNamed, filled, holdsSecret, textsOf, tooLongToApprove } fro
  */
 
 /** A `mappers` entry, before the realm file's parser reads it. */
-export type MapperEntry = ({ readonly client_id: string } | { readonly scope: string }) & {
+export type MapperEntry = (
+  | { readonly client_id: string }
+  | { readonly scope: string }
+) & {
   readonly name: string;
   readonly definition: TokenMapper;
 };
@@ -85,7 +99,11 @@ type Outcome =
 const TARGET = 'mappers';
 const MAX_NAME_LENGTH = 100;
 
-const left = (status: Finding['status'], detail: string, more: Partial<Finding> = {}): Outcome => ({
+const left = (
+  status: Finding['status'],
+  detail: string,
+  more: Partial<Finding> = {}
+): Outcome => ({
   finding: { status, detail, ...more },
 });
 
@@ -117,7 +135,8 @@ const NOT_FOR_EVERYBODY: Finding = {
 };
 const NO_ORGANIZATIONS: Finding = {
   status: 'unsupported',
-  detail: 'QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0.',
+  detail:
+    'QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0.',
 };
 const SCRIPT: Finding = {
   status: 'unsupported',
@@ -147,13 +166,17 @@ const OTHER_MAPPERS: ReadonlyMap<string, Finding> = new Map<string, Finding>([
   ['oidc-nonce-backwards-compatible-mapper', SETS_ITSELF],
   [
     'oidc-session-state-mapper',
-    { status: 'dropped', detail: 'QAuth sends no `session_state`. The session’s id is `sid`.' },
+    {
+      status: 'dropped',
+      detail: 'QAuth sends no `session_state`. The session’s id is `sid`.',
+    },
   ],
   [
     'oidc-allowed-origins-mapper',
     {
       status: 'dropped',
-      detail: 'For Keycloak’s own app adapters. QAuth takes browser origins in `CORS_ORIGIN`.',
+      detail:
+        'For Keycloak’s own app adapters. QAuth takes browser origins in `CORS_ORIGIN`.',
     },
   ],
   [
@@ -168,7 +191,8 @@ const OTHER_MAPPERS: ReadonlyMap<string, Finding> = new Map<string, Finding>([
     'oidc-usersessionmodel-note-mapper',
     {
       status: 'unsupported',
-      detail: 'It copies a note of Keycloak’s session, and QAuth keeps none. No issue adds them.',
+      detail:
+        'It copies a note of Keycloak’s session, and QAuth keeps none. No issue adds them.',
     },
   ],
   [
@@ -218,7 +242,14 @@ const STOCK_ATTRIBUTES: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** The parts of an address, as the settings of Keycloak's address mapper name them. */
-const ADDRESS_PARTS = ['street', 'locality', 'region', 'postal_code', 'country', 'formatted'];
+const ADDRESS_PARTS = [
+  'street',
+  'locality',
+  'region',
+  'postal_code',
+  'country',
+  'formatted',
+];
 
 /** What Keycloak keeps of a person beside attributes, and QAuth has no mapper for. */
 const PERSON: ReadonlyMap<string, string> = new Map([
@@ -241,7 +272,8 @@ const PERSON: ReadonlyMap<string, string> = new Map([
 const NAME_PARTS: ReadonlySet<string> = new Set(['firstName', 'lastName']);
 
 /** The first letter in lower case, as Keycloak reads the name of a property. */
-const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+const lowerFirst = (text: string): string =>
+  text.charAt(0).toLowerCase() + text.slice(1);
 
 /** One name of a claim path before a dot (`JsonUtils.splitClaimPath`): `\.` is a dot of the name. */
 const CLAIM_COMPONENT = /((?:\\.|[^\\.])+?)\./y;
@@ -252,7 +284,11 @@ export function claimPathOf(name: string): string[] {
   const path: string[] = [];
   let start = 0;
   CLAIM_COMPONENT.lastIndex = 0;
-  for (let match = CLAIM_COMPONENT.exec(name); match !== null; match = CLAIM_COMPONENT.exec(name)) {
+  for (
+    let match = CLAIM_COMPONENT.exec(name);
+    match !== null;
+    match = CLAIM_COMPONENT.exec(name)
+  ) {
     path.push(unescaped(match[1] ?? ''));
     start = CLAIM_COMPONENT.lastIndex;
   }
@@ -279,13 +315,19 @@ function tokensOf(
   clients: readonly CarriedClient[]
 ): readonly TokenTarget[] | undefined {
   const isOn = (name: string): boolean => config(name) === 'true';
-  const access = new Set(clients.map((client) => isOn(accessSettingOf(client))));
+  const access = new Set(
+    clients.map((client) => isOn(accessSettingOf(client)))
+  );
   if (access.size > 1) return undefined;
   const id = isOn('id.token.claim');
   return [
     ...(access.has(true) ? (['access_token'] as const) : []),
     ...(id ? (['id_token'] as const) : []),
-    ...((config('userinfo.token.claim') === undefined ? id : isOn('userinfo.token.claim'))
+    ...((
+      config('userinfo.token.claim') === undefined
+        ? id
+        : isOn('userinfo.token.claim')
+    )
       ? (['userinfo'] as const)
       : []),
   ];
@@ -293,11 +335,14 @@ function tokensOf(
 
 /** Whether Keycloak writes the claim to its answer about a token too: as to the access token, by default. */
 const isIntrospected = (config: Config): boolean =>
-  (config('introspection.token.claim') ?? config('access.token.claim')) === 'true';
+  (config('introspection.token.claim') ?? config('access.token.claim')) ===
+  'true';
 
 /** Whether every role of a person may be in the client's tokens. Keycloak's default follows consent. */
-const hasFullScope = ({ fullScopeAllowed, consentRequired }: KeycloakClient): boolean =>
-  fullScopeAllowed ?? consentRequired !== true;
+const hasFullScope = ({
+  fullScopeAllowed,
+  consentRequired,
+}: KeycloakClient): boolean => fullScopeAllowed ?? consentRequired !== true;
 
 /** The value of a hardcoded claim, as Keycloak reads it; `undefined` when it is none, so no claim. */
 export function constantOf(text: string, type: string | undefined): unknown {
@@ -308,7 +353,9 @@ export function constantOf(text: string, type: string | undefined): unknown {
     case 'long': {
       const value = /^[+-]?\d+$/.test(text) ? Number(text) : undefined;
       // Keycloak's `int` has 32 bits.
-      return type === 'int' && value !== undefined && (value | 0) !== value ? undefined : value;
+      return type === 'int' && value !== undefined && (value | 0) !== value
+        ? undefined
+        : value;
     }
     case 'JSON':
       try {
@@ -360,9 +407,13 @@ class MapperConversion {
     secrets: readonly string[]
   ) {
     this.#realm = realm;
-    this.#hasDefaultRoles = groups.some(({ group }) => group === DEFAULT_ROLES_GROUP);
+    this.#hasDefaultRoles = groups.some(
+      ({ group }) => group === DEFAULT_ROLES_GROUP
+    );
     this.#secrets = secrets;
-    this.#clients = new Map(clients.map((client) => [client.entry.client_id, client]));
+    this.#clients = new Map(
+      clients.map((client) => [client.entry.client_id, client])
+    );
     this.#hasAttribute = attributesOf(realm, ofPeople);
   }
 
@@ -374,7 +425,8 @@ class MapperConversion {
   client(carried: CarriedClient): ReportLine[] {
     const mappers = carried.client.protocolMappers;
     if (mappers === undefined) return [];
-    if (mappers === null || mappers.length === 0) return [{ element: 'protocolMappers', ...OFF }];
+    if (mappers === null || mappers.length === 0)
+      return [{ element: 'protocolMappers', ...OFF }];
     if (!signsPeopleIn(carried)) {
       return this.#each(mappers, 'protocolMappers', () => ({
         status: 'needs-operator',
@@ -386,11 +438,19 @@ class MapperConversion {
       to: { client_id: carried.entry.client_id },
       clients: [carried],
     };
-    return this.#each(mappers, 'protocolMappers', (mapper) => this.#convert(mapper, attachment));
+    return this.#each(mappers, 'protocolMappers', (mapper) =>
+      this.#convert(mapper, attachment)
+    );
   }
 
   /** The lines of the mappers of a client scope. */
-  scope({ scope, element, fate, clients, ownMappers }: ScopeOutcome): ReportLine[] {
+  scope({
+    scope,
+    element,
+    fate,
+    clients,
+    ownMappers,
+  }: ScopeOutcome): ReportLine[] {
     const mappers = scope.protocolMappers ?? [];
     const parent = `${element}.protocolMappers`;
     switch (fate) {
@@ -419,7 +479,10 @@ class MapperConversion {
           );
         return this.#each(mappers, parent, (mapper) => {
           if (clients.length === 0) {
-            return { status: 'dropped', detail: 'No client of realm.json has its scope.' };
+            return {
+              status: 'dropped',
+              detail: 'No client of realm.json has its scope.',
+            };
           }
           if (forSome) return NOT_FOR_EVERYBODY;
           return this.#convert(mapper, { to: { scope: scope.name }, clients });
@@ -448,7 +511,10 @@ class MapperConversion {
     const outcome = this.#outcomeOf(mapper, attachment);
     if (!('definitions' in outcome)) return outcome.finding;
 
-    const checked: { readonly definition: TokenMapper; readonly suffix?: string }[] = [];
+    const checked: {
+      readonly definition: TokenMapper;
+      readonly suffix?: string;
+    }[] = [];
     for (const { definition, suffix } of outcome.definitions) {
       const texts = [JSON.stringify(definition), ...textsOf(definition)];
       if (texts.some((text) => holdsSecret(text, this.#secrets))) {
@@ -458,7 +524,9 @@ class MapperConversion {
             'It holds a secret, or a URL with a user name or a password, so it stays in the export. A token shows every claim to the app: check whether this one belongs there.',
         };
       }
-      const check = checkTokenMapper(definition, { registeredResources: new Set() });
+      const check = checkTokenMapper(definition, {
+        registeredResources: new Set(),
+      });
       if (!check.ok) {
         const [problem] = check.problems;
         return {
@@ -473,7 +541,10 @@ class MapperConversion {
             'It stays in the export: the server refuses an import with it, since an approver must be shown each value whole, and this one is too long for that. Write a mapper with a shorter value in `mappers`, or have the app read the value elsewhere.',
         };
       }
-      checked.push({ definition: check.mapper, ...(suffix === undefined ? {} : { suffix }) });
+      checked.push({
+        definition: check.mapper,
+        ...(suffix === undefined ? {} : { suffix }),
+      });
     }
 
     const key = JSON.stringify(attachment.to);
@@ -486,7 +557,11 @@ class MapperConversion {
     }
     this.#names.set(key, names);
     for (const { definition, suffix } of checked) {
-      const name = mapperNameFor(`${mapper.name ?? ''}${suffix ?? ''}`, names, this.#secrets);
+      const name = mapperNameFor(
+        `${mapper.name ?? ''}${suffix ?? ''}`,
+        names,
+        this.#secrets
+      );
       names.add(name);
       this.#entries.push({ ...attachment.to, name, definition });
       if (definition.type === 'attribute' && outcome.attribute !== undefined) {
@@ -531,7 +606,8 @@ class MapperConversion {
       return { finding: NO_VERIFIED_PHONE };
     }
     // Keycloak writes no `session_state` for a mapper either.
-    if (isReservedClaim(top) || top === 'session_state') return { finding: KEEPS_CLAIM };
+    if (isReservedClaim(top) || top === 'session_state')
+      return { finding: KEEPS_CLAIM };
     if (tokens === undefined) return { finding: SOME_ACCESS_TOKENS };
     return rule({ mapper, claim, tokens, config, attachment });
   }
@@ -540,7 +616,8 @@ class MapperConversion {
   #ruleFor(type: string): ((source: ClaimSource) => Outcome) | undefined {
     switch (type) {
       case 'oidc-usermodel-attribute-mapper':
-        return (source) => this.#attribute(source, source.config('user.attribute'));
+        return (source) =>
+          this.#attribute(source, source.config('user.attribute'));
       case 'oidc-usermodel-property-mapper':
         return (source) => this.#property(source);
       case 'oidc-group-membership-mapper':
@@ -559,7 +636,8 @@ class MapperConversion {
   #property(source: ClaimSource): Outcome {
     const property = lowerFirst(source.config('user.attribute') ?? '');
     if (property === '') return { finding: WRITES_NOTHING };
-    if (PERSON.has(property) || NAME_PARTS.has(property)) return this.#attribute(source, property);
+    if (PERSON.has(property) || NAME_PARTS.has(property))
+      return this.#attribute(source, property);
     return left(
       'needs-operator',
       'It copies something Keycloak keeps of a person that no mapper of QAuth reads. Check whether the app needs it.',
@@ -573,7 +651,10 @@ class MapperConversion {
     const value = { value: attribute };
     const person = PERSON.get(attribute);
     // An attribute may be called `id`. The id of a person is only read as a property.
-    if (person !== undefined && !(attribute === 'id' && this.#hasAttribute('id'))) {
+    if (
+      person !== undefined &&
+      !(attribute === 'id' && this.#hasAttribute('id'))
+    ) {
       return left('needs-operator', person, value);
     }
     if (
@@ -610,7 +691,14 @@ class MapperConversion {
     return {
       attribute,
       definitions: [
-        { definition: { type: 'attribute', claim, tokens: [...tokens], attribute: field.name } },
+        {
+          definition: {
+            type: 'attribute',
+            claim,
+            tokens: [...tokens],
+            attribute: field.name,
+          },
+        },
       ],
       finding: NAME_PARTS.has(attribute)
         ? {
@@ -630,9 +718,17 @@ class MapperConversion {
     };
   }
 
-  #address(config: Config, tokens: readonly TokenTarget[] | undefined): Outcome {
-    const parts = ADDRESS_PARTS.map((part) => config(`user.attribute.${part}`) ?? part);
-    if (tokens?.length === 0 || !parts.some((part) => this.#hasAttribute(part))) {
+  #address(
+    config: Config,
+    tokens: readonly TokenTarget[] | undefined
+  ): Outcome {
+    const parts = ADDRESS_PARTS.map(
+      (part) => config(`user.attribute.${part}`) ?? part
+    );
+    if (
+      tokens?.length === 0 ||
+      !parts.some((part) => this.#hasAttribute(part))
+    ) {
       return { finding: UNDECLARED };
     }
     return left(
@@ -646,7 +742,8 @@ class MapperConversion {
     // An export without the member does not say.
     const groups = this.#realm.groups;
     const isNested =
-      groups === undefined || (groups ?? []).some((group) => (group.subGroups ?? []).length > 0);
+      groups === undefined ||
+      (groups ?? []).some((group) => (group.subGroups ?? []).length > 0);
     const finding: Pick<Finding, 'status' | 'detail'> = isNested
       ? {
           status: 'needs-operator',
@@ -660,10 +757,13 @@ class MapperConversion {
           }
         : {
             status: 'mapped',
-            detail: 'A `group` mapper, which writes each group by its name in QAuth.',
+            detail:
+              'A `group` mapper, which writes each group by its name in QAuth.',
           };
     return {
-      definitions: [{ definition: { type: 'group', claim, tokens: [...tokens] } }],
+      definitions: [
+        { definition: { type: 'group', claim, tokens: [...tokens] } },
+      ],
       finding: noted({ ...finding, target: TARGET }, [
         this.#hasDefaultRoles &&
           `The claim also has \`${DEFAULT_ROLES_GROUP}\`, the group of the default roles, which Keycloak has not: every new account is in it.`,
@@ -704,7 +804,9 @@ class MapperConversion {
     if (problem !== undefined) return left('needs-operator', problem);
     const { claim, tokens } = source;
     return {
-      definitions: [{ definition: { type: 'role', claim, tokens: [...tokens] } }],
+      definitions: [
+        { definition: { type: 'role', claim, tokens: [...tokens] } },
+      ],
       finding: {
         status: 'changed',
         target: TARGET,
@@ -727,7 +829,9 @@ class MapperConversion {
       definition: {
         type: 'role' as const,
         // Keycloak escapes the dots of the `client_id`, so it is one name, or a part of one.
-        claim: claim.map((part) => part.replaceAll('${client_id}', () => client)),
+        claim: claim.map((part) =>
+          part.replaceAll('${client_id}', () => client)
+        ),
         tokens: [...tokens],
         client,
       },
@@ -746,7 +850,8 @@ class MapperConversion {
           status: 'mapped',
           value: clientId,
           target: TARGET,
-          detail: 'A `role` mapper, which writes the person’s roles of this client, as a list.',
+          detail:
+            'A `role` mapper, which writes the person’s roles of this client, as a list.',
         },
       };
     }
@@ -760,7 +865,10 @@ class MapperConversion {
       );
     }
     return {
-      definitions: withRoles.map((client) => ({ ...roleOf(client), suffix: ` (${client})` })),
+      definitions: withRoles.map((client) => ({
+        ...roleOf(client),
+        suffix: ` (${client})`,
+      })),
       finding: {
         status: 'changed',
         target: TARGET,
@@ -770,7 +878,10 @@ class MapperConversion {
     };
   }
 
-  #audience(config: Config, tokens: readonly TokenTarget[] | undefined): Outcome {
+  #audience(
+    config: Config,
+    tokens: readonly TokenTarget[] | undefined
+  ): Outcome {
     const client = config('included.client.audience');
     const audience = client ?? config('included.custom.audience');
     if (audience === undefined) return { finding: WRITES_NOTHING };
@@ -794,7 +905,9 @@ class MapperConversion {
     // A blank text is a value too.
     const text = mapper.config?.['claim.value'];
     const value =
-      text === undefined || text === null ? undefined : constantOf(text, config('jsonType.label'));
+      text === undefined || text === null
+        ? undefined
+        : constantOf(text, config('jsonType.label'));
     if (value === undefined) return { finding: WRITES_NOTHING };
     if (typeof value === 'number' && !Number.isSafeInteger(value)) {
       return left(
@@ -833,11 +946,22 @@ export function convertMappers(
   scopes: readonly ScopeOutcome[],
   groups: readonly RealmFileGroup[],
   ledger: Ledger,
-  known: { readonly ofPeople: ReadonlySet<string>; readonly secrets: readonly string[] }
+  known: {
+    readonly ofPeople: ReadonlySet<string>;
+    readonly secrets: readonly string[];
+  }
 ): ConvertedMappers {
   const carried = clients.filter(isCarried);
-  const conversion = new MapperConversion(realm, carried, groups, known.ofPeople, known.secrets);
-  for (const client of carried) client.lines.addAll('protocolMappers', conversion.client(client));
-  for (const scope of scopes) ledger.addAll('clientScopes', conversion.scope(scope));
+  const conversion = new MapperConversion(
+    realm,
+    carried,
+    groups,
+    known.ofPeople,
+    known.secrets
+  );
+  for (const client of carried)
+    client.lines.addAll('protocolMappers', conversion.client(client));
+  for (const scope of scopes)
+    ledger.addAll('clientScopes', conversion.scope(scope));
   return conversion.result;
 }

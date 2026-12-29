@@ -11,9 +11,17 @@ import {
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import { internalListenerEnvSchema } from '@qauth-labs/server-config';
-import { PqcHbsSigningBusyError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
+import {
+  PqcHbsSigningBusyError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
+import {
+  createLocalJWKSet,
+  decodeProtectedHeader,
+  type JSONWebKeySet,
+  jwtVerify,
+} from 'jose';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
@@ -70,7 +78,9 @@ const PEER_ROLES = internalListenerEnvSchema.parse({
   ),
 }).INTERNAL_PEER_ROLES;
 
-const SIGNER_MODULE = INTERNAL_ROUTE_MODULES.find((entry) => entry.module === 'signer');
+const SIGNER_MODULE = INTERNAL_ROUTE_MODULES.find(
+  (entry) => entry.module === 'signer'
+);
 
 /** Every line both sides logged, as JSON. */
 const logged: string[] = [];
@@ -91,7 +101,9 @@ function loggable(value: unknown): string {
   return JSON.stringify(
     {
       ...rest,
-      ...(request === undefined ? {} : { req: { method: request.method, url: request.url } }),
+      ...(request === undefined
+        ? {}
+        : { req: { method: request.method, url: request.url } }),
       ...(reply === undefined ? {} : { res: { statusCode: reply.statusCode } }),
     },
     withErrors
@@ -156,7 +168,8 @@ let heldDecrypts = 0;
 
 /** Start the signer's internal listener, on `port` once it has one. */
 async function startSigner(): Promise<void> {
-  if (SIGNER_MODULE === undefined) throw new Error('the manifest has no signer module');
+  if (SIGNER_MODULE === undefined)
+    throw new Error('the manifest has no signer module');
   // As the app scope `main.ts` registers: the listener shares its signer and
   // its metrics, and closes when it closes.
   source = Fastify({ logger: false });
@@ -169,9 +182,15 @@ async function startSigner(): Promise<void> {
   const server = createInternalServer({
     loggerInstance: recordingLogger(),
     peerRoles: PEER_ROLES,
-    tls: { files: signerFiles.files, material: readInternalTlsFiles(signerFiles.files) },
+    tls: {
+      files: signerFiles.files,
+      material: readInternalTlsFiles(signerFiles.files),
+    },
   });
-  await installInternalApi(server, source, { roles: ['signer'], modules: [SIGNER_MODULE] });
+  await installInternalApi(server, source, {
+    roles: ['signer'],
+    modules: [SIGNER_MODULE],
+  });
   await server.listen({ host: '127.0.0.1', port: port ?? 0 });
   port = (server.server.address() as AddressInfo).port;
   listener = server;
@@ -203,7 +222,10 @@ function remoteWith(
     {
       url: `https://127.0.0.1:${port}`,
       serverSan: SIGNER_SAN,
-      tls: { files: directory.files, material: readInternalTlsFiles(directory.files) },
+      tls: {
+        files: directory.files,
+        material: readInternalTlsFiles(directory.files),
+      },
       limits: { retryDelayMs: 0, ...limits },
     },
     { publishedKeys: test.signer, log: recordingLogger() }
@@ -226,7 +248,11 @@ function rawClient(peer: PeerName): InternalClient {
   return client;
 }
 
-function post(client: InternalClient, operation: SignerOperation, body: string | Buffer) {
+function post(
+  client: InternalClient,
+  operation: SignerOperation,
+  body: string | Buffer
+) {
   return client.request({
     method: 'POST',
     path: `${SIGNER_SERVICE_PATH}${SIGNER_SERVICE_ROUTES[operation]}`,
@@ -251,7 +277,10 @@ async function refusals(): Promise<Record<string, number>> {
     metric.values.map((value) => {
       // The client types a series' labels as one member per label name.
       const labels: Partial<Record<string, string | number>> = value.labels;
-      return [`${labels['role']}/${labels['operation']}/${labels['reason']}`, value.value];
+      return [
+        `${labels['role']}/${labels['operation']}/${labels['reason']}`,
+        value.value,
+      ];
     })
   );
 }
@@ -262,7 +291,13 @@ function accessToken(claims: Record<string, unknown> = {}) {
     realmId,
     purpose: 'token_signing',
     typ: 'at+jwt',
-    claims: { sub: 'user-1', aud: 'client-1', iat: now, exp: now + 300, ...claims },
+    claims: {
+      sub: 'user-1',
+      aud: 'client-1',
+      iat: now,
+      exp: now + 300,
+      ...claims,
+    },
   } as const;
 }
 
@@ -282,14 +317,19 @@ beforeAll(async () => {
     ...test.signer,
     signWebhook: async (caller: string) => {
       webhookCallers.push(caller);
-      if (caller !== 'delivery') throw new Error(`signWebhook called as ${caller}`);
+      if (caller !== 'delivery')
+        throw new Error(`signWebhook called as ${caller}`);
       return 'v1,c2lnbmF0dXJl';
     },
-    signHybrid: async (...args: Parameters<FastifyInstance['signer']['signHybrid']>) => {
+    signHybrid: async (
+      ...args: Parameters<FastifyInstance['signer']['signHybrid']>
+    ) => {
       if (hybridBusy) throw new PqcHbsSigningBusyError();
       return test.signer.signHybrid(...args);
     },
-    decrypt: async (...args: Parameters<FastifyInstance['signer']['decrypt']>) => {
+    decrypt: async (
+      ...args: Parameters<FastifyInstance['signer']['decrypt']>
+    ) => {
       if (decryptGate !== undefined) {
         heldDecrypts += 1;
         await decryptGate;
@@ -323,7 +363,9 @@ describe('the signer service over mutual TLS (#497)', () => {
       }
     );
     expect(payload['sub']).toBe('user-1');
-    expect(jwks.keys.map((key) => key['kid'])).toContain(decodeProtectedHeader(token).kid);
+    expect(jwks.keys.map((key) => key['kid'])).toContain(
+      decodeProtectedHeader(token).kid
+    );
   });
 
   it('hands the cookie secrets to the web role, and refuses the api and delivery roles', async () => {
@@ -333,9 +375,13 @@ describe('the signer service over mutual TLS (#497)', () => {
 
     // The call's own role passes the table; the certificate's does not.
     for (const peer of ['api', 'delivery'] as const) {
-      const refused = await caught(remoteOf(peer).getCookieSecrets('web', realmId));
+      const refused = await caught(
+        remoteOf(peer).getCookieSecrets('web', realmId)
+      );
       expect(refused, peer).toBeInstanceOf(TemporarilyUnavailableError);
-      expect(refused).toMatchObject({ details: { reason: 'signer_role_refused' } });
+      expect(refused).toMatchObject({
+        details: { reason: 'signer_role_refused' },
+      });
     }
     const after = await refusals();
     for (const role of ['api', 'delivery']) {
@@ -343,16 +389,27 @@ describe('the signer service over mutual TLS (#497)', () => {
       expect(after[key] ?? 0, key).toBe((before[key] ?? 0) + 1);
     }
     expect(
-      logged.filter((line) => line.includes("Refused a signer call the peer's role may not make"))
-        .length
+      logged.filter((line) =>
+        line.includes("Refused a signer call the peer's role may not make")
+      ).length
     ).toBeGreaterThanOrEqual(2);
   });
 
   it('signs a webhook for the delivery role, and refuses the web role', async () => {
-    const request = { realmId, subscriptionId: 'sub-1', id: 'evt_1', timestamp: 1, body: '{}' };
-    expect(await remoteOf('delivery').signWebhook('delivery', request)).toBe('v1,c2lnbmF0dXJl');
+    const request = {
+      realmId,
+      subscriptionId: 'sub-1',
+      id: 'evt_1',
+      timestamp: 1,
+      body: '{}',
+    };
+    expect(await remoteOf('delivery').signWebhook('delivery', request)).toBe(
+      'v1,c2lnbmF0dXJl'
+    );
     const before = await refusals();
-    expect(await caught(remoteOf('web').signWebhook('delivery', request))).toMatchObject({
+    expect(
+      await caught(remoteOf('web').signWebhook('delivery', request))
+    ).toMatchObject({
       details: { reason: 'signer_role_refused' },
     });
     expect((await refusals())['web/signWebhook/not_allowed']).toBe(
@@ -376,7 +433,9 @@ describe('the signer service over mutual TLS (#497)', () => {
     expect(stranger.received).toBe('');
 
     // The remote signer of such a process gets no answer: 503, nothing signed.
-    expect(await caught(remoteWith(forged).signJws('api', accessToken()))).toMatchObject({
+    expect(
+      await caught(remoteWith(forged).signJws('api', accessToken()))
+    ).toMatchObject({
       statusCode: 503,
       details: { reason: 'signer_unreachable' },
     });
@@ -397,7 +456,9 @@ describe('the signer service over mutual TLS (#497)', () => {
         error: { code: 'SIGNER_BUSY' },
       });
 
-      const refused = await caught(remoteOf('api').signHybrid('api', { realmId: id, typ, claims }));
+      const refused = await caught(
+        remoteOf('api').signHybrid('api', { realmId: id, typ, claims })
+      );
       expect(refused).toBeInstanceOf(PqcHbsSigningBusyError);
       expect(refused).toMatchObject({ statusCode: 503, retryAfterSeconds: 1 });
     } finally {
@@ -406,9 +467,15 @@ describe('the signer service over mutual TLS (#497)', () => {
   });
 
   it('refuses a peer whose role the module does not admit, before the service reads its call', async () => {
-    const response = await post(rawClient('metrics'), 'getJwks', JSON.stringify({ realmId }));
+    const response = await post(
+      rawClient('metrics'),
+      'getJwks',
+      JSON.stringify({ realmId })
+    );
     expect(response.status).toBe(403);
-    expect(await caught(remoteOf('metrics').signJws('api', accessToken()))).toMatchObject({
+    expect(
+      await caught(remoteOf('metrics').signJws('api', accessToken()))
+    ).toMatchObject({
       details: { reason: 'signer_peer_refused' },
     });
   });
@@ -426,11 +493,13 @@ describe('the signer service over mutual TLS (#497)', () => {
       // The public reads come from the published keys, not the signer.
       const jwks = await api.getJwks('api', realmId);
       await expect(
-        jwtVerify(token, createLocalJWKSet(jwks as unknown as JSONWebKeySet), { issuer: ISSUER })
+        jwtVerify(token, createLocalJWKSet(jwks as unknown as JSONWebKeySet), {
+          issuer: ISSUER,
+        })
       ).resolves.toBeDefined();
-      expect((await api.getVerificationKeys('api', realmId, 'token_signing')).length).toBe(
-        jwks.keys.length
-      );
+      expect(
+        (await api.getVerificationKeys('api', realmId, 'token_signing')).length
+      ).toBe(jwks.keys.length);
     } finally {
       await startSigner();
     }
@@ -438,7 +507,9 @@ describe('the signer service over mutual TLS (#497)', () => {
     // call probes the signer and closes it, with no restart of the caller.
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(await api.signJws('api', accessToken())).toMatch(/^ey/);
-    expect(logged.some((line) => line.includes('The signer service answers again'))).toBe(true);
+    expect(
+      logged.some((line) => line.includes('The signer service answers again'))
+    ).toBe(true);
   });
 
   it('answers with no claim value, plaintext or key bytes, and logs none', async () => {
@@ -447,26 +518,40 @@ describe('the signer service over mutual TLS (#497)', () => {
     const secrets = await remoteOf('web').getCookieSecrets('web', realmId);
     const secretTexts = [secrets.current.secret, secrets.previous?.secret]
       .filter((secret) => secret !== undefined)
-      .flatMap((secret) => [secret.toString('base64url'), secret.toString('hex')]);
+      .flatMap((secret) => [
+        secret.toString('base64url'),
+        secret.toString('hex'),
+      ]);
 
     const answers = await Promise.all([
       // A claim the signer sets.
       post(api, 'signJws', JSON.stringify(accessToken({ iss: MARKER }))),
       // A field the operation does not take, named and valued with the marker.
-      post(api, 'signJws', JSON.stringify({ ...accessToken(), [MARKER]: MARKER })),
+      post(
+        api,
+        'signJws',
+        JSON.stringify({ ...accessToken(), [MARKER]: MARKER })
+      ),
       // A body that is not JSON, holding the marker.
       post(api, 'signJws', `{"claims":"${MARKER}`),
       // A realm with no issuer.
       post(
         api,
         'signJws',
-        JSON.stringify({ ...accessToken({ secret: MARKER }), realmId: crypto.randomUUID() })
+        JSON.stringify({
+          ...accessToken({ secret: MARKER }),
+          realmId: crypto.randomUUID(),
+        })
       ),
       // A ciphertext that does not open.
       post(
         api,
         'decrypt',
-        JSON.stringify({ realmId, ciphertext: MARKER, context: 'oid4vp-response-key:x' })
+        JSON.stringify({
+          realmId,
+          ciphertext: MARKER,
+          context: 'oid4vp-response-key:x',
+        })
       ),
       // A role the grant refuses, with the marker in its request.
       post(web, 'signJws', JSON.stringify(accessToken({ secret: MARKER }))),
@@ -479,7 +564,9 @@ describe('the signer service over mutual TLS (#497)', () => {
       expect(answer.headers['cache-control']).toBe('no-store');
       expect(body).not.toContain(MARKER);
     }
-    expect(answers.map((answer) => answer.status)).toEqual([400, 400, 400, 422, 422, 403, 400]);
+    expect(answers.map((answer) => answer.status)).toEqual([
+      400, 400, 400, 422, 422, 403, 400,
+    ]);
 
     const all = logged.join('\n');
     expect(all).not.toContain(MARKER);
@@ -493,17 +580,28 @@ describe('the signer service over mutual TLS (#497)', () => {
       // Not JSON: a role with the grant gets 400 for it.
       post(web, 'signJws', '{"claims":'),
       // Not even JSON's media type: 415 for a role with the grant.
-      web.request({ method: 'POST', path, headers: { 'content-type': 'text/plain' }, body: 'x' }),
+      web.request({
+        method: 'POST',
+        path,
+        headers: { 'content-type': 'text/plain' },
+        body: 'x',
+      }),
     ]);
     for (const answer of answers) {
       expect(answer.status, answer.body.toString()).toBe(403);
       expect(JSON.parse(answer.body.toString())).toMatchObject({
-        error: { code: 'SIGNER_ACCESS_DENIED', caller: 'web', operation: 'signJws' },
+        error: {
+          code: 'SIGNER_ACCESS_DENIED',
+          caller: 'web',
+          operation: 'signJws',
+        },
       });
       // Closed, so the body it declared is not read on a kept-alive connection.
       expect(answer.headers['connection']).toBe('close');
     }
-    expect((await post(rawClient('api'), 'signJws', '{"claims":')).status).toBe(400);
+    expect((await post(rawClient('api'), 'signJws', '{"claims":')).status).toBe(
+      400
+    );
   });
 
   it('answers a body larger than the operation takes with 413, before the service reads it', async () => {
@@ -545,7 +643,10 @@ describe('the signer service over mutual TLS (#497)', () => {
     tls.on('secureConnection', track);
     try {
       // The peer fills its places in flight with calls the signer holds...
-      const aborts = Array.from({ length: SIGNER_PEER_MAX_IN_FLIGHT }, () => new AbortController());
+      const aborts = Array.from(
+        { length: SIGNER_PEER_MAX_IN_FLIGHT },
+        () => new AbortController()
+      );
       const calls = aborts.map((abort) =>
         hangingUp
           .request({
@@ -557,15 +658,21 @@ describe('the signer service over mutual TLS (#497)', () => {
           })
           .catch((error: unknown) => error)
       );
-      await vi.waitFor(() => expect(heldDecrypts).toBe(SIGNER_PEER_MAX_IN_FLIGHT), {
-        timeout: 15_000,
-      });
+      await vi.waitFor(
+        () => expect(heldDecrypts).toBe(SIGNER_PEER_MAX_IN_FLIGHT),
+        {
+          timeout: 15_000,
+        }
+      );
       // ...then hangs up on each, and the signer sees every connection close.
       for (const abort of aborts) abort.abort();
       await Promise.all(calls);
-      await vi.waitFor(() => expect(opened.filter((socket) => !socket.destroyed)).toEqual([]), {
-        timeout: 15_000,
-      });
+      await vi.waitFor(
+        () => expect(opened.filter((socket) => !socket.destroyed)).toEqual([]),
+        {
+          timeout: 15_000,
+        }
+      );
       await new Promise((resolve) => setImmediate(resolve));
 
       // The calls still run there, so they still hold the peer's places.
@@ -579,8 +686,11 @@ describe('the signer service over mutual TLS (#497)', () => {
       decryptGate = undefined;
     }
     // Settled, they free their places.
-    await vi.waitFor(async () => expect((await post(api, 'getJwks', jwks)).status).toBe(200), {
-      timeout: 15_000,
-    });
+    await vi.waitFor(
+      async () => expect((await post(api, 'getJwks', jwks)).status).toBe(200),
+      {
+        timeout: 15_000,
+      }
+    );
   }, 60_000);
 });

@@ -49,7 +49,8 @@ export const PARTS: Readonly<Record<string, readonly Part[]>> = {
 export function ciParts(projects: readonly string[]): CiPart[] {
   return projects.flatMap((project) => {
     const parts = Object.hasOwn(PARTS, project) ? PARTS[project] : undefined;
-    if (parts === undefined) return [{ id: project, name: project, project, arguments: '' }];
+    if (parts === undefined)
+      return [{ id: project, name: project, project, arguments: '' }];
     return parts.map(({ suites, shard }, index) => ({
       id: `${project}-${index + 1}`,
       name: `${project} ${index + 1}/${parts.length}`,
@@ -62,9 +63,15 @@ export function ciParts(projects: readonly string[]): CiPart[] {
   });
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   const projects: unknown = JSON.parse(process.argv[2] ?? '');
-  if (!Array.isArray(projects) || projects.some((project) => typeof project !== 'string')) {
+  if (
+    !Array.isArray(projects) ||
+    projects.some((project) => typeof project !== 'string')
+  ) {
     throw new Error('usage: ci-parts.mts <JSON array of project names>');
   }
   console.log(JSON.stringify(ciParts(projects)));

@@ -18,7 +18,9 @@ type ExportMethod = (this: KeyObject, options?: unknown) => unknown;
  */
 export function recordPrivateKeyExports(): PrivateKeyExports {
   // Every private key object shares one prototype, which defines `export`.
-  const prototype = Object.getPrototypeOf(generateKeyPairSync('ed25519').privateKey) as {
+  const prototype = Object.getPrototypeOf(
+    generateKeyPairSync('ed25519').privateKey
+  ) as {
     export: ExportMethod;
   };
   const original = prototype.export;

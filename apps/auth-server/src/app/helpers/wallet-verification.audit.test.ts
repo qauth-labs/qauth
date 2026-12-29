@@ -35,19 +35,28 @@ const { envMock } = vi.hoisted(() => ({
     OID4VP_REQUESTED_VCT: ['urn:example:pid'] as readonly string[] | undefined,
     OID4VP_WALLET_INVOCATION_ENDPOINT: 'openid4vp://',
     OID4VP_SUBJECT_RESOLUTION: undefined as string | undefined,
-    OID4VP_SUBJECT_BINDING_CLAIMS: ['given_name'] as readonly string[] | undefined,
+    OID4VP_SUBJECT_BINDING_CLAIMS: ['given_name'] as
+      | readonly string[]
+      | undefined,
     OID4VP_SUBJECT_CLAIM: undefined as string | undefined,
     OID4VP_SUBJECT_CLAIM_ISSUERS: undefined as readonly string[] | undefined,
     OID4VP_TRUSTED_ISSUERS: {} as Record<string, readonly string[]>,
-    OID4VP_ISSUER_JWKS: {} as Record<string, readonly Record<string, unknown>[]>,
-    OID4VP_STATUS_LIST_TRUST_ANCHORS: ['-----BEGIN CERTIFICATE-----fake-----END CERTIFICATE-----'],
+    OID4VP_ISSUER_JWKS: {} as Record<
+      string,
+      readonly Record<string, unknown>[]
+    >,
+    OID4VP_STATUS_LIST_TRUST_ANCHORS: [
+      '-----BEGIN CERTIFICATE-----fake-----END CERTIFICATE-----',
+    ],
     OID4VP_STATUS_LIST_TRUST_ANCHORS_PATH: [] as readonly string[],
     OID4VP_STATUS_LIST_URI_ALLOWLIST: ['https://status.example.com/'],
   },
 }));
 
 const { capturedOnAudit } = vi.hoisted(() => ({
-  capturedOnAudit: { current: undefined as ((event: unknown) => void) | undefined },
+  capturedOnAudit: {
+    current: undefined as ((event: unknown) => void) | undefined,
+  },
 }));
 
 vi.mock('../../config/env', () => ({ env: envMock }));
@@ -60,10 +69,17 @@ vi.mock('@qauth-labs/server-config', async (importOriginal) => ({
 }));
 
 vi.mock('@qauth-labs/fastify-plugin-federation', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@qauth-labs/fastify-plugin-federation')>()),
-  createConfiguredCredentialStatusChecker: (config: { onAudit?: (event: unknown) => void }) => {
+  ...(await importOriginal<
+    typeof import('@qauth-labs/fastify-plugin-federation')
+  >()),
+  createConfiguredCredentialStatusChecker: (config: {
+    onAudit?: (event: unknown) => void;
+  }) => {
     capturedOnAudit.current = config.onAudit;
-    return { resolveCredentialStatus: vi.fn(), assertCredentialNotRevoked: vi.fn() };
+    return {
+      resolveCredentialStatus: vi.fn(),
+      assertCredentialNotRevoked: vi.fn(),
+    };
   },
 }));
 
@@ -85,7 +101,11 @@ const ACCEPTED_EVENT = {
 };
 
 /** One refusal, which is the line an operator actually goes looking for. */
-const REJECTED_EVENT = { ...ACCEPTED_EVENT, decision: 'rejected' as const, reason: 'revoked' };
+const REJECTED_EVENT = {
+  ...ACCEPTED_EVENT,
+  decision: 'rejected' as const,
+  reason: 'revoked',
+};
 
 function makeLogger(): FastifyBaseLogger {
   return {
@@ -98,16 +118,21 @@ function makeLogger(): FastifyBaseLogger {
 
 function makeFastify(log: FastifyBaseLogger): FastifyInstance {
   return {
-    repositories: { realms: { findById: vi.fn().mockResolvedValue(undefined) } },
+    repositories: {
+      realms: { findById: vi.fn().mockResolvedValue(undefined) },
+    },
     log,
   } as unknown as FastifyInstance;
 }
 
 /** Build the deployment's checker so its `onAudit` is captured. */
-function bootAndCaptureAudit(serverLog: FastifyBaseLogger): (event: unknown) => void {
+function bootAndCaptureAudit(
+  serverLog: FastifyBaseLogger
+): (event: unknown) => void {
   resolveWalletVerificationSetup(makeFastify(serverLog));
   const onAudit = capturedOnAudit.current;
-  if (onAudit === undefined) throw new Error('the deployment built no status checker');
+  if (onAudit === undefined)
+    throw new Error('the deployment built no status checker');
   return onAudit;
 }
 
@@ -121,15 +146,22 @@ describe('credential status audit correlation (#378)', () => {
     const onAudit = bootAndCaptureAudit(serverLog);
     const requestLog = makeLogger();
 
-    runWithCredentialStatusAuditContext({ log: requestLog, realmId: 'realm-1' }, () => {
-      onAudit(REJECTED_EVENT);
-    });
+    runWithCredentialStatusAuditContext(
+      { log: requestLog, realmId: 'realm-1' },
+      () => {
+        onAudit(REJECTED_EVENT);
+      }
+    );
 
     // The refusal goes to the REQUEST logger, whose lines carry `reqId`, and
     // carries the realm — the two things that let an operator tie this line to
     // the login attempt that produced it.
     expect(requestLog.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ decision: 'rejected', reason: 'revoked', realmId: 'realm-1' }),
+      expect.objectContaining({
+        decision: 'rejected',
+        reason: 'revoked',
+        realmId: 'realm-1',
+      }),
       'credential status check refused a credential'
     );
     expect(serverLog.warn).not.toHaveBeenCalled();
@@ -140,9 +172,12 @@ describe('credential status audit correlation (#378)', () => {
     const onAudit = bootAndCaptureAudit(serverLog);
     const requestLog = makeLogger();
 
-    runWithCredentialStatusAuditContext({ log: requestLog, realmId: 'realm-1' }, () => {
-      onAudit(ACCEPTED_EVENT);
-    });
+    runWithCredentialStatusAuditContext(
+      { log: requestLog, realmId: 'realm-1' },
+      () => {
+        onAudit(ACCEPTED_EVENT);
+      }
+    );
 
     expect(requestLog.info).toHaveBeenCalledWith(
       expect.objectContaining({ decision: 'accepted', realmId: 'realm-1' }),
@@ -155,11 +190,14 @@ describe('credential status audit correlation (#378)', () => {
     const onAudit = bootAndCaptureAudit(serverLog);
     const requestLog = makeLogger();
 
-    await runWithCredentialStatusAuditContext({ log: requestLog, realmId: 'realm-9' }, async () => {
-      await Promise.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 1));
-      onAudit(REJECTED_EVENT);
-    });
+    await runWithCredentialStatusAuditContext(
+      { log: requestLog, realmId: 'realm-9' },
+      async () => {
+        await Promise.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        onAudit(REJECTED_EVENT);
+      }
+    );
 
     expect(requestLog.warn).toHaveBeenCalledWith(
       expect.objectContaining({ realmId: 'realm-9' }),
@@ -190,15 +228,20 @@ describe('credential status audit correlation (#378)', () => {
     const onAudit = bootAndCaptureAudit(serverLog);
     const requestLog = makeLogger();
 
-    runWithCredentialStatusAuditContext({ log: requestLog, realmId: 'realm-1' }, () => {
-      onAudit(REJECTED_EVENT);
-    });
+    runWithCredentialStatusAuditContext(
+      { log: requestLog, realmId: 'realm-1' },
+      () => {
+        onAudit(REJECTED_EVENT);
+      }
+    );
 
     // `statusListUri` and `idx` are attacker-influenced. They belong in the
     // operator's log and nowhere else; this asserts they are at least present
     // there, so the diagnostic is real and the wire-side assertions elsewhere
     // are testing an actual omission rather than a value that never existed.
-    const [record] = vi.mocked(requestLog.warn).mock.calls[0] as [Record<string, unknown>];
+    const [record] = vi.mocked(requestLog.warn).mock.calls[0] as [
+      Record<string, unknown>,
+    ];
     expect(record['statusListUri']).toBe('https://status.example.com/list/1');
     expect(record['idx']).toBe(42);
   });
@@ -206,9 +249,12 @@ describe('credential status audit correlation (#378)', () => {
   it('reports no ambient scope outside one, so an inner seam can fill the gap', () => {
     expect(hasCredentialStatusAuditContext()).toBe(false);
 
-    runWithCredentialStatusAuditContext({ log: makeLogger(), realmId: 'realm-1' }, () => {
-      expect(hasCredentialStatusAuditContext()).toBe(true);
-    });
+    runWithCredentialStatusAuditContext(
+      { log: makeLogger(), realmId: 'realm-1' },
+      () => {
+        expect(hasCredentialStatusAuditContext()).toBe(true);
+      }
+    );
 
     expect(hasCredentialStatusAuditContext()).toBe(false);
   });
@@ -218,14 +264,19 @@ describe('credential status audit correlation (#378)', () => {
     const onAudit = bootAndCaptureAudit(serverLog);
     const routeLog = makeLogger();
 
-    runWithCredentialStatusAuditContext({ log: routeLog, realmId: 'realm-route' }, () => {
-      // What `withStatusAuditCorrelation` in wallet-presentation.ts does: it
-      // checks first, and only establishes a scope when there is none.
-      if (!hasCredentialStatusAuditContext()) {
-        throw new Error('the inner seam would have overwritten the route scope');
+    runWithCredentialStatusAuditContext(
+      { log: routeLog, realmId: 'realm-route' },
+      () => {
+        // What `withStatusAuditCorrelation` in wallet-presentation.ts does: it
+        // checks first, and only establishes a scope when there is none.
+        if (!hasCredentialStatusAuditContext()) {
+          throw new Error(
+            'the inner seam would have overwritten the route scope'
+          );
+        }
+        onAudit(REJECTED_EVENT);
       }
-      onAudit(REJECTED_EVENT);
-    });
+    );
 
     expect(routeLog.warn).toHaveBeenCalledWith(
       expect.objectContaining({ realmId: 'realm-route' }),

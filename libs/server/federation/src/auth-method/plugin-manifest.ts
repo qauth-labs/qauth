@@ -45,7 +45,9 @@ export const MAX_AUTH_METHOD_PLUGIN_MANIFEST_BYTES = 256 * 1024;
  *
  * @experimental
  */
-export type ReadAuthMethodPluginManifest = (packageName: string) => Promise<string>;
+export type ReadAuthMethodPluginManifest = (
+  packageName: string
+) => Promise<string>;
 
 /**
  * One listed plugin as its manifest describes it: what the admin side knows
@@ -54,7 +56,10 @@ export type ReadAuthMethodPluginManifest = (packageName: string) => Promise<stri
  *
  * @experimental
  */
-export interface DescribedAuthMethodPlugin extends Omit<AuthMethodPluginManifest, 'format'> {
+export interface DescribedAuthMethodPlugin extends Omit<
+  AuthMethodPluginManifest,
+  'format'
+> {
   /** The npm package that ships it. */
   readonly package: string;
   /** It is on the server's first-party list. */
@@ -133,12 +138,19 @@ export class AuthMethodPluginError extends Error {
  *
  * @experimental
  */
-export function isMissingAuthMethodPlugin(error: unknown, packageName: string): boolean {
+export function isMissingAuthMethodPlugin(
+  error: unknown,
+  packageName: string
+): boolean {
   if (!(error instanceof Error)) return false;
   const code = (error as NodeJS.ErrnoException).code;
-  if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') return false;
+  if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND')
+    return false;
   const [firstLine = ''] = error.message.split('\n', 1);
-  return firstLine.includes(`'${packageName}'`) || firstLine.includes(`"${packageName}"`);
+  return (
+    firstLine.includes(`'${packageName}'`) ||
+    firstLine.includes(`"${packageName}"`)
+  );
 }
 
 /**
@@ -161,7 +173,10 @@ export function authMethodPluginContractProblem(
   declaredBy: string
 ): string | undefined {
   if (contract === AUTH_METHOD_CONTRACT) return undefined;
-  if (typeof contract === 'string' && contract.startsWith(`${AUTH_METHOD_CONTRACT_NAME}/`)) {
+  if (
+    typeof contract === 'string' &&
+    contract.startsWith(`${AUTH_METHOD_CONTRACT_NAME}/`)
+  ) {
     return `it is written against the contract ${contract.slice(0, 64)}, and this server implements ${AUTH_METHOD_CONTRACT}: install a version of the plugin built for ${AUTH_METHOD_CONTRACT}`;
   }
   return `its ${declaredBy} names no contract version: it must declare contract ${AUTH_METHOD_CONTRACT}`;
@@ -172,20 +187,24 @@ export function authMethodPluginContractProblem(
  * rules of the `import()` that would load it, from this module, and nothing
  * of it is run: `findPackageJSON` reads the file system alone.
  */
-const readInstalledManifest: ReadAuthMethodPluginManifest = async (packageName) => {
+const readInstalledManifest: ReadAuthMethodPluginManifest = async (
+  packageName
+) => {
   // Throws, as `import()` rejects, for a package that is not installed.
   const packageJson = findPackageJSON(packageName, __filename);
   if (packageJson === undefined) {
-    throw new AuthMethodPluginError(packageName, [AUTH_METHOD_PLUGIN_NOT_INSTALLED]);
+    throw new AuthMethodPluginError(packageName, [
+      AUTH_METHOD_PLUGIN_NOT_INSTALLED,
+    ]);
   }
-  const file = await open(join(dirname(packageJson), AUTH_METHOD_PLUGIN_MANIFEST_FILE)).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error;
-      throw new AuthMethodPluginError(packageName, [
-        `it ships no ${AUTH_METHOD_PLUGIN_MANIFEST_FILE}, the manifest the server reads in place of its code: install a version of the plugin built for ${AUTH_METHOD_CONTRACT}`,
-      ]);
-    }
-  );
+  const file = await open(
+    join(dirname(packageJson), AUTH_METHOD_PLUGIN_MANIFEST_FILE)
+  ).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    throw new AuthMethodPluginError(packageName, [
+      `it ships no ${AUTH_METHOD_PLUGIN_MANIFEST_FILE}, the manifest the server reads in place of its code: install a version of the plugin built for ${AUTH_METHOD_CONTRACT}`,
+    ]);
+  });
   try {
     const { size } = await file.stat();
     if (size > MAX_AUTH_METHOD_PLUGIN_MANIFEST_BYTES) {
@@ -205,7 +224,10 @@ const readInstalledManifest: ReadAuthMethodPluginManifest = async (packageName) 
  * `oidc_<alias>`. A plugin under one would share the client's credentials
  * (`user_credentials.provider_type`) and its callback URLs.
  */
-function reservedNameProblems({ id, type }: Pick<AuthMethodPluginManifest, 'id' | 'type'>) {
+function reservedNameProblems({
+  id,
+  type,
+}: Pick<AuthMethodPluginManifest, 'id' | 'type'>) {
   const problems: string[] = [];
   if (id === UPSTREAM_OIDC_METHOD_ID) {
     problems.push(
@@ -245,7 +267,9 @@ async function describePackage(
   } catch (error) {
     if (error instanceof AuthMethodPluginError) throw error;
     if (isMissingAuthMethodPlugin(error, packageName)) {
-      throw new AuthMethodPluginError(packageName, [AUTH_METHOD_PLUGIN_NOT_INSTALLED]);
+      throw new AuthMethodPluginError(packageName, [
+        AUTH_METHOD_PLUGIN_NOT_INSTALLED,
+      ]);
     }
     throw new AuthMethodPluginError(packageName, [
       `its ${file} cannot be read: ${error instanceof Error ? error.message.split('\n', 1)[0] : 'unknown error'}`,
@@ -262,7 +286,8 @@ async function describePackage(
       ? (manifest as Record<string, unknown>)['contract']
       : undefined;
   const versionProblem = authMethodPluginContractProblem(contract, file);
-  if (versionProblem !== undefined) throw new AuthMethodPluginError(packageName, [versionProblem]);
+  if (versionProblem !== undefined)
+    throw new AuthMethodPluginError(packageName, [versionProblem]);
   const problems = authMethodPluginManifestProblems(manifest);
   if (problems.length > 0) {
     throw new AuthMethodPluginError(
@@ -270,9 +295,11 @@ async function describePackage(
       problems.map((problem) => `its ${file} is refused: ${problem}`)
     );
   }
-  const { format: _format, ...described } = manifest as AuthMethodPluginManifest;
+  const { format: _format, ...described } =
+    manifest as AuthMethodPluginManifest;
   const reserved = reservedNameProblems(described);
-  if (reserved.length > 0) throw new AuthMethodPluginError(packageName, reserved);
+  if (reserved.length > 0)
+    throw new AuthMethodPluginError(packageName, reserved);
   return frozen({ package: packageName, firstParty, ...described });
 }
 
@@ -303,18 +330,26 @@ export async function describeAuthMethodPlugins(
 
   for (const packageName of options.packages) {
     if (listed.has(packageName)) {
-      throw new AuthMethodPluginError(packageName, ['AUTH_METHOD_PLUGINS lists it twice']);
+      throw new AuthMethodPluginError(packageName, [
+        'AUTH_METHOD_PLUGINS lists it twice',
+      ]);
     }
     listed.add(packageName);
 
     const isFirstParty = firstParty.has(packageName);
     // Strict `=== true`: this decides whose code is imported at all.
     if (!isFirstParty && options.pluginApiEnabled !== true) {
-      skipped.push(Object.freeze({ package: packageName, reason: 'plugin-api-off' }));
+      skipped.push(
+        Object.freeze({ package: packageName, reason: 'plugin-api-off' })
+      );
       continue;
     }
 
-    const plugin = await describePackage(packageName, isFirstParty, readManifest);
+    const plugin = await describePackage(
+      packageName,
+      isFirstParty,
+      readManifest
+    );
     const sameId = described.find((other) => other.id === plugin.id);
     if (sameId !== undefined) {
       throw new AuthMethodPluginError(packageName, [
@@ -341,6 +376,8 @@ export async function describeAuthMethodPlugins(
  *
  * @experimental
  */
-export function skippedAuthMethodPluginMessage(skipped: SkippedAuthMethodPlugin): string {
+export function skippedAuthMethodPluginMessage(
+  skipped: SkippedAuthMethodPlugin
+): string {
   return `The AuthMethod plugin ${skipped.package} is not loaded: it is not a first-party plugin, and the experimental plugin API is off. Set PLUGIN_API_ENABLED=true to load it, or remove it from AUTH_METHOD_PLUGINS`;
 }

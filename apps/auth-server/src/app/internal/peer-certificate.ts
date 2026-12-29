@@ -18,7 +18,8 @@ import {
 
 /** A JSON string literal, as Node.js writes an escaped SAN value (its own `lib/tls.js` pattern). */
 // eslint-disable-next-line no-control-regex -- a JSON string literal excludes the control characters
-const JSON_STRING = /^"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/;
+const JSON_STRING =
+  /^"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/;
 
 /**
  * Split Node.js's `subjectAltName` text into its entries, `TYPE:value` each.
@@ -79,8 +80,10 @@ export function certificateSans(subjectAltName: string | undefined): PeerSan[] {
   }
   const sans: PeerSan[] = [];
   for (const entry of entries) {
-    if (entry.startsWith('DNS:')) sans.push({ type: 'dns', value: entry.slice(4) });
-    else if (entry.startsWith('URI:')) sans.push({ type: 'uri', value: entry.slice(4) });
+    if (entry.startsWith('DNS:'))
+      sans.push({ type: 'dns', value: entry.slice(4) });
+    else if (entry.startsWith('URI:'))
+      sans.push({ type: 'uri', value: entry.slice(4) });
   }
   return sans;
 }

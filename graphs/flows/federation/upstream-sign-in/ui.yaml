@@ -69,7 +69,11 @@ nodes:
     text:
       {
         oneOf:
-          [UpstreamSignIn.heading, UpstreamSignIn.again.heading, UpstreamSignIn.register.heading],
+          [
+            UpstreamSignIn.heading,
+            UpstreamSignIn.again.heading,
+            UpstreamSignIn.register.heading,
+          ],
       }
     in:
       [
@@ -89,7 +93,8 @@ nodes:
     name: { key: UpstreamSignIn.error.title }
     text:
       {
-        oneOf: [UpstreamSignIn.error.declined.named, UpstreamSignIn.error.declined],
+        oneOf:
+          [UpstreamSignIn.error.declined.named, UpstreamSignIn.error.declined],
         params: { provider: provider },
       }
     in: [step_continues.provider_declined]
@@ -113,7 +118,11 @@ nodes:
     name: { key: UpstreamSignIn.error.title }
     text:
       {
-        oneOf: [UpstreamSignIn.error.unavailable.named, UpstreamSignIn.error.unavailable],
+        oneOf:
+          [
+            UpstreamSignIn.error.unavailable.named,
+            UpstreamSignIn.error.unavailable,
+          ],
         params: { provider: provider },
       }
     in: [step_continues.provider_unavailable]
@@ -125,7 +134,8 @@ nodes:
     name: { key: UpstreamSignIn.error.title }
     text:
       {
-        oneOf: [UpstreamSignIn.error.unknown.named, UpstreamSignIn.error.unknown],
+        oneOf:
+          [UpstreamSignIn.error.unknown.named, UpstreamSignIn.error.unknown],
         params: { provider: provider },
       }
     in: [step_continues.unknown_identity]

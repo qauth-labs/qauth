@@ -17,20 +17,36 @@ const answer = (status: number, body?: unknown) =>
 
 describe('parseInteractionApiUrl', () => {
   it('takes an http or https origin', () => {
-    expect(parseInteractionApiUrl('http://auth-server:3000')).toBe('http://auth-server:3000');
-    expect(parseInteractionApiUrl(' https://realm.example/ ')).toBe('https://realm.example');
+    expect(parseInteractionApiUrl('http://auth-server:3000')).toBe(
+      'http://auth-server:3000'
+    );
+    expect(parseInteractionApiUrl(' https://realm.example/ ')).toBe(
+      'https://realm.example'
+    );
   });
 
   it('refuses a missing value, another scheme, credentials, a path, a query or a fragment', () => {
     expect(() => parseInteractionApiUrl(undefined)).toThrow(/is not set/);
     expect(() => parseInteractionApiUrl(' ')).toThrow(/is not set/);
-    expect(() => parseInteractionApiUrl('auth-server:3000')).toThrow(/http or https/);
+    expect(() => parseInteractionApiUrl('auth-server:3000')).toThrow(
+      /http or https/
+    );
     expect(() => parseInteractionApiUrl('not a url')).toThrow(/not a URL/);
-    expect(() => parseInteractionApiUrl('file:///etc/passwd')).toThrow(/http or https/);
-    expect(() => parseInteractionApiUrl('http://user:pw@auth-server')).toThrow(/user name/);
-    expect(() => parseInteractionApiUrl('http://auth-server/api')).toThrow(/origin/);
-    expect(() => parseInteractionApiUrl('http://auth-server/?a=1')).toThrow(/origin/);
-    expect(() => parseInteractionApiUrl('http://auth-server/#a')).toThrow(/origin/);
+    expect(() => parseInteractionApiUrl('file:///etc/passwd')).toThrow(
+      /http or https/
+    );
+    expect(() => parseInteractionApiUrl('http://user:pw@auth-server')).toThrow(
+      /user name/
+    );
+    expect(() => parseInteractionApiUrl('http://auth-server/api')).toThrow(
+      /origin/
+    );
+    expect(() => parseInteractionApiUrl('http://auth-server/?a=1')).toThrow(
+      /origin/
+    );
+    expect(() => parseInteractionApiUrl('http://auth-server/#a')).toThrow(
+      /origin/
+    );
   });
 });
 
@@ -57,14 +73,23 @@ describe('createStepReader', () => {
   it('reads an id that is not an interaction id as ended, without asking', async () => {
     const fetch = answer(200, { step: 'x' });
     const read = createStepReader({ baseUrl: BASE, fetch });
-    for (const id of ['', 'a'.repeat(42), 'a'.repeat(44), `${'a'.repeat(42)}/`, '../../x']) {
+    for (const id of [
+      '',
+      'a'.repeat(42),
+      'a'.repeat(44),
+      `${'a'.repeat(42)}/`,
+      '../../x',
+    ]) {
       expect(await read(id)).toEqual({ kind: 'ended' });
     }
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('reads 410 as ended', async () => {
-    const read = createStepReader({ baseUrl: BASE, fetch: answer(410, { code: 'x' }) });
+    const read = createStepReader({
+      baseUrl: BASE,
+      fetch: answer(410, { code: 'x' }),
+    });
     expect(await read(ID)).toEqual({ kind: 'ended' });
   });
 
@@ -81,7 +106,10 @@ describe('createStepReader', () => {
         apiTraceId: 'trace-9',
       });
     }
-    const bare = createStepReader({ baseUrl: BASE, fetch: answer(503, ['not', 'a', 'problem']) });
+    const bare = createStepReader({
+      baseUrl: BASE,
+      fetch: answer(503, ['not', 'a', 'problem']),
+    });
     expect(await bare(ID)).toEqual({ kind: 'refused', status: 503 });
   });
 
@@ -92,7 +120,9 @@ describe('createStepReader', () => {
       [answer(200, { nope: true }), 'a 200 without a step'],
       [answer(200, ['step']), 'a 200 without a step'],
       [
-        vi.fn<typeof fetch>(() => Promise.reject(new TypeError('fetch failed'))),
+        vi.fn<typeof fetch>(() =>
+          Promise.reject(new TypeError('fetch failed'))
+        ),
         'request failed (TypeError)',
       ],
     ];
@@ -106,10 +136,19 @@ describe('createStepReader', () => {
     const hang = vi.fn<typeof fetch>(
       (_url, init) =>
         new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+          init?.signal?.addEventListener('abort', () =>
+            reject(init.signal?.reason)
+          );
         })
     );
-    const read = createStepReader({ baseUrl: BASE, fetch: hang, timeoutMs: 20 });
-    expect(await read(ID)).toEqual({ kind: 'unreachable', reason: 'timed out' });
+    const read = createStepReader({
+      baseUrl: BASE,
+      fetch: hang,
+      timeoutMs: 20,
+    });
+    expect(await read(ID)).toEqual({
+      kind: 'unreachable',
+      reason: 'timed out',
+    });
   });
 });

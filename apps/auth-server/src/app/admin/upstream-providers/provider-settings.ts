@@ -56,7 +56,8 @@ import {
  */
 
 /** The message of a refused change of a provider. */
-export const PROVIDER_REFUSED_MESSAGE = 'The change of the upstream provider was refused.';
+export const PROVIDER_REFUSED_MESSAGE =
+  'The change of the upstream provider was refused.';
 
 /** One refused member: a JSON Pointer into the body, and why. */
 export interface ProviderProblem {
@@ -72,23 +73,26 @@ const oidcMembers = {
     description:
       'The provider’s issuer identifier: an absolute https URL with no query and no fragment, exactly as the provider writes it.',
   }),
-  client_id: z
-    .string()
-    .min(1)
-    .max(MAX_UPSTREAM_CLIENT_ID_LENGTH)
-    .meta({ description: 'The client id QAuth is registered under at the provider.' }),
-  token_endpoint_auth_method: z.enum(UPSTREAM_CLIENT_AUTHENTICATION_METHODS).meta({
-    description:
-      'How QAuth authenticates at the provider’s token endpoint: with a client secret (client_secret_basic, client_secret_post), or with an assertion the signer signs with the realm’s key for this provider (private_key_jwt).',
+  client_id: z.string().min(1).max(MAX_UPSTREAM_CLIENT_ID_LENGTH).meta({
+    description: 'The client id QAuth is registered under at the provider.',
   }),
+  token_endpoint_auth_method: z
+    .enum(UPSTREAM_CLIENT_AUTHENTICATION_METHODS)
+    .meta({
+      description:
+        'How QAuth authenticates at the provider’s token endpoint: with a client secret (client_secret_basic, client_secret_post), or with an assertion the signer signs with the realm’s key for this provider (private_key_jwt).',
+    }),
   token_endpoint_auth_signing_alg: z.enum(UPSTREAM_ASSERTION_ALGORITHMS).meta({
-    description: 'The algorithm of the assertions of private_key_jwt, RS256 by default.',
+    description:
+      'The algorithm of the assertions of private_key_jwt, RS256 by default.',
   }),
   scopes: z.array(z.string().max(128)).min(1).max(32).meta({
-    description: 'The scopes to ask for, openid among them; openid, email and profile by default.',
+    description:
+      'The scopes to ask for, openid among them; openid, email and profile by default.',
   }),
   responseMode: z.enum(['query', 'form_post']).meta({
-    description: 'How the provider sends its authorization response back; query by default.',
+    description:
+      'How the provider sends its authorization response back; query by default.',
   }),
   idTokenSigningAlgorithms: z
     .array(z.enum(UPSTREAM_ID_TOKEN_ALGORITHMS))
@@ -99,7 +103,8 @@ const oidcMembers = {
         'The algorithms an ID token may be signed with; RS256, PS256, ES256 and EdDSA by default.',
     }),
   fetchUserinfo: z.boolean().meta({
-    description: 'Whether to read the userinfo endpoint after the code exchange; false by default.',
+    description:
+      'Whether to read the userinfo endpoint after the code exchange; false by default.',
   }),
 };
 
@@ -149,7 +154,9 @@ const oidcPatchSchema = z
   .strictObject({
     issuer: oidcMembers.issuer.nullable().optional(),
     client_id: oidcMembers.client_id.nullable().optional(),
-    token_endpoint_auth_method: oidcMembers.token_endpoint_auth_method.nullable().optional(),
+    token_endpoint_auth_method: oidcMembers.token_endpoint_auth_method
+      .nullable()
+      .optional(),
     token_endpoint_auth_signing_alg: oidcMembers.token_endpoint_auth_signing_alg
       .nullable()
       .optional(),
@@ -160,7 +167,9 @@ const oidcPatchSchema = z
         token: endpointMembers.token.nullable().optional(),
         jwks: endpointMembers.jwks.nullable().optional(),
         userinfo: endpointMembers.userinfo.nullable().optional(),
-        issParameterSupported: endpointMembers.issParameterSupported.nullable().optional(),
+        issParameterSupported: endpointMembers.issParameterSupported
+          .nullable()
+          .optional(),
       })
       .nullable()
       .optional()
@@ -168,7 +177,9 @@ const oidcPatchSchema = z
         description: `${ENDPOINTS_DESCRIPTION} null returns the provider to discovery.`,
       }),
     responseMode: oidcMembers.responseMode.nullable().optional(),
-    idTokenSigningAlgorithms: oidcMembers.idTokenSigningAlgorithms.nullable().optional(),
+    idTokenSigningAlgorithms: oidcMembers.idTokenSigningAlgorithms
+      .nullable()
+      .optional(),
     fetchUserinfo: oidcMembers.fetchUserinfo.nullable().optional(),
   })
   .meta({ id: 'AdminUpstreamProviderOidcPatch' });
@@ -178,7 +189,10 @@ const BODY_PATH: ReadonlyMap<string, readonly string[]> = new Map([
   ['clientId', ['client_id']],
   ['clientAuthentication', ['token_endpoint_auth_method']],
   ['clientAuthentication.method', ['token_endpoint_auth_method']],
-  ['clientAuthentication.signingAlgorithm', ['token_endpoint_auth_signing_alg']],
+  [
+    'clientAuthentication.signingAlgorithm',
+    ['token_endpoint_auth_signing_alg'],
+  ],
 ]);
 
 /** What the library makes of a document of settings. */
@@ -187,9 +201,13 @@ export type OidcDocumentCheck =
   | { readonly ok: false; readonly problems: readonly ProviderProblem[] };
 
 /** `value` without the members that are `null`: a member left out has its default. */
-function withoutNulls(value: Readonly<Record<string, unknown>>): Record<string, unknown> {
+function withoutNulls(
+  value: Readonly<Record<string, unknown>>
+): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(value).filter(([, member]) => member !== null && member !== undefined)
+    Object.entries(value).filter(
+      ([, member]) => member !== null && member !== undefined
+    )
   );
 }
 
@@ -201,7 +219,8 @@ const recordOf = (value: unknown): Record<string, unknown> | undefined =>
 /** The value at `path` of `document`. */
 function valueAt(document: unknown, path: readonly PropertyKey[]): unknown {
   return path.reduce<unknown>(
-    (value, part) => (value as Record<PropertyKey, unknown> | undefined)?.[part],
+    (value, part) =>
+      (value as Record<PropertyKey, unknown> | undefined)?.[part],
     document
   );
 }
@@ -223,10 +242,15 @@ export function checkOidcDocument(
     ...rest
   } = withoutNulls(document);
   const problems: ProviderProblem[] = [];
-  if (signingAlgorithm !== undefined && method !== undefined && method !== 'private_key_jwt') {
+  if (
+    signingAlgorithm !== undefined &&
+    method !== undefined &&
+    method !== 'private_key_jwt'
+  ) {
     problems.push({
       pointer: `${at}/token_endpoint_auth_signing_alg`,
-      message: 'token_endpoint_auth_signing_alg belongs to private_key_jwt alone',
+      message:
+        'token_endpoint_auth_signing_alg belongs to private_key_jwt alone',
     });
   }
   const endpointsByHand = recordOf(endpoints);
@@ -239,7 +263,9 @@ export function checkOidcDocument(
         ? { signingAlgorithm }
         : {}),
     },
-    ...(endpointsByHand === undefined ? {} : { endpoints: withoutNulls(endpointsByHand) }),
+    ...(endpointsByHand === undefined
+      ? {}
+      : { endpoints: withoutNulls(endpointsByHand) }),
   });
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
@@ -260,19 +286,26 @@ export function checkOidcDocument(
 }
 
 /** A generic provider's settings as a patch reads them: each default written out, no `null`. */
-function documentOf(view: AdminUpstreamProviderOidc | null): Record<string, unknown> {
+function documentOf(
+  view: AdminUpstreamProviderOidc | null
+): Record<string, unknown> {
   if (view === null) return {};
   const { endpoints } = view;
   return {
     // Whether a secret is set is no setting: the request's clientSecret is.
-    ...withoutNulls({ ...view, clientSecretSet: undefined, endpoints: undefined }),
+    ...withoutNulls({
+      ...view,
+      clientSecretSet: undefined,
+      endpoints: undefined,
+    }),
     ...(endpoints === null ? {} : { endpoints: withoutNulls(endpoints) }),
   };
 }
 
 /** Whether the method sends a client secret. */
-const sendsSecret = (method: AdminUpstreamProviderOidc['token_endpoint_auth_method']): boolean =>
-  method !== 'private_key_jwt';
+const sendsSecret = (
+  method: AdminUpstreamProviderOidc['token_endpoint_auth_method']
+): boolean => method !== 'private_key_jwt';
 
 /** The endpoints of a view as the library's rules read them. */
 const libraryForm = (view: AdminUpstreamProviderOidc) => ({
@@ -283,14 +316,19 @@ const libraryForm = (view: AdminUpstreamProviderOidc) => ({
 /** What a change of an icon stores and shows. */
 export interface ProviderIconChange {
   /** The columns of the provider's row. */
-  readonly columns: { readonly iconName: string | null; readonly iconSha256: string | null };
+  readonly columns: {
+    readonly iconName: string | null;
+    readonly iconSha256: string | null;
+  };
   /** The picture to store, for an upload. */
   readonly image?: ReturnType<typeof reencodedIcon>;
   readonly shown: ShownProviderIcon | null;
 }
 
 /** What `input` makes of a provider's icon; `null` removes it. */
-export function iconChangeOf(input: ProviderIconInput | null): ProviderIconChange {
+export function iconChangeOf(
+  input: ProviderIconInput | null
+): ProviderIconChange {
   if (input === null) {
     return { columns: { iconName: null, iconSha256: null }, shown: null };
   }
@@ -316,9 +354,14 @@ export function iconChangeOf(input: ProviderIconInput | null): ProviderIconChang
 
 /** Whether `input` uploads a picture the server refuses. */
 const refusedPicture = (input: ProviderIconInput | null | undefined): boolean =>
-  input != null && 'image' in input && iconUploadProblem(input.image) !== undefined;
+  input != null &&
+  'image' in input &&
+  iconUploadProblem(input.image) !== undefined;
 
-const addIssues = (context: z.RefinementCtx, problems: readonly ProviderProblem[]): void => {
+const addIssues = (
+  context: z.RefinementCtx,
+  problems: readonly ProviderProblem[]
+): void => {
   for (const { pointer, message } of problems) {
     context.addIssue({
       code: 'custom',
@@ -344,7 +387,8 @@ export const providerCreateBodySchema = z
     displayName: providerNameSchema,
     icon: providerIconInputSchema.nullable().optional(),
     order: providerOrderSchema.optional().meta({
-      description: 'Its place among the realm’s providers, lowest first; last by default.',
+      description:
+        'Its place among the realm’s providers, lowest first; last by default.',
     }),
     hidden: z.boolean().default(false).meta({
       description:
@@ -370,11 +414,16 @@ export const providerCreateBodySchema = z
     const method = check.settings.clientAuthentication.method;
     if (sendsSecret(method) && body.clientSecret === undefined) {
       addIssues(context, [
-        { pointer: '/clientSecret', message: `clientSecret is required for ${method}` },
+        {
+          pointer: '/clientSecret',
+          message: `clientSecret is required for ${method}`,
+        },
       ]);
     }
     if (!sendsSecret(method) && body.clientSecret !== undefined) {
-      addIssues(context, [{ pointer: '/clientSecret', message: NO_SECRET_MESSAGE }]);
+      addIssues(context, [
+        { pointer: '/clientSecret', message: NO_SECRET_MESSAGE },
+      ]);
     }
     // A picture that is refused has been, by the icon's own schema.
     const shown = refusedPicture(body.icon) ? { ...body, icon: null } : body;
@@ -389,10 +438,15 @@ const NO_SECRET_MESSAGE =
   'private_key_jwt sends no client secret: leave clientSecret out, or choose another method';
 
 /** The settings of a creation the body schema took. */
-export function createdSettingsOf(body: Pick<ProviderCreateBody, 'oidc'>): UpstreamOidcSettings {
+export function createdSettingsOf(
+  body: Pick<ProviderCreateBody, 'oidc'>
+): UpstreamOidcSettings {
   const check = checkOidcDocument(body.oidc);
   if (!check.ok) {
-    throw new UnprocessableContentError(check.problems, PROVIDER_REFUSED_MESSAGE);
+    throw new UnprocessableContentError(
+      check.problems,
+      PROVIDER_REFUSED_MESSAGE
+    );
   }
   return check.settings;
 }
@@ -498,7 +552,9 @@ function secretStays(
     before !== null &&
     sendsSecret(before.token_endpoint_auth_method) &&
     upstreamClientSecretDestination(libraryForm(before)) ===
-      upstreamClientSecretDestination(libraryForm(after as AdminUpstreamProviderOidc))
+      upstreamClientSecretDestination(
+        libraryForm(after as AdminUpstreamProviderOidc)
+      )
   );
 }
 
@@ -520,14 +576,18 @@ function patchedOidc(
     if (patch.clientSecret !== undefined) {
       problems.push({
         pointer: '/clientSecret',
-        message: 'the provider is a plugin: set its secrets with plugins.update',
+        message:
+          'the provider is a plugin: set its secrets with plugins.update',
       });
     }
     return kept;
   }
   if (patch.oidc === undefined && patch.clientSecret === undefined) return kept;
 
-  const document = mergePatch(documentOf(before), patch.oidc ?? {}) as Record<string, unknown>;
+  const document = mergePatch(documentOf(before), patch.oidc ?? {}) as Record<
+    string,
+    unknown
+  >;
   // The algorithm goes with the method that used it, unless the patch names it.
   if (
     document['token_endpoint_auth_method'] !== 'private_key_jwt' &&
@@ -559,7 +619,9 @@ function patchedOidc(
     oidc: {
       ...after,
       clientSecretSet:
-        sends && (patch.clientSecret !== undefined || (stays && before?.clientSecretSet === true)),
+        sends &&
+        (patch.clientSecret !== undefined ||
+          (stays && before?.clientSecretSet === true)),
     },
     settings: check.settings,
     trustChanges: trustChanged(before, after),
@@ -570,7 +632,10 @@ function patchedOidc(
 export function applyProviderPatch(
   state: AdminUpstreamProviderDetail,
   body: unknown
-): { readonly update: ProviderUpdate; readonly problems: readonly ProviderProblem[] } {
+): {
+  readonly update: ProviderUpdate;
+  readonly problems: readonly ProviderProblem[];
+} {
   const patch = (recordOf(body) ?? {}) as ProviderPatch;
   const problems: ProviderProblem[] = [];
   if (patch.displayName === null && state.kind === 'oidc') {
@@ -580,16 +645,25 @@ export function applyProviderPatch(
     });
   }
   const oidc = patchedOidc(state, patch, problems);
-  if (oidc.trustChanges && state.linkedCredentials > 0 && patch.unlinkCredentials !== true) {
+  if (
+    oidc.trustChanges &&
+    state.linkedCredentials > 0 &&
+    patch.unlinkCredentials !== true
+  ) {
     problems.push({
       pointer: '/unlinkCredentials',
       message: `${state.linkedCredentials} accounts are linked to the provider as it is: a change of its issuer, of its key set or token endpoint set by hand, or between discovery and endpoints set by hand must unlink them. Send unlinkCredentials true to unlink them with this change`,
     });
   }
-  if (!oidc.trustChanges && patch.unlinkCredentials === true && problems.length === 0) {
+  if (
+    !oidc.trustChanges &&
+    patch.unlinkCredentials === true &&
+    problems.length === 0
+  ) {
     problems.push({
       pointer: '/unlinkCredentials',
-      message: 'the change leaves what the provider trusts as it is, so it unlinks nobody',
+      message:
+        'the change leaves what the provider trusts as it is, so it unlinks nobody',
     });
   }
   return {
@@ -635,9 +709,11 @@ export function assertProviderUpdate(
   body: unknown
 ): ProviderUpdate {
   const { update, problems } = applyProviderPatch(state, body);
-  if (problems.length > 0) throw new UnprocessableContentError(problems, PROVIDER_REFUSED_MESSAGE);
+  if (problems.length > 0)
+    throw new UnprocessableContentError(problems, PROVIDER_REFUSED_MESSAGE);
   const shown = patchLinesOf(state, update).problems;
-  if (shown.length > 0) throw new UnprocessableContentError(shown, PROVIDER_REFUSED_MESSAGE);
+  if (shown.length > 0)
+    throw new UnprocessableContentError(shown, PROVIDER_REFUSED_MESSAGE);
   return update;
 }
 
@@ -652,7 +728,8 @@ export function assertProviderOrder(
   state: readonly AdminUpstreamProvider[],
   body: unknown
 ): readonly { readonly provider: string; readonly order: number }[] {
-  const named = ((recordOf(body) ?? {})['providers'] ?? []) as readonly string[];
+  const named = ((recordOf(body) ?? {})['providers'] ??
+    []) as readonly string[];
   const held = new Set(state.map(({ provider }) => provider));
   const problems: ProviderProblem[] = [];
   const seen = new Set<string>();
@@ -663,7 +740,10 @@ export function assertProviderOrder(
         message: `the realm has no provider ${provider}`,
       });
     } else if (seen.has(provider)) {
-      problems.push({ pointer: `/providers/${index}`, message: `${provider} is named twice` });
+      problems.push({
+        pointer: `/providers/${index}`,
+        message: `${provider} is named twice`,
+      });
     }
     seen.add(provider);
   });
@@ -674,6 +754,7 @@ export function assertProviderOrder(
       message: `name every provider of the realm once: ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing`,
     });
   }
-  if (problems.length > 0) throw new UnprocessableContentError(problems, PROVIDER_REFUSED_MESSAGE);
+  if (problems.length > 0)
+    throw new UnprocessableContentError(problems, PROVIDER_REFUSED_MESSAGE);
   return named.map((provider, order) => ({ provider, order }));
 }

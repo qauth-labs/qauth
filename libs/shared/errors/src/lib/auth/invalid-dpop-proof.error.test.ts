@@ -15,7 +15,9 @@ describe('InvalidDpopProofError (RFC 9449 §12.2, #480)', () => {
   });
 
   it('is 401 at a protected resource, and keeps a description apart from the code', () => {
-    const err = new InvalidDpopProofError('a DPoP proof is required', { atResource: true });
+    const err = new InvalidDpopProofError('a DPoP proof is required', {
+      atResource: true,
+    });
     expect(err.statusCode).toBe(401);
     expect(err.message).toBe('invalid_dpop_proof');
     expect(err.errorDescription).toBe('a DPoP proof is required');

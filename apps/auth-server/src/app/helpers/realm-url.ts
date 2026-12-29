@@ -60,7 +60,9 @@ export function realmIssuerHost(realm: RealmUrlSource): string {
  */
 export function buildRealmUrl(realm: RealmUrlSource, path: string): string {
   if (!path.startsWith('/') || path.startsWith('//')) {
-    throw new Error(`A realm URL path must start with a single "/": ${JSON.stringify(path)}`);
+    throw new Error(
+      `A realm URL path must start with a single "/": ${JSON.stringify(path)}`
+    );
   }
   return `${realmIssuer(realm)}${path}`;
 }
@@ -70,7 +72,9 @@ export function buildRealmUrl(realm: RealmUrlSource, path: string): string {
  * opens the auth server of the realm the account belongs to (ADR-019
  * Decisions 1 and 6), never a `/ui/*` path and never `EMAIL_BASE_URL`.
  */
-export function realmMailLink(realm: RealmUrlSource): { readonly baseUrl: string } {
+export function realmMailLink(realm: RealmUrlSource): {
+  readonly baseUrl: string;
+} {
   return { baseUrl: realmIssuer(realm) };
 }
 

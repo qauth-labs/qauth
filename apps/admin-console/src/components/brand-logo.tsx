@@ -20,7 +20,8 @@ import { SettingsSection } from './realm-policy';
  */
 
 /** Where docs.qauth.dev explains the brand logo: its section of the admin API reference. */
-export const BRAND_LOGO_DOCS = 'https://docs.qauth.dev/reference/admin-api/#the-brand-logo';
+export const BRAND_LOGO_DOCS =
+  'https://docs.qauth.dev/reference/admin-api/#the-brand-logo';
 
 export interface BrandLogoSectionProps {
   /** The check value of the page's posts. */
@@ -34,10 +35,18 @@ export interface BrandLogoSectionProps {
 }
 
 /** The logo section: a row for each colour scheme, or why the logos could not be read. */
-export function BrandLogoSection({ csrf, realmId, realmQuery, logos }: BrandLogoSectionProps) {
+export function BrandLogoSection({
+  csrf,
+  realmId,
+  realmQuery,
+  logos,
+}: BrandLogoSectionProps) {
   const { t } = useTranslator();
   return (
-    <SettingsSection heading={t('admin.brand.logo.section')} body={t('admin.brand.logo.body')}>
+    <SettingsSection
+      heading={t('admin.brand.logo.section')}
+      body={t('admin.brand.logo.body')}
+    >
       {logos.kind === 'shown' ? (
         BRAND_LOGO_SCHEMES.map((scheme) => (
           <BrandLogoRow
@@ -50,7 +59,10 @@ export function BrandLogoSection({ csrf, realmId, realmQuery, logos }: BrandLogo
           />
         ))
       ) : (
-        <ListFailureNotice failure={logos} refused={t('admin.brand.logo.refused-read')} />
+        <ListFailureNotice
+          failure={logos}
+          refused={t('admin.brand.logo.refused-read')}
+        />
       )}
     </SettingsSection>
   );
@@ -77,10 +89,16 @@ function BrandLogoRow({
       attributes={{ 'data-brand-logo': scheme }}
       texts={{
         label: light ? t('admin.brand.logo.light') : t('admin.brand.logo.dark'),
-        alt: light ? t('admin.brand.logo.alt-light') : t('admin.brand.logo.alt-dark'),
+        alt: light
+          ? t('admin.brand.logo.alt-light')
+          : t('admin.brand.logo.alt-dark'),
         none: t('admin.brand.logo.none'),
-        upload: light ? t('admin.brand.logo.upload-light') : t('admin.brand.logo.upload-dark'),
-        remove: light ? t('admin.brand.logo.remove-light') : t('admin.brand.logo.remove-dark'),
+        upload: light
+          ? t('admin.brand.logo.upload-light')
+          : t('admin.brand.logo.upload-dark'),
+        remove: light
+          ? t('admin.brand.logo.remove-light')
+          : t('admin.brand.logo.remove-dark'),
         confirmTitle: light
           ? t('admin.brand.logo.confirm-title-light')
           : t('admin.brand.logo.confirm-title-dark'),
@@ -92,7 +110,12 @@ function BrandLogoRow({
       imageHref={(sha256) => brandLogoImageHref(scheme, sha256, realmQuery)}
       backdrop={scheme}
       send={(change) =>
-        postLogoChange<BrandLogo>(BRAND_LOGO_ACTION_PATH, { csrf, realmId, scheme, ...change })
+        postLogoChange<BrandLogo>(BRAND_LOGO_ACTION_PATH, {
+          csrf,
+          realmId,
+          scheme,
+          ...change,
+        })
       }
     />
   );

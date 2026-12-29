@@ -94,7 +94,11 @@ function joinKidValue(argv: readonly string[]): string[] {
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index] as string;
     const next = argv[index + 1];
-    if (argument === '--kid' && next !== undefined && !KEYS_RETIRE_OPTION.test(next)) {
+    if (
+      argument === '--kid' &&
+      next !== undefined &&
+      !KEYS_RETIRE_OPTION.test(next)
+    ) {
       joined.push(`--kid=${next}`);
       index++;
     } else {
@@ -128,11 +132,15 @@ export function parseKeysRetireArguments(
       allowPositionals: false,
     }));
   } catch (error) {
-    throw new KeysRetireUsageError(error instanceof Error ? error.message : String(error));
+    throw new KeysRetireUsageError(
+      error instanceof Error ? error.message : String(error)
+    );
   }
   const { kid, realm, yes } = values;
   if (kid === undefined || !isKid(kid)) {
-    throw new KeysRetireUsageError('--kid is required: the kid of the key, as the JWKS lists it.');
+    throw new KeysRetireUsageError(
+      '--kid is required: the kid of the key, as the JWKS lists it.'
+    );
   }
   if (realm !== undefined && realm.length === 0) {
     throw new KeysRetireUsageError('--realm is a realm name.');
@@ -166,10 +174,17 @@ export function hostKeyRetirementApproval(
   return Object.freeze({
     id: randomUUID(),
     operation: KEY_RETIRE_OPERATION,
-    requester: Object.freeze({ kind: 'break_glass' as const, operatingSystemUser }),
+    requester: Object.freeze({
+      kind: 'break_glass' as const,
+      operatingSystemUser,
+    }),
     nonce: newOperationNonce(),
     async consume(digest: Buffer, tx: unknown): Promise<void> {
-      if (used) throw new OperationApprovalError('refused', 'A host approval is used once');
+      if (used)
+        throw new OperationApprovalError(
+          'refused',
+          'A host approval is used once'
+        );
       used = true;
       // The key library consumes the approval inside the retirement's
       // transaction, after its reads and before its first change: what the
@@ -193,7 +208,11 @@ export type AuditTransaction = Parameters<
  */
 export type KeysRetireRecordUse = (
   tx: AuditTransaction,
-  use: { readonly realmId: string; readonly kid: string; readonly operationDigest: Buffer }
+  use: {
+    readonly realmId: string;
+    readonly kid: string;
+    readonly operationDigest: Buffer;
+  }
 ) => Promise<void>;
 
 /** How the command is run: by itself, or as the break-glass CLI's `retire-key`. */
@@ -209,7 +228,9 @@ export interface KeysRetireDependencies {
   /** The realm's id, by name, or `undefined`. */
   readonly realmIdOf: (name: string) => Promise<string | undefined>;
   /** `retireKeyNow` over this host's database, Redis and KEK. */
-  readonly retireKeyNow: (input: RetireKeyNowInput) => Promise<KeyRetirementOutcome>;
+  readonly retireKeyNow: (
+    input: RetireKeyNowInput
+  ) => Promise<KeyRetirementOutcome>;
   /** The token-signing key with `kid` of the realm when it is compromised, else `undefined`. */
   readonly findCompromisedKey: (
     realmId: string,
@@ -277,7 +298,8 @@ export function keysRetireDependencies(
     hybridSigning: settings.hybridSigning,
   };
   return {
-    realmIdOf: async (name) => (await host.repositories.realms.findByName(name))?.id,
+    realmIdOf: async (name) =>
+      (await host.repositories.realms.findByName(name))?.id,
     retireKeyNow: (input) =>
       retireKeyNow(
         {
@@ -291,7 +313,8 @@ export function keysRetireDependencies(
               null,
               {
                 redis: () => host.redis,
-                listDenied: () => host.repositories.realmPublicKeys.listDenied(),
+                listDenied: () =>
+                  host.repositories.realmPublicKeys.listDenied(),
               },
               host.log,
               retired
@@ -299,7 +322,8 @@ export function keysRetireDependencies(
         },
         input
       ),
-    findCompromisedKey: (realmId, kid) => compromisedKeyOf(host.db, realmId, kid),
+    findCompromisedKey: (realmId, kid) =>
+      compromisedKeyOf(host.db, realmId, kid),
     recordRepeat: (repeat, before) =>
       recordKeyRetirementRepeat(
         {
@@ -329,7 +353,9 @@ function isoTime(ms: number): string {
 }
 
 /** What the command prints once the retirement committed. */
-export function formatKeyRetirement(outcome: Omit<KeyRetirementOutcome, 'sessions'>): string[] {
+export function formatKeyRetirement(
+  outcome: Omit<KeyRetirementOutcome, 'sessions'>
+): string[] {
   const { record, families } = outcome;
   const actor =
     record.actor.kind === 'break_glass'
@@ -340,13 +366,17 @@ export function formatKeyRetirement(outcome: Omit<KeyRetirementOutcome, 'session
       `${record.approvalId}, operation digest ${record.operationDigest.toString('hex')}.`,
   ];
   for (const key of record.retired) {
-    lines.push(`Retired ${key.kid} (${key.algorithm}, was ${key.previousStatus}): compromised.`);
+    lines.push(
+      `Retired ${key.kid} (${key.algorithm}, was ${key.previousStatus}): compromised.`
+    );
   }
   for (const key of record.replacements) {
     lines.push(`Signing now with ${key.kid} (${key.algorithm}).`);
   }
   if (record.replacements.length === 0) {
-    lines.push('No new key was needed: the realm went on signing with the key it had.');
+    lines.push(
+      'No new key was needed: the realm went on signing with the key it had.'
+    );
   }
   lines.push(
     record.signedSince === null
@@ -387,7 +417,10 @@ export async function runKeysRetire(
     return 1;
   }
   const operatingSystemUser = deps.operatingSystemUser();
-  const actor = Object.freeze({ kind: 'break_glass' as const, operatingSystemUser });
+  const actor = Object.freeze({
+    kind: 'break_glass' as const,
+    operatingSystemUser,
+  });
 
   try {
     const { recordUse } = options;
@@ -398,18 +431,27 @@ export async function runKeysRetire(
         operatingSystemUser,
         recordUse === undefined
           ? undefined
-          : (operationDigest, tx) => recordUse(tx, { realmId, kid: command.kid, operationDigest })
+          : (operationDigest, tx) =>
+              recordUse(tx, { realmId, kid: command.kid, operationDigest })
       ),
     });
     for (const line of formatKeyRetirement(outcome)) deps.out(line);
     deps.out(`Ended ${outcome.sessions.ended} browser sessions of the realm.`);
     return 0;
   } catch (error) {
-    if (error instanceof KeyChangeRefusedError && error.reason === 'ALREADY_COMPROMISED') {
-      return endSessionsAgain(deps, realmId, command.kid, actor, { ...options, command: name });
+    if (
+      error instanceof KeyChangeRefusedError &&
+      error.reason === 'ALREADY_COMPROMISED'
+    ) {
+      return endSessionsAgain(deps, realmId, command.kid, actor, {
+        ...options,
+        command: name,
+      });
     }
     if (isRefusal(error)) {
-      deps.err(`${name}: ${sentence(describeKeysRetireError(error))} Nothing was changed.`);
+      deps.err(
+        `${name}: ${sentence(describeKeysRetireError(error))} Nothing was changed.`
+      );
       return 1;
     }
     // Retired or not depends on where it failed: a failure before the commit
@@ -427,7 +469,9 @@ export async function runKeysRetire(
       return KEYS_RETIRE_SESSIONS_LEFT;
     }
     if (retired === undefined) {
-      deps.err(`${name}: ${sentence(describeKeysRetireError(error))} Nothing was changed.`);
+      deps.err(
+        `${name}: ${sentence(describeKeysRetireError(error))} Nothing was changed.`
+      );
       return 1;
     }
     deps.err(
@@ -457,7 +501,12 @@ async function endSessionsAgain(
   }
   const approval = hostKeyRetirementApproval(actor.operatingSystemUser);
   const digest = operationDigest(
-    keyRetirementOperation({ realmId, kid, requester: actor, nonce: approval.nonce })
+    keyRetirementOperation({
+      realmId,
+      kid,
+      requester: actor,
+      nonce: approval.nonce,
+    })
   );
   const { recordUse } = options;
   try {
@@ -474,7 +523,12 @@ async function endSessionsAgain(
       },
       recordUse === undefined
         ? undefined
-        : (tx) => recordUse(tx, { realmId, kid, operationDigest: Buffer.from(digest) })
+        : (tx) =>
+            recordUse(tx, {
+              realmId,
+              kid,
+              operationDigest: Buffer.from(digest),
+            })
     );
   } catch (error) {
     deps.err(
@@ -492,7 +546,9 @@ async function endSessionsAgain(
     deps.out('The key never signed: no session was ended.');
     return 0;
   }
-  deps.out(`Ending the realm's sessions used since ${isoTime(key.signedSince)} again.`);
+  deps.out(
+    `Ending the realm's sessions used since ${isoTime(key.signedSince)} again.`
+  );
   try {
     const sessions = await revokeSessionsOfRetiredKey(deps.sessions, {
       realmId,
@@ -511,7 +567,10 @@ async function endSessionsAgain(
 }
 
 function isRefusal(error: unknown): boolean {
-  return error instanceof KeyChangeRefusedError || error instanceof OperationApprovalError;
+  return (
+    error instanceof KeyChangeRefusedError ||
+    error instanceof OperationApprovalError
+  );
 }
 
 /** `text` as a sentence: with a full stop at its end. */

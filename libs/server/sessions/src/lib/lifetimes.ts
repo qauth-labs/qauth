@@ -1,4 +1,8 @@
-import type { CachedSessionRecord, RealmSessionLifetimes, SessionKind } from './types';
+import type {
+  CachedSessionRecord,
+  RealmSessionLifetimes,
+  SessionKind,
+} from './types';
 
 /** Where a session stands at a given moment. */
 export type SessionVerdict = 'live' | 'ended' | 'idle';
@@ -32,13 +36,17 @@ export interface SessionEnds {
  * `sso_max_lifespan`
  */
 export function sessionEnds(
-  record: Pick<CachedSessionRecord, 'createdAt' | 'expiresAt' | 'lastSeenAt'> & {
+  record: Pick<
+    CachedSessionRecord,
+    'createdAt' | 'expiresAt' | 'lastSeenAt'
+  > & {
     readonly kind?: SessionKind;
   },
   lifetimes: RealmSessionLifetimes,
   defaultMaxLifespanSeconds: number
 ): SessionEnds {
-  const maxLifespanMs = (lifetimes.maxLifespanSeconds ?? defaultMaxLifespanSeconds) * 1000;
+  const maxLifespanMs =
+    (lifetimes.maxLifespanSeconds ?? defaultMaxLifespanSeconds) * 1000;
   const browser = record.kind === undefined || record.kind === 'browser';
   return {
     absolute: Math.min(record.expiresAt, record.createdAt + maxLifespanMs),
@@ -51,7 +59,9 @@ export function sessionEnds(
 
 /** The earlier of a session's two ends. */
 export function sessionEnd(ends: SessionEnds): number {
-  return ends.idle === null ? ends.absolute : Math.min(ends.absolute, ends.idle);
+  return ends.idle === null
+    ? ends.absolute
+    : Math.min(ends.absolute, ends.idle);
 }
 
 /**

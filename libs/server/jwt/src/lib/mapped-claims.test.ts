@@ -64,9 +64,17 @@ describe('mapped claims in the token builders (#703)', () => {
       nonce: 'n',
     };
     const accessOf = (additionalClaims?: Record<string, unknown>) =>
-      buildAccessTokenClaims({ sub: 'user-1', clientId: 'orders-app', additionalClaims }).claims;
+      buildAccessTokenClaims({
+        sub: 'user-1',
+        clientId: 'orders-app',
+        additionalClaims,
+      }).claims;
     const idOf = (additionalClaims?: Record<string, unknown>) =>
-      buildIdTokenClaims({ sub: 'user-1', audience: 'orders-app', additionalClaims }).claims;
+      buildIdTokenClaims({
+        sub: 'user-1',
+        audience: 'orders-app',
+        additionalClaims,
+      }).claims;
     for (const [mapped, plain] of [
       [accessOf(forged), accessOf()],
       [idOf(forged), idOf()],

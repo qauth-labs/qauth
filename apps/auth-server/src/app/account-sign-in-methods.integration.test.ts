@@ -7,7 +7,15 @@ import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import * as contract from '@qauth-labs/shared-account-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -57,7 +65,10 @@ const NEW_PASSWORD = 'Copper-Heron-Lattice-Orchard-81';
 /** A password the policy takes, which the deployment's breach list holds. */
 const LISTED_PASSWORD = 'Tangerine-Quartz-Lantern-Orbit-58!';
 /** The variables this suite sets beyond the harness's, removed when it ends. */
-const SUITE_KEYS = ['BREACHED_PASSWORD_LIST_PATH', 'BREACHED_PASSWORD_RANGE_URL'];
+const SUITE_KEYS = [
+  'BREACHED_PASSWORD_LIST_PATH',
+  'BREACHED_PASSWORD_RANGE_URL',
+];
 /** A TOTP time step, in milliseconds. */
 const STEP_MS = 30_000;
 
@@ -113,7 +124,12 @@ describe('the account API’s sign-in methods and password change (#1107, real c
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       mails.set(to, [...(mails.get(to) ?? []), mail.template]);
       return original(realm, to, mail, context);
     };
@@ -122,7 +138,8 @@ describe('the account API’s sign-in methods and password change (#1107, real c
   afterAll(async () => {
     await booted?.close();
     await infra?.teardown();
-    if (listDirectory !== undefined) await rm(listDirectory, { recursive: true, force: true });
+    if (listDirectory !== undefined)
+      await rm(listDirectory, { recursive: true, force: true });
     for (const key of SUITE_KEYS) delete process.env[key];
   });
 
@@ -133,7 +150,8 @@ describe('the account API’s sign-in methods and password change (#1107, real c
     }
     await resetE2eState(booted.app);
     mails.clear();
-    const realm = await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     realmId = realm.id;
   });
@@ -192,7 +210,10 @@ describe('the account API’s sign-in methods and password change (#1107, real c
     const bound = await app().repositories.userCredentials.upsertTotp({
       realmId,
       userId,
-      credentialData: { secret: sealed, last_step: Math.floor(Date.now() / STEP_MS) - 2 },
+      credentialData: {
+        secret: sealed,
+        last_step: Math.floor(Date.now() / STEP_MS) - 2,
+      },
       at: Date.now(),
     });
     expect(bound).toBeDefined();
@@ -205,22 +226,37 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       realmId,
       providerType: 'oidc_acme',
       externalSub: `upstream-${randomUUID()}`,
-      credentialData: { kind: 'upstream', iss: 'https://idp.acme.example', verified: true },
+      credentialData: {
+        kind: 'upstream',
+        iss: 'https://idp.acme.example',
+        verified: true,
+      },
     });
   }
 
   /** Issue a set of ten recovery codes, then use `used` of them. */
-  async function issueRecoveryCodes(userId: string, used: number): Promise<void> {
+  async function issueRecoveryCodes(
+    userId: string,
+    used: number
+  ): Promise<void> {
     const codes = app().repositories.userRecoveryCodes;
     await codes.replaceSet({
       realmId,
       userId,
-      codeHashes: Array.from({ length: 10 }, (_, i) => `hash-${i}-${randomUUID()}`),
+      codeHashes: Array.from(
+        { length: 10 },
+        (_, i) => `hash-${i}-${randomUUID()}`
+      ),
       createdAt: Date.now(),
     });
     const unused = await codes.findUnused(realmId, userId);
     for (const code of unused.slice(0, used)) {
-      await codes.markUsed({ realmId, userId, id: code.id, usedAt: Date.now() });
+      await codes.markUsed({
+        realmId,
+        userId,
+        id: code.id,
+        usedAt: Date.now(),
+      });
     }
   }
 
@@ -282,7 +318,10 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       act?: { sub: string };
     } = {}
   ): Promise<string> {
-    const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
+    const named =
+      sid === undefined
+        ? await signedInSession(app(), realmId, userId, claims)
+        : sid;
     return signTestAccessToken(
       app(),
       { id: realmId },
@@ -305,17 +344,26 @@ describe('the account API’s sign-in methods and password change (#1107, real c
     });
   }
 
-  function change(bearer: string, body: unknown): Promise<LightMyRequestResponse> {
+  function change(
+    bearer: string,
+    body: unknown
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: PASSWORD_CHANGE,
-      headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        'content-type': 'application/json',
+      },
       payload: JSON.stringify(body),
     });
   }
 
   /** A fresh token with the password as the strongest factor, naming `sid` when given. */
-  async function freshPasswordToken(userId: string, sid?: string): Promise<string> {
+  async function freshPasswordToken(
+    userId: string,
+    sid?: string
+  ): Promise<string> {
     return token(userId, {
       authTime: signedInAgo(5),
       amr: ['pwd'],
@@ -331,7 +379,10 @@ describe('the account API’s sign-in methods and password change (#1107, real c
     return row?.hash;
   }
 
-  async function eventsOf(type: string, userId: string): Promise<Record<string, unknown>[]> {
+  async function eventsOf(
+    type: string,
+    userId: string
+  ): Promise<Record<string, unknown>[]> {
     return query(
       'SELECT data, client_id FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
       [type, userId]
@@ -359,7 +410,12 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       const body = response.json();
       expect(body).toEqual({
         // The realm's password policy, as a change applies it: the default length.
-        password: { set: true, changedAt: expect.any(String), minLength: 15, maxLength: 256 },
+        password: {
+          set: true,
+          changedAt: expect.any(String),
+          minLength: 15,
+          maxLength: 256,
+        },
         // The suite runs without WEBAUTHN_ENABLED, so no passkey set-up can start.
         passkeys: { count: 0, available: false },
         totp: { enabled: false },
@@ -374,7 +430,9 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       expectTimeBetween(body.password.changedAt, before);
 
       // A read takes a delegated token (ADR-019 Decision 7).
-      const delegated = await read(await token(userId, { act: { sub: 'support-agent' } }));
+      const delegated = await read(
+        await token(userId, { act: { sub: 'support-agent' } })
+      );
       expect(delegated.statusCode, delegated.body).toBe(200);
       expect(delegated.json()).toEqual(body);
     });
@@ -390,7 +448,9 @@ describe('the account API’s sign-in methods and password change (#1107, real c
 
       const response = await read(await token(userId));
       expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).toMatchObject({ password: { set: true, changedAt: null } });
+      expect(response.json()).toMatchObject({
+        password: { set: true, changedAt: null },
+      });
     });
 
     it('answers for an account with a passkey and a linked upstream account', async () => {
@@ -435,7 +495,12 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       const response = await read(await token(userId));
       expect(response.statusCode, response.body).toBe(200);
       expect(response.json()).toEqual({
-        password: { set: false, changedAt: null, minLength: 15, maxLength: 256 },
+        password: {
+          set: false,
+          changedAt: null,
+          minLength: 15,
+          maxLength: 256,
+        },
         passkeys: { count: 1, available: false },
         totp: { enabled: false },
         recoveryCodes: { remaining: 0 },
@@ -446,10 +511,13 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       });
 
       // Setting a first password is no account API operation.
-      const set = await change(await token(userId, { authTime: signedInAgo(5), amr: ['pop'] }), {
-        currentPassword: E2E_PASSWORD,
-        newPassword: NEW_PASSWORD,
-      });
+      const set = await change(
+        await token(userId, { authTime: signedInAgo(5), amr: ['pop'] }),
+        {
+          currentPassword: E2E_PASSWORD,
+          newPassword: NEW_PASSWORD,
+        }
+      );
       expect(set.statusCode, set.body).toBe(404);
       expect(set.json()).toMatchObject({ code: 'not_found' });
     });
@@ -467,7 +535,9 @@ describe('the account API’s sign-in methods and password change (#1107, real c
         newPassword: NEW_PASSWORD,
       });
       expect(refused.statusCode, refused.body).toBe(400);
-      expect(refused.headers['content-type']).toMatch(/^application\/problem\+json/);
+      expect(refused.headers['content-type']).toMatch(
+        /^application\/problem\+json/
+      );
       // Every account API answer, an error too, is kept out of caches.
       expect(refused.headers['cache-control']).toBe('no-store');
       expect(refused.json()).toMatchObject({
@@ -501,18 +571,29 @@ describe('the account API’s sign-in methods and password change (#1107, real c
           minLength: policies.passwordMinLength,
           minScore: policies.passwordMinScore,
         })
-        .check(weak, { email, serviceName: policies.serviceName, realmName: realm.name });
+        .check(weak, {
+          email,
+          serviceName: policies.serviceName,
+          realmName: realm.name,
+        });
       if (checked.valid) throw new Error('the weak password meets the policy');
 
-      const tooWeak = await change(bearer, { currentPassword: E2E_PASSWORD, newPassword: weak });
+      const tooWeak = await change(bearer, {
+        currentPassword: E2E_PASSWORD,
+        newPassword: weak,
+      });
       expect(tooWeak.statusCode, tooWeak.body).toBe(422);
-      expect(tooWeak.json()).toMatchObject({ code: 'weak_password', reasons: checked.reasons });
+      expect(tooWeak.json()).toMatchObject({
+        code: 'weak_password',
+        reasons: checked.reasons,
+      });
       // The reasons alone: no prose field errors.
       expect(tooWeak.json()).not.toHaveProperty('errors');
 
       // A password on the realm's breach list, once the realm reads the list.
       const current = await app().policyStore.get(realmId);
-      if (current === undefined) throw new Error('no policies for the default realm');
+      if (current === undefined)
+        throw new Error('no policies for the default realm');
       await app().policyStore.update(
         realmId,
         { password: { breachListSource: 'local' } },
@@ -524,7 +605,10 @@ describe('the account API’s sign-in methods and password change (#1107, real c
         newPassword: LISTED_PASSWORD,
       });
       expect(listed.statusCode, listed.body).toBe(422);
-      expect(listed.json()).toMatchObject({ code: 'weak_password', reasons: ['breached'] });
+      expect(listed.json()).toMatchObject({
+        code: 'weak_password',
+        reasons: ['breached'],
+      });
 
       expect(await passwordHashOf(userId)).toBe(stored);
       expect(await eventsOf(PASSWORD_CHANGED, userId)).toEqual([]);
@@ -546,10 +630,16 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       });
 
       expect(same.statusCode, same.body).toBe(422);
-      expect(same.json()).toMatchObject({ code: 'weak_password', reasons: ['blocklisted'] });
+      expect(same.json()).toMatchObject({
+        code: 'weak_password',
+        reasons: ['blocklisted'],
+      });
       expect(await passwordHashOf(userId)).toBe(stored);
       expect(
-        await app().repositories.userRequiredActions.listForUser(realmId, userId)
+        await app().repositories.userRequiredActions.listForUser(
+          realmId,
+          userId
+        )
       ).toHaveLength(1);
     });
 
@@ -578,7 +668,9 @@ describe('the account API’s sign-in methods and password change (#1107, real c
         { currentPassword: E2E_PASSWORD, newPassword: NEW_PASSWORD }
       );
       expect(delegated.statusCode, delegated.body).toBe(403);
-      expect(delegated.json()).toMatchObject({ code: 'delegated_token_refused' });
+      expect(delegated.json()).toMatchObject({
+        code: 'delegated_token_refused',
+      });
 
       expect(
         (
@@ -588,7 +680,11 @@ describe('the account API’s sign-in methods and password change (#1107, real c
           )
         ).map((row) => row.data)
       ).toEqual([
-        { operation: 'account.password.change', reason: 'authentication_too_old', maxAge: 300 },
+        {
+          operation: 'account.password.change',
+          reason: 'authentication_too_old',
+          maxAge: 300,
+        },
         { operation: 'account.password.change', reason: 'delegated_token' },
       ]);
       expect(await eventsOf(PASSWORD_CHANGED, userId)).toEqual([]);
@@ -613,37 +709,50 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       // The new password is the account's.
       const hash = await passwordHashOf(userId);
       if (hash === undefined) throw new Error('the password is gone');
-      expect(await app().passwordHasher.verifyPassword(hash, NEW_PASSWORD)).toBe(true);
+      expect(
+        await app().passwordHasher.verifyPassword(hash, NEW_PASSWORD)
+      ).toBe(true);
       // The other session ended; the token's own did not.
       const sessions = await query<{
         id: string;
         revoked_at: string | null;
         revoked_reason: string | null;
-      }>('SELECT id::text AS id, revoked_at, revoked_reason FROM sessions WHERE user_id = $1', [
-        userId,
-      ]);
-      expect(sessions.find((row) => row.id === own)).toMatchObject({ revoked_at: null });
+      }>(
+        'SELECT id::text AS id, revoked_at, revoked_reason FROM sessions WHERE user_id = $1',
+        [userId]
+      );
+      expect(sessions.find((row) => row.id === own)).toMatchObject({
+        revoked_at: null,
+      });
       expect(sessions.find((row) => row.id === other)).toMatchObject({
         revoked_at: expect.anything(),
         revoked_reason: 'reset',
       });
       // As the session store reads them: the own session lives, the other is gone.
-      expect(await app().sessionService.get({ realmId, sid: own })).not.toBeNull();
-      expect(await app().sessionService.get({ realmId, sid: other })).toBeNull();
+      expect(
+        await app().sessionService.get({ realmId, sid: own })
+      ).not.toBeNull();
+      expect(
+        await app().sessionService.get({ realmId, sid: other })
+      ).toBeNull();
       // Every refresh token ended.
       expect(
-        await query('SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1::uuid', [
-          refresh,
-        ])
+        await query(
+          'SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1::uuid',
+          [refresh]
+        )
       ).toEqual([{ revoked: true, revoked_reason: 'password_changed' }]);
       // Recorded naming the client it came through.
       expect(await eventsOf(PASSWORD_CHANGED, userId)).toEqual([
         { data: {}, client_id: 'account-console' },
       ]);
-      await vi.waitFor(() => expect(mails.get(email) ?? []).toContain('password_changed'), {
-        timeout: 5_000,
-        interval: 20,
-      });
+      await vi.waitFor(
+        () => expect(mails.get(email) ?? []).toContain('password_changed'),
+        {
+          timeout: 5_000,
+          interval: 20,
+        }
+      );
 
       // The token's own session keeps working: the read answers, with the new time.
       const after = await read(bearer);
@@ -660,14 +769,18 @@ describe('the account API’s sign-in methods and password change (#1107, real c
 
     it('checks an imported PBKDF2 hash as the current password, and writes Argon2id (#1342)', async () => {
       const { userId } = await passwordAccount();
-      const unpadded = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
+      const unpadded = (bytes: Buffer) =>
+        bytes.toString('base64').replace(/=+$/, '');
       const salt = randomBytes(16);
       const derived = pbkdf2Sync(E2E_PASSWORD, salt, 10_000, 32, 'sha256');
       await query(
         `UPDATE user_credentials
             SET credential_data = jsonb_build_object('password_hash', $2::text, 'email_verified', true)
           WHERE user_id = $1 AND provider_type = 'password'`,
-        [userId, `$pbkdf2-sha256$i=10000$${unpadded(salt)}$${unpadded(derived)}`]
+        [
+          userId,
+          `$pbkdf2-sha256$i=10000$${unpadded(salt)}$${unpadded(derived)}`,
+        ]
       );
 
       const changed = await change(await freshPasswordToken(userId), {
@@ -677,7 +790,9 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       expect(changed.statusCode, changed.body).toBe(204);
       const hash = await passwordHashOf(userId);
       expect(hash).toMatch(/^\$argon2id\$/);
-      expect(await app().passwordHasher.verifyPassword(hash ?? '', NEW_PASSWORD)).toBe(true);
+      expect(
+        await app().passwordHasher.verifyPassword(hash ?? '', NEW_PASSWORD)
+      ).toBe(true);
     });
 
     it('writes no change over a reset that committed while it was made', async () => {
@@ -703,7 +818,9 @@ describe('the account API’s sign-in methods and password change (#1107, real c
         });
         // The reset's password stays, and nothing was changed.
         expect(refused.statusCode, refused.body).toBe(400);
-        expect(refused.json()).toMatchObject({ code: 'invalid_current_password' });
+        expect(refused.json()).toMatchObject({
+          code: 'invalid_current_password',
+        });
         expect(spy).toHaveBeenCalledTimes(1);
       } finally {
         spy.mockRestore();
@@ -718,7 +835,11 @@ describe('the account API’s sign-in methods and password change (#1107, real c
 
       for (const body of [
         { currentPassword: E2E_PASSWORD },
-        { currentPassword: E2E_PASSWORD, newPassword: NEW_PASSWORD, extra: true },
+        {
+          currentPassword: E2E_PASSWORD,
+          newPassword: NEW_PASSWORD,
+          extra: true,
+        },
         { currentPassword: '', newPassword: NEW_PASSWORD },
         { currentPassword: E2E_PASSWORD, newPassword: 'x'.repeat(257) },
       ]) {

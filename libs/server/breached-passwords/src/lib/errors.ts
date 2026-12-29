@@ -24,7 +24,8 @@ export const BREACH_CHECK_FAILURE_REASONS = [
 ] as const;
 
 /** One of {@link BREACH_CHECK_FAILURE_REASONS}. */
-export type BreachCheckFailureReason = (typeof BREACH_CHECK_FAILURE_REASONS)[number];
+export type BreachCheckFailureReason =
+  (typeof BREACH_CHECK_FAILURE_REASONS)[number];
 
 /** Why a range lookup failed: the reasons a lookup itself can have. */
 export type BreachLookupFailureReason = Extract<
@@ -40,8 +41,14 @@ export class BreachListError extends Error {
   /** The 1-based number of the malformed line, when a line is the problem. */
   readonly lineNumber: number | undefined;
 
-  constructor(message: string, options: { lineNumber?: number; cause?: unknown } = {}) {
-    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+  constructor(
+    message: string,
+    options: { lineNumber?: number; cause?: unknown } = {}
+  ) {
+    super(
+      message,
+      options.cause === undefined ? undefined : { cause: options.cause }
+    );
     this.name = 'BreachListError';
     this.lineNumber = options.lineNumber;
     Object.setPrototypeOf(this, BreachListError.prototype);
@@ -60,7 +67,10 @@ export class BreachLookupError extends Error {
     message: string,
     options: { cause?: unknown } = {}
   ) {
-    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    super(
+      message,
+      options.cause === undefined ? undefined : { cause: options.cause }
+    );
     this.name = 'BreachLookupError';
     this.reason = reason;
     Object.setPrototypeOf(this, BreachLookupError.prototype);
@@ -68,6 +78,8 @@ export class BreachLookupError extends Error {
 }
 
 /** True when `error` is a {@link BreachLookupError}. */
-export function isBreachLookupError(error: unknown): error is BreachLookupError {
+export function isBreachLookupError(
+  error: unknown
+): error is BreachLookupError {
   return error instanceof BreachLookupError;
 }

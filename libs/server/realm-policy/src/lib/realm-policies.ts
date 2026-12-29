@@ -54,7 +54,9 @@ export type PolicyGroupValue<S extends PolicyGroupShape> = {
 /** A group in the representation: each secret `<name>` as `<name>Set`. */
 export type PolicyGroupRepresentation<S extends PolicyGroupShape> = {
   -readonly [
-    K in keyof S as S[K] extends PolicyField<unknown, true> ? `${K & string}Set` : K
+    K in keyof S as S[K] extends PolicyField<unknown, true>
+      ? `${K & string}Set`
+      : K
   ]: S[K] extends PolicyField<unknown, true>
     ? boolean
     : S[K] extends PolicyField<infer T, false>
@@ -73,7 +75,9 @@ export type RealmPolicies = {
 
 /** The built-in groups as the admin API's realm representation returns them. */
 export type RealmPoliciesRepresentation = {
-  -readonly [G in keyof BuiltInGroups]: PolicyGroupRepresentation<BuiltInGroups[G]>;
+  -readonly [G in keyof BuiltInGroups]: PolicyGroupRepresentation<
+    BuiltInGroups[G]
+  >;
 };
 
 /** The server's parser of each key of the env schemas whose keys seed the built-in groups. */
@@ -127,7 +131,9 @@ for (const [name, shape] of Object.entries(BUILT_IN_POLICY_GROUPS)) {
  * operator realm keeps passkeys
  * ({@link operatorRealmPasskeyIssues}, #1504).
  */
-export function realmPolicyRules(options: MailTransportRuleOptions = {}): readonly PolicyRule[] {
+export function realmPolicyRules(
+  options: MailTransportRuleOptions = {}
+): readonly PolicyRule[] {
   return Object.freeze([
     documentSizeIssues,
     createMailTransportRule(options),
@@ -149,7 +155,11 @@ export const REALM_POLICIES_MAX_LENGTH = 512 * 1024;
  */
 const documentSizeIssues: PolicyRule = (policies, { previous }) => {
   const { length } = JSON.stringify(policies);
-  if (length <= REALM_POLICIES_MAX_LENGTH || length <= JSON.stringify(previous).length) return [];
+  if (
+    length <= REALM_POLICIES_MAX_LENGTH ||
+    length <= JSON.stringify(previous).length
+  )
+    return [];
   return [
     {
       path: '',
@@ -171,7 +181,10 @@ export const REALM_POLICY_RULES: readonly PolicyRule[] = Object.freeze([
  * second group of the same name, in any case, is refused, and so is every
  * other invalid definition (`PolicyRegistry.registerPolicyGroup`).
  */
-export function registerPolicyGroup(name: string, shape: PolicyGroupShape): void {
+export function registerPolicyGroup(
+  name: string,
+  shape: PolicyGroupShape
+): void {
   REALM_POLICY_REGISTRY.registerPolicyGroup(name, shape);
 }
 
@@ -224,12 +237,16 @@ export function defaultsFromEnv(env: PolicySeedEnv): RealmPolicies {
  * @throws PolicySeedError when a value cannot seed its field (the error
  *   names the key and the path, never the value)
  */
-export function secretSeedsFromEnv(env: PolicySeedEnv): ReadonlyMap<string, string> {
+export function secretSeedsFromEnv(
+  env: PolicySeedEnv
+): ReadonlyMap<string, string> {
   return REALM_POLICY_REGISTRY.secretSeedsFromEnv(env);
 }
 
 /** The JSON Schema (draft 2020-12) of a view of the realm policies, `representation` by default. */
-export function toJsonSchema(view: PolicyView = 'representation'): JsonSchemaObject {
+export function toJsonSchema(
+  view: PolicyView = 'representation'
+): JsonSchemaObject {
   return REALM_POLICY_REGISTRY.toJsonSchema(view);
 }
 

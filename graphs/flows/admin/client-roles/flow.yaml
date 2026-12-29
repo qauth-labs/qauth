@@ -135,12 +135,22 @@ effects:
   chooseAssign: { set: { change: assignRole } }
   chooseRemove: { set: { change: removeRole } }
   markMoved: { set: { moved: true } }
-  readAgain: { set: { moved: false, change: none }, havoc: [roles, holds, offer] }
+  readAgain:
+    { set: { moved: false, change: none }, havoc: [roles, holds, offer] }
 
 failures:
   savingRole:
     from: stepUpFunction
-    notRun: [forbidden, not_found, bad_request, conflict, server_error, bad_response, session_ended]
+    notRun:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        session_ended,
+      ]
   steppingUp:
     from: stepUpFunction
     notRun:

@@ -260,7 +260,12 @@ nodes:
     text:
       {
         key: ClientSessions.familyTimes,
-        params: { granted: row.granted, refreshed: row.refreshed, expires: row.expires },
+        params:
+          {
+            granted: row.granted,
+            refreshed: row.refreshed,
+            expires: row.expires,
+          },
       }
     repeat: families.rows
     when: "families == 'some'"
@@ -338,7 +343,10 @@ nodes:
     type: text
     component: Text
     text:
-      { oneOf: [ClientSessions.sessionBody, ClientSessions.familyBody], params: { person: person } }
+      {
+        oneOf: [ClientSessions.sessionBody, ClientSessions.familyBody],
+        params: { person: person },
+      }
     in: [askingSession, askingFamily, sending, sendFailed]
     source: libs/ui/src/client-access/sessions-panel.tsx:286
   sendError:
@@ -378,12 +386,20 @@ nodes:
     name:
       {
         oneOf:
-          [ClientSessions.sessionConfirm, ClientSessions.familyConfirm, ClientSessions.revoking],
+          [
+            ClientSessions.sessionConfirm,
+            ClientSessions.familyConfirm,
+            ClientSessions.revoking,
+          ],
       }
     text:
       {
         oneOf:
-          [ClientSessions.sessionConfirm, ClientSessions.familyConfirm, ClientSessions.revoking],
+          [
+            ClientSessions.sessionConfirm,
+            ClientSessions.familyConfirm,
+            ClientSessions.revoking,
+          ],
       }
     emits: CONFIRM
     in: [askingSession, askingFamily, sending, sendFailed]

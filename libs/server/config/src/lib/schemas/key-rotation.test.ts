@@ -55,34 +55,47 @@ describe('keyRotationProblems (#542)', () => {
   });
 
   it('accepts a period as long as the window, or longer', () => {
-    expect(keyRotationProblems({ KEY_ROTATION_PERIOD_DAYS: 7, KEY_PREPUBLISH_DAYS: 7 })).toEqual(
-      []
-    );
-    expect(keyRotationProblems({ KEY_ROTATION_PERIOD_DAYS: 90, KEY_PREPUBLISH_DAYS: 7 })).toEqual(
-      []
-    );
+    expect(
+      keyRotationProblems({
+        KEY_ROTATION_PERIOD_DAYS: 7,
+        KEY_PREPUBLISH_DAYS: 7,
+      })
+    ).toEqual([]);
+    expect(
+      keyRotationProblems({
+        KEY_ROTATION_PERIOD_DAYS: 90,
+        KEY_PREPUBLISH_DAYS: 7,
+      })
+    ).toEqual([]);
   });
 });
 
 describe('KEY_ROTATION_TEST_DAY_SECONDS (#543)', () => {
   it('is unset by default: a day is a day', () => {
-    expect(keyRotationEnvSchema.parse({}).KEY_ROTATION_TEST_DAY_SECONDS).toBeUndefined();
+    expect(
+      keyRotationEnvSchema.parse({}).KEY_ROTATION_TEST_DAY_SECONDS
+    ).toBeUndefined();
   });
 
   it('reads whole seconds, from the shortest day to a real one', () => {
     for (const seconds of [MIN_KEY_ROTATION_TEST_DAY_SECONDS, 30, 86_400]) {
       expect(
-        keyRotationEnvSchema.parse({ KEY_ROTATION_TEST_DAY_SECONDS: String(seconds) })
-          .KEY_ROTATION_TEST_DAY_SECONDS
+        keyRotationEnvSchema.parse({
+          KEY_ROTATION_TEST_DAY_SECONDS: String(seconds),
+        }).KEY_ROTATION_TEST_DAY_SECONDS
       ).toBe(seconds);
     }
   });
 
-  it.each(['9', '0', '-30', '1.5', '86401', 'minute'])('refuses %j', (value) => {
-    expect(keyRotationEnvSchema.safeParse({ KEY_ROTATION_TEST_DAY_SECONDS: value }).success).toBe(
-      false
-    );
-  });
+  it.each(['9', '0', '-30', '1.5', '86401', 'minute'])(
+    'refuses %j',
+    (value) => {
+      expect(
+        keyRotationEnvSchema.safeParse({ KEY_ROTATION_TEST_DAY_SECONDS: value })
+          .success
+      ).toBe(false);
+    }
+  );
 
   it('is refused unless NODE_ENV is test', () => {
     for (const nodeEnv of ['production', 'development']) {
@@ -91,11 +104,16 @@ describe('KEY_ROTATION_TEST_DAY_SECONDS (#543)', () => {
         NODE_ENV: nodeEnv,
       });
       expect(rest).toEqual([]);
-      expect(problem).toContain('KEY_ROTATION_TEST_DAY_SECONDS is test support');
+      expect(problem).toContain(
+        'KEY_ROTATION_TEST_DAY_SECONDS is test support'
+      );
       expect(problem).toContain(`it is ${nodeEnv}`);
     }
     expect(
-      keyRotationTestDayProblems({ KEY_ROTATION_TEST_DAY_SECONDS: 30, NODE_ENV: 'test' })
+      keyRotationTestDayProblems({
+        KEY_ROTATION_TEST_DAY_SECONDS: 30,
+        NODE_ENV: 'test',
+      })
     ).toEqual([]);
     expect(
       keyRotationTestDayProblems({

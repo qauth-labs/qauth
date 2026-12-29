@@ -22,34 +22,45 @@ const ASN_RECORD = {
 };
 
 describe('openMmdb', () => {
-  it.each([24, 28, 32] as const)('finds the record of a network in a %i-bit tree', (recordSize) => {
-    const reader = openMmdb(
-      buildMmdb({
-        ipVersion: 6,
+  it.each([24, 28, 32] as const)(
+    'finds the record of a network in a %i-bit tree',
+    (recordSize) => {
+      const reader = openMmdb(
+        buildMmdb({
+          ipVersion: 6,
+          recordSize,
+          databaseType: 'DBIP-ASN-Lite (compat=GeoLite2-ASN)',
+          entries: [
+            { network: '192.0.2.0/24', data: ASN_RECORD },
+            {
+              network: '2001:db8::/32',
+              data: { autonomous_system_number: 64_501 },
+            },
+          ],
+        })
+      );
+      expect(reader.metadata).toEqual({
+        nodeCount: expect.any(Number),
         recordSize,
+        ipVersion: 6,
         databaseType: 'DBIP-ASN-Lite (compat=GeoLite2-ASN)',
-        entries: [
-          { network: '192.0.2.0/24', data: ASN_RECORD },
-          { network: '2001:db8::/32', data: { autonomous_system_number: 64_501 } },
-        ],
-      })
-    );
-    expect(reader.metadata).toEqual({
-      nodeCount: expect.any(Number),
-      recordSize,
-      ipVersion: 6,
-      databaseType: 'DBIP-ASN-Lite (compat=GeoLite2-ASN)',
-      buildEpoch: 1_765_929_600,
-    });
-    expect(reader.lookup('192.0.2.77')).toEqual(ASN_RECORD);
-    // An IPv4-mapped IPv6 address is looked up as its IPv4 address.
-    expect(reader.lookup('::ffff:192.0.2.77')).toEqual(ASN_RECORD);
-    expect(reader.lookup('2001:db8:1234::1')).toEqual({ autonomous_system_number: 64_501 });
-  });
+        buildEpoch: 1_765_929_600,
+      });
+      expect(reader.lookup('192.0.2.77')).toEqual(ASN_RECORD);
+      // An IPv4-mapped IPv6 address is looked up as its IPv4 address.
+      expect(reader.lookup('::ffff:192.0.2.77')).toEqual(ASN_RECORD);
+      expect(reader.lookup('2001:db8:1234::1')).toEqual({
+        autonomous_system_number: 64_501,
+      });
+    }
+  );
 
   it('answers undefined for an address the database holds nothing for', () => {
     const reader = openMmdb(
-      buildMmdb({ ipVersion: 6, entries: [{ network: '192.0.2.0/24', data: ASN_RECORD }] })
+      buildMmdb({
+        ipVersion: 6,
+        entries: [{ network: '192.0.2.0/24', data: ASN_RECORD }],
+      })
     );
     expect(reader.lookup('198.51.100.1')).toBeUndefined();
     expect(reader.lookup('10.0.0.1')).toBeUndefined();
@@ -58,7 +69,10 @@ describe('openMmdb', () => {
 
   it('answers undefined for what is no IP address, and for IPv6 in an IPv4 database', () => {
     const reader = openMmdb(
-      buildMmdb({ ipVersion: 4, entries: [{ network: '192.0.2.0/24', data: ASN_RECORD }] })
+      buildMmdb({
+        ipVersion: 4,
+        entries: [{ network: '192.0.2.0/24', data: ASN_RECORD }],
+      })
     );
     expect(reader.lookup('192.0.2.1')).toEqual(ASN_RECORD);
     expect(reader.lookup('::ffff:192.0.2.1')).toEqual(ASN_RECORD);
@@ -79,7 +93,10 @@ describe('openMmdb', () => {
       long: 'x'.repeat(300),
     };
     const reader = openMmdb(
-      buildMmdb({ ipVersion: 6, entries: [{ network: '192.0.2.0/24', data: record }] })
+      buildMmdb({
+        ipVersion: 6,
+        entries: [{ network: '192.0.2.0/24', data: record }],
+      })
     );
     expect(reader.lookup('192.0.2.1')).toEqual({ ...record, big: 2 ** 40 });
   });
@@ -89,7 +106,12 @@ describe('openMmdb', () => {
     const target = encodeValue('Example Networks');
     const key = encodeValue('autonomous_system_organization');
     const mapLength = controlBytes(7, 1).length + key.length + 2;
-    const data = Buffer.concat([controlBytes(7, 1), key, pointerBytes(mapLength), target]);
+    const data = Buffer.concat([
+      controlBytes(7, 1),
+      key,
+      pointerBytes(mapLength),
+      target,
+    ]);
     expect(openMmdb(buildRawMmdb(4, data)).lookup('192.0.2.1')).toEqual({
       autonomous_system_organization: 'Example Networks',
     });
@@ -97,8 +119,14 @@ describe('openMmdb', () => {
 
   it('refuses a pointer to a pointer', () => {
     // [pointer → 2] [pointer → 4] [string]
-    const data = Buffer.concat([pointerBytes(2), pointerBytes(4), encodeValue('loop')]);
-    expect(() => openMmdb(buildRawMmdb(4, data)).lookup('192.0.2.1')).toThrow(MmdbError);
+    const data = Buffer.concat([
+      pointerBytes(2),
+      pointerBytes(4),
+      encodeValue('loop'),
+    ]);
+    expect(() => openMmdb(buildRawMmdb(4, data)).lookup('192.0.2.1')).toThrow(
+      MmdbError
+    );
   });
 
   it('refuses a field that runs past its section', () => {
@@ -111,7 +139,10 @@ describe('openMmdb', () => {
 
   it('refuses a record that nests too deep', () => {
     // 600 arrays of one array each.
-    const data = Buffer.concat([...new Array(600).fill(controlBytes(11, 1)), controlBytes(11, 0)]);
+    const data = Buffer.concat([
+      ...new Array(600).fill(controlBytes(11, 1)),
+      controlBytes(11, 0),
+    ]);
     expect(() => openMmdb(buildRawMmdb(4, data)).lookup('192.0.2.1')).toThrow(
       'the record nests too deep'
     );
@@ -148,15 +179,37 @@ describe('openMmdb', () => {
 
   it('refuses bytes that are no MaxMind DB file', () => {
     expect(() => openMmdb(Buffer.from('not a database'))).toThrow(MmdbError);
-    expect(() => openMmdb(Buffer.alloc(0))).toThrow('no MaxMind DB metadata section');
+    expect(() => openMmdb(Buffer.alloc(0))).toThrow(
+      'no MaxMind DB metadata section'
+    );
   });
 
   it.each([
-    ['a format other than 2', { binary_format_major_version: 3 }, 'only format 2'],
-    ['a record size it does not read', { record_size: 20 }, 'a record size of 20 bits'],
-    ['an IP version other than 4 or 6', { ip_version: 5 }, 'the IP version is not 4 or 6'],
-    ['no database type', { database_type: 7 }, 'the metadata names no database type'],
-    ['a tree larger than the file', { node_count: 1_000_000 }, 'the search tree runs past'],
+    [
+      'a format other than 2',
+      { binary_format_major_version: 3 },
+      'only format 2',
+    ],
+    [
+      'a record size it does not read',
+      { record_size: 20 },
+      'a record size of 20 bits',
+    ],
+    [
+      'an IP version other than 4 or 6',
+      { ip_version: 5 },
+      'the IP version is not 4 or 6',
+    ],
+    [
+      'no database type',
+      { database_type: 7 },
+      'the metadata names no database type',
+    ],
+    [
+      'a tree larger than the file',
+      { node_count: 1_000_000 },
+      'the search tree runs past',
+    ],
   ])('refuses metadata with %s', (_case, metadata, message) => {
     expect(() =>
       openMmdb(

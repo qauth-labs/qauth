@@ -9,7 +9,10 @@ import {
 } from '../../api-conventions/conditional-requests';
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { validateCustomRole } from '../../helpers/admin-roles';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
@@ -67,7 +70,9 @@ const ROLE_LIST = 'admin.adminRoles';
 const realmParams = z.object({ realmId: pathIdSchema });
 const roleParams = z.object({ realmId: pathIdSchema, roleId: pathIdSchema });
 
-const rolePageSchema = pageSchema(adminRoleSchema).meta({ id: 'AdminRolePage' });
+const rolePageSchema = pageSchema(adminRoleSchema).meta({
+  id: 'AdminRolePage',
+});
 
 const common = {
   'x-qauth-stability': 'experimental' as const,
@@ -111,7 +116,10 @@ async function etagOfRole(
 }
 
 type RoleOperations = Partial<
-  Record<'listRoles' | 'createRole' | 'updateRole' | 'deleteRole', AdminOperation>
+  Record<
+    'listRoles' | 'createRole' | 'updateRole' | 'deleteRole',
+    AdminOperation
+  >
 >;
 
 /** Register the custom admin role routes behind the admin pipeline. */
@@ -147,8 +155,14 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
       async (request, reply) => {
         const realmId = requestAdminCaller(request).targetRealm.id;
         const tx = adminTransaction(request);
-        const roles = (await request.server.repositories.adminRoles.listByRealm(realmId, tx)).sort(
-          (a, b) => (a.createdAt !== b.createdAt ? a.createdAt - b.createdAt : a.id < b.id ? -1 : 1)
+        const roles = (
+          await request.server.repositories.adminRoles.listByRealm(realmId, tx)
+        ).sort((a, b) =>
+          a.createdAt !== b.createdAt
+            ? a.createdAt - b.createdAt
+            : a.id < b.id
+              ? -1
+              : 1
         );
         const { limit, cursor } = request.query;
         const page = await readPage(
@@ -156,7 +170,10 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
             list: ROLE_LIST,
             limit,
             cursor,
-            position: (role: (typeof roles)[number]) => ({ at: role.createdAt, id: role.id }),
+            position: (role: (typeof roles)[number]) => ({
+              at: role.createdAt,
+              id: role.id,
+            }),
             item: adminRoleOf,
           },
           async ({ limit: take, after }) =>
@@ -207,7 +224,11 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
           tx
         );
         const role = await request.server.repositories.adminRoles.create(
-          { realmId, name: request.body.name, permissionIds: request.body.permissions },
+          {
+            realmId,
+            name: request.body.name,
+            permissionIds: request.body.permissions,
+          },
           tx
         );
         const representation = adminRoleOf(role);
@@ -217,8 +238,14 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
         } as AdminChange);
         reply
           .code(201)
-          .header('etag', await etagOfRole(request.server, realmId, role.id, tx))
-          .header('location', `/admin/v1-rc.0/realms/${realmId}/admin-roles/${role.id}`)
+          .header(
+            'etag',
+            await etagOfRole(request.server, realmId, role.id, tx)
+          )
+          .header(
+            'location',
+            `/admin/v1-rc.0/realms/${realmId}/admin-roles/${role.id}`
+          )
           .header('cache-control', 'no-store');
         return representation;
       }
@@ -251,8 +278,16 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
         const caller = requestAdminCaller(request);
         const realmId = caller.targetRealm.id;
         const tx = adminTransaction(request);
-        const state = await readAdminRoleState(request.server, realmId, request.params.roleId, tx);
-        if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
+        const state = await readAdminRoleState(
+          request.server,
+          realmId,
+          request.params.roleId,
+          tx
+        );
+        if (
+          administrationStateVersion(state) !==
+          requestClassification(request).stateVersion
+        ) {
           throw new PreconditionFailedError({ operation: updateRole.id });
         }
         const { permissions, disabled } = request.body;
@@ -262,7 +297,10 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
           caller,
           caller.targetRealm,
           state,
-          { permissions: permissions ?? state.permissions, disabled: disabled ?? state.disabled },
+          {
+            permissions: permissions ?? state.permissions,
+            disabled: disabled ?? state.disabled,
+          },
           tx
         );
         // The role as read above, under the function's lock: a change made
@@ -271,9 +309,14 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
           realmId,
           state.id,
           {
-            ...(permissions === undefined ? {} : { permissionIds: permissions }),
+            ...(permissions === undefined
+              ? {}
+              : { permissionIds: permissions }),
             ...(disabled === undefined ? {} : { disabled }),
-            expected: { permissionIds: state.permissions, disabled: state.disabled },
+            expected: {
+              permissionIds: state.permissions,
+              disabled: state.disabled,
+            },
           },
           tx
         );
@@ -299,7 +342,10 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
           annotations: {},
         } as AdminChange);
         reply
-          .header('etag', await etagOfRole(request.server, realmId, state.id, tx))
+          .header(
+            'etag',
+            await etagOfRole(request.server, realmId, state.id, tx)
+          )
           .header('cache-control', 'no-store');
         return after;
       }
@@ -320,11 +366,10 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
           'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
           params: roleParams,
           headers: stateIfMatchHeaders,
-          body: z
-            .strictObject({})
-            .nullable()
-            .optional()
-            .meta({ id: 'AdminRoleDeleteRequest', description: 'No body, or an empty object.' }),
+          body: z.strictObject({}).nullable().optional().meta({
+            id: 'AdminRoleDeleteRequest',
+            description: 'No body, or an empty object.',
+          }),
           response: {
             204: z.null().meta({
               description:
@@ -342,7 +387,10 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
           request.params.roleId,
           tx
         );
-        if (roleDeletionVersion(state) !== requestClassification(request).stateVersion) {
+        if (
+          roleDeletionVersion(state) !==
+          requestClassification(request).stateVersion
+        ) {
           throw new PreconditionFailedError({ operation: deleteRole.id });
         }
         if (state.role !== null) {

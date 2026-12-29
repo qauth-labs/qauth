@@ -4,7 +4,11 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
 import { AnswerAlerts, StepError } from '../sign-in/parts';
-import { deviceCodeParams, USER_CODE_EXAMPLE, USER_CODE_MAX_LENGTH } from './steps';
+import {
+  deviceCodeParams,
+  USER_CODE_EXAMPLE,
+  USER_CODE_MAX_LENGTH,
+} from './steps';
 
 const FIELD_ID = 'device-code';
 const HINT_ID = 'device-code-hint';

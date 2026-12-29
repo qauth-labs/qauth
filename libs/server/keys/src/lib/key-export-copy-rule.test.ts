@@ -32,7 +32,11 @@ const LIBRARY_SOURCE = resolve(__dirname, '..');
 const WORKSPACE_ROOT = resolve(__dirname, '../../../../..');
 
 /** The calls that copy the bytes of their first argument. */
-const COPYING_CALLS = new Set(['Buffer.from', 'Buffer.copyBytesFrom', 'Uint8Array.from']);
+const COPYING_CALLS = new Set([
+  'Buffer.from',
+  'Buffer.copyBytesFrom',
+  'Uint8Array.from',
+]);
 
 interface Scan {
   /** How many `.export(...)` calls the source holds. */
@@ -92,7 +96,9 @@ function copiedArgument(node: ts.Node): ts.Expression | undefined {
     ts.isCallExpression(node) &&
     ts.isPropertyAccessExpression(node.expression) &&
     ts.isIdentifier(node.expression.expression) &&
-    COPYING_CALLS.has(`${node.expression.expression.text}.${node.expression.name.text}`)
+    COPYING_CALLS.has(
+      `${node.expression.expression.text}.${node.expression.name.text}`
+    )
   ) {
     return node.arguments[0];
   }
@@ -148,8 +154,13 @@ function scanForExportCopies(fileName: string, text: string): Scan {
     const argument = copiedArgument(node);
     if (argument === undefined) continue;
     const copied = unwrap(argument);
-    if (isExportCall(copied) || (ts.isIdentifier(copied) && holders.has(copied.text))) {
-      copies.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);
+    if (
+      isExportCall(copied) ||
+      (ts.isIdentifier(copied) && holders.has(copied.text))
+    ) {
+      copies.push(
+        source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
+      );
     }
   }
   return { exports, copies };
@@ -158,7 +169,10 @@ function scanForExportCopies(fileName: string, text: string): Scan {
 function librarySources(): string[] {
   return readdirSync(LIBRARY_SOURCE, { recursive: true, withFileTypes: true })
     .filter(
-      (entry) => entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')
+      (entry) =>
+        entry.isFile() &&
+        entry.name.endsWith('.ts') &&
+        !entry.name.endsWith('.test.ts')
     )
     .map((entry) => join(entry.parentPath, entry.name))
     .sort();
@@ -176,8 +190,14 @@ describe('the check for a copied key export', () => {
       'a copy through a variable',
       "const der = key.export({ format: 'der' });\nconst m = Buffer.from(der);",
     ],
-    ['a copy through an assignment', 'let der;\nder = key.export();\nconst m = Buffer.from(der);'],
-    ['a copy of a cast export', 'const m = Buffer.from(key.export() as Buffer);'],
+    [
+      'a copy through an assignment',
+      'let der;\nder = key.export();\nconst m = Buffer.from(der);',
+    ],
+    [
+      'a copy of a cast export',
+      'const m = Buffer.from(key.export() as Buffer);',
+    ],
     ['Buffer.copyBytesFrom', 'const m = Buffer.copyBytesFrom(key.export());'],
     ['Uint8Array.from', 'const m = Uint8Array.from(key.export());'],
     ['new Uint8Array', 'const m = new Uint8Array(key.export());'],
@@ -186,7 +206,10 @@ describe('the check for a copied key export', () => {
   });
 
   it.each([
-    ['the export itself', "const m = privateKey.export({ type: 'pkcs8', format: 'der' });"],
+    [
+      'the export itself',
+      "const m = privateKey.export({ type: 'pkcs8', format: 'der' });",
+    ],
     [
       'a view of a WebCrypto export',
       "const m = Buffer.from(await crypto.subtle.exportKey('pkcs8', key));",
@@ -196,7 +219,10 @@ describe('the check for a copied key export', () => {
       "a public key's SPKI export",
       "const m = Buffer.from(key.export({ type: 'spki', format: 'der' }));",
     ],
-    ['a copy of something else', 'const der = key.export();\nconst m = Buffer.from(other);'],
+    [
+      'a copy of something else',
+      'const der = key.export();\nconst m = Buffer.from(other);',
+    ],
   ])('passes %s', (_case, text) => {
     expect(lines(text)).toEqual([]);
   });
@@ -211,13 +237,17 @@ describe('libs/server/keys', () => {
     }));
 
     // The scan reads the files that export keys, so it is not vacuous.
-    const exporting = scans.filter((scan) => scan.exports > 0).map((scan) => scan.file);
+    const exporting = scans
+      .filter((scan) => scan.exports > 0)
+      .map((scan) => scan.file);
     expect(exporting).toEqual(
       expect.arrayContaining([
         'libs/server/keys/src/lib/environment-keys.ts',
         'libs/server/keys/src/lib/key-factory.ts',
       ])
     );
-    expect(scans.flatMap((scan) => scan.copies.map((line) => `${scan.file}:${line}`))).toEqual([]);
+    expect(
+      scans.flatMap((scan) => scan.copies.map((line) => `${scan.file}:${line}`))
+    ).toEqual([]);
   });
 });

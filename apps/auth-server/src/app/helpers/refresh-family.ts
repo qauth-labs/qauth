@@ -59,7 +59,9 @@ export function isBrowserBasedClient(client: {
 }): boolean {
   if (client.tokenEndpointAuthMethod !== 'none') return false;
   const redirectUris = client.redirectUris ?? [];
-  return redirectUris.length === 0 || !redirectUris.every(isNativeAppRedirectUri);
+  return (
+    redirectUris.length === 0 || !redirectUris.every(isNativeAppRedirectUri)
+  );
 }
 
 /**
@@ -88,13 +90,17 @@ export function refreshFamilyEnd(
   consentBasis: ConsentBasis = 'user'
 ): number | null {
   const byLimit =
-    ssoMaxLifespanSeconds === null ? null : familyCreatedAt + ssoMaxLifespanSeconds * 1000;
+    ssoMaxLifespanSeconds === null
+      ? null
+      : familyCreatedAt + ssoMaxLifespanSeconds * 1000;
   if (consentBasis === 'administrative') {
     const bySession = familySessionExpiresAt ?? familyCreatedAt;
     return byLimit === null ? bySession : Math.min(byLimit, bySession);
   }
   if (byLimit === null) return null;
-  return familySessionExpiresAt === null ? byLimit : Math.min(byLimit, familySessionExpiresAt);
+  return familySessionExpiresAt === null
+    ? byLimit
+    : Math.min(byLimit, familySessionExpiresAt);
 }
 
 /**
@@ -148,6 +154,9 @@ export function rotatedRefreshTokenExpiresAt(
  *
  * @param familyEnd - from {@link refreshFamilyEnd}
  */
-export function refreshFamilyEnded(familyEnd: number | null, now: number): boolean {
+export function refreshFamilyEnded(
+  familyEnd: number | null,
+  now: number
+): boolean {
   return familyEnd !== null && now >= familyEnd;
 }

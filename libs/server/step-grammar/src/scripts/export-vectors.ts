@@ -17,4 +17,6 @@ const file = stepVectorFile();
 mkdirSync(dirname(path), { recursive: true });
 writeFileSync(path, `${JSON.stringify(file, null, 2)}\n`);
 execFileSync('pnpm', ['exec', 'oxfmt', path], { cwd: root, stdio: 'inherit' });
-console.log(`server-step-grammar: wrote ${STEP_VECTORS_PATH} (${file.cases.length} cases)`);
+console.log(
+  `server-step-grammar: wrote ${STEP_VECTORS_PATH} (${file.cases.length} cases)`
+);

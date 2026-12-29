@@ -42,7 +42,8 @@ claims:
 
 context:
   caller:
-    values: [operatorSecurityAdmin, writeScopeOnly, noPermission, realmLocalAdmin]
+    values:
+      [operatorSecurityAdmin, writeScopeOnly, noPermission, realmLocalAdmin]
     initial: any
     say:
       operatorSecurityAdmin: >-

@@ -8,7 +8,8 @@
 export class CimdClientRefusedError extends Error {
   readonly statusCode = 400;
   readonly code = 'INVALID_CLIENT';
-  readonly errorDescription = "the client's metadata document could not be used";
+  readonly errorDescription =
+    "the client's metadata document could not be used";
 
   constructor() {
     super('invalid_client');

@@ -3,7 +3,11 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { dpopProof, type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
+import {
+  dpopProof,
+  type DpopTestKey,
+  dpopTestKey,
+} from '../testing/admin-dpop';
 import {
   clientAssertionFields,
   type ClientAssertionKey,
@@ -115,7 +119,11 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
         FIRST_PARTY_LOGIN_ENABLED: 'true',
         DPOP_ENABLED: String(dpopEnabled),
       },
-      { logStream: { write: (line) => void lines.push(JSON.parse(line) as LogLine) } }
+      {
+        logStream: {
+          write: (line) => void lines.push(JSON.parse(line) as LogLine),
+        },
+      }
     );
   }
 
@@ -180,7 +188,9 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
     proving?: Proving
   ): Promise<LightMyRequestResponse> {
     const assertion = await clientAssertionFields(clientKey, clientId, issuer, {
-      ...(path === CHALLENGE ? { extra: { qauth_end_user_ip: END_USER_IP } } : {}),
+      ...(path === CHALLENGE
+        ? { extra: { qauth_end_user_ip: END_USER_IP } }
+        : {}),
     });
     const dpop =
       proving === undefined
@@ -217,7 +227,10 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
   /** The eager password that makes round 0 a whole sign-in. */
   const EAGER = { qauth_interaction_type: PASSWORD, password: E2E_PASSWORD };
 
-  function expectRefusal(response: LightMyRequestResponse, error: string): void {
+  function expectRefusal(
+    response: LightMyRequestResponse,
+    error: string
+  ): void {
     expect(response.statusCode, response.body).toBe(400);
     expect((response.json() as { error: string }).error).toBe(error);
     expect(response.headers['cache-control']).toBe('no-store');
@@ -232,7 +245,12 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
 
   /** The nonce the server gives a proof that carries none. */
   async function freshNonce(key: DpopTestKey): Promise<string> {
-    const asked = await post(CHALLENGE, BOUND_ID, roundZero(pkcePair().challenge), { key });
+    const asked = await post(
+      CHALLENGE,
+      BOUND_ID,
+      roundZero(pkcePair().challenge),
+      { key }
+    );
     expectRefusal(asked, 'use_dpop_nonce');
     return nonceOf(asked);
   }
@@ -243,9 +261,16 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
     proving?: Proving
   ): Promise<{ readonly code: string; readonly verifier: string }> {
     const pkce = pkcePair();
-    const answer = await post(CHALLENGE, clientId, roundZero(pkce.challenge, EAGER), proving);
+    const answer = await post(
+      CHALLENGE,
+      clientId,
+      roundZero(pkce.challenge, EAGER),
+      proving
+    );
     expect(answer.statusCode, answer.body).toBe(200);
-    const { authorization_code: code } = answer.json() as { authorization_code: string };
+    const { authorization_code: code } = answer.json() as {
+      authorization_code: string;
+    };
     return { code, verifier: pkce.verifier };
   }
 
@@ -257,7 +282,11 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
     return post(
       TOKEN,
       clientId,
-      { grant_type: 'authorization_code', code: grant.code, code_verifier: grant.verifier },
+      {
+        grant_type: 'authorization_code',
+        code: grant.code,
+        code_verifier: grant.verifier,
+      },
       proving
     );
   }
@@ -267,7 +296,8 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
     refreshToken: string | undefined,
     proving?: Proving
   ): Promise<LightMyRequestResponse> {
-    if (refreshToken === undefined) throw new Error('the grant gave no refresh token');
+    if (refreshToken === undefined)
+      throw new Error('the grant gave no refresh token');
     return post(
       TOKEN,
       clientId,
@@ -310,7 +340,10 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
       const nonce = await freshNonce(keyA);
       const grant = await signIn(BOUND_ID, { key: keyA, nonce });
 
-      expectRefusal(await redeem(BOUND_ID, grant, { key: keyB, nonce }), 'invalid_dpop_proof');
+      expectRefusal(
+        await redeem(BOUND_ID, grant, { key: keyB, nonce }),
+        'invalid_dpop_proof'
+      );
       expectRefusal(await redeem(BOUND_ID, grant), 'invalid_dpop_proof');
 
       // Neither spent the code: its own key redeems it.
@@ -318,16 +351,26 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
       expect(redeemed.statusCode, redeemed.body).toBe(200);
       const tokens = redeemed.json() as TokenAnswer;
       expect(tokens.token_type).toBe('DPoP');
-      expect(decodeJwtClaims(tokens.access_token)['cnf']).toEqual({ jkt: keyA.thumbprint });
+      expect(decodeJwtClaims(tokens.access_token)['cnf']).toEqual({
+        jkt: keyA.thumbprint,
+      });
 
       // The refresh token is the client's, not the key's (RFC 9449 §5): the
       // backend may move to another key, and still needs a proof.
-      expectRefusal(await refresh(BOUND_ID, tokens.refresh_token), 'invalid_dpop_proof');
-      const rotated = await refresh(BOUND_ID, tokens.refresh_token, { key: keyB, nonce });
+      expectRefusal(
+        await refresh(BOUND_ID, tokens.refresh_token),
+        'invalid_dpop_proof'
+      );
+      const rotated = await refresh(BOUND_ID, tokens.refresh_token, {
+        key: keyB,
+        nonce,
+      });
       expect(rotated.statusCode, rotated.body).toBe(200);
       const next = rotated.json() as TokenAnswer;
       expect(next.token_type).toBe('DPoP');
-      expect(decodeJwtClaims(next.access_token)['cnf']).toEqual({ jkt: keyB.thumbprint });
+      expect(decodeJwtClaims(next.access_token)['cnf']).toEqual({
+        jkt: keyB.thumbprint,
+      });
     });
 
     it('needs a proof of the auth_session’s key on every round, and a refused one takes nothing', async () => {
@@ -342,7 +385,10 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
       const { auth_session: handle } = first.json() as { auth_session: string };
       const answer = { auth_session: handle, ...EAGER };
 
-      expectRefusal(await post(CHALLENGE, BOUND_ID, answer), 'invalid_dpop_proof');
+      expectRefusal(
+        await post(CHALLENGE, BOUND_ID, answer),
+        'invalid_dpop_proof'
+      );
       expectRefusal(
         await post(CHALLENGE, BOUND_ID, answer, { key: keyB, nonce }),
         'invalid_dpop_proof'
@@ -354,9 +400,14 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
       ]);
 
       // The same handle still goes on with the key round 0 proved.
-      const last = await post(CHALLENGE, BOUND_ID, answer, { key: keyA, nonce });
+      const last = await post(CHALLENGE, BOUND_ID, answer, {
+        key: keyA,
+        nonce,
+      });
       expect(last.statusCode, last.body).toBe(200);
-      const { authorization_code: code } = last.json() as { authorization_code: string };
+      const { authorization_code: code } = last.json() as {
+        authorization_code: string;
+      };
       const redeemed = await redeem(
         BOUND_ID,
         { code, verifier: pkce.verifier },
@@ -368,23 +419,38 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
     it('answers a proof without a nonce use_dpop_nonce with DPoP-Nonce at both endpoints, and spends nothing', async () => {
       const key = await dpopTestKey();
       const pkce = pkcePair();
-      const asked = await post(CHALLENGE, BOUND_ID, roundZero(pkce.challenge, EAGER), { key });
+      const asked = await post(
+        CHALLENGE,
+        BOUND_ID,
+        roundZero(pkce.challenge, EAGER),
+        { key }
+      );
       expectRefusal(asked, 'use_dpop_nonce');
 
       // The nonce it gave is good, and the answer hands the next one on.
-      const answered = await post(CHALLENGE, BOUND_ID, roundZero(pkce.challenge, EAGER), {
-        key,
-        nonce: nonceOf(asked),
-      });
+      const answered = await post(
+        CHALLENGE,
+        BOUND_ID,
+        roundZero(pkce.challenge, EAGER),
+        {
+          key,
+          nonce: nonceOf(asked),
+        }
+      );
       expect(answered.statusCode, answered.body).toBe(200);
       const nonce = nonceOf(answered);
-      const { authorization_code: code } = answered.json() as { authorization_code: string };
+      const { authorization_code: code } = answered.json() as {
+        authorization_code: string;
+      };
       const grant = { code, verifier: pkce.verifier };
 
       const atToken = await redeem(BOUND_ID, grant, { key });
       expectRefusal(atToken, 'use_dpop_nonce');
       expect(nonceOf(atToken)).toEqual(expect.any(String));
-      const stale = await redeem(BOUND_ID, grant, { key, nonce: 'n'.repeat(43) });
+      const stale = await redeem(BOUND_ID, grant, {
+        key,
+        nonce: 'n'.repeat(43),
+      });
       expectRefusal(stale, 'use_dpop_nonce');
 
       const redeemed = await redeem(BOUND_ID, grant, { key, nonce });
@@ -420,11 +486,18 @@ describe('DPoP for native_backend clients (#716, real containers)', () => {
 
     it('refuses a DPoP header at the endpoint, and issues Bearer tokens', async () => {
       const key = await dpopTestKey();
-      const refused = await post(CHALLENGE, BOUND_ID, roundZero(pkcePair().challenge, EAGER), {
-        key,
-      });
+      const refused = await post(
+        CHALLENGE,
+        BOUND_ID,
+        roundZero(pkcePair().challenge, EAGER),
+        {
+          key,
+        }
+      );
       expectRefusal(refused, 'invalid_request');
-      expect(await reasons('authorize_challenge.request_rejected')).toEqual(['unsupported_header']);
+      expect(await reasons('authorize_challenge.request_rejected')).toEqual([
+        'unsupported_header',
+      ]);
 
       const redeemed = await redeem(BOUND_ID, await signIn(BOUND_ID));
       expect(redeemed.statusCode, redeemed.body).toBe(200);

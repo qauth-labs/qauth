@@ -26,7 +26,16 @@ import { AuthMethodContractError } from './errors.js';
  */
 
 /** The eight bytes every PNG file starts with. */
-const PNG_SIGNATURE = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+const PNG_SIGNATURE = Uint8Array.of(
+  0x89,
+  0x50,
+  0x4e,
+  0x47,
+  0x0d,
+  0x0a,
+  0x1a,
+  0x0a
+);
 
 /**
  * Whether `provider` presents itself as an AuthMethod: it has a `contract`
@@ -36,7 +45,9 @@ const PNG_SIGNATURE = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x
  *
  * @experimental
  */
-export function declaresAuthMethodContract(provider: CredentialProvider): boolean {
+export function declaresAuthMethodContract(
+  provider: CredentialProvider
+): boolean {
   return 'contract' in provider;
 }
 
@@ -53,7 +64,9 @@ export function declaresAuthMethodContract(provider: CredentialProvider): boolea
 export function authMethodSnapshot(method: object): unknown {
   const member = method as Record<string, unknown>;
   const bound = (value: unknown, self: object): unknown =>
-    typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(self) : value;
+    typeof value === 'function'
+      ? (value as (...args: unknown[]) => unknown).bind(self)
+      : value;
   const display = member['display'];
   const steps = member['steps'];
   const routes = member['routes'];
@@ -63,7 +76,10 @@ export function authMethodSnapshot(method: object): unknown {
     contract: member['contract'],
     type: member['type'],
     id: member['id'],
-    display: typeof display === 'object' && display !== null ? displaySnapshot(display) : display,
+    display:
+      typeof display === 'object' && display !== null
+        ? displaySnapshot(display)
+        : display,
     configSchema: member['configSchema'],
     steps: Array.isArray(steps) ? Object.freeze([...steps]) : steps,
     routes: Array.isArray(routes)
@@ -147,21 +163,28 @@ export function assertAuthMethod(value: unknown): asserts value is AuthMethod {
  * @experimental
  */
 export function authMethodProblems(value: unknown): string[] {
-  if (typeof value !== 'object' || value === null) return ['it is not an object'];
+  if (typeof value !== 'object' || value === null)
+    return ['it is not an object'];
   const method = value as Record<string, unknown>;
   const problems: string[] = [];
 
   problems.push(...contractProblems(method['contract']));
   problems.push(...authMethodTypeProblems(method['type']));
 
-  if (typeof method['id'] !== 'string' || !AUTH_METHOD_ID_PATTERN.test(method['id'])) {
+  if (
+    typeof method['id'] !== 'string' ||
+    !AUTH_METHOD_ID_PATTERN.test(method['id'])
+  ) {
     problems.push(`id must match ${AUTH_METHOD_ID_PATTERN.source}`);
   }
 
   for (const member of ['verify', 'extractAttributes', 'start']) {
-    if (typeof method[member] !== 'function') problems.push(`${member} must be a function`);
+    if (typeof method[member] !== 'function')
+      problems.push(`${member} must be a function`);
   }
-  problems.push(...secretDestinationMemberProblems(method['secretDestinationMembers']));
+  problems.push(
+    ...secretDestinationMemberProblems(method['secretDestinationMembers'])
+  );
   if (method['secretDestination'] !== undefined) {
     // The hook of 1-rc.0, which the host no longer calls: a method that kept
     // it would lose its rule without a word.
@@ -235,7 +258,10 @@ export function routeProblems(routes: unknown): string[] {
       problems.push(`${at}.method must be GET or POST`);
     }
     const path = entry['path'];
-    if (typeof path !== 'string' || !AUTH_METHOD_ROUTE_PATH_PATTERN.test(path)) {
+    if (
+      typeof path !== 'string' ||
+      !AUTH_METHOD_ROUTE_PATH_PATTERN.test(path)
+    ) {
       problems.push(
         `${at}.path must be one to four lower-case segments, such as /callback: a route cannot leave the method's prefix`
       );
@@ -244,7 +270,8 @@ export function routeProblems(routes: unknown): string[] {
       if (seen.has(key)) problems.push(`${at} repeats ${key}`);
       seen.add(key);
     }
-    if (typeof entry['handle'] !== 'function') problems.push(`${at}.handle must be a function`);
+    if (typeof entry['handle'] !== 'function')
+      problems.push(`${at}.handle must be a function`);
     const bindingParameter = entry['bindingParameter'];
     if (
       bindingParameter !== undefined &&
@@ -259,7 +286,9 @@ export function routeProblems(routes: unknown): string[] {
   });
 
   if (callbacks === 0) {
-    problems.push('routes must hold at least one callback route: the upstream step returns there');
+    problems.push(
+      'routes must hold at least one callback route: the upstream step returns there'
+    );
   }
   return problems;
 }
@@ -272,7 +301,10 @@ export function routeProblems(routes: unknown): string[] {
  */
 export function contractProblems(contract: unknown): string[] {
   if (contract === AUTH_METHOD_CONTRACT) return [];
-  if (typeof contract === 'string' && contract.startsWith(`${AUTH_METHOD_CONTRACT_NAME}/`)) {
+  if (
+    typeof contract === 'string' &&
+    contract.startsWith(`${AUTH_METHOD_CONTRACT_NAME}/`)
+  ) {
     return [
       `it is written against the contract ${contract}, and this server implements ${AUTH_METHOD_CONTRACT}`,
     ];
@@ -303,7 +335,8 @@ export function authMethodTypeProblems(type: unknown): string[] {
  * @experimental
  */
 export function displayProblems(display: unknown): string[] {
-  if (typeof display !== 'object' || display === null) return ['display must be an object'];
+  if (typeof display !== 'object' || display === null)
+    return ['display must be an object'];
   const { name, icon } = display as Record<string, unknown>;
   const problems: string[] = [];
   if (
@@ -320,16 +353,23 @@ export function displayProblems(display: unknown): string[] {
 }
 
 function iconProblems(icon: unknown): string[] {
-  if (typeof icon !== 'object' || icon === null) return ['display.icon must be an object'];
+  if (typeof icon !== 'object' || icon === null)
+    return ['display.icon must be an object'];
   const { mediaType, bytes } = icon as Record<string, unknown>;
   const problems: string[] = [];
-  if (!(AUTH_METHOD_ICON_MEDIA_TYPES as readonly unknown[]).includes(mediaType)) {
-    problems.push(`display.icon.mediaType must be ${AUTH_METHOD_ICON_MEDIA_TYPES.join(' or ')}`);
+  if (
+    !(AUTH_METHOD_ICON_MEDIA_TYPES as readonly unknown[]).includes(mediaType)
+  ) {
+    problems.push(
+      `display.icon.mediaType must be ${AUTH_METHOD_ICON_MEDIA_TYPES.join(' or ')}`
+    );
   }
   if (!(bytes instanceof Uint8Array)) {
     problems.push('display.icon.bytes must be a Uint8Array');
   } else if (bytes.byteLength > MAX_AUTH_METHOD_ICON_BYTES) {
-    problems.push(`display.icon.bytes must be at most ${MAX_AUTH_METHOD_ICON_BYTES} bytes`);
+    problems.push(
+      `display.icon.bytes must be at most ${MAX_AUTH_METHOD_ICON_BYTES} bytes`
+    );
   } else if (!PNG_SIGNATURE.every((byte, index) => bytes[index] === byte)) {
     problems.push('display.icon.bytes must be a PNG file');
   }

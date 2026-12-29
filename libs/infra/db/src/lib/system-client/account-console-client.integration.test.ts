@@ -16,7 +16,10 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createRealmsRepository } from '../repositories';
-import { type IntegrationDb, setupIntegrationDb } from '../repositories/integration-setup';
+import {
+  type IntegrationDb,
+  setupIntegrationDb,
+} from '../repositories/integration-setup';
 import { oauthClients } from '../schema/core';
 import { events } from '../schema/events';
 import {
@@ -26,9 +29,16 @@ import {
 } from './account-console-client';
 import { provisionSystemClient, systemClientSpecSchema } from './provision';
 
-const FIRST_PARTY_CHANGED = 'urn:qauth:event:client.first_party_changed:v1-rc.0';
+const FIRST_PARTY_CHANGED =
+  'urn:qauth:event:client.first_party_changed:v1-rc.0';
 const JWKS = {
-  keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+  keys: [
+    {
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+    },
+  ],
 };
 const CONSOLE = 'https://account.example.com';
 const SPEC = accountConsoleClientSpecSchema.parse({ url: CONSOLE, jwks: JWKS });
@@ -68,7 +78,12 @@ describe('provisionAccountConsoleClient (real Postgres)', () => {
     const [found] = await db()
       .select()
       .from(oauthClients)
-      .where(and(eq(oauthClients.realmId, realmId), eq(oauthClients.clientId, clientId)));
+      .where(
+        and(
+          eq(oauthClients.realmId, realmId),
+          eq(oauthClients.clientId, clientId)
+        )
+      );
     return found;
   }
 
@@ -76,7 +91,9 @@ describe('provisionAccountConsoleClient (real Postgres)', () => {
     return db()
       .select({ data: events.data })
       .from(events)
-      .where(and(eq(events.realmId, realmId), eq(events.type, FIRST_PARTY_CHANGED)))
+      .where(
+        and(eq(events.realmId, realmId), eq(events.type, FIRST_PARTY_CHANGED))
+      )
       .orderBy(events.seq);
   }
 
@@ -113,7 +130,9 @@ describe('provisionAccountConsoleClient (real Postgres)', () => {
       suspended: false,
     });
     expect(created.clientSecretHash).toMatch(/^\$argon2id\$/);
-    expect(resolveFirstPartyProfile(created)).toEqual({ profile: 'web_redirect' });
+    expect(resolveFirstPartyProfile(created)).toEqual({
+      profile: 'web_redirect',
+    });
     expect((await recorded(realmId)).map((event) => event.data)).toEqual([
       expect.objectContaining({ from: null, to: 'web_redirect' }),
     ]);
@@ -124,7 +143,9 @@ describe('provisionAccountConsoleClient (real Postgres)', () => {
     await provisionAccountConsoleClient(db(), 'master', SPEC);
     const first = defined(await row(realmId));
 
-    expect(await provisionAccountConsoleClient(db(), 'master', SPEC)).toMatchObject({
+    expect(
+      await provisionAccountConsoleClient(db(), 'master', SPEC)
+    ).toMatchObject({
       status: 'unchanged',
       firstPartyChanged: false,
     });
@@ -132,9 +153,16 @@ describe('provisionAccountConsoleClient (real Postgres)', () => {
 
     await db()
       .update(oauthClients)
-      .set({ scopes: ['openid'], audience: [], postLogoutRedirectUris: [], suspended: true })
+      .set({
+        scopes: ['openid'],
+        audience: [],
+        postLogoutRedirectUris: [],
+        suspended: true,
+      })
       .where(eq(oauthClients.id, first.id));
-    expect(await provisionAccountConsoleClient(db(), 'master', SPEC)).toMatchObject({
+    expect(
+      await provisionAccountConsoleClient(db(), 'master', SPEC)
+    ).toMatchObject({
       status: 'updated',
       firstPartyChanged: false,
     });
@@ -158,8 +186,12 @@ describe('provisionAccountConsoleClient (real Postgres)', () => {
       })
     );
     await provisionAccountConsoleClient(db(), 'master', SPEC);
-    expect((await row(realmId, 'system'))?.audience).toEqual(['urn:qauth:aud:developer:v1-rc.1']);
-    expect((await row(realmId))?.audience).toEqual(['urn:qauth:aud:account:v1-rc.1']);
+    expect((await row(realmId, 'system'))?.audience).toEqual([
+      'urn:qauth:aud:developer:v1-rc.1',
+    ]);
+    expect((await row(realmId))?.audience).toEqual([
+      'urn:qauth:aud:account:v1-rc.1',
+    ]);
   });
 
   it('reports a realm that does not exist, and writes nothing', async () => {

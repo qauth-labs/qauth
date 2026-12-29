@@ -7,7 +7,16 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -25,7 +34,10 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { leavePageTarget } from '../testing/leave-page';
-import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-value';
+import {
+  SESSION_COOKIE,
+  sessionCookieParts,
+} from '../testing/session-cookie-value';
 import { REDIS_KEYS } from './constants/redis-keys';
 
 /**
@@ -90,7 +102,11 @@ async function switchRoute(app: FastifyInstance): Promise<void> {
     `${SWITCH_PREFIX}/:id/switch`,
     { config: { surface: 'browser' as const } },
     async (request, reply) =>
-      switchInteractionUser(request, reply, (request.params as { id: string }).id)
+      switchInteractionUser(
+        request,
+        reply,
+        (request.params as { id: string }).id
+      )
   );
 }
 
@@ -99,7 +115,9 @@ async function switchRoute(app: FastifyInstance): Promise<void> {
  * origin; `undefined` for any other location.
  */
 function ceremonyIdOf(location: string): string | undefined {
-  const path = location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+  const path = location.startsWith(`${ORIGIN}/`)
+    ? location.slice(ORIGIN.length)
+    : location;
   if (!path.startsWith(CEREMONY_PAGE_PREFIX)) return undefined;
   const id = path.slice(CEREMONY_PAGE_PREFIX.length);
   return INTERACTION_ID.test(id) ? id : undefined;
@@ -169,7 +187,12 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
 
   /** The user's stored consent to `scopes` for the client. */
   async function consentTo(scopes: string[]): Promise<void> {
-    await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, scopes);
+    await server().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      clientRowId,
+      scopes
+    );
   }
 
   /** `/oauth/authorize` for the client, from the browser holding `jar`. */
@@ -190,7 +213,8 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
         state: 'interaction-state',
         ...extra,
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -206,7 +230,9 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
   }
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
-  async function read(id: string): Promise<{ step: string; csrf: string; params?: unknown }> {
+  async function read(
+    id: string
+  ): Promise<{ step: string; csrf: string; params?: unknown }> {
     const response = await server().inject({
       method: 'GET',
       url: `${INTERACTION_API_PREFIX}/${id}`,
@@ -233,7 +259,11 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
   }
 
   /** Answer the identifier step; the next answer is the password's, with its CSRF value. */
-  async function toPasswordStep(jar: CookieJar, id: string, loginHint = EMAIL): Promise<string> {
+  async function toPasswordStep(
+    jar: CookieJar,
+    id: string,
+    loginHint = EMAIL
+  ): Promise<string> {
     const identifier = await post(jar, id, {
       type: IDENTIFIER,
       csrf: (await read(id)).csrf,
@@ -246,24 +276,33 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
   }
 
   /** Sign in at the interaction `id`: the response to the password answer. */
-  async function signIn(jar: CookieJar, id: string): Promise<LightMyRequestResponse> {
+  async function signIn(
+    jar: CookieJar,
+    id: string
+  ): Promise<LightMyRequestResponse> {
     const csrf = await toPasswordStep(jar, id);
     return post(jar, id, { type: PASSWORD, csrf, password: E2E_PASSWORD });
   }
 
   async function count(sql: string, params: unknown[] = []): Promise<number> {
-    const { rows } = await server().dbPool.query<{ count: string }>(sql, params);
+    const { rows } = await server().dbPool.query<{ count: string }>(
+      sql,
+      params
+    );
     return Number(rows[0]?.count ?? 0);
   }
 
   function codes(): Promise<number> {
-    return count('SELECT count(*) AS count FROM authorization_codes WHERE oauth_client_id = $1', [
-      clientRowId,
-    ]);
+    return count(
+      'SELECT count(*) AS count FROM authorization_codes WHERE oauth_client_id = $1',
+      [clientRowId]
+    );
   }
 
   function events(type: string): Promise<number> {
-    return count('SELECT count(*) AS count FROM events WHERE type = $1', [type]);
+    return count('SELECT count(*) AS count FROM events WHERE type = $1', [
+      type,
+    ]);
   }
 
   /** Every key in Redis, by a scan of the whole keyspace. */
@@ -271,7 +310,13 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     const keys = new Set<string>();
     let cursor = '0';
     do {
-      const [next, page] = await server().redis.scan(cursor, 'MATCH', '*', 'COUNT', 1000);
+      const [next, page] = await server().redis.scan(
+        cursor,
+        'MATCH',
+        '*',
+        'COUNT',
+        1000
+      );
       for (const key of page) keys.add(key);
       cursor = next;
     } while (cursor !== '0');
@@ -280,11 +325,17 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
 
   /** Where Redis holds the live interaction `id`. */
   function interactionKey(id: string): string {
-    return REDIS_KEYS.INTERACTION(realmId, createHash('sha256').update(id).digest('hex'));
+    return REDIS_KEYS.INTERACTION(
+      realmId,
+      createHash('sha256').update(id).digest('hex')
+    );
   }
 
   /** "Not you?" at the interaction `id`, from the browser holding `jar`. */
-  async function switchUser(jar: CookieJar, id: string): Promise<LightMyRequestResponse> {
+  async function switchUser(
+    jar: CookieJar,
+    id: string
+  ): Promise<LightMyRequestResponse> {
     const response = await server().inject({
       method: 'POST',
       url: `${SWITCH_PREFIX}/${id}/switch`,
@@ -299,9 +350,10 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     const { rows } = await server().dbPool.query<{
       revoked: boolean;
       revoked_reason: string | null;
-    }>('SELECT revoked_at IS NOT NULL AS revoked, revoked_reason FROM sessions WHERE id = $1', [
-      sid,
-    ]);
+    }>(
+      'SELECT revoked_at IS NOT NULL AS revoked, revoked_reason FROM sessions WHERE id = $1',
+      [sid]
+    );
     return rows[0];
   }
 
@@ -387,9 +439,13 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
       const response = await server().inject({
         method,
         url,
-        ...(method === 'POST' ? { headers: { ...FORM, ...SAME_ORIGIN }, payload: 'x=1' } : {}),
+        ...(method === 'POST'
+          ? { headers: { ...FORM, ...SAME_ORIGIN }, payload: 'x=1' }
+          : {}),
       });
-      expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(404);
+      expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(
+        404
+      );
     }
   });
 
@@ -406,7 +462,9 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
       csrf: consent.csrf,
       decision: 'allow',
     });
-    expect(new URL(leavePageTarget(done)).searchParams.get('code')).toMatch(/.+/);
+    expect(new URL(leavePageTarget(done)).searchParams.get('code')).toMatch(
+      /.+/
+    );
     const atEnd = await redisKeys();
 
     // The scan sees what the flow does keep: its interactions, then the session.
@@ -415,7 +473,9 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     const { sid } = sessionCookieParts(jar.get(SESSION_COOKIE) ?? '');
     expect(atEnd.filter((key) => key.includes(sid))).not.toEqual([]);
     for (const keys of [atSignIn, atConsent, atEnd]) {
-      expect(keys.filter((key) => key.includes('session:pending-authz:'))).toEqual([]);
+      expect(
+        keys.filter((key) => key.includes('session:pending-authz:'))
+      ).toEqual([]);
     }
   });
 
@@ -425,10 +485,20 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     const id = interactionIdOf(await authorize(jar));
     const csrf = await toPasswordStep(jar, id);
 
-    const first = await post(jar, id, { type: PASSWORD, csrf, password: E2E_PASSWORD });
-    expect(new URL(leavePageTarget(first)).searchParams.get('code')).toMatch(/.+/);
+    const first = await post(jar, id, {
+      type: PASSWORD,
+      csrf,
+      password: E2E_PASSWORD,
+    });
+    expect(new URL(leavePageTarget(first)).searchParams.get('code')).toMatch(
+      /.+/
+    );
 
-    const replay = await post(jar, id, { type: PASSWORD, csrf, password: E2E_PASSWORD });
+    const replay = await post(jar, id, {
+      type: PASSWORD,
+      csrf,
+      password: E2E_PASSWORD,
+    });
     expect(replay.statusCode).toBe(410);
     const read410 = await server().inject({
       method: 'GET',
@@ -454,7 +524,10 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     const withCode = answers.filter((answer) => {
       if (answer.statusCode !== 200) return false;
       const location = leavePageTarget(answer);
-      return location.startsWith(REDIRECT_URI) && new URL(location).searchParams.has('code');
+      return (
+        location.startsWith(REDIRECT_URI) &&
+        new URL(location).searchParams.has('code')
+      );
     });
     expect(withCode).toHaveLength(1);
     expect(await codes()).toBe(1);
@@ -512,13 +585,19 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
       same,
       interactionIdOf(await authorize(same, { id_token_hint: hint }))
     );
-    expect(new URL(leavePageTarget(kept)).searchParams.get('code')).toMatch(/.+/);
+    expect(new URL(leavePageTarget(kept)).searchParams.get('code')).toMatch(
+      /.+/
+    );
     expect(await codes()).toBe(before + 1);
 
     const other = new CookieJar();
     const id = interactionIdOf(await authorize(other, { id_token_hint: hint }));
     const csrf = await toPasswordStep(other, id, OTHER_EMAIL);
-    const refused = await post(other, id, { type: PASSWORD, csrf, password: E2E_PASSWORD });
+    const refused = await post(other, id, {
+      type: PASSWORD,
+      csrf,
+      password: E2E_PASSWORD,
+    });
     const callback = new URL(leavePageTarget(refused));
     expect(callback.searchParams.get('error')).toBe('login_required');
     expect(callback.searchParams.has('code')).toBe(false);
@@ -538,7 +617,9 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     expect(await codes()).toBe(0);
 
     const finished = await signIn(jar, id);
-    expect(new URL(leavePageTarget(finished)).searchParams.get('code')).toMatch(/.+/);
+    expect(new URL(leavePageTarget(finished)).searchParams.get('code')).toMatch(
+      /.+/
+    );
   });
 
   it('answers prompt=none as before, and starts no interaction', async () => {
@@ -554,22 +635,26 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
 
     // No session.
     const anonymous = new CookieJar();
-    expect(expectCallback(await authorize(anonymous, { prompt: 'none' })).get('error')).toBe(
-      'login_required'
-    );
+    expect(
+      expectCallback(await authorize(anonymous, { prompt: 'none' })).get(
+        'error'
+      )
+    ).toBe('login_required');
     expect(anonymous.get('__Host-qauth_flow')).toBeUndefined();
     expect(await events(CREATED)).toBe(createdBefore);
 
     // A session, whose own sign-in was an interaction; no consent.
     const jar = await signInWithPassword(server(), EMAIL);
     createdBefore = await events(CREATED);
-    expect(expectCallback(await authorize(jar, { prompt: 'none' })).get('error')).toBe(
-      'consent_required'
-    );
+    expect(
+      expectCallback(await authorize(jar, { prompt: 'none' })).get('error')
+    ).toBe('consent_required');
 
     // A session and a consent: the code, with no page at all.
     await consentTo(['openid', 'email']);
-    expect(expectCallback(await authorize(jar, { prompt: 'none' })).get('code')).toMatch(/.+/);
+    expect(
+      expectCallback(await authorize(jar, { prompt: 'none' })).get('code')
+    ).toMatch(/.+/);
 
     expect(jar.get('__Host-qauth_flow')).toBeUndefined();
     expect(await events(CREATED)).toBe(createdBefore);
@@ -585,7 +670,12 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     const next = interactionIdOf(signedIn);
     expect(next).not.toBe(id);
     expect(
-      (await server().inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` })).statusCode
+      (
+        await server().inject({
+          method: 'GET',
+          url: `${INTERACTION_API_PREFIX}/${id}`,
+        })
+      ).statusCode
     ).toBe(410);
     const consent = await read(next);
     expect(consent.step).toBe(CONSENT);
@@ -611,7 +701,12 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     expect((await read(next)).step).toBe(CONSENT);
     expect(await codes()).toBe(0);
 
-    const cancelled = await post(jar, next, { csrf: (await read(next)).csrf }, 'cancel');
+    const cancelled = await post(
+      jar,
+      next,
+      { csrf: (await read(next)).csrf },
+      'cancel'
+    );
     const callback = new URL(leavePageTarget(cancelled));
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
     expect(callback.searchParams.get('error')).toBe('access_denied');
@@ -623,7 +718,8 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
   it('signs the browser out on "Not you?" at the consent it started for, so the request signs in again (#964)', async () => {
     const jar = await signInWithPassword(server(), EMAIL);
     const cookie = jar.get(SESSION_COOKIE);
-    if (cookie === undefined) throw new Error('the sign-in set no session cookie');
+    if (cookie === undefined)
+      throw new Error('the sign-in set no session cookie');
     const { sid } = sessionCookieParts(cookie);
     // No stored consent: the consent screen names the signed-in user.
     const id = interactionIdOf(await authorize(jar));
@@ -634,11 +730,17 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     expect(switched.statusCode, switched.body).toBe(200);
     expect(switched.json()).toMatchObject({ kind: 'switched' });
     // Ended for good, as a sign-out by that user, and its cookie cleared.
-    expect(await sessionEnd(sid)).toEqual({ revoked: true, revoked_reason: 'sign_out' });
+    expect(await sessionEnd(sid)).toEqual({
+      revoked: true,
+      revoked_reason: 'sign_out',
+    });
     expect(jar.get(SESSION_COOKIE)).toBeUndefined();
     expect(await cancelledEvents()).toEqual([
       {
-        data: expect.objectContaining({ reason: 'user_switch', sessionEnded: true }),
+        data: expect.objectContaining({
+          reason: 'user_switch',
+          sessionEnded: true,
+        }),
         subject_id: userId,
       },
     ]);
@@ -649,7 +751,9 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     const kept = new CookieJar();
     kept.absorb(`${SESSION_COOKIE}=${cookie}`);
     for (const browser of [jar, kept]) {
-      expect((await read(interactionIdOf(await authorize(browser)))).step).toBe(IDENTIFIER);
+      expect((await read(interactionIdOf(await authorize(browser)))).step).toBe(
+        IDENTIFIER
+      );
     }
     expect(await codes()).toBe(0);
   });
@@ -658,7 +762,8 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     await consentTo(['openid', 'email']);
     const jar = await signInWithPassword(server(), EMAIL);
     const cookie = jar.get(SESSION_COOKIE);
-    if (cookie === undefined) throw new Error('the sign-in set no session cookie');
+    if (cookie === undefined)
+      throw new Error('the sign-in set no session cookie');
     const { sid } = sessionCookieParts(cookie);
     vi.setSystemTime(Date.now() + 5_000);
     const id = interactionIdOf(await authorize(jar, { max_age: '1' }));
@@ -668,15 +773,23 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     const switched = await switchUser(jar, id);
 
     expect(switched.statusCode, switched.body).toBe(200);
-    expect(await sessionEnd(sid)).toEqual({ revoked: true, revoked_reason: 'sign_out' });
+    expect(await sessionEnd(sid)).toEqual({
+      revoked: true,
+      revoked_reason: 'sign_out',
+    });
     expect(jar.get(SESSION_COOKIE)).toBeUndefined();
     // About the user whose session ended, though nobody signed in during it.
     expect(await cancelledEvents()).toEqual([
-      { data: expect.objectContaining({ sessionEnded: true }), subject_id: userId },
+      {
+        data: expect.objectContaining({ sessionEnded: true }),
+        subject_id: userId,
+      },
     ]);
     // Without max_age the stored consent would give a code at once: the
     // browser signs in first now.
-    expect((await read(interactionIdOf(await authorize(jar)))).step).toBe(IDENTIFIER);
+    expect((await read(interactionIdOf(await authorize(jar)))).step).toBe(
+      IDENTIFIER
+    );
     expect(await codes()).toBe(0);
   });
 
@@ -684,7 +797,8 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     await consentTo(['openid', 'email']);
     const jar = await signInWithPassword(server(), EMAIL);
     const cookie = jar.get(SESSION_COOKIE);
-    if (cookie === undefined) throw new Error('the sign-in set no session cookie');
+    if (cookie === undefined)
+      throw new Error('the sign-in set no session cookie');
     const { sid } = sessionCookieParts(cookie);
     vi.setSystemTime(Date.now() + 5_000);
     const id = interactionIdOf(await authorize(jar, { max_age: '1' }));
@@ -695,11 +809,19 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     const switched = await switchUser(jar, id);
 
     expect(switched.statusCode, switched.body).toBe(200);
-    expect(await sessionEnd(sid)).toEqual({ revoked: false, revoked_reason: null });
+    expect(await sessionEnd(sid)).toEqual({
+      revoked: false,
+      revoked_reason: null,
+    });
     const kept = jar.get(SESSION_COOKIE);
-    expect(kept === undefined ? undefined : sessionCookieParts(kept).sid).toBe(sid);
+    expect(kept === undefined ? undefined : sessionCookieParts(kept).sid).toBe(
+      sid
+    );
     expect(await cancelledEvents()).toEqual([
-      { data: expect.not.objectContaining({ sessionEnded: expect.anything() }), subject_id: null },
+      {
+        data: expect.not.objectContaining({ sessionEnded: expect.anything() }),
+        subject_id: null,
+      },
     ]);
   });
 });

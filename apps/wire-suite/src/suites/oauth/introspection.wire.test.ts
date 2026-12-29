@@ -20,7 +20,10 @@ const { baseUrl } = wireConfig();
 /** An access token the seeded client gets for itself. */
 async function clientToken(): Promise<string> {
   const tokens = await readTokenResponse(
-    await tokenRequest({ grant_type: 'client_credentials', scope: SEEDED_CLIENT_SCOPE })
+    await tokenRequest({
+      grant_type: 'client_credentials',
+      scope: SEEDED_CLIENT_SCOPE,
+    })
   );
   return tokens.access_token;
 }
@@ -42,7 +45,9 @@ async function introspect(
         });
   const text = await response.text();
   expect(response.status, text).toBe(200);
-  expect(response.headers.get('content-type') ?? '').toMatch(/^application\/json\b/i);
+  expect(response.headers.get('content-type') ?? '').toMatch(
+    /^application\/json\b/i
+  );
   return JSON.parse(text) as Record<string, unknown>;
 }
 
@@ -60,11 +65,15 @@ describe('[POST /oauth/introspect] RFC 7662 §2 — token introspection by the c
     expect(answer['token_type']).toBe('Bearer');
     expect(answer['exp']).toBeTypeOf('number');
     expect(answer['iat']).toBeTypeOf('number');
-    expect(answer['exp'] as number).toBeGreaterThan(Math.floor(Date.now() / 1000));
+    expect(answer['exp'] as number).toBeGreaterThan(
+      Math.floor(Date.now() / 1000)
+    );
   });
 
   it('reports a string that is no token inactive, and says nothing else about it (§2.2)', async () => {
-    expect(await introspect('wire-suite-not-a-token')).toEqual({ active: false });
+    expect(await introspect('wire-suite-not-a-token')).toEqual({
+      active: false,
+    });
   });
 
   it.each(['client_secret_basic', 'client_secret_post'] as const)(
@@ -91,7 +100,10 @@ describe('[POST /oauth/introspect] RFC 7662 §2.1 — the client authenticates b
     await expectOAuthError(
       await call('POST /oauth/introspect', {
         headers: { authorization: basicAuthorization(client) },
-        form: { token, ...(await unregisteredClientAssertion(client, baseUrl)) },
+        form: {
+          token,
+          ...(await unregisteredClientAssertion(client, baseUrl)),
+        },
       }),
       { status: 401, error: 'invalid_client' }
     );
@@ -103,7 +115,10 @@ describe('[POST /oauth/introspect] RFC 7662 §2.1 — the client authenticates b
 
     await expectOAuthError(
       await call('POST /oauth/introspect', {
-        form: { token, ...(await unregisteredClientAssertion(client, baseUrl)) },
+        form: {
+          token,
+          ...(await unregisteredClientAssertion(client, baseUrl)),
+        },
       }),
       { status: 401, error: 'invalid_client' }
     );

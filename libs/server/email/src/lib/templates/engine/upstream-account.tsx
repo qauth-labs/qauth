@@ -41,13 +41,14 @@ export function UpstreamLinkedEmail({
     >
       <Paragraph brand={brand}>
         An account at {providerName}
-        {account === undefined ? '' : ` (${account})`} was just linked to the account that uses this
-        email address. From now on, signing in with that {providerName} account also signs in to
-        this account.
+        {account === undefined ? '' : ` (${account})`} was just linked to the
+        account that uses this email address. From now on, signing in with that{' '}
+        {providerName} account also signs in to this account.
       </Paragraph>
       <Paragraph brand={brand}>
-        If this was not you, someone signed in to your account: change your password, and tell the
-        administrator of this service at once, who can remove the linked account.
+        If this was not you, someone signed in to your account: change your
+        password, and tell the administrator of this service at once, who can
+        remove the linked account.
       </Paragraph>
     </EngineMailLayout>
   );
@@ -73,23 +74,25 @@ export function UpstreamUnlinkedEmail({
       {by === 'admin' ? (
         <>
           <Paragraph brand={brand}>
-            An administrator of this service just removed the link to {providerName} from the
-            account that uses this email address. Signing in with it no longer signs in to this
-            account.
+            An administrator of this service just removed the link to{' '}
+            {providerName} from the account that uses this email address.
+            Signing in with it no longer signs in to this account.
           </Paragraph>
           <Paragraph brand={brand}>
-            If you did not ask for this, tell the administrator of this service at once.
+            If you did not ask for this, tell the administrator of this service
+            at once.
           </Paragraph>
         </>
       ) : (
         <>
           <Paragraph brand={brand}>
-            The {providerName} account linked to the account that uses this email address was just
-            removed. Signing in with it no longer signs in to this account.
+            The {providerName} account linked to the account that uses this
+            email address was just removed. Signing in with it no longer signs
+            in to this account.
           </Paragraph>
           <Paragraph brand={brand}>
-            If this was not you, someone signed in to your account: change your password, and tell
-            the administrator of this service at once.
+            If this was not you, someone signed in to your account: change your
+            password, and tell the administrator of this service at once.
           </Paragraph>
         </>
       )}
@@ -98,4 +101,5 @@ export function UpstreamUnlinkedEmail({
 }
 
 export const UPSTREAM_LINKED_SUBJECT = 'An account was linked to your account';
-export const UPSTREAM_UNLINKED_SUBJECT = 'An account was unlinked from your account';
+export const UPSTREAM_UNLINKED_SUBJECT =
+  'An account was unlinked from your account';

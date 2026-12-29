@@ -37,41 +37,66 @@ const run = promisify(execFile);
  */
 const environment = (): NodeJS.ProcessEnv =>
   Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !/^(KC|KEYCLOAK|QUARKUS)_/.test(name))
+    Object.entries(process.env).filter(
+      ([name]) => !/^(KC|KEYCLOAK|QUARKUS)_/.test(name)
+    )
   );
 
-const adminEnvironment = ({ username, password }: Admin): NodeJS.ProcessEnv => ({
+const adminEnvironment = ({
+  username,
+  password,
+}: Admin): NodeJS.ProcessEnv => ({
   ...environment(),
   KC_BOOTSTRAP_ADMIN_USERNAME: username,
   KC_BOOTSTRAP_ADMIN_PASSWORD: password,
 });
 
 /** Wait until the Keycloak at `url` serves; `isRunning` says whether waiting still makes sense. */
-async function serving(url: string, isRunning: () => Promise<boolean>): Promise<string> {
+async function serving(
+  url: string,
+  isRunning: () => Promise<boolean>
+): Promise<string> {
   const deadline = Date.now() + START_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const answer = await fetch(`${url}/realms/master`).catch(() => undefined);
     if (answer?.ok === true) return url;
-    if (!(await isRunning())) throw new Error('Keycloak ended before it served');
+    if (!(await isRunning()))
+      throw new Error('Keycloak ended before it served');
     await new Promise((resolve) => setTimeout(resolve, 1_000));
   }
-  throw new Error(`Keycloak did not serve within ${START_TIMEOUT_MS / 60_000} minutes`);
+  throw new Error(
+    `Keycloak did not serve within ${START_TIMEOUT_MS / 60_000} minutes`
+  );
 }
 
 /** Keycloak's own image. The server's data is in a volume, which the export reads once it has stopped. */
 export function inDocker(): Keycloak {
   const name = `qauth-keycloak-sample-${randomBytes(4).toString('hex')}`;
   const exporter = `${name}-export`;
-  const docker = async (...args: string[]) => (await run('docker', args)).stdout.trim();
+  const docker = async (...args: string[]) =>
+    (await run('docker', args)).stdout.trim();
   const data = ['--volume', `${name}:/opt/keycloak/data`];
   return {
     async start(admin) {
       await run(
         'docker',
         [
-          ...['run', '--detach', '--name', name, ...data, '--publish', '127.0.0.1::8080'],
+          ...[
+            'run',
+            '--detach',
+            '--name',
+            name,
+            ...data,
+            '--publish',
+            '127.0.0.1::8080',
+          ],
           // By name alone, so that the password is in no process list.
-          ...['--env', 'KC_BOOTSTRAP_ADMIN_USERNAME', '--env', 'KC_BOOTSTRAP_ADMIN_PASSWORD'],
+          ...[
+            '--env',
+            'KC_BOOTSTRAP_ADMIN_USERNAME',
+            '--env',
+            'KC_BOOTSTRAP_ADMIN_PASSWORD',
+          ],
           ...[IMAGE, 'start-dev'],
         ],
         { env: adminEnvironment(admin) }
@@ -79,7 +104,9 @@ export function inDocker(): Keycloak {
       const address = (await docker('port', name, '8080/tcp')).split('\n')[0];
       return serving(
         `http://${address}`,
-        async () => (await docker('inspect', '--format', '{{.State.Running}}', name)) === 'true'
+        async () =>
+          (await docker('inspect', '--format', '{{.State.Running}}', name)) ===
+          'true'
       );
     },
     async exportRealm(realm, target) {
@@ -104,7 +131,8 @@ async function freePort(): Promise<number> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  if (address === null || typeof address === 'string') throw new Error('no free port');
+  if (address === null || typeof address === 'string')
+    throw new Error('no free port');
   return address.port;
 }
 
@@ -133,7 +161,13 @@ export function unpacked(home: string, workDirectory: string): Keycloak {
       server = spawn(
         script,
         [
-          ...['start-dev', '--http-host', '127.0.0.1', '--http-port', String(port)],
+          ...[
+            'start-dev',
+            '--http-host',
+            '127.0.0.1',
+            '--http-port',
+            String(port),
+          ],
           ...['--http-management-port', String(management)],
         ],
         { env: adminEnvironment(admin), stdio: ['ignore', 'pipe', 'inherit'] }
@@ -144,13 +178,19 @@ export function unpacked(home: string, workDirectory: string): Keycloak {
       try {
         return await serving(`http://127.0.0.1:${port}`, async () => !ended());
       } catch (error) {
-        const lines = (await readFile(log, 'utf8').catch(() => '')).split('\n').slice(-20);
-        throw new Error(`${(error as Error).message}:\n${lines.join('\n')}`, { cause: error });
+        const lines = (await readFile(log, 'utf8').catch(() => ''))
+          .split('\n')
+          .slice(-20);
+        throw new Error(`${(error as Error).message}:\n${lines.join('\n')}`, {
+          cause: error,
+        });
       }
     },
     async exportRealm(realm, target) {
       await stop();
-      await run(script, ['export', '--file', target, '--realm', realm], { env: environment() });
+      await run(script, ['export', '--file', target, '--realm', realm], {
+        env: environment(),
+      });
     },
     // The copy goes with the working directory.
     remove: stop,

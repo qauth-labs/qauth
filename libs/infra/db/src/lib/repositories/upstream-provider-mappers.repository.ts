@@ -114,7 +114,10 @@ export interface UpstreamProviderMappersRepository {
   pageByProvider(
     realmId: string,
     provider: UpstreamMapperProvider,
-    page: { readonly limit: number; readonly after?: { readonly at: number; readonly id: string } },
+    page: {
+      readonly limit: number;
+      readonly after?: { readonly at: number; readonly id: string };
+    },
     tx?: DbClient
   ): Promise<UpstreamProviderMapperRecord[]>;
   /** The mapper `id` of the provider, or `undefined`. */
@@ -169,7 +172,8 @@ function isUniqueViolation(error: unknown): boolean {
   return code === '23505';
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse an id Postgres would refuse with an error (22P02) before it reaches it. */
 const isUuid = (value: unknown): value is string =>
@@ -186,7 +190,12 @@ const isMapperName = (value: unknown): value is string =>
   value.trim() === value &&
   !Array.from(value).some((character) => {
     const code = character.codePointAt(0) ?? 0;
-    return code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
+    return (
+      code < 0x20 ||
+      (code >= 0x7f && code <= 0x9f) ||
+      code === 0x2028 ||
+      code === 0x2029
+    );
   });
 
 const NAME_PROBLEM: UpstreamProviderMapperProblem = {
@@ -205,17 +214,27 @@ function checked(
   settings: UpstreamProviderMapperSettings,
   profileFields: ReadonlySet<string>
 ):
-  | { readonly ok: true; readonly name: string; readonly mapper: UpstreamClaimMapper }
+  | {
+      readonly ok: true;
+      readonly name: string;
+      readonly mapper: UpstreamClaimMapper;
+    }
   | { readonly ok: false; readonly result: UpstreamProviderMapperWriteResult } {
   const problems: UpstreamProviderMapperProblem[] = [];
   if (!isMapperName(settings.name)) problems.push(NAME_PROBLEM);
-  const check = checkUpstreamClaimMapper(settings.definition, { profileFields });
+  const check = checkUpstreamClaimMapper(settings.definition, {
+    profileFields,
+  });
   if (!check.ok) {
     problems.push(
-      ...check.problems.map((problem) => ({ ...problem, path: ['definition', ...problem.path] }))
+      ...check.problems.map((problem) => ({
+        ...problem,
+        path: ['definition', ...problem.path],
+      }))
     );
   }
-  if (!check.ok || problems.length > 0) return { ok: false, result: refused('invalid', problems) };
+  if (!check.ok || problems.length > 0)
+    return { ok: false, result: refused('invalid', problems) };
   return { ok: true, name: settings.name, mapper: check.mapper };
 }
 
@@ -274,7 +293,10 @@ export function createUpstreamProviderMappersRepository(
         .select()
         .from(upstreamProviderMappers)
         .where(ofProvider(realmId, provider))
-        .orderBy(asc(upstreamProviderMappers.createdAt), asc(upstreamProviderMappers.id));
+        .orderBy(
+          asc(upstreamProviderMappers.createdAt),
+          asc(upstreamProviderMappers.id)
+        );
     },
 
     async pageByProvider(realmId, provider, page, tx) {
@@ -299,7 +321,10 @@ export function createUpstreamProviderMappersRepository(
                 )
           )
         )
-        .orderBy(asc(upstreamProviderMappers.createdAt), asc(upstreamProviderMappers.id))
+        .orderBy(
+          asc(upstreamProviderMappers.createdAt),
+          asc(upstreamProviderMappers.id)
+        )
         .limit(page.limit);
     },
 
@@ -308,7 +333,9 @@ export function createUpstreamProviderMappersRepository(
       const [row] = await (tx ?? defaultDb)
         .select()
         .from(upstreamProviderMappers)
-        .where(and(ofProvider(realmId, provider), eq(upstreamProviderMappers.id, id)))
+        .where(
+          and(ofProvider(realmId, provider), eq(upstreamProviderMappers.id, id))
+        )
         .limit(1);
       return row;
     },
@@ -324,7 +351,8 @@ export function createUpstreamProviderMappersRepository(
         .select({ count: count() })
         .from(upstreamProviderMappers)
         .where(ofProvider(realmId, provider));
-      if ((held?.count ?? 0) >= MAX_UPSTREAM_MAPPERS_PER_PROVIDER) return refused('limit_reached');
+      if ((held?.count ?? 0) >= MAX_UPSTREAM_MAPPERS_PER_PROVIDER)
+        return refused('limit_reached');
       const [row] = await db
         .insert(upstreamProviderMappers)
         .values({
@@ -336,10 +364,20 @@ export function createUpstreamProviderMappersRepository(
         })
         .onConflictDoNothing()
         .returning();
-      return row === undefined ? refused('name_taken') : { ok: true, mapper: row };
+      return row === undefined
+        ? refused('name_taken')
+        : { ok: true, mapper: row };
     },
 
-    async update(realmId, provider, id, settings, profileFields, expectedVersion, tx) {
+    async update(
+      realmId,
+      provider,
+      id,
+      settings,
+      profileFields,
+      expectedVersion,
+      tx
+    ) {
       const db = tx ?? defaultDb;
       if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) {
         return refused('not_found');
@@ -375,7 +413,9 @@ export function createUpstreamProviderMappersRepository(
             )
           )
           .returning();
-        return row === undefined ? refused('not_found') : { ok: true, mapper: row };
+        return row === undefined
+          ? refused('not_found')
+          : { ok: true, mapper: row };
       } catch (error) {
         // A rename that raced another to the same name since the read above.
         if (isUniqueViolation(error)) return refused('name_taken');
@@ -384,7 +424,8 @@ export function createUpstreamProviderMappersRepository(
     },
 
     async delete(realmId, provider, id, expectedVersion, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) return false;
+      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion))
+        return false;
       const removed = await (tx ?? defaultDb)
         .delete(upstreamProviderMappers)
         .where(

@@ -26,7 +26,10 @@ import {
   shownSignInPolicy,
 } from '../clients/representation';
 import { readPolicyStateOf, setSecretsOf } from '../realms/operations';
-import { entrySignInPolicyOf, storedServiceAccountRoles } from './client-fields';
+import {
+  entrySignInPolicyOf,
+  storedServiceAccountRoles,
+} from './client-fields';
 import {
   canonicalProviderMapper,
   type ImportIdentityProvider,
@@ -57,14 +60,21 @@ import type { ImportState } from './section';
  */
 
 /** The members of a JWK that hold private key material: never in a file. */
-const PRIVATE_KEY_MEMBERS: ReadonlySet<string> = new Set([...PRIVATE_JWK_MEMBERS, 'priv']);
+const PRIVATE_KEY_MEMBERS: ReadonlySet<string> = new Set([
+  ...PRIVATE_JWK_MEMBERS,
+  'priv',
+]);
 
 /** A stored key set with its public members only. */
-function publicKeySet(jwks: NonNullable<OAuthClientRecord['jwks']>): RealmFileClient['jwks'] {
+function publicKeySet(
+  jwks: NonNullable<OAuthClientRecord['jwks']>
+): RealmFileClient['jwks'] {
   return {
     keys: jwks.keys.map((key) =>
       Object.fromEntries(
-        Object.entries(key ?? {}).filter(([member]) => !PRIVATE_KEY_MEMBERS.has(member))
+        Object.entries(key ?? {}).filter(
+          ([member]) => !PRIVATE_KEY_MEMBERS.has(member)
+        )
       )
     ),
   } as RealmFileClient['jwks'];
@@ -100,7 +110,8 @@ export function realmFileClientOf(
   const optional: Record<string, unknown> = {
     description: row.description,
     client_credentials_scopes: row.clientCredentialsScopes,
-    audience: row.audience !== null && row.audience.length > 0 ? row.audience : null,
+    audience:
+      row.audience !== null && row.audience.length > 0 ? row.audience : null,
     backchannel_logout_uri: row.backchannelLogoutUri,
     id_token_signed_response_alg: row.idTokenSignedResponseAlg,
     max_agent_mode: row.maxAgentMode,
@@ -108,9 +119,14 @@ export function realmFileClientOf(
     jwks_uri: row.jwksUri,
     verified_domain: row.verifiedDomain,
     first_party_profile: row.firstPartyProfile,
-    first_party_policy: row.firstPartyProfile === 'native_backend' ? row.firstPartyPolicy : null,
-    first_party_reason: row.firstPartyProfile === null ? null : row.firstPartyReason,
-    hosted_flows: row.hostedFlows !== null && row.hostedFlows.length > 0 ? row.hostedFlows : null,
+    first_party_policy:
+      row.firstPartyProfile === 'native_backend' ? row.firstPartyPolicy : null,
+    first_party_reason:
+      row.firstPartyProfile === null ? null : row.firstPartyReason,
+    hosted_flows:
+      row.hostedFlows !== null && row.hostedFlows.length > 0
+        ? row.hostedFlows
+        : null,
     registration_challenge: row.registrationChallenge === true ? true : null,
     management_api_access: row.managementApiAccess === true ? true : null,
     // As the admin API shows it: one this release cannot read is none.
@@ -121,7 +137,8 @@ export function realmFileClientOf(
     service_account_roles: roles.length > 0 ? roleReferencesOf(roles) : null,
   };
   for (const [member, value] of Object.entries(optional)) {
-    if (value !== null && value !== undefined) entry[member] = structuredClone(value);
+    if (value !== null && value !== undefined)
+      entry[member] = structuredClone(value);
   }
   return entry as unknown as RealmFileClient;
 }
@@ -158,7 +175,10 @@ export const NOT_PROVISIONED_REASON = 'a client no operator provisioned';
  */
 export function unmanagedReason(
   row: OAuthClientRecord,
-  context: { readonly systemClientId: string; readonly serviceAccountClients: ReadonlySet<string> }
+  context: {
+    readonly systemClientId: string;
+    readonly serviceAccountClients: ReadonlySet<string>;
+  }
 ): string | undefined {
   if (metadataDocumentOf(row) !== null) {
     return 'a CIMD client, which its metadata document describes';
@@ -176,7 +196,9 @@ export function unmanagedReason(
 }
 
 /** A stored role as the repository answers it. */
-type RoleRow = Awaited<ReturnType<FastifyInstance['repositories']['roles']['listByRealm']>>[number];
+type RoleRow = Awaited<
+  ReturnType<FastifyInstance['repositories']['roles']['listByRealm']>
+>[number];
 
 /** A stored group as the repository answers it. */
 type GroupRow = Awaited<
@@ -198,10 +220,13 @@ export function realmFileRoleOf(
 }
 
 /** Strings in UTF-16 code unit order. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /** Stored roles as a client that holds them as itself lists them (#1511), by role key. */
-export const roleReferencesOf = (roles: readonly Pick<RoleRow, 'name' | 'clientId'>[]) =>
+export const roleReferencesOf = (
+  roles: readonly Pick<RoleRow, 'name' | 'clientId'>[]
+) =>
   storedServiceAccountRoles(
     roles.map((role) => ({
       role: role.name,
@@ -250,7 +275,10 @@ async function rolesAndGroups(
   const roleRows = await server.repositories.roles.listByRealm(realmId, tx);
   const groupRows = await server.repositories.groups.listByRealm(realmId, tx);
   const links = await server.repositories.groups.listRoleLinks(realmId, tx);
-  const assignments = await server.repositories.roles.listClientAssignments(realmId, tx);
+  const assignments = await server.repositories.roles.listClientAssignments(
+    realmId,
+    tx
+  );
   const byId = new Map(roleRows.map((row) => [row.id, row] as const));
   const carried = new Map<string, RoleRow[]>();
   for (const link of links) {
@@ -262,11 +290,16 @@ async function rolesAndGroups(
   for (const { oauthClientId, roleId } of assignments) {
     const role = byId.get(roleId);
     if (role === undefined) continue;
-    clientRoles.set(oauthClientId, [...(clientRoles.get(oauthClientId) ?? []), role]);
+    clientRoles.set(oauthClientId, [
+      ...(clientRoles.get(oauthClientId) ?? []),
+      role,
+    ]);
   }
   return {
     clientRoles,
-    roles: roleRows.map(realmFileRoleOf).sort((a, b) => byCodeUnit(roleKeyOf(a), roleKeyOf(b))),
+    roles: roleRows
+      .map(realmFileRoleOf)
+      .sort((a, b) => byCodeUnit(roleKeyOf(a), roleKeyOf(b))),
     groups: groupRows
       .map((row) => realmFileGroupOf(row, carried.get(row.id) ?? []))
       .sort((a, b) => byCodeUnit(a.group, b.group)),
@@ -283,11 +316,16 @@ type ScopeRow = Awaited<
  * texts by locale, its sensitive flag and the clients it is open to.
  */
 export function realmFileScopeOf(
-  row: Pick<ScopeRow, 'scope' | 'text' | 'sensitive' | 'anyClient' | 'clientIds'>
+  row: Pick<
+    ScopeRow,
+    'scope' | 'text' | 'sensitive' | 'anyClient' | 'clientIds'
+  >
 ): RealmFileScope {
   return {
     scope: row.scope,
-    text: Object.fromEntries(Object.entries(row.text).sort(([a], [b]) => byCodeUnit(a, b))),
+    text: Object.fromEntries(
+      Object.entries(row.text).sort(([a], [b]) => byCodeUnit(a, b))
+    ),
     sensitive: row.sensitive,
     clients: row.anyClient ? ANY_CLIENT : [...row.clientIds].sort(byCodeUnit),
   };
@@ -307,14 +345,19 @@ async function scopeCatalog(
   const stored = new Set(rows.map((row) => row.scope));
   const scopes = [
     ...rows.map(realmFileScopeOf),
-    ...SYSTEM_SCOPES.filter((entry) => !stored.has(entry.scope)).map((entry): RealmFileScope => ({
-      scope: entry.scope,
-      text: { ...entry.text },
-      sensitive: false,
-      clients: ANY_CLIENT,
-    })),
+    ...SYSTEM_SCOPES.filter((entry) => !stored.has(entry.scope)).map(
+      (entry): RealmFileScope => ({
+        scope: entry.scope,
+        text: { ...entry.text },
+        sensitive: false,
+        clients: ANY_CLIENT,
+      })
+    ),
   ].sort((a, b) => byCodeUnit(a.scope, b.scope));
-  return { scopes, scopeIds: new Map(rows.map((row) => [row.id, row.scope] as const)) };
+  return {
+    scopes,
+    scopeIds: new Map(rows.map((row) => [row.id, row.scope] as const)),
+  };
 }
 
 /** A stored token mapper as the repository answers it. */
@@ -334,7 +377,9 @@ export function realmFileMapperOf(
   return {
     ...attachment,
     name: row.name,
-    definition: structuredClone(row.definition) as RealmFileMapper['definition'],
+    definition: structuredClone(
+      row.definition
+    ) as RealmFileMapper['definition'],
   };
 }
 
@@ -355,20 +400,28 @@ async function tokenMappers(
   const rows = await server.repositories.tokenMappers.listByRealm(realmId, tx);
   const mappers: RealmFileMapper[] = [];
   for (const row of rows) {
-    const clientId = row.oauthClientId === null ? undefined : managed.get(row.oauthClientId);
-    const scope = row.realmScopeId === null ? undefined : scopeIds.get(row.realmScopeId);
-    if (clientId !== undefined) mappers.push(realmFileMapperOf(row, { client_id: clientId }));
-    else if (scope !== undefined) mappers.push(realmFileMapperOf(row, { scope }));
+    const clientId =
+      row.oauthClientId === null ? undefined : managed.get(row.oauthClientId);
+    const scope =
+      row.realmScopeId === null ? undefined : scopeIds.get(row.realmScopeId);
+    if (clientId !== undefined)
+      mappers.push(realmFileMapperOf(row, { client_id: clientId }));
+    else if (scope !== undefined)
+      mappers.push(realmFileMapperOf(row, { scope }));
   }
   return mappers.sort((a, b) => byCodeUnit(mapperKeyOf(a), mapperKeyOf(b)));
 }
 
 /** A stored identity provider and one of its mappers, as the repositories answer them. */
 type ProviderRow = Awaited<
-  ReturnType<FastifyInstance['repositories']['realmUpstreamProviders']['listByRealm']>
+  ReturnType<
+    FastifyInstance['repositories']['realmUpstreamProviders']['listByRealm']
+  >
 >[number];
 type ProviderMapperRow = Awaited<
-  ReturnType<FastifyInstance['repositories']['upstreamProviderMappers']['listByProvider']>
+  ReturnType<
+    FastifyInstance['repositories']['upstreamProviderMappers']['listByProvider']
+  >
 >[number];
 
 /**
@@ -415,7 +468,9 @@ export function identityProviderOfRow(
   return {
     entry: {
       ...entry,
-      mappers: held.mappers.map(canonicalProviderMapper) as typeof entry.mappers,
+      mappers: held.mappers.map(
+        canonicalProviderMapper
+      ) as typeof entry.mappers,
     },
     uploadedIcon,
     clientSecretSet:
@@ -433,16 +488,22 @@ async function identityProviders(
   server: ImportStateServer,
   realmId: string,
   tx: ImportReadTransaction
-): Promise<Pick<ImportState, 'identityProviders' | 'unmanagedIdentityProviders'>> {
+): Promise<
+  Pick<ImportState, 'identityProviders' | 'unmanagedIdentityProviders'>
+> {
   const providers: ImportIdentityProvider[] = [];
   const unmanagedIdentityProviders = new Map<string, string>();
-  for (const row of await server.repositories.realmUpstreamProviders.listByRealm(realmId, tx)) {
+  for (const row of await server.repositories.realmUpstreamProviders.listByRealm(
+    realmId,
+    tx
+  )) {
     const provider = identityProviderOfRow(row, {
-      linkedCredentials: await server.repositories.realmUpstreamProviders.countLinks(
-        realmId,
-        row.type,
-        tx
-      ),
+      linkedCredentials:
+        await server.repositories.realmUpstreamProviders.countLinks(
+          realmId,
+          row.type,
+          tx
+        ),
       mappers: await server.repositories.upstreamProviderMappers.listByProvider(
         realmId,
         { providerType: row.type },
@@ -471,7 +532,9 @@ export class TooManyClientsError extends Error {
   override readonly name = 'TooManyClientsError';
 
   constructor() {
-    super(`The realm holds more than ${MAX_IMPORT_CLIENTS} clients, more than an import reads`);
+    super(
+      `The realm holds more than ${MAX_IMPORT_CLIENTS} clients, more than an import reads`
+    );
   }
 }
 
@@ -521,7 +584,11 @@ async function namedClients(
 ): Promise<OAuthClientRecord[]> {
   const rows: OAuthClientRecord[] = [];
   for (const clientId of new Set(clientIds)) {
-    const row = await server.repositories.oauthClients.findByClientId(realmId, clientId, tx);
+    const row = await server.repositories.oauthClients.findByClientId(
+      realmId,
+      clientId,
+      tx
+    );
     if (row !== undefined) rows.push(row);
   }
   return rows;
@@ -529,7 +596,9 @@ async function namedClients(
 
 /** A protected resource row, as the repository reads it. */
 type ResourceRow = Awaited<
-  ReturnType<FastifyInstance['repositories']['protectedResources']['listByRealm']>
+  ReturnType<
+    FastifyInstance['repositories']['protectedResources']['listByRealm']
+  >
 >[number];
 
 /**
@@ -540,7 +609,13 @@ type ResourceRow = Awaited<
 export function realmFileResourceOf(
   row: Pick<
     ResourceRow,
-    'resource' | 'scopes' | 'anyClient' | 'clientIds' | 'accessTokenSigningAlg' | 'name' | 'status'
+    | 'resource'
+    | 'scopes'
+    | 'anyClient'
+    | 'clientIds'
+    | 'accessTokenSigningAlg'
+    | 'name'
+    | 'status'
   >
 ): RealmFileResource {
   return {
@@ -569,16 +644,26 @@ async function registeredResources(
   server: ImportStateServer,
   realmId: string,
   tx: ImportReadTransaction
-): Promise<Pick<ImportState, 'resources' | 'unmanagedResources' | 'approvedResources'>> {
-  const rows = await server.repositories.protectedResources.listByRealm(realmId, tx);
+): Promise<
+  Pick<ImportState, 'resources' | 'unmanagedResources' | 'approvedResources'>
+> {
+  const rows = await server.repositories.protectedResources.listByRealm(
+    realmId,
+    tx
+  );
   const resources: RealmFileResource[] = [];
   const unmanagedResources = new Map<string, string>();
   const approvedResources = new Set<string>();
   for (const row of rows) {
     // One whose developer is gone stays theirs until an admin approves it: a
     // file that carried it would vouch for it in the realm that imports it.
-    if (row.ownerUserId === null && row.vouched) resources.push(realmFileResourceOf(row));
-    else unmanagedResources.set(row.resource, 'a resource server a developer registered');
+    if (row.ownerUserId === null && row.vouched)
+      resources.push(realmFileResourceOf(row));
+    else
+      unmanagedResources.set(
+        row.resource,
+        'a resource server a developer registered'
+      );
     if (row.status === 'approved') approvedResources.add(row.resource);
   }
   return { resources, unmanagedResources, approvedResources };
@@ -640,7 +725,9 @@ export async function readImportState(
           unmanagedResources: new Map<string, string>(),
           approvedResources: new Set<string>(),
         };
-  const serviceAccountClients = new Set(accounts.map((account) => account.clientId));
+  const serviceAccountClients = new Set(
+    accounts.map((account) => account.clientId)
+  );
   const clients: RealmFileClient[] = [];
   const unmanagedClients = new Map<string, string>();
   const managed = new Map<string, string>();
@@ -653,12 +740,17 @@ export async function readImportState(
   }
   // Nor the token mappers (#704), which it applies neither.
   const mappers =
-    only === undefined ? await tokenMappers(server, realm.id, managed, scopeIds, tx) : [];
+    only === undefined
+      ? await tokenMappers(server, realm.id, managed, scopeIds, tx)
+      : [];
   // Nor the identity providers (#714), which it applies neither.
   const upstream =
     only === undefined
       ? await identityProviders(server, realm.id, tx)
-      : { identityProviders: [], unmanagedIdentityProviders: new Map<string, string>() };
+      : {
+          identityProviders: [],
+          unmanagedIdentityProviders: new Map<string, string>(),
+        };
   return {
     realmId: realm.id,
     realmName: realm.name,

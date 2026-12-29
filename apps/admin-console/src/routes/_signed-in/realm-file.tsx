@@ -29,7 +29,13 @@ import { useConsoleView } from '../_signed-in';
 export const Route = createFileRoute('/_signed-in/realm-file')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.realm-file.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(translator, translator.t('admin.realm-file.title')),
+        },
+      ],
+    };
   },
   component: RealmFilePage,
 });
@@ -42,13 +48,19 @@ function RealmFilePage() {
   const fileName = realmFileName(realm.name);
   return (
     <ConsoleShell view={view} current="realm-file">
-      <section aria-labelledby="realm-file-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="realm-file-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="realm-file-heading"
           heading={t('admin.realm-file.heading')}
           body={t('admin.realm-file.body', { realm: realm.name })}
         />
-        <section aria-labelledby="realm-file-holds-heading" className="flex flex-col gap-3">
+        <section
+          aria-labelledby="realm-file-holds-heading"
+          className="flex flex-col gap-3"
+        >
           <Heading level={2} id="realm-file-holds-heading">
             {t('admin.realm-file.holds.heading')}
           </Heading>
@@ -59,7 +71,10 @@ function RealmFilePage() {
             <li>{t('admin.realm-file.holds.providers')}</li>
           </ul>
         </section>
-        <section aria-labelledby="realm-file-leaves-heading" className="flex flex-col gap-3">
+        <section
+          aria-labelledby="realm-file-leaves-heading"
+          className="flex flex-col gap-3"
+        >
           <Heading level={2} id="realm-file-leaves-heading">
             {t('admin.realm-file.leaves.heading')}
           </Heading>
@@ -81,7 +96,10 @@ function RealmFilePage() {
             </a>
           </div>
         </section>
-        <section aria-labelledby="realm-file-import-heading" className="flex flex-col gap-3">
+        <section
+          aria-labelledby="realm-file-import-heading"
+          className="flex flex-col gap-3"
+        >
           <Heading level={2} id="realm-file-import-heading">
             {t('admin.realm-file.import-section.heading')}
           </Heading>

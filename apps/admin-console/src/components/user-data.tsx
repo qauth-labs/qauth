@@ -95,7 +95,10 @@ function NextPage({
   if (nextCursor === null) return null;
   return (
     <p>
-      <a href={href(nextCursor)} className="text-primary-text underline underline-offset-4">
+      <a
+        href={href(nextCursor)}
+        className="text-primary-text underline underline-offset-4"
+      >
         {t('admin.administration.next-page')}
       </a>
     </p>
@@ -194,19 +197,30 @@ export function SessionsTab({
 
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby="user-sessions-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-sessions-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-sessions-heading">
           {t('admin.users.sessions.heading')}
         </Heading>
         <Text>{t('admin.users.sessions.body')}</Text>
         {list.kind !== 'shown' ? (
-          <ListFailureNotice failure={list} refused={t('admin.users.sessions.refused')} />
+          <ListFailureNotice
+            failure={list}
+            refused={t('admin.users.sessions.refused')}
+          />
         ) : list.items.length === 0 ? (
           <Text>
-            {list.firstPage ? t('admin.users.sessions.none') : t('admin.users.empty.page')}
+            {list.firstPage
+              ? t('admin.users.sessions.none')
+              : t('admin.users.empty.page')}
           </Text>
         ) : (
-          <ul className="flex flex-col gap-3" aria-labelledby="user-sessions-heading">
+          <ul
+            className="flex flex-col gap-3"
+            aria-labelledby="user-sessions-heading"
+          >
             {list.items.map((session) => (
               <li
                 key={session.sessionId}
@@ -220,7 +234,9 @@ export function SessionsTab({
                   </Text>
                   <Text as="span" size="sm">
                     {session.methods.length === 0
-                      ? t('admin.users.sessions.signed-in', { time: time(session.signedInAt) })
+                      ? t('admin.users.sessions.signed-in', {
+                          time: time(session.signedInAt),
+                        })
                       : t('admin.users.sessions.signed-in-with', {
                           time: time(session.signedInAt),
                           methods: session.methods.join(', '),
@@ -234,15 +250,29 @@ export function SessionsTab({
                   </Text>
                   {session.ipAddress === null ? null : (
                     <Text as="span" size="sm" tone="muted">
-                      {t('admin.users.sessions.address', { address: session.ipAddress })}
+                      {t('admin.users.sessions.address', {
+                        address: session.ipAddress,
+                      })}
                     </Text>
                   )}
                   {session.userAgent === null ? null : (
-                    <Text as="span" size="sm" tone="muted" className="break-all">
-                      {t('admin.users.sessions.agent', { agent: session.userAgent })}
+                    <Text
+                      as="span"
+                      size="sm"
+                      tone="muted"
+                      className="break-all"
+                    >
+                      {t('admin.users.sessions.agent', {
+                        agent: session.userAgent,
+                      })}
                     </Text>
                   )}
-                  <Text as="span" size="sm" tone="muted" className="font-mono break-all">
+                  <Text
+                    as="span"
+                    size="sm"
+                    tone="muted"
+                    className="font-mono break-all"
+                  >
                     {t('admin.users.sessions.id', { sid: session.sessionId })}
                   </Text>
                   {session.clients.length === 0 ? (
@@ -284,9 +314,14 @@ export function SessionsTab({
             ))}
           </ul>
         )}
-        {list.kind === 'shown' ? <NextPage nextCursor={list.nextCursor} href={nextHref} /> : null}
+        {list.kind === 'shown' ? (
+          <NextPage nextCursor={list.nextCursor} href={nextHref} />
+        ) : null}
       </section>
-      <section aria-labelledby="user-sign-out-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-sign-out-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-sign-out-heading">
           {t('admin.users.sign-out.heading')}
         </Heading>
@@ -302,7 +337,11 @@ export function SessionsTab({
           </Button>
         </div>
       </section>
-      <Confirmation pending={pending} onCancel={() => setPending(null)} onReview={onReview} />
+      <Confirmation
+        pending={pending}
+        onCancel={() => setPending(null)}
+        onReview={onReview}
+      />
     </div>
   );
 }
@@ -353,17 +392,30 @@ export function ConsentsTab({
   };
 
   return (
-    <section aria-labelledby="user-consents-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="user-consents-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="user-consents-heading">
         {t('admin.users.consents.heading')}
       </Heading>
       <Text>{t('admin.users.consents.body')}</Text>
       {list.kind !== 'shown' ? (
-        <ListFailureNotice failure={list} refused={t('admin.users.consents.refused')} />
+        <ListFailureNotice
+          failure={list}
+          refused={t('admin.users.consents.refused')}
+        />
       ) : list.items.length === 0 ? (
-        <Text>{list.firstPage ? t('admin.users.consents.none') : t('admin.users.empty.page')}</Text>
+        <Text>
+          {list.firstPage
+            ? t('admin.users.consents.none')
+            : t('admin.users.empty.page')}
+        </Text>
       ) : (
-        <ul className="flex flex-col gap-3" aria-labelledby="user-consents-heading">
+        <ul
+          className="flex flex-col gap-3"
+          aria-labelledby="user-consents-heading"
+        >
           {list.items.map((consent) => {
             const resources = Object.entries(consent.resourceScopes);
             return (
@@ -375,10 +427,17 @@ export function ConsentsTab({
                 <div className="flex min-w-0 flex-col gap-1">
                   <ClientBlock client={consent.client} />
                   <Text as="span" size="sm" className="break-all">
-                    {t('admin.users.consents.scopes', { scopes: consent.scopes.join(' ') })}
+                    {t('admin.users.consents.scopes', {
+                      scopes: consent.scopes.join(' '),
+                    })}
                   </Text>
                   {resources.map(([resource, scopes]) => (
-                    <Text key={resource} as="span" size="sm" className="break-all">
+                    <Text
+                      key={resource}
+                      as="span"
+                      size="sm"
+                      className="break-all"
+                    >
                       {t('admin.users.consents.resource', {
                         resourceUri: resource,
                         scopes: scopes.join(' '),
@@ -386,7 +445,9 @@ export function ConsentsTab({
                     </Text>
                   ))}
                   <Text as="span" size="sm" tone="muted">
-                    {t('admin.users.consents.granted', { time: time(consent.grantedAt) })}
+                    {t('admin.users.consents.granted', {
+                      time: time(consent.grantedAt),
+                    })}
                   </Text>
                 </div>
                 <Button
@@ -405,8 +466,14 @@ export function ConsentsTab({
           })}
         </ul>
       )}
-      {list.kind === 'shown' ? <NextPage nextCursor={list.nextCursor} href={nextHref} /> : null}
-      <Confirmation pending={pending} onCancel={() => setPending(null)} onReview={onReview} />
+      {list.kind === 'shown' ? (
+        <NextPage nextCursor={list.nextCursor} href={nextHref} />
+      ) : null}
+      <Confirmation
+        pending={pending}
+        onCancel={() => setPending(null)}
+        onReview={onReview}
+      />
     </section>
   );
 }
@@ -423,22 +490,38 @@ export function LinkedAccountsTab({
   const { t } = useTranslator();
   const time = useUtcTime();
   return (
-    <section aria-labelledby="user-linked-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="user-linked-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="user-linked-heading">
         {t('admin.users.linked.heading')}
       </Heading>
       <Text>
         {t('admin.users.linked.body')}{' '}
-        <a href={credentialsHref} className="text-primary-text underline underline-offset-4">
+        <a
+          href={credentialsHref}
+          className="text-primary-text underline underline-offset-4"
+        >
           {t('admin.users.linked.credentials')}
         </a>
       </Text>
       {list.kind !== 'shown' ? (
-        <ListFailureNotice failure={list} refused={t('admin.users.linked.refused')} />
+        <ListFailureNotice
+          failure={list}
+          refused={t('admin.users.linked.refused')}
+        />
       ) : list.items.length === 0 ? (
-        <Text>{list.firstPage ? t('admin.users.linked.none') : t('admin.users.empty.page')}</Text>
+        <Text>
+          {list.firstPage
+            ? t('admin.users.linked.none')
+            : t('admin.users.empty.page')}
+        </Text>
       ) : (
-        <ul className="flex flex-col gap-3" aria-labelledby="user-linked-heading">
+        <ul
+          className="flex flex-col gap-3"
+          aria-labelledby="user-linked-heading"
+        >
           {list.items.map((linked) => (
             <li
               key={linked.id}
@@ -459,16 +542,22 @@ export function LinkedAccountsTab({
                   ? t('admin.users.linked.kind.wallet')
                   : t('admin.users.linked.kind.upstream')}
                 {linked.primary ? ` · ${t('admin.users.linked.primary')}` : ''}
-                {linked.disabled ? ` · ${t('admin.users.linked.disabled')}` : ''}
+                {linked.disabled
+                  ? ` · ${t('admin.users.linked.disabled')}`
+                  : ''}
               </Text>
               <Text as="span" size="sm" tone="muted">
-                {t('admin.users.linked.linked', { time: time(linked.createdAt) })}
+                {t('admin.users.linked.linked', {
+                  time: time(linked.createdAt),
+                })}
               </Text>
             </li>
           ))}
         </ul>
       )}
-      {list.kind === 'shown' ? <NextPage nextCursor={list.nextCursor} href={nextHref} /> : null}
+      {list.kind === 'shown' ? (
+        <NextPage nextCursor={list.nextCursor} href={nextHref} />
+      ) : null}
     </section>
   );
 }
@@ -484,7 +573,10 @@ export function ExportSection({
 }) {
   const { t } = useTranslator();
   return (
-    <section aria-labelledby="user-export-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="user-export-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="user-export-heading">
         {t('admin.users.export.heading')}
       </Heading>
@@ -504,7 +596,9 @@ export function ExportSection({
 }
 
 /** A session's kind in words. Each key is written out, so the catalog check reads it. */
-export function useSessionKind(): (kind: AdminSchemas.AdminUserSession['kind']) => string {
+export function useSessionKind(): (
+  kind: AdminSchemas.AdminUserSession['kind']
+) => string {
   const { t } = useTranslator();
   return (kind) => {
     switch (kind) {
@@ -534,7 +628,10 @@ type LeadKind = 'cimd' | 'admin_registered' | 'unverified';
  * domain the answer does not hold, claims nothing: it is shown as unverified.
  */
 function leadKind(client: ShownClient): LeadKind {
-  if ((client.kind === 'cimd' || client.kind === 'admin_registered') && client.verifiedDomain) {
+  if (
+    (client.kind === 'cimd' || client.kind === 'admin_registered') &&
+    client.verifiedDomain
+  ) {
     return client.kind;
   }
   return 'unverified';
@@ -548,9 +645,12 @@ function leadKind(client: ShownClient): LeadKind {
 export function useClientName(): (client: ShownClient) => string {
   const { t } = useTranslator();
   return (client) => {
-    const verified = leadKind(client) === 'unverified' ? undefined : client.verifiedDomain;
+    const verified =
+      leadKind(client) === 'unverified' ? undefined : client.verifiedDomain;
     return verified === undefined
-      ? t('admin.users.client.unverified-id', { clientId: plainText(client.client_id) })
+      ? t('admin.users.client.unverified-id', {
+          clientId: plainText(client.client_id),
+        })
       : plainText(verified.host);
   };
 }
@@ -571,11 +671,17 @@ export function ClientBlock({ client }: { readonly client: ShownClient }) {
   return (
     <div className="flex min-w-0 flex-col gap-1" data-client={client.client_id}>
       {verified === undefined ? (
-        <span className="text-foreground font-medium" data-client-lead="unverified">
+        <span
+          className="text-foreground font-medium"
+          data-client-lead="unverified"
+        >
           {t('admin.users.client.unverified')}
         </span>
       ) : (
-        <VerifiedHost host={verified.host} registrableDomain={verified.registrableDomain} />
+        <VerifiedHost
+          host={verified.host}
+          registrableDomain={verified.registrableDomain}
+        />
       )}
       <Text as="span" size="sm" tone="muted">
         {lead === 'cimd'
@@ -592,7 +698,9 @@ export function ClientBlock({ client }: { readonly client: ShownClient }) {
       {client.declaredName === undefined ? null : (
         <Text as="span" size="sm" tone="muted" data-declared-name="">
           {t('admin.users.client.declared')}{' '}
-          <bdi className="text-foreground wrap-anywhere">{plainText(client.declaredName)}</bdi>
+          <bdi className="text-foreground wrap-anywhere">
+            {plainText(client.declaredName)}
+          </bdi>
         </Text>
       )}
       {client.newClient ? (

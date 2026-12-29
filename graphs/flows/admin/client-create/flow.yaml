@@ -356,7 +356,10 @@ states:
     type: final
     title: Leave with nothing created
     response:
-      body: { outcome: 'left: the browser goes to the client list; nothing was created' }
+      body:
+        {
+          outcome: 'left: the browser goes to the client list; nothing was created',
+        }
 
 assertions:
   - id: no-client-without-a-name-and-a-flow

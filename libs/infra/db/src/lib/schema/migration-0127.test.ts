@@ -50,7 +50,8 @@ function statementsOf(tag: string): string[] {
     .map((statement) => statement.replace(/\s+/g, ' '));
 }
 
-const list = (values: readonly string[]) => values.map((value) => `'${value}'`).join(', ');
+const list = (values: readonly string[]) =>
+  values.map((value) => `'${value}'`).join(', ');
 
 describe('migration 0127 (a realm’s keys, and its sign-out)', () => {
   const statements = statementsOf(MIGRATION_TAG);
@@ -60,7 +61,9 @@ describe('migration 0127 (a realm’s keys, and its sign-out)', () => {
   const deliveries = starting('CREATE FUNCTION "session_logout_deliveries"');
 
   it('is in the journal, after 0126, and chains its snapshot from it', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
       '0126_client_logos_roles_and_sign_in_policy'
@@ -68,12 +71,19 @@ describe('migration 0127 (a realm’s keys, and its sign-out)', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
-    expect(entry?.when).toBeGreaterThan(journal.entries[MIGRATION_IDX - 1]?.when ?? Infinity);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
+    expect(entry?.when).toBeGreaterThan(
+      journal.entries[MIGRATION_IDX - 1]?.when ?? Infinity
+    );
   });
 
   it('only adds: its own table, two indexes on sessions and two functions PUBLIC cannot run', () => {
@@ -82,7 +92,9 @@ describe('migration 0127 (a realm’s keys, and its sign-out)', () => {
         /^(CREATE TABLE "realm_session_revocations"|ALTER TABLE "realm_session_revocations" ADD CONSTRAINT|CREATE INDEX "idx_(realm_session_revocations|sessions_realm)_\w+" ON "(realm_session_revocations|sessions)"|CREATE FUNCTION "(realm_keys_metadata|session_logout_deliveries)"|REVOKE ALL ON FUNCTION)/
       );
     }
-    expect(statements).toContain('REVOKE ALL ON FUNCTION "realm_keys_metadata"(uuid) FROM PUBLIC;');
+    expect(statements).toContain(
+      'REVOKE ALL ON FUNCTION "realm_keys_metadata"(uuid) FROM PUBLIC;'
+    );
     expect(statements).toContain(
       'REVOKE ALL ON FUNCTION "session_logout_deliveries"(uuid, uuid[]) FROM PUBLIC;'
     );
@@ -121,7 +133,9 @@ describe('migration 0127 (a realm’s keys, and its sign-out)', () => {
       expect(statement).toMatch(/\bSTABLE\b/);
     }
     expect(FUNCTION_GRANTS['"realm_keys_metadata"(uuid)']).toEqual(['admin']);
-    expect(FUNCTION_GRANTS['"session_logout_deliveries"(uuid, uuid[])']).toEqual(['admin']);
+    expect(
+      FUNCTION_GRANTS['"session_logout_deliveries"(uuid, uuid[])']
+    ).toEqual(['admin']);
   });
 
   it('answers every column of a key but its material and what wraps it, for one realm', () => {
@@ -136,7 +150,9 @@ describe('migration 0127 (a realm’s keys, and its sign-out)', () => {
       'kek_ref',
       'aad_version',
     ];
-    const columns = getTableConfig(realmKeys).columns.map((column) => column.name);
+    const columns = getTableConfig(realmKeys).columns.map(
+      (column) => column.name
+    );
     for (const column of columns) {
       const named = metadata.includes(`k."${column}"`);
       if (column === 'realm_id') continue;

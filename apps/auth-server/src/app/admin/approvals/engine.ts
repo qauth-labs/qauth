@@ -10,8 +10,16 @@ import { resolveAdminAuthority } from '../../helpers/admin-authority';
 import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import { ApprovalStateError } from '../../helpers/approval-required';
 import { buildRealmUrl, type RealmUrlSource } from '../../helpers/realm-url';
-import { type DisplayField, type OperationDisplay, storedDisplay } from './display';
-import { approvalRequestOf, approverRefusalOf, credentialJudgement } from './eligibility';
+import {
+  type DisplayField,
+  type OperationDisplay,
+  storedDisplay,
+} from './display';
+import {
+  approvalRequestOf,
+  approverRefusalOf,
+  credentialJudgement,
+} from './eligibility';
 import {
   type ApprovalChallenge,
   type ApprovalFactor,
@@ -19,8 +27,16 @@ import {
   type ApprovalForFactor,
   type Approver,
 } from './factor';
-import { type ApprovalAccount, approvalStanding, shownStatus } from './standing';
-import { type ApproverRefusal, approverRefusal, loadApprover } from './two-admin';
+import {
+  type ApprovalAccount,
+  approvalStanding,
+  shownStatus,
+} from './standing';
+import {
+  type ApproverRefusal,
+  approverRefusal,
+  loadApprover,
+} from './two-admin';
 
 /**
  * THE APPROVAL ENGINE (ADR-019 Decision 7, ADR-014 §14, issue #512).
@@ -111,9 +127,14 @@ export function approvalUrlOf(
  *
  * @throws {ApprovalRenderError} when an open approval stored no display data
  */
-export function openApprovalDisplay(approval: AdminApproval, now: number): OperationDisplay | null {
+export function openApprovalDisplay(
+  approval: AdminApproval,
+  now: number
+): OperationDisplay | null {
   const status = shownStatus(approval, now);
-  return status === 'pending' || status === 'approved' ? storedDisplay(approval.display) : null;
+  return status === 'pending' || status === 'approved'
+    ? storedDisplay(approval.display)
+    : null;
 }
 
 /** What a factor sees of `approval`. */
@@ -163,7 +184,9 @@ export interface ApprovalResource {
    * The operation as an approver sees it, as stored when the approval was
    * filed, while it is open (`pending` or `approved`); `null` once it is not.
    */
-  readonly display: (Omit<OperationDisplay, 'fields'> & { readonly fields: DisplayField[] }) | null;
+  readonly display:
+    | (Omit<OperationDisplay, 'fields'> & { readonly fields: DisplayField[] })
+    | null;
 }
 
 const isoTime = (epochMs: number) => new Date(epochMs).toISOString();
@@ -204,7 +227,9 @@ export function approvalResource(
     usedAt: approval.usedAt === null ? null : isoTime(approval.usedAt),
     approvalUrl: context.approvalUrl,
     display:
-      context.display === null ? null : { ...context.display, fields: [...context.display.fields] },
+      context.display === null
+        ? null
+        : { ...context.display, fields: [...context.display.fields] },
   };
 }
 
@@ -247,7 +272,10 @@ function decisionEntry(
   decision: ApprovalDecision,
   operationId: 'approvals.approve' | 'approvals.deny',
   outcome: AuditEntry['outcome'],
-  change: { before: AdminApprovalForApprover; after: AdminApprovalForApprover } | null,
+  change: {
+    before: AdminApprovalForApprover;
+    after: AdminApprovalForApprover;
+  } | null,
   given: AdminApprovalEntry | null
 ): DecisionEntry {
   const summary = (state: AdminApprovalForApprover) => ({
@@ -267,7 +295,10 @@ function decisionEntry(
       change === null
         ? null
         : {
-            change: { before: summary(change.before), after: summary(change.after) },
+            change: {
+              before: summary(change.before),
+              after: summary(change.after),
+            },
             annotations: {},
           },
     approvals: given === null ? [] : [auditApproval(given)],
@@ -374,7 +405,10 @@ async function approvalTheApproverMayDecide(
     decision.sessionIssuedAtMs
   );
   if (!authority.allowed) throw notFound();
-  const approver: Approver = { realmId: authority.issuerRealm.id, accountId: authority.userId };
+  const approver: Approver = {
+    realmId: authority.issuerRealm.id,
+    accountId: authority.userId,
+  };
   // The approval page names no client, so the authority stage refuses a
   // service account already (#522); its kind is read all the same, and a
   // service account's standing never lets it approve.
@@ -387,12 +421,20 @@ async function approvalTheApproverMayDecide(
   if (!standing.mayRead) throw notFound();
   if (shownStatus(approval, now) !== 'pending') throw new ApprovalStateError();
   if (!standing.mayApprove) {
-    throw new ForbiddenError('This account cannot give this approval an approval');
+    throw new ForbiddenError(
+      'This account cannot give this approval an approval'
+    );
   }
   // The requester's own step-up is the first approval; every other one comes
   // from an eligible admin (the two-admin rule, #521).
   if (!standing.isRequester) {
-    const refusal = await secondApprovalRefusal(fastify, approval, approver, kind, now);
+    const refusal = await secondApprovalRefusal(
+      fastify,
+      approval,
+      approver,
+      kind,
+      now
+    );
     if (refusal !== null) {
       fastify.log.info(
         { approvalId: approval.id, reason: refusal },
@@ -401,7 +443,10 @@ async function approvalTheApproverMayDecide(
       // An answer the rule refuses is audited as the factor's refusal is;
       // the page asking for a challenge is not an answer.
       if (options.auditRefusal === true) {
-        await auditRefusedApproval(fastify, approval, { ...decision, approver });
+        await auditRefusedApproval(fastify, approval, {
+          ...decision,
+          approver,
+        });
       }
       throw new ForbiddenError(NOT_ELIGIBLE);
     }
@@ -464,7 +509,14 @@ async function auditRefusedApproval(
       appendAudit(
         fastify,
         tx,
-        decisionEntry(approval, decided, 'approvals.approve', 'denied', null, null)
+        decisionEntry(
+          approval,
+          decided,
+          'approvals.approve',
+          'denied',
+          null,
+          null
+        )
       )
     );
   } catch (auditError) {
@@ -497,11 +549,18 @@ export async function startApproval(
   readonly expiresAt: number;
 }> {
   const now = (options.now ?? Date.now)();
-  const { approval, approver } = await approvalTheApproverMayDecide(fastify, decision, now);
+  const { approval, approver } = await approvalTheApproverMayDecide(
+    fastify,
+    decision,
+    now
+  );
   const display = storedDisplay(approval.display);
   let challenge: ApprovalChallenge;
   try {
-    challenge = await factor.createChallenge(approvalForFactor(approval), approver);
+    challenge = await factor.createChallenge(
+      approvalForFactor(approval),
+      approver
+    );
   } catch (error) {
     if (!(error instanceof ApprovalFactorError)) throw error;
     fastify.log.info(
@@ -574,7 +633,9 @@ export async function completeApproval(
   // credential registered to the requester's account, nor from one an
   // earlier approval of the request was given with or whose account gave
   // one. The rules before it are judged again, at this moment.
-  const credential = isRequester ? null : await credentialJudgement(factor, credentialId, approval);
+  const credential = isRequester
+    ? null
+    : await credentialJudgement(factor, credentialId, approval);
   const loaded = await loadApprover(
     fastify,
     { ...approver, kind },
@@ -612,12 +673,13 @@ export async function completeApproval(
     approverCreatedBy: loaded?.createdBy ?? null,
   };
   return fastify.db.transaction(async (tx) => {
-    const updated = await fastify.repositories.adminApprovals.addApprovalAsApprover(
-      approval.realmId,
-      approval.id,
-      { expectedCount: approval.approvals.length, entry: given, now },
-      tx
-    );
+    const updated =
+      await fastify.repositories.adminApprovals.addApprovalAsApprover(
+        approval.realmId,
+        approval.id,
+        { expectedCount: approval.approvals.length, entry: given, now },
+        tx
+      );
     if (updated === undefined) throw new ApprovalStateError();
     await appendAudit(
       fastify,
@@ -649,7 +711,11 @@ export async function denyApproval(
   options: ApprovalEngineOptions = {}
 ): Promise<AdminApprovalForApprover> {
   const now = (options.now ?? Date.now)();
-  const { approval, approver } = await approvalTheApproverMayDecide(fastify, decision, now);
+  const { approval, approver } = await approvalTheApproverMayDecide(
+    fastify,
+    decision,
+    now
+  );
   return fastify.db.transaction(async (tx) => {
     const updated = await fastify.repositories.adminApprovals.denyAsApprover(
       approval.realmId,
@@ -702,7 +768,11 @@ export async function approvalTheApproverMayRead(
   if (!authority.allowed) return undefined;
   const standing = approvalStanding(
     approval,
-    { realmId: authority.issuerRealm.id, accountId: authority.userId, kind: authority.kind },
+    {
+      realmId: authority.issuerRealm.id,
+      accountId: authority.userId,
+      kind: authority.kind,
+    },
     authority.rolePermissions.has('approvals.approve')
   );
   return standing.mayRead ? approval : undefined;

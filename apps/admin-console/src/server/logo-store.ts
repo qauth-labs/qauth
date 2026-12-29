@@ -1,4 +1,8 @@
-import { AdminApiError, AdminResponseError, AdminTokenError } from '@qauth-labs/admin';
+import {
+  AdminApiError,
+  AdminResponseError,
+  AdminTokenError,
+} from '@qauth-labs/admin';
 import { SessionError } from '@qauth-labs/node';
 import { isRedirect } from '@tanstack/react-router';
 
@@ -54,7 +58,9 @@ const IF_MATCH = /^"(?:none|[0-9a-f]{64})"$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /** The change a page posts, checked: `undefined` for anything else. */
-export function logoChangeOf(value: Readonly<Record<string, unknown>>): LogoChange | undefined {
+export function logoChangeOf(
+  value: Readonly<Record<string, unknown>>
+): LogoChange | undefined {
   const { action, ifMatch, image } = value;
   if (action === 'delete') return { action };
   if (action !== 'put') return undefined;
@@ -80,7 +86,9 @@ export function logoChangeOf(value: Readonly<Record<string, unknown>>): LogoChan
 export async function runLogoChange<Logo>(
   change: LogoChange,
   operations: {
-    readonly put: (upload: Extract<LogoChange, { readonly action: 'put' }>) => Promise<Logo>;
+    readonly put: (
+      upload: Extract<LogoChange, { readonly action: 'put' }>
+    ) => Promise<Logo>;
     readonly remove: () => Promise<unknown>;
   }
 ): Promise<LogoResult<Logo>> {
@@ -122,7 +130,10 @@ function fromOwnPagesOrTyped(request: Request): boolean {
 const plain = (status: number, body: string) =>
   new Response(body, {
     status,
-    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+    headers: {
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': 'no-store',
+    },
   });
 
 /**
@@ -142,7 +153,10 @@ export async function answerLogoImage(
     const bytes = new Uint8Array(Buffer.from(await read(), 'base64'));
     // The admin API stores only a PNG it re-encoded itself: anything else is no answer to serve.
     if (!hasPngSignature(bytes)) {
-      logged(new Error('not a PNG'), 'the admin API answered a logo that is not a PNG');
+      logged(
+        new Error('not a PNG'),
+        'the admin API answered a logo that is not a PNG'
+      );
       return errorResponse('unavailable', 502, traceId, locale);
     }
     return new Response(bytes, {
@@ -157,9 +171,13 @@ export async function answerLogoImage(
     });
   } catch (error) {
     // No session, or one the admin API no longer takes: no picture.
-    if (isRedirect(error) || isSignedOut(error)) return plain(401, 'Sign in to see the logo.');
+    if (isRedirect(error) || isSignedOut(error))
+      return plain(401, 'Sign in to see the logo.');
     // No such logo, or a realm the admin may not read: the same not-found page.
-    if (error instanceof AdminApiError && (error.status === 403 || error.status === 404)) {
+    if (
+      error instanceof AdminApiError &&
+      (error.status === 403 || error.status === 404)
+    ) {
       return errorResponse('not-found', 404, traceId, locale);
     }
     logged(error, 'the console could not read a logo');

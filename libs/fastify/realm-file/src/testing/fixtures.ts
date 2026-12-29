@@ -29,10 +29,13 @@ export interface InvalidExpectation {
   readonly why?: string;
 }
 
-const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
+const readJson = (path: string): unknown =>
+  JSON.parse(readFileSync(path, 'utf8'));
 
 /** The fixtures of one directory, by file name. */
-export function fixtures(kind: 'valid' | 'invalid' | 'seed-manifests'): Fixture[] {
+export function fixtures(
+  kind: 'valid' | 'invalid' | 'seed-manifests'
+): Fixture[] {
   const directory = join(FIXTURES_DIR, kind);
   return readdirSync(directory)
     .filter((name) => name.endsWith('.json'))
@@ -41,7 +44,9 @@ export function fixtures(kind: 'valid' | 'invalid' | 'seed-manifests'): Fixture[
 }
 
 /** What each invalid fixture must give, by file name. */
-export function invalidExpectations(): Readonly<Record<string, InvalidExpectation>> {
+export function invalidExpectations(): Readonly<
+  Record<string, InvalidExpectation>
+> {
   return (
     readJson(join(FIXTURES_DIR, 'invalid-expected.json')) as {
       fixtures: Record<string, InvalidExpectation>;
@@ -56,4 +61,5 @@ export const SHIPPED_SEED_MANIFESTS = Object.freeze([
 ]);
 
 /** A file of the repository, parsed as JSON. */
-export const readRepoJson = (path: string): unknown => readJson(join(REPO_ROOT, path));
+export const readRepoJson = (path: string): unknown =>
+  readJson(join(REPO_ROOT, path));

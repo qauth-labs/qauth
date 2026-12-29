@@ -84,7 +84,9 @@ export const RESOURCE_SERVER_OPERATION_IDS = Object.freeze({
 
 /** The repositories the state reads, with the transaction they read in. */
 type StateServer = Pick<FastifyInstance, 'repositories'>;
-type Transaction = Parameters<FastifyInstance['repositories']['protectedResources']['findById']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['protectedResources']['findById']
+>[2];
 
 /** RFC 9562: the form of the id the admin API names a resource server by. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -106,7 +108,11 @@ export async function readResourceServerState(
   tx?: Transaction
 ): Promise<AdminResourceServer> {
   if (!UUID.test(id)) throw new NotFoundError(RESOURCE_SERVER_ENTITY, id);
-  const row = await server.repositories.protectedResources.findById(realmId, id, tx);
+  const row = await server.repositories.protectedResources.findById(
+    realmId,
+    id,
+    tx
+  );
   if (row === undefined) throw new NotFoundError(RESOURCE_SERVER_ENTITY, id);
   return adminResourceServerOf(row);
 }
@@ -131,7 +137,9 @@ interface ScopeInput {
 }
 
 /** `scopes`, each with every member present: plain copies, never the body's own objects. */
-export function normalisedScopes(scopes: readonly ScopeInput[]): AdminResourceServer['scopes'] {
+export function normalisedScopes(
+  scopes: readonly ScopeInput[]
+): AdminResourceServer['scopes'] {
   return scopes.map((entry) => ({
     scope: entry.scope,
     text: { ...entry.text },
@@ -140,7 +148,9 @@ export function normalisedScopes(scopes: readonly ScopeInput[]): AdminResourceSe
 }
 
 /** `clients`, a copy of a list. */
-const copiedClients = (clients: AdminResourceServer['clients']): AdminResourceServer['clients'] =>
+const copiedClients = (
+  clients: AdminResourceServer['clients']
+): AdminResourceServer['clients'] =>
   Array.isArray(clients) ? [...clients] : clients;
 
 /**
@@ -165,30 +175,45 @@ export function applyResourceServerPatch(
   };
   return {
     scopes: normalisedScopes(
-      Array.isArray(patch.scopes) ? (patch.scopes as readonly ScopeInput[]) : state.scopes
+      Array.isArray(patch.scopes)
+        ? (patch.scopes as readonly ScopeInput[])
+        : state.scopes
     ),
     clients: copiedClients(
-      patch.clients === undefined || patch.clients === null ? state.clients : patch.clients
+      patch.clients === undefined || patch.clients === null
+        ? state.clients
+        : patch.clients
     ),
     accessTokenSigningAlg:
       patch.accessTokenSigningAlg === undefined
         ? state.accessTokenSigningAlg
         : signingAlgOf(patch.accessTokenSigningAlg),
     name: patch.name === undefined ? state.name : patch.name,
-    status: patch.status === undefined || patch.status === null ? state.status : patch.status,
+    status:
+      patch.status === undefined || patch.status === null
+        ? state.status
+        : patch.status,
   };
 }
 
 /** A body's algorithm: `RS256`, an ML-DSA set (#1241), or `null` for the realm's own (#1177). */
-export function signingAlgOf(value: unknown): AdminResourceServer['accessTokenSigningAlg'] {
-  return PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS.find((algorithm) => algorithm === value) ?? null;
+export function signingAlgOf(
+  value: unknown
+): AdminResourceServer['accessTokenSigningAlg'] {
+  return (
+    PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS.find(
+      (algorithm) => algorithm === value
+    ) ?? null
+  );
 }
 
 /** The pointer and message of a write refused for want of its key (#1177). */
 export function missingAccessTokenKeyProblem(
   algorithm: NonNullable<AdminResourceServer['accessTokenSigningAlg']>
 ): ResourceServerLineProblem {
-  const purpose = algorithm.startsWith('ML-DSA-') ? 'ml_dsa_token_signing' : 'token_signing';
+  const purpose = algorithm.startsWith('ML-DSA-')
+    ? 'ml_dsa_token_signing'
+    : 'token_signing';
   return {
     pointer: '/accessTokenSigningAlg',
     message: `the realm holds no active ${algorithm} ${purpose} key, which would sign this resource's access tokens: create one (keys:create --purpose=${purpose} --algorithm=${algorithm}) before a resource server asks for ${algorithm}`,
@@ -226,7 +251,11 @@ export async function assertAccessTokenKeyHeld(
 
 /** Whether `body` names `accessTokenSigningAlg`. */
 export function namesAccessTokenSigningAlg(body: unknown): boolean {
-  return typeof body === 'object' && body !== null && Object.hasOwn(body, 'accessTokenSigningAlg');
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    Object.hasOwn(body, 'accessTokenSigningAlg')
+  );
 }
 
 /**
@@ -239,9 +268,14 @@ export function resourceServerPatchProblems(
   state: AdminResourceServer,
   body: unknown
 ): ResourceServerLineProblem[] {
-  const patch = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const patch = (
+    typeof body === 'object' && body !== null ? body : {}
+  ) as Record<string, unknown>;
   const problems: ResourceServerLineProblem[] = [];
-  if (Object.hasOwn(patch, 'resource') && patch['resource'] !== state.resource) {
+  if (
+    Object.hasOwn(patch, 'resource') &&
+    patch['resource'] !== state.resource
+  ) {
     problems.push({
       pointer: '/resource',
       message:
@@ -250,14 +284,18 @@ export function resourceServerPatchProblems(
   }
   for (const name of ['scopes', 'clients', 'status']) {
     if (Object.hasOwn(patch, name) && patch[name] === null) {
-      problems.push({ pointer: `/${name}`, message: `${name} is required and has no default` });
+      problems.push({
+        pointer: `/${name}`,
+        message: `${name} is required and has no default`,
+      });
     }
   }
   return problems;
 }
 
 /** The message of a refused change of a resource server. */
-export const RESOURCE_SERVER_CHANGE_REFUSED_MESSAGE = 'The resource server change was refused.';
+export const RESOURCE_SERVER_CHANGE_REFUSED_MESSAGE =
+  'The resource server change was refused.';
 
 /** The message of a change too large to show an approver in full. */
 export const RESOURCE_SERVER_NOT_SHOWN_MESSAGE =
@@ -268,10 +306,16 @@ export const RESOURCE_SERVER_NOT_SHOWN_MESSAGE =
  *
  * @throws UnprocessableContentError naming each refused member
  */
-export function assertResourceServerPatch(state: AdminResourceServer, body: unknown): void {
+export function assertResourceServerPatch(
+  state: AdminResourceServer,
+  body: unknown
+): void {
   const problems = resourceServerPatchProblems(state, body);
   if (problems.length > 0) {
-    throw new UnprocessableContentError(problems, RESOURCE_SERVER_CHANGE_REFUSED_MESSAGE);
+    throw new UnprocessableContentError(
+      problems,
+      RESOURCE_SERVER_CHANGE_REFUSED_MESSAGE
+    );
   }
 }
 
@@ -287,9 +331,16 @@ export function assertShownInFull(
   state: AdminResourceServer,
   settings: ResourceServerSettings
 ): void {
-  const { problems } = resourceServerChangeLines(state, settings, UPDATE_HEADER_LINES);
+  const { problems } = resourceServerChangeLines(
+    state,
+    settings,
+    UPDATE_HEADER_LINES
+  );
   if (problems.length > 0) {
-    throw new UnprocessableContentError(problems, RESOURCE_SERVER_NOT_SHOWN_MESSAGE);
+    throw new UnprocessableContentError(
+      problems,
+      RESOURCE_SERVER_NOT_SHOWN_MESSAGE
+    );
   }
 }
 
@@ -315,7 +366,9 @@ function pipelineCaller(request: FastifyRequest, operationId: string) {
   // Not through the pipeline module, which imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error(`${operationId} reads its resource server only behind the admin pipeline`);
+    throw new Error(
+      `${operationId} reads its resource server only behind the admin pipeline`
+    );
   }
   return caller;
 }
@@ -327,7 +380,9 @@ async function resourceServerOfRequest(
   operationId: string
 ): Promise<AdminResourceServer> {
   const caller = pipelineCaller(request, operationId);
-  const { resourceServerId } = (input.params ?? {}) as { resourceServerId?: unknown };
+  const { resourceServerId } = (input.params ?? {}) as {
+    resourceServerId?: unknown;
+  };
   if (typeof resourceServerId !== 'string') {
     throw new NotFoundError(RESOURCE_SERVER_ENTITY, String(resourceServerId));
   }
@@ -352,11 +407,16 @@ async function loadResourceServerUpdateState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminResourceServer> {
-  const state = await resourceServerOfRequest(request, input, RESOURCE_SERVER_OPERATION_IDS.update);
+  const state = await resourceServerOfRequest(
+    request,
+    input,
+    RESOURCE_SERVER_OPERATION_IDS.update
+  );
   const settings = assertResourceServerUpdate(state, input.body);
   await assertAccessTokenKeyHeld(
     request.server,
-    pipelineCaller(request, RESOURCE_SERVER_OPERATION_IDS.update).targetRealm.id,
+    pipelineCaller(request, RESOURCE_SERVER_OPERATION_IDS.update).targetRealm
+      .id,
     settings,
     namesAccessTokenSigningAlg(input.body)
   );
@@ -368,7 +428,11 @@ async function loadResourceServerDeleteState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminResourceServer> {
-  return resourceServerOfRequest(request, input, RESOURCE_SERVER_OPERATION_IDS.delete);
+  return resourceServerOfRequest(
+    request,
+    input,
+    RESOURCE_SERVER_OPERATION_IDS.delete
+  );
 }
 
 /** The version of a resource server state, as `stateVersion` gives it. */
@@ -382,14 +446,18 @@ const resourceServerStateVersion = (state: unknown): string =>
  */
 function shownLines(lines: ResourceServerLines): readonly RenderedField[] {
   if (lines.problems.length > 0) {
-    throw new Error(lines.problems.map((problem) => problem.message).join('; '));
+    throw new Error(
+      lines.problems.map((problem) => problem.message).join('; ')
+    );
   }
   return lines.fields;
 }
 
 /** The settings of a new resource server an approver is shown, each whole. */
 function renderResourceServerCreate(input: RenderInput): RenderedOperation {
-  const fields = shownLines(resourceServerCreateLines(input.body, CREATE_HEADER_LINES));
+  const fields = shownLines(
+    resourceServerCreateLines(input.body, CREATE_HEADER_LINES)
+  );
   return {
     title: 'Register a resource server',
     fields: [
@@ -421,7 +489,9 @@ function renderResourceServerUpdate(input: RenderInput): RenderedOperation {
   return {
     title:
       'Change a resource server: approve, reject or disable it, or change its scopes, who may ask for them, the algorithm of its access tokens or its name',
-    fields: shownLines(resourceServerChangeLines(state, settings, UPDATE_HEADER_LINES)),
+    fields: shownLines(
+      resourceServerChangeLines(state, settings, UPDATE_HEADER_LINES)
+    ),
   };
 }
 
@@ -429,7 +499,9 @@ function renderResourceServerUpdate(input: RenderInput): RenderedOperation {
 function renderResourceServerDelete(input: RenderInput): RenderedOperation {
   const state = input.state as AdminResourceServer | undefined;
   if (state === undefined) {
-    throw new Error('A deletion is shown against the resource server it was filed against');
+    throw new Error(
+      'A deletion is shown against the resource server it was filed against'
+    );
   }
   return {
     title: 'Delete a resource server',

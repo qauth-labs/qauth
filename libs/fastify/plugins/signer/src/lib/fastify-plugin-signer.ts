@@ -16,14 +16,27 @@ import fp from 'fastify-plugin';
 import packageJson from '../../package.json';
 import type { SignerPluginOptions } from '../types';
 import { checkKeyCustody } from './key-custody-check';
-import { createRealmKeyProvisioning, type RealmKeyProvisioning } from './realm-key-provisioning';
-import { bootRealmKeysByName, heldTokenKids, warnShortRsaKeys } from './realm-keys';
+import {
+  createRealmKeyProvisioning,
+  type RealmKeyProvisioning,
+} from './realm-key-provisioning';
+import {
+  bootRealmKeysByName,
+  heldTokenKids,
+  warnShortRsaKeys,
+} from './realm-keys';
 import {
   createRepositoryKekCanaryStore,
   createRepositorySignerKeyStore,
 } from './repository-key-stores';
-import { createScheduledKeyRotation, type ScheduledKeyRotation } from './scheduled-key-rotation';
-import { createUpstreamClientKeys, type UpstreamClientKeys } from './upstream-client-keys';
+import {
+  createScheduledKeyRotation,
+  type ScheduledKeyRotation,
+} from './scheduled-key-rotation';
+import {
+  createUpstreamClientKeys,
+  type UpstreamClientKeys,
+} from './upstream-client-keys';
 import { createWebhookSecrets, type WebhookSecrets } from './webhook-secrets';
 
 declare module 'fastify' {
@@ -150,14 +163,19 @@ export const signerPlugin = fp<SignerPluginOptions>(
         heldKids = heldTokenKids(result);
         // RSA keys shorter than 3072 bits are accepted, with a warning (#1251).
         await warnShortRsaKeys(
-          { realmPublicKeys: createRealmPublicKeysRepository(options.db), log: fastify.log },
+          {
+            realmPublicKeys: createRealmPublicKeysRepository(options.db),
+            log: fastify.log,
+          },
           { realmName: settings.realmName, result }
         );
       });
     }
 
     const canaries = createRepositoryKekCanaryStore(options.db);
-    fastify.decorate('checkKeyCustody', () => checkKeyCustody(kekProvider, canaries));
+    fastify.decorate('checkKeyCustody', () =>
+      checkKeyCustody(kekProvider, canaries)
+    );
 
     // The pool of the hash-based signatures (#1248): with hybrid signing on,
     // a key set with an SLH-DSA key signs its third signature there, off the
@@ -184,11 +202,15 @@ export const signerPlugin = fp<SignerPluginOptions>(
       enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
       hybridSigning: options.hybridSigning,
       ...(hashBasedSigner === undefined ? {} : { hashBasedSigner }),
-      ...(options.keyCacheSize !== undefined ? { keyCacheSize: options.keyCacheSize } : {}),
+      ...(options.keyCacheSize !== undefined
+        ? { keyCacheSize: options.keyCacheSize }
+        : {}),
       ...(options.refreshIntervalMs !== undefined
         ? { refreshIntervalMs: options.refreshIntervalMs }
         : {}),
-      ...(options.keyDenylist !== undefined ? { keyDenylist: options.keyDenylist } : {}),
+      ...(options.keyDenylist !== undefined
+        ? { keyDenylist: options.keyDenylist }
+        : {}),
     });
 
     fastify.decorate<UpstreamClientKeys | null>(
@@ -231,7 +253,9 @@ export const signerPlugin = fp<SignerPluginOptions>(
         kekProvider,
         enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
         hybridSigning: options.hybridSigning,
-        ...(options.keyRotation !== undefined ? { days: options.keyRotation } : {}),
+        ...(options.keyRotation !== undefined
+          ? { days: options.keyRotation }
+          : {}),
         ...(options.refreshIntervalMs !== undefined
           ? { signerRefreshIntervalMs: options.refreshIntervalMs }
           : {}),
@@ -253,7 +277,9 @@ const QUEUE_FULL_LOG_INTERVAL_MS = 10_000;
  * once per realm and calling service role every {@link QUEUE_FULL_LOG_INTERVAL_MS}, with the count of
  * the refusals since the last line.
  */
-function queueFullLog(fastify: FastifyInstance): (event: SlhDsaQueueFull) => void {
+function queueFullLog(
+  fastify: FastifyInstance
+): (event: SlhDsaQueueFull) => void {
   const lines = new Map<string, { readonly at: number; suppressed: number }>();
   return (event) => {
     const at = Date.now();

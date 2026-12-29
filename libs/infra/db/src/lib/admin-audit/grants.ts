@@ -19,11 +19,12 @@ export type { TablePrivilege } from '../role-grants';
  */
 
 /** What a role that writes the admin audit log holds, by table. */
-export const ADMIN_AUDIT_LOG_WRITER_GRANTS: Readonly<Record<string, readonly TablePrivilege[]>> =
-  Object.freeze({
-    admin_audit_log: Object.freeze(['SELECT', 'INSERT'] as const),
-    admin_audit_log_checkpoints: Object.freeze(['SELECT'] as const),
-  });
+export const ADMIN_AUDIT_LOG_WRITER_GRANTS: Readonly<
+  Record<string, readonly TablePrivilege[]>
+> = Object.freeze({
+  admin_audit_log: Object.freeze(['SELECT', 'INSERT'] as const),
+  admin_audit_log_checkpoints: Object.freeze(['SELECT'] as const),
+});
 
 /**
  * The statements that give `role` exactly {@link ADMIN_AUDIT_LOG_WRITER_GRANTS}:
@@ -38,7 +39,8 @@ export function adminAuditLogWriterGrantStatements(role: string): string[] {
     `REVOKE ALL ON TABLE "admin_audit_log", "admin_audit_log_checkpoints" FROM ${grantee}`,
     `REVOKE ALL ON FUNCTION "admin_audit_log_prune"(uuid, bigint) FROM ${grantee}`,
     ...Object.entries(ADMIN_AUDIT_LOG_WRITER_GRANTS).map(
-      ([table, privileges]) => `GRANT ${privileges.join(', ')} ON TABLE "${table}" TO ${grantee}`
+      ([table, privileges]) =>
+        `GRANT ${privileges.join(', ')} ON TABLE "${table}" TO ${grantee}`
     ),
   ];
 }

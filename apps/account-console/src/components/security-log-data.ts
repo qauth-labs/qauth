@@ -47,13 +47,23 @@ const CREDENTIAL_KINDS: ReadonlySet<SecurityLogKind> = new Set([
 /** Who caused an entry, as CAEP names it: the person, an admin, a realm policy, or QAuth itself. */
 export type SecurityLogInitiator = 'user' | 'admin' | 'policy' | 'system';
 
-const INITIATORS: ReadonlySet<string> = new Set(['user', 'admin', 'policy', 'system']);
+const INITIATORS: ReadonlySet<string> = new Set([
+  'user',
+  'admin',
+  'policy',
+  'system',
+]);
 
 /**
  * The credentials a credential entry names, as the contract lists them:
  * `recovery_codes` is the set of recovery codes an admin removed.
  */
-export const SECURITY_LOG_CREDENTIALS = ['password', 'passkey', 'totp', 'recovery_codes'] as const;
+export const SECURITY_LOG_CREDENTIALS = [
+  'password',
+  'passkey',
+  'totp',
+  'recovery_codes',
+] as const;
 
 /** The credential a credential entry names. */
 export type SecurityLogCredential = (typeof SECURITY_LOG_CREDENTIALS)[number];
@@ -133,7 +143,8 @@ const CLIENT_NAME_MAX = 255;
 const CLIENT_ID = /^[\x21\x23-\x3b\x3d\x3f-\x5b\x5d-\x7e]{1,2048}$/;
 
 /** An entry's id: a UUID, as the account API names one. */
-export const ENTRY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const ENTRY_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A page's cursor, as the contract bounds it: opaque, base64url. */
 export const CURSOR = /^[A-Za-z0-9_-]{1,512}$/;
@@ -154,13 +165,15 @@ const isText = (value: unknown, max: number): value is string =>
 
 /** Whether `value` is one of the log's kinds. */
 export const isSecurityLogKind = (value: unknown): value is SecurityLogKind =>
-  typeof value === 'string' && (SECURITY_LOG_KINDS as readonly string[]).includes(value);
+  typeof value === 'string' &&
+  (SECURITY_LOG_KINDS as readonly string[]).includes(value);
 
 /** The location in `value`, `undefined` for none, and for one the contract would refuse. */
 function locationOf(value: unknown): SecurityLogLocation | undefined {
   if (!isRecord(value)) return undefined;
   const { country, region, city } = value;
-  if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) return undefined;
+  if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country))
+    return undefined;
   if (region !== undefined && !isText(region, PLACE_MAX)) return undefined;
   if (city !== undefined && !isText(city, PLACE_MAX)) return undefined;
   return {
@@ -189,17 +202,29 @@ function clientOf(value: unknown): SecurityLogClient | undefined {
  */
 function entryOf(value: unknown): SecurityLogEntry | undefined {
   if (!isRecord(value)) return undefined;
-  const { id, kind, occurredAt, initiator, delegated, reportable, credentialType } = value;
-  if (typeof id !== 'string' || !ENTRY_ID.test(id) || !isSecurityLogKind(kind)) return undefined;
+  const {
+    id,
+    kind,
+    occurredAt,
+    initiator,
+    delegated,
+    reportable,
+    credentialType,
+  } = value;
+  if (typeof id !== 'string' || !ENTRY_ID.test(id) || !isSecurityLogKind(kind))
+    return undefined;
   if (!isDateTime(occurredAt)) return undefined;
-  if (typeof initiator !== 'string' || !INITIATORS.has(initiator)) return undefined;
-  if (typeof delegated !== 'boolean' || typeof reportable !== 'boolean') return undefined;
+  if (typeof initiator !== 'string' || !INITIATORS.has(initiator))
+    return undefined;
+  if (typeof delegated !== 'boolean' || typeof reportable !== 'boolean')
+    return undefined;
   const device = value['device'];
   const label = isRecord(device) ? device['label'] : undefined;
   const location = locationOf(value['location']);
   const client = clientOf(value['client']);
   if (credentialType !== undefined) {
-    if (typeof credentialType !== 'string' || !CREDENTIALS.has(credentialType)) return undefined;
+    if (typeof credentialType !== 'string' || !CREDENTIALS.has(credentialType))
+      return undefined;
   } else if (CREDENTIAL_KINDS.has(kind)) {
     return undefined;
   }
@@ -229,7 +254,10 @@ function entryOf(value: unknown): SecurityLogEntry | undefined {
 export function securityLogOf(value: unknown): ConsoleSecurityLog | undefined {
   if (!isRecord(value) || !Array.isArray(value['items'])) return undefined;
   const { items, nextCursor } = value;
-  if (nextCursor !== null && (typeof nextCursor !== 'string' || !CURSOR.test(nextCursor))) {
+  if (
+    nextCursor !== null &&
+    (typeof nextCursor !== 'string' || !CURSOR.test(nextCursor))
+  ) {
     return undefined;
   }
   if ((items as unknown[]).length > ITEMS_MAX) return undefined;
@@ -240,7 +268,11 @@ export function securityLogOf(value: unknown): ConsoleSecurityLog | undefined {
   }
   const unreadable = items.length - entries.length;
   if (unreadable > 0 && entries.length === 0) return undefined;
-  return { items: entries, ...(unreadable === 0 ? {} : { unreadable }), nextCursor };
+  return {
+    items: entries,
+    ...(unreadable === 0 ? {} : { unreadable }),
+    nextCursor,
+  };
 }
 
 /**
@@ -326,8 +358,12 @@ export const PREVIEW_REPORTED: SecurityLogEntry = PHONE_SIGN_IN;
 export const SECURITY_LOG_REPORT_ACTION = 'securityLog.report';
 
 /** The page's input of a report, checked: the entry's id and nothing else. */
-export function securityLogReportInputOf(value: unknown): { readonly entryId: string } | undefined {
+export function securityLogReportInputOf(
+  value: unknown
+): { readonly entryId: string } | undefined {
   if (!isRecord(value) || Object.keys(value).length !== 1) return undefined;
   const { entryId } = value;
-  return typeof entryId === 'string' && ENTRY_ID.test(entryId) ? { entryId } : undefined;
+  return typeof entryId === 'string' && ENTRY_ID.test(entryId)
+    ? { entryId }
+    : undefined;
 }

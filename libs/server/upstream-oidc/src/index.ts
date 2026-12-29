@@ -32,7 +32,10 @@ export {
 } from './lib/metadata';
 export * from './lib/registration-check';
 export * from './lib/stored-config';
-export { CLIENT_ASSERTION_LIFETIME_SECONDS, JWT_BEARER_ASSERTION_TYPE } from './lib/token-request';
+export {
+  CLIENT_ASSERTION_LIFETIME_SECONDS,
+  JWT_BEARER_ASSERTION_TYPE,
+} from './lib/token-request';
 export {
   UPSTREAM_OIDC_CALL_CAPS,
   UPSTREAM_OIDC_PURPOSES,

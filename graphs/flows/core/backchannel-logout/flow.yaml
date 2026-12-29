@@ -167,17 +167,46 @@ effects:
   # `posted` describe one attempt: the next one signs a new token and sends it again.
   waitForRetry:
     set: { signed: false, posted: false }
-    havoc: [clientAtAttempt, needsSid, uriSetBy, uriForm, address, allowlisted, answer, attempts]
+    havoc:
+      [
+        clientAtAttempt,
+        needsSid,
+        uriSetBy,
+        uriForm,
+        address,
+        allowlisted,
+        answer,
+        attempts,
+      ]
   # A held delivery made no attempt: the one its claim counted is given back, so `attempts` stands.
   waitForSigner:
     set: { signed: false, posted: false }
-    havoc: [clientAtAttempt, needsSid, uriSetBy, uriForm, address, allowlisted, answer]
+    havoc:
+      [
+        clientAtAttempt,
+        needsSid,
+        uriSetBy,
+        uriForm,
+        address,
+        allowlisted,
+        answer,
+      ]
 
 failures:
   endingSessions: { from: browserSessionStore, server: [server_error] }
   readingClient: { from: clientStore, server: [route_error] }
-  signing: { from: signer, unavailable: [temporarily_unavailable], server: [route_error] }
-  posting: { from: egressClient, blocked: [redirect], network: [network, timeout, busy] }
+  signing:
+    {
+      from: signer,
+      unavailable: [temporarily_unavailable],
+      server: [route_error],
+    }
+  posting:
+    {
+      from: egressClient,
+      blocked: [redirect],
+      network: [network, timeout, busy],
+    }
 
 # The main story: a person signs out, and the one app the session signed in to logs out too.
 main:

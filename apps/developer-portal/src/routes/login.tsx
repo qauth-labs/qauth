@@ -50,11 +50,14 @@ export function SignInPanel({
   return (
     <main className="bg-background flex min-h-screen items-center justify-center px-4">
       <div className="rounded-surface border-border bg-card w-full max-w-md space-y-6 border p-8">
-        <h1 className="text-foreground text-3xl leading-tight">Sign in to the developer portal</h1>
+        <h1 className="text-foreground text-3xl leading-tight">
+          Sign in to the developer portal
+        </h1>
 
         {!setUp ? (
           <p role="status" className="text-muted-foreground text-sm">
-            Sign-in is not set up on this portal yet. Its operator gives it its sign-in settings.
+            Sign-in is not set up on this portal yet. Its operator gives it its
+            sign-in settings.
           </p>
         ) : (
           <>
@@ -81,7 +84,10 @@ export function SignInPanel({
           <p className="text-muted-foreground text-center text-sm">
             Don&apos;t have an account?{' '}
             {/* A plain link: `/register` is a route of the server, not a page of the router. */}
-            <a href="/register" className="text-primary-text underline-offset-4 hover:underline">
+            <a
+              href="/register"
+              className="text-primary-text underline-offset-4 hover:underline"
+            >
               Create account
             </a>
           </p>

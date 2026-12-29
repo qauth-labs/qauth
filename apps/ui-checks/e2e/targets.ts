@@ -7,7 +7,12 @@ import {
   loadBudgets,
   loadFlows,
 } from '../src/ceremony.js';
-import { loadPages, type PageTarget, selectApps, targetsOf } from '../src/registry.js';
+import {
+  loadPages,
+  type PageTarget,
+  selectApps,
+  targetsOf,
+} from '../src/registry.js';
 
 export const PAGES = loadPages();
 
@@ -22,7 +27,10 @@ export const BUDGETS = loadBudgets();
 
 const FLOWS = loadFlows();
 
-const problems = [...budgetProblems(BUDGETS, PAGES), ...flowProblems(FLOWS, PAGES)];
+const problems = [
+  ...budgetProblems(BUDGETS, PAGES),
+  ...flowProblems(FLOWS, PAGES),
+];
 if (problems.length > 0) throw new Error(problems.join('\n'));
 
 /** What the `no-js` and `size` suites run on: the ceremony pages and flows of those apps. */
@@ -46,7 +54,11 @@ export function inLocaleOf(target: PageTarget, body: () => void): void {
 export const VISUAL_WIDTHS = [360, 1280] as const;
 
 /** The baseline's path under snapshots/: `<app>/<page>[--<state>]-<scheme>-<width>.png`. */
-export function baselineName(target: PageTarget, scheme: string, width: number): string[] {
+export function baselineName(
+  target: PageTarget,
+  scheme: string,
+  width: number
+): string[] {
   const state = target.state === 'default' ? '' : `--${target.state}`;
   return [target.app, `${target.page}${state}-${scheme}-${width}.png`];
 }

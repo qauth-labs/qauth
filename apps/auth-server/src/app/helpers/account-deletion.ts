@@ -65,7 +65,9 @@ export const DELETION_PREVIEW_MAXIMA = Object.freeze({
 });
 
 /** What a deletion removes, by member of the contract's `DeletionPreview`. */
-export type AccountDeletionCounts = Readonly<Record<keyof typeof DELETION_PREVIEW_MAXIMA, number>>;
+export type AccountDeletionCounts = Readonly<
+  Record<keyof typeof DELETION_PREVIEW_MAXIMA, number>
+>;
 
 /** What deleting the account would remove, and whether its person may. */
 export interface AccountDeletionPreview extends AccountDeletionCounts {
@@ -91,19 +93,21 @@ export async function previewAccountDeletion(
   now: number = Date.now()
 ): Promise<AccountDeletionPreview> {
   const { repositories } = fastify;
-  const [mayBeDeleted, sessions, consents, methods, clients, apiKeys] = await Promise.all([
-    repositories.users.selfDeletionAllowed(realm.id, userId),
-    repositories.sessions.countLiveForUser(realm.id, userId, {
-      now,
-      defaultMaxLifespanMs: env.SESSION_COOKIE_TTL * 1000,
-    }),
-    repositories.oauthConsents.countActiveForUser(realm.id, userId),
-    readSignInMethods(fastify, realm.id, userId, now),
-    repositories.oauthClients.countByDeveloper(realm.id, userId),
-    repositories.apiKeys.countActiveByDeveloper(realm.id, userId),
-  ]);
+  const [mayBeDeleted, sessions, consents, methods, clients, apiKeys] =
+    await Promise.all([
+      repositories.users.selfDeletionAllowed(realm.id, userId),
+      repositories.sessions.countLiveForUser(realm.id, userId, {
+        now,
+        defaultMaxLifespanMs: env.SESSION_COOKIE_TTL * 1000,
+      }),
+      repositories.oauthConsents.countActiveForUser(realm.id, userId),
+      readSignInMethods(fastify, realm.id, userId, now),
+      repositories.oauthClients.countByDeveloper(realm.id, userId),
+      repositories.apiKeys.countActiveByDeveloper(realm.id, userId),
+    ]);
   // `pwd` is also what the guard asks of an account that holds no factor.
-  const canProveFactor = methods.requiredFactor !== 'pwd' || methods.password.set;
+  const canProveFactor =
+    methods.requiredFactor !== 'pwd' || methods.password.set;
   const credentials =
     Number(methods.password.set) +
     methods.passkeys.length +
@@ -113,7 +117,10 @@ export async function previewAccountDeletion(
   const upTo = (member: keyof typeof DELETION_PREVIEW_MAXIMA, value: number) =>
     Math.min(value, DELETION_PREVIEW_MAXIMA[member]);
   return {
-    allowed: mayBeDeleted && canProveFactor && accountPoliciesOf(fastify, realm).allowSelfDeletion,
+    allowed:
+      mayBeDeleted &&
+      canProveFactor &&
+      accountPoliciesOf(fastify, realm).allowSelfDeletion,
     sessions: upTo('sessions', sessions),
     consents: upTo('consents', consents),
     credentials: upTo('credentials', credentials),
@@ -136,7 +143,10 @@ export interface AccountDeletionOwner {
 export interface AccountDeletionDependencies {
   readonly mailer: Pick<EngineMailer, 'sendUncounted'>;
   /** Clear the password failures of an address in the realm (the failure ladder's). */
-  readonly clearPasswordFailures: (realmId: string, identifier: string) => Promise<void>;
+  readonly clearPasswordFailures: (
+    realmId: string,
+    identifier: string
+  ) => Promise<void>;
 }
 
 /** What a deletion did. */
@@ -167,7 +177,11 @@ async function sessionIsLive(
   tx: Parameters<FastifyInstance['repositories']['sessions']['findById']>[2]
 ): Promise<boolean> {
   if (sessionId === null) return false;
-  const session = await fastify.repositories.sessions.findById(account.realmId, sessionId, tx);
+  const session = await fastify.repositories.sessions.findById(
+    account.realmId,
+    sessionId,
+    tx
+  );
   return (
     session !== undefined &&
     session.userId === account.userId &&
@@ -188,21 +202,36 @@ export async function deleteOwnAccount(
   owner: AccountDeletionOwner
 ): Promise<AccountDeletionResult> {
   const { realm, userId, clientId, sessionId } = owner;
-  if (!accountPoliciesOf(fastify, realm).allowSelfDeletion) return { kind: 'blocked' };
+  if (!accountPoliciesOf(fastify, realm).allowSelfDeletion)
+    return { kind: 'blocked' };
   const { repositories } = fastify;
   const account = { realmId: realm.id, userId };
 
   const outcome = await fastify.db.transaction(
-    async (tx): Promise<Deleted | { readonly kind: 'absent' | 'signed_out' | 'conflict' }> => {
+    async (
+      tx
+    ): Promise<
+      Deleted | { readonly kind: 'absent' | 'signed_out' | 'conflict' }
+    > => {
       if (!(await repositories.users.lockForDeletion(realm.id, userId, tx))) {
         return { kind: 'absent' };
       }
-      if (!(await sessionIsLive(fastify, account, sessionId, tx))) return { kind: 'signed_out' };
-      if (!(await repositories.users.selfDeletionAllowed(realm.id, userId, tx))) {
+      if (!(await sessionIsLive(fastify, account, sessionId, tx)))
+        return { kind: 'signed_out' };
+      if (
+        !(await repositories.users.selfDeletionAllowed(realm.id, userId, tx))
+      ) {
         return { kind: 'conflict' };
       }
-      const contactAddress = await repositories.users.ownContactAddress(realm.id, userId, tx);
-      const credentials = await repositories.userCredentials.findAllByUserId(userId, tx);
+      const contactAddress = await repositories.users.ownContactAddress(
+        realm.id,
+        userId,
+        tx
+      );
+      const credentials = await repositories.userCredentials.findAllByUserId(
+        userId,
+        tx
+      );
 
       const read = await endAccountForRemoval(fastify, account, tx);
       if (!(await repositories.users.deleteOwnAccount(realm.id, userId, tx))) {
@@ -211,19 +240,42 @@ export async function deleteOwnAccount(
         throw new Error('a deletion its rule allowed deleted no account');
       }
 
-      const events = { tx, realmId: realm.id, userId, clientId, actor: 'user' } as const;
+      const events = {
+        tx,
+        realmId: realm.id,
+        userId,
+        clientId,
+        actor: 'user',
+      } as const;
       if (read.sessions.length > 0) {
         // Every session at once, as "sign out everywhere" records it.
-        await emitUserEvent(request, 'urn:qauth:event:user.signed_out:v1-rc.0', {}, events);
+        await emitUserEvent(
+          request,
+          'urn:qauth:event:user.signed_out:v1-rc.0',
+          {},
+          events
+        );
       }
-      await recordRemovedClients(request, read, { type: 'user', id: userId }, tx);
-      await emitUserEvent(request, 'urn:qauth:event:user.deleted:v1-rc.0', {}, events);
+      await recordRemovedClients(
+        request,
+        read,
+        { type: 'user', id: userId },
+        tx
+      );
+      await emitUserEvent(
+        request,
+        'urn:qauth:event:user.deleted:v1-rc.0',
+        {},
+        events
+      );
       return {
         kind: 'deleted',
         ...read,
         contactAddress,
         passwordAddress: credentials.find(
-          (row) => row.realmId === realm.id && row.providerType === PASSWORD_PROVIDER_TYPE
+          (row) =>
+            row.realmId === realm.id &&
+            row.providerType === PASSWORD_PROVIDER_TYPE
         )?.externalSub,
       };
     }
@@ -234,11 +286,16 @@ export async function deleteOwnAccount(
   await tidyRemovedAccount(fastify, account, outcome, {
     ...(passwordAddress === undefined
       ? {}
-      : { clearPasswordFailures: () => deps.clearPasswordFailures(realm.id, passwordAddress) }),
+      : {
+          clearPasswordFailures: () =>
+            deps.clearPasswordFailures(realm.id, passwordAddress),
+        }),
   });
   if (contactAddress !== null) {
     // Sent after the answer: a mail that fails is logged, and undoes nothing.
-    deps.mailer.sendUncounted(realm, contactAddress, { template: 'account_deleted' });
+    deps.mailer.sendUncounted(realm, contactAddress, {
+      template: 'account_deleted',
+    });
   } else {
     countUnsentNotice(fastify, 'account_deleted', 'no_address');
   }

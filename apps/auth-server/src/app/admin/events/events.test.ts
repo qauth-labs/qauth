@@ -8,7 +8,12 @@ import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
 import { scopesOf } from '../change-preview';
 import type { AdminRateLimitCheck } from '../pipeline';
 import { EVENT_OPERATION_DEFINITIONS, EVENT_OPERATION_IDS } from './operations';
-import { eventQuerySchema, eventTypeQuerySchema, filtersOf, recordedAddress } from './routes';
+import {
+  eventQuerySchema,
+  eventTypeQuerySchema,
+  filtersOf,
+  recordedAddress,
+} from './routes';
 
 /**
  * The event operations (#539, #706): reads that need events.read, which
@@ -29,14 +34,19 @@ type Doc = {
 
 /** The admin OpenAPI document with the event route alone. */
 async function eventDocument(): Promise<Doc> {
-  const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-    await Promise.all([
-      import('fastify'),
-      import('@fastify/swagger'),
-      import('fastify-type-provider-zod'),
-      import('../openapi-options'),
-      import('../pipeline'),
-    ]);
+  const [
+    { default: Fastify },
+    { default: swagger },
+    zod,
+    { adminOpenapiOptions },
+    pipeline,
+  ] = await Promise.all([
+    import('fastify'),
+    import('@fastify/swagger'),
+    import('fastify-type-provider-zod'),
+    import('../openapi-options'),
+    import('../pipeline'),
+  ]);
   const { eventRoutes } = await import('./routes');
 
   const app = Fastify({ logger: false });
@@ -44,7 +54,10 @@ async function eventDocument(): Promise<Doc> {
     app.setValidatorCompiler(zod.validatorCompiler);
     app.setSerializerCompiler(zod.serializerCompiler);
     await app.register(swagger, adminOpenapiOptions);
-    const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+    const uncounted: AdminRateLimitCheck = async () => ({
+      isAllowed: true,
+      key: 'uncounted',
+    });
     await app.register(pipeline.adminPipeline, {
       registry: OPERATION_REGISTRY,
       refusalsByAddress: uncounted,
@@ -61,7 +74,8 @@ async function eventDocument(): Promise<Doc> {
 }
 
 async function conventionViolations(document: Doc) {
-  const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
+  const { checkApiConventions } =
+    await import('../../api-conventions/openapi-conventions');
   return checkApiConventions(document, { operations: OPERATION_REGISTRY });
 }
 
@@ -70,11 +84,15 @@ describe('the event operations (#539, #706)', () => {
     '%s is a read that needs events.read, under qauth:admin:read',
     (id) => {
       const operation = OPERATION_REGISTRY.get(id);
-      expect(operation).toMatchObject({ class: 'read', effects: [], permissions: ['events.read'] });
+      expect(operation).toMatchObject({
+        class: 'read',
+        effects: [],
+        permissions: ['events.read'],
+      });
       expect(PERMISSION_REGISTRY.get('events.read')?.class).toBe('read');
-      expect(scopesOf(operation?.permissions ?? [], PERMISSION_REGISTRY)).toEqual([
-        'qauth:admin:read',
-      ]);
+      expect(
+        scopesOf(operation?.permissions ?? [], PERMISSION_REGISTRY)
+      ).toEqual(['qauth:admin:read']);
     }
   );
 
@@ -86,18 +104,23 @@ describe('the event operations (#539, #706)', () => {
     const onEvents = PERMISSION_REGISTRY.all.filter(
       (permission) => permission.resource === 'events'
     );
-    expect(onEvents.map((permission) => permission.id)).toEqual(['events.read']);
+    expect(onEvents.map((permission) => permission.id)).toEqual([
+      'events.read',
+    ]);
     // An approval's operations need every permission, the one on events too:
     // they gate any operation, and write no event themselves.
     const touching = OPERATION_REGISTRY.all.filter(
       (operation) =>
         operation.permissions.length > 0 &&
-        operation.permissions.every((permission) => permission.startsWith('events.'))
+        operation.permissions.every((permission) =>
+          permission.startsWith('events.')
+        )
     );
     expect(touching.map((operation) => operation.id).sort()).toEqual(
       EVENT_OPERATION_DEFINITIONS.map((definition) => definition.id).sort()
     );
-    for (const operation of touching) expect(operation.class, operation.id).toBe('read');
+    for (const operation of touching)
+      expect(operation.class, operation.id).toBe('read');
   });
 
   it('is open to every built-in role that reads, the viewer included', () => {
@@ -115,28 +138,37 @@ describe('the event operations (#539, #706)', () => {
   describe('its query', () => {
     it('takes limit and cursor as every list does, earliest by default', () => {
       expect(eventQuerySchema.parse({})).toEqual({ limit: 50 });
-      expect(eventQuerySchema.parse({ limit: '200', cursor: 'latest' })).toEqual({
+      expect(
+        eventQuerySchema.parse({ limit: '200', cursor: 'latest' })
+      ).toEqual({
         limit: 200,
         cursor: 'latest',
       });
       expect(eventQuerySchema.safeParse({ limit: '201' }).success).toBe(false);
       expect(eventQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
       expect(eventQuerySchema.safeParse({ cursor: '' }).success).toBe(false);
-      expect(eventQuerySchema.safeParse({ cursor: 'x'.repeat(513) }).success).toBe(false);
+      expect(
+        eventQuerySchema.safeParse({ cursor: 'x'.repeat(513) }).success
+      ).toBe(false);
     });
 
     it('takes one type or several, each a whole event type identifier', () => {
       const signedIn = 'urn:qauth:event:user.signed_in:v1-rc.0';
       const signedOut = 'urn:qauth:event:user.signed_out:v1-rc.0';
-      expect(eventQuerySchema.parse({ type: signedIn }).type).toEqual([signedIn]);
-      expect(eventQuerySchema.parse({ type: [signedIn, signedOut] }).type).toEqual([
+      expect(eventQuerySchema.parse({ type: signedIn }).type).toEqual([
         signedIn,
-        signedOut,
       ]);
-      expect(eventQuerySchema.safeParse({ type: 'user.signed_in' }).success).toBe(false);
+      expect(
+        eventQuerySchema.parse({ type: [signedIn, signedOut] }).type
+      ).toEqual([signedIn, signedOut]);
+      expect(
+        eventQuerySchema.safeParse({ type: 'user.signed_in' }).success
+      ).toBe(false);
       expect(eventQuerySchema.safeParse({ type: [] }).success).toBe(false);
       expect(
-        eventQuerySchema.safeParse({ type: Array.from({ length: 51 }, () => signedIn) }).success
+        eventQuerySchema.safeParse({
+          type: Array.from({ length: 51 }, () => signedIn),
+        }).success
       ).toBe(false);
     });
 
@@ -154,11 +186,19 @@ describe('the event operations (#539, #706)', () => {
         client: 'notes-app',
         from: '2026-12-01T10:00:00+09:00',
       });
-      expect(eventQuerySchema.safeParse({ category: 'system' }).success).toBe(false);
-      expect(eventQuerySchema.safeParse({ subject: 's'.repeat(256) }).success).toBe(false);
+      expect(eventQuerySchema.safeParse({ category: 'system' }).success).toBe(
+        false
+      );
+      expect(
+        eventQuerySchema.safeParse({ subject: 's'.repeat(256) }).success
+      ).toBe(false);
       expect(eventQuerySchema.safeParse({ client: '' }).success).toBe(false);
-      expect(eventQuerySchema.safeParse({ from: '1800000000000' }).success).toBe(false);
-      expect(eventQuerySchema.safeParse({ from: '2026-12-01' }).success).toBe(false);
+      expect(
+        eventQuerySchema.safeParse({ from: '1800000000000' }).success
+      ).toBe(false);
+      expect(eventQuerySchema.safeParse({ from: '2026-12-01' }).success).toBe(
+        false
+      );
     });
 
     // #706: the filters the event viewers need and the read lacked.
@@ -178,7 +218,9 @@ describe('the event operations (#539, #706)', () => {
         fromTime: Date.parse('2026-12-01T00:00:00Z'),
         toTime: Date.parse('2026-12-01T15:00:00Z'),
       });
-      expect(eventQuerySchema.safeParse({ ip: '203.0.113.7' }).success).toBe(true);
+      expect(eventQuerySchema.safeParse({ ip: '203.0.113.7' }).success).toBe(
+        true
+      );
       for (const refused of [
         { ip: 'not-an-address' },
         { ip: '203.0.113.300' },
@@ -190,7 +232,10 @@ describe('the event operations (#539, #706)', () => {
         { to: '2026-12-01' },
         { to: '1800000000000' },
       ]) {
-        expect(eventQuerySchema.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+        expect(
+          eventQuerySchema.safeParse(refused).success,
+          JSON.stringify(refused)
+        ).toBe(false);
       }
     });
 
@@ -200,7 +245,9 @@ describe('the event operations (#539, #706)', () => {
       // Every spelling of an IPv4-mapped address: hex groups, written out in full, upper case.
       expect(recordedAddress('::ffff:cb00:7107')).toBe('203.0.113.7');
       expect(recordedAddress('0:0:0:0:0:ffff:203.0.113.7')).toBe('203.0.113.7');
-      expect(recordedAddress('0000:0000:0000:0000:0000:FFFF:CB00:7107')).toBe('203.0.113.7');
+      expect(recordedAddress('0000:0000:0000:0000:0000:FFFF:CB00:7107')).toBe(
+        '203.0.113.7'
+      );
       expect(recordedAddress('::ffff:0:0')).toBe('0.0.0.0');
       // Not mapped: an IPv4-compatible address, and a mapped prefix with more after it.
       expect(recordedAddress('::203.0.113.7')).toBe('::203.0.113.7');
@@ -211,11 +258,15 @@ describe('the event operations (#539, #706)', () => {
 
     it('lists the types of one category, a page at a time', () => {
       expect(eventTypeQuerySchema.parse({})).toEqual({ limit: 50 });
-      expect(eventTypeQuerySchema.parse({ category: 'admin', limit: '200' })).toEqual({
+      expect(
+        eventTypeQuerySchema.parse({ category: 'admin', limit: '200' })
+      ).toEqual({
         category: 'admin',
         limit: 200,
       });
-      expect(eventTypeQuerySchema.safeParse({ category: 'system' }).success).toBe(false);
+      expect(
+        eventTypeQuerySchema.safeParse({ category: 'system' }).success
+      ).toBe(false);
     });
   });
 
@@ -245,9 +296,17 @@ describe('the event operations (#539, #706)', () => {
         'x-qauth-stability': 'experimental',
       });
       expect(document.components?.schemas?.['AdminEventType']).toMatchObject({
-        required: expect.arrayContaining(['type', 'title', 'description', 'category', 'severity']),
+        required: expect.arrayContaining([
+          'type',
+          'title',
+          'description',
+          'category',
+          'severity',
+        ]),
       });
-      expect(document.components?.schemas?.['AdminEventRetention']).toMatchObject({
+      expect(
+        document.components?.schemas?.['AdminEventRetention']
+      ).toMatchObject({
         required: ['user', 'admin'],
       });
     });
@@ -264,9 +323,9 @@ describe('the event operations (#539, #706)', () => {
       expect(Object.keys(get['responses'] as object)).toEqual(
         expect.arrayContaining(['200', '400', '401', '403', '404', '410'])
       );
-      expect(JSON.stringify(document.components?.schemas?.['AdminEvent'])).toContain(
-        'https://docs.qauth.dev/schemas/events/envelope.json'
-      );
+      expect(
+        JSON.stringify(document.components?.schemas?.['AdminEvent'])
+      ).toContain('https://docs.qauth.dev/schemas/events/envelope.json');
       const page = document.components?.schemas?.['AdminEventPage'];
       expect(page).toMatchObject({
         required: ['items', 'nextCursor'],
@@ -284,7 +343,9 @@ describe('the event operations (#539, #706)', () => {
       };
       page.properties['nextCursor'] = { type: ['string', 'null'] };
       const report = await conventionViolations(document);
-      expect(report.violations.map((violation) => violation.rule)).toEqual(['paging']);
+      expect(report.violations.map((violation) => violation.rule)).toEqual([
+        'paging',
+      ]);
     });
   });
 });

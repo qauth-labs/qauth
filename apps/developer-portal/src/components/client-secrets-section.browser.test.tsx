@@ -4,11 +4,12 @@ import { render } from 'vitest-browser-react';
 
 import type { ClientSecret, OAuthClient } from '../server/auth-server-client';
 
-const { listClientSecretsFn, addClientSecretFn, retireClientSecretFn } = vi.hoisted(() => ({
-  listClientSecretsFn: vi.fn(),
-  addClientSecretFn: vi.fn(),
-  retireClientSecretFn: vi.fn(),
-}));
+const { listClientSecretsFn, addClientSecretFn, retireClientSecretFn } =
+  vi.hoisted(() => ({
+    listClientSecretsFn: vi.fn(),
+    addClientSecretFn: vi.fn(),
+    retireClientSecretFn: vi.fn(),
+  }));
 
 vi.mock('../server/actions/client-secrets', () => ({
   listClientSecretsFn,
@@ -62,7 +63,12 @@ function held(...secrets: ClientSecret[]) {
 }
 
 async function renderSection() {
-  await render(<ClientSecretsSection client={CLIENT} onUnauthenticated={onUnauthenticated} />);
+  await render(
+    <ClientSecretsSection
+      client={CLIENT}
+      onUnauthenticated={onUnauthenticated}
+    />
+  );
 }
 
 /** The page's whole text: dialogs render in a portal on `document.body`. */
@@ -83,7 +89,9 @@ describe('ClientSecretsSection (#606)', () => {
 
     await expect.poll(text).toContain('Old');
     expect(text()).toContain('New');
-    expect(text()).toContain(`Last used ${new Date(OLD.lastUsedAt as number).toLocaleString()}`);
+    expect(text()).toContain(
+      `Last used ${new Date(OLD.lastUsedAt as number).toLocaleString()}`
+    );
     expect(text()).toContain('Last used Never');
   });
 
@@ -110,7 +118,10 @@ describe('ClientSecretsSection (#606)', () => {
 
   it('adds a secret with its label and shows the value once', async () => {
     held(OLD);
-    addClientSecretFn.mockResolvedValue({ ok: true, data: { ...NEW, clientSecret: 'shown-once' } });
+    addClientSecretFn.mockResolvedValue({
+      ok: true,
+      data: { ...NEW, clientSecret: 'shown-once' },
+    });
     await renderSection();
 
     await userEvent.fill(labelField, '  December  ');
@@ -156,7 +167,9 @@ describe('ClientSecretsSection (#606)', () => {
 
     await userEvent.click(retireOld);
     await expect.poll(text).toContain('Retire this secret?');
-    expect(text()).toContain(`last used ${new Date(OLD.lastUsedAt as number).toLocaleString()}`);
+    expect(text()).toContain(
+      `last used ${new Date(OLD.lastUsedAt as number).toLocaleString()}`
+    );
     held(NEW);
     await userEvent.click(confirmRetire);
 
@@ -164,7 +177,9 @@ describe('ClientSecretsSection (#606)', () => {
     expect(retireClientSecretFn).toHaveBeenCalledWith({
       data: { clientId: 'client-uuid', secretId: 'secret-1' },
     });
-    await vi.waitFor(() => expect(listClientSecretsFn).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(listClientSecretsFn).toHaveBeenCalledTimes(2)
+    );
     expect(text()).not.toContain('Retire this secret?');
   });
 

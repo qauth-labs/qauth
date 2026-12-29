@@ -18,7 +18,9 @@ export const BOT_CHALLENGE_PROVIDER_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
 export const BOT_CHALLENGE_SITE_KEY_PATTERN = /^[A-Za-z0-9._-]{1,256}$/;
 
 /** Why `value` is not a hosted provider's name; `undefined` when it is one. */
-export function botChallengeProviderNameProblem(value: string): string | undefined {
+export function botChallengeProviderNameProblem(
+  value: string
+): string | undefined {
   if (!BOT_CHALLENGE_PROVIDER_NAME_PATTERN.test(value)) {
     return 'must be a lower-case letter, then up to 31 lower-case letters, digits, _ or -';
   }
@@ -33,7 +35,9 @@ export function botChallengeProviderNameProblem(value: string): string | undefin
  * with no user name, password, query or fragment. `undefined` when it is one.
  * The message names no value, so a caller may prefix the variable's name.
  */
-export function botChallengeVerifyUrlProblem(value: string): string | undefined {
+export function botChallengeVerifyUrlProblem(
+  value: string
+): string | undefined {
   if (!URL.canParse(value) || new URL(value).protocol !== 'https:') {
     return 'must be an absolute https URL';
   }

@@ -30,8 +30,20 @@ describe('buildAdminDiff', () => {
 
   it('diffs a nested object member by member', () => {
     const diff = buildAdminDiff(
-      { smtp: { host: 'mail.example', port: 25, tls: { required: false, minVersion: '1.2' } } },
-      { smtp: { host: 'mail.example', port: 587, tls: { required: true, minVersion: '1.2' } } }
+      {
+        smtp: {
+          host: 'mail.example',
+          port: 25,
+          tls: { required: false, minVersion: '1.2' },
+        },
+      },
+      {
+        smtp: {
+          host: 'mail.example',
+          port: 587,
+          tls: { required: true, minVersion: '1.2' },
+        },
+      }
     );
     expect(diff).toEqual([
       { path: '/smtp/port', before: 25, after: 587 },
@@ -41,11 +53,21 @@ describe('buildAdminDiff', () => {
 
   it('shows an array whole, even when one element changed', () => {
     const diff = buildAdminDiff(
-      { allowedScopes: ['openid', 'profile'], hosts: [{ host: 'a.example', primary: true }] },
-      { allowedScopes: ['openid', 'email'], hosts: [{ host: 'a.example', primary: false }] }
+      {
+        allowedScopes: ['openid', 'profile'],
+        hosts: [{ host: 'a.example', primary: true }],
+      },
+      {
+        allowedScopes: ['openid', 'email'],
+        hosts: [{ host: 'a.example', primary: false }],
+      }
     );
     expect(diff).toEqual([
-      { path: '/allowedScopes', before: ['openid', 'profile'], after: ['openid', 'email'] },
+      {
+        path: '/allowedScopes',
+        before: ['openid', 'profile'],
+        after: ['openid', 'email'],
+      },
       {
         path: '/hosts',
         before: [{ host: 'a.example', primary: true }],
@@ -57,8 +79,14 @@ describe('buildAdminDiff', () => {
   it('leaves an equal array, or an equal nested object in another member order, out', () => {
     expect(
       buildAdminDiff(
-        { allowedScopes: ['openid'], branding: { colour: '#000', logo: 'a.svg' } },
-        { allowedScopes: ['openid'], branding: { logo: 'a.svg', colour: '#000' } }
+        {
+          allowedScopes: ['openid'],
+          branding: { colour: '#000', logo: 'a.svg' },
+        },
+        {
+          allowedScopes: ['openid'],
+          branding: { logo: 'a.svg', colour: '#000' },
+        }
       )
     ).toEqual([]);
   });
@@ -76,7 +104,9 @@ describe('buildAdminDiff', () => {
   });
 
   it('treats an undefined member as absent, as JSON does', () => {
-    expect(buildAdminDiff({ a: 1, b: undefined } as unknown as JsonObject, { a: 1 })).toEqual([]);
+    expect(
+      buildAdminDiff({ a: 1, b: undefined } as unknown as JsonObject, { a: 1 })
+    ).toEqual([]);
   });
 
   it('shows a value whole when its type changes', () => {
@@ -90,24 +120,38 @@ describe('buildAdminDiff', () => {
       { path: '/enabled', after: true },
       { path: '/name', after: 'ops' },
     ]);
-    expect(buildAdminDiff({ name: 'ops' }, null)).toEqual([{ path: '/name', before: 'ops' }]);
+    expect(buildAdminDiff({ name: 'ops' }, null)).toEqual([
+      { path: '/name', before: 'ops' },
+    ]);
     expect(buildAdminDiff(null, null)).toEqual([]);
   });
 
   it('escapes a member name into its JSON Pointer', () => {
-    expect(buildAdminDiff({ 'a/b': 1, 'c~d': 1 }, { 'a/b': 2, 'c~d': 2 })).toEqual([
+    expect(
+      buildAdminDiff({ 'a/b': 1, 'c~d': 1 }, { 'a/b': 2, 'c~d': 2 })
+    ).toEqual([
       { path: '/a~1b', before: 1, after: 2 },
       { path: '/c~0d', before: 1, after: 2 },
     ]);
   });
 
   it('keeps a member named __proto__ a member', () => {
-    const before = JSON.parse('{"x": {"__proto__": {"polluted": 1}}}') as JsonObject;
-    const after = JSON.parse('{"x": {"__proto__": {"polluted": 2}}, "y": [{"__proto__": 1}]}');
+    const before = JSON.parse(
+      '{"x": {"__proto__": {"polluted": 1}}}'
+    ) as JsonObject;
+    const after = JSON.parse(
+      '{"x": {"__proto__": {"polluted": 2}}, "y": [{"__proto__": 1}]}'
+    );
     const diff = buildAdminDiff(before, after);
-    expect(diff.map((change) => change.path)).toEqual(['/x/__proto__/polluted', '/y']);
+    expect(diff.map((change) => change.path)).toEqual([
+      '/x/__proto__/polluted',
+      '/y',
+    ]);
     expect(
-      Object.hasOwn((diff[1]?.after as JsonObject[] | undefined)?.[0] ?? {}, '__proto__')
+      Object.hasOwn(
+        (diff[1]?.after as JsonObject[] | undefined)?.[0] ?? {},
+        '__proto__'
+      )
     ).toBe(true);
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
   });
@@ -130,24 +174,30 @@ describe('buildAdminDiff', () => {
     ['undefined in an array', { list: [1, undefined] }],
     ['a bigint', { n: 1n }],
   ])('refuses %s, which is not plain JSON', (_label, value) => {
-    expect(() => buildAdminDiff({}, value as unknown as JsonObject)).toThrow(TypeError);
+    expect(() => buildAdminDiff({}, value as unknown as JsonObject)).toThrow(
+      TypeError
+    );
   });
 
   it('refuses a side that is not an object', () => {
-    expect(() => buildAdminDiff([] as unknown as JsonObject, null)).toThrow(/plain object or null/);
+    expect(() => buildAdminDiff([] as unknown as JsonObject, null)).toThrow(
+      /plain object or null/
+    );
   });
 
   it('refuses a secret field mark with an empty segment', () => {
-    expect(() => buildAdminDiff({}, {}, { secretFields: ['smtp..password'] })).toThrow(
-      /empty segment/
-    );
+    expect(() =>
+      buildAdminDiff({}, {}, { secretFields: ['smtp..password'] })
+    ).toThrow(/empty segment/);
   });
 
   it(`refuses a diff of more than ${ADMIN_DIFF_MAX_CHANGES} changes`, () => {
     const after = Object.fromEntries(
       Array.from({ length: ADMIN_DIFF_MAX_CHANGES + 1 }, (_, i) => [`f${i}`, i])
     );
-    expect(() => buildAdminDiff(null, after)).toThrow(/more than one diff lists/);
+    expect(() => buildAdminDiff(null, after)).toThrow(
+      /more than one diff lists/
+    );
   });
 
   it('builds a diff its schema accepts', () => {
@@ -176,9 +226,16 @@ describe('masking', () => {
     ['TOTP seed', 'totpSeed'],
     ['snake case secret', 'client_secret'],
   ])('masks a %s (%s) without a mark', (_label, field) => {
-    const diff = buildAdminDiff({ [field]: 'old-value', label: 'a' }, { [field]: 'new-value' });
+    const diff = buildAdminDiff(
+      { [field]: 'old-value', label: 'a' },
+      { [field]: 'new-value' }
+    );
     expect(diff).toHaveLength(2);
-    expect(diff).toContainEqual({ path: `/${field}`, before: MASK, after: MASK });
+    expect(diff).toContainEqual({
+      path: `/${field}`,
+      before: MASK,
+      after: MASK,
+    });
     expect(diff).toContainEqual({ path: '/label', before: 'a' });
     expect(JSON.stringify(diff)).not.toMatch(/old-value|new-value/);
   });
@@ -201,7 +258,11 @@ describe('masking', () => {
       { secretFields: ['smtp.relayPass', 'hooks.*.sig'] }
     );
     expect(diff).toEqual([
-      { path: '/hooks', before: [{ sig: MASK, name: 'h' }], after: [{ sig: MASK, name: 'h' }] },
+      {
+        path: '/hooks',
+        before: [{ sig: MASK, name: 'h' }],
+        after: [{ sig: MASK, name: 'h' }],
+      },
       { path: '/smtp/relayPass', before: MASK, after: MASK },
     ]);
   });
@@ -209,7 +270,11 @@ describe('masking', () => {
   it('masks a secret field whole: null, an object or an array', () => {
     const diff = buildAdminDiff(
       { secrets: { a: 'x' }, signingKeys: ['k1'], webhookSecret: null },
-      { secrets: { a: 'y' }, signingKeys: ['k1', 'k2'], webhookSecret: 'whsec_x' }
+      {
+        secrets: { a: 'y' },
+        signingKeys: ['k1', 'k2'],
+        webhookSecret: 'whsec_x',
+      }
     );
     expect(diff).toEqual([
       { path: '/secrets', before: MASK, after: MASK },
@@ -219,10 +284,12 @@ describe('masking', () => {
   });
 
   it('lists a rotated secret as changed, and leaves an unrotated one out', () => {
-    expect(buildAdminDiff({ clientSecretHash: 'h1' }, { clientSecretHash: 'h2' })).toEqual([
-      { path: '/clientSecretHash', before: MASK, after: MASK },
-    ]);
-    expect(buildAdminDiff({ clientSecretHash: 'h1' }, { clientSecretHash: 'h1' })).toEqual([]);
+    expect(
+      buildAdminDiff({ clientSecretHash: 'h1' }, { clientSecretHash: 'h2' })
+    ).toEqual([{ path: '/clientSecretHash', before: MASK, after: MASK }]);
+    expect(
+      buildAdminDiff({ clientSecretHash: 'h1' }, { clientSecretHash: 'h1' })
+    ).toEqual([]);
   });
 
   it('shows a secret that was set or cleared as the marker on the side that has it', () => {
@@ -237,7 +304,11 @@ describe('masking', () => {
   it('masks secrets inside a value shown whole', () => {
     const diff = buildAdminDiff(
       { webhooks: [] },
-      { webhooks: [{ id: 'w1', signingSecret: 'whsec_a', events: ['user.signed_in'] }] }
+      {
+        webhooks: [
+          { id: 'w1', signingSecret: 'whsec_a', events: ['user.signed_in'] },
+        ],
+      }
     );
     expect(diff).toEqual([
       {
@@ -249,7 +320,8 @@ describe('masking', () => {
   });
 
   it('masks a string shaped like a token or a key wherever it sits', () => {
-    const pem = '-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEI\n-----END PRIVATE KEY-----';
+    const pem =
+      '-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEI\n-----END PRIVATE KEY-----';
     const diff = buildAdminDiff(
       { note: 'plain', list: ['a'] },
       { note: `Bearer ${COMPACT_JWS}`, list: ['a', pem] }
@@ -276,10 +348,22 @@ describe('masking', () => {
       { connectionString: 'Server=db;Uid=u;Pwd=hunter2' },
       '/connectionString',
     ],
-    ['an authorization value', { headers: { authorization: 'opaque' } }, '/headers/authorization'],
+    [
+      'an authorization value',
+      { headers: { authorization: 'opaque' } },
+      '/headers/authorization',
+    ],
     ['a salt', { salt: 'c2FsdA' }, '/salt'],
-    ['a set-up URL', { setupUrl: 'https://auth.example/setup?x=1' }, '/setupUrl'],
-    ['a magic link', { magicLinkUrl: 'https://auth.example/m/1' }, '/magicLinkUrl'],
+    [
+      'a set-up URL',
+      { setupUrl: 'https://auth.example/setup?x=1' },
+      '/setupUrl',
+    ],
+    [
+      'a magic link',
+      { magicLinkUrl: 'https://auth.example/m/1' },
+      '/magicLinkUrl',
+    ],
   ])('masks %s', (_label, after, path) => {
     // The same resource with every string replaced: the diff descends to the field.
     const before = JSON.parse(JSON.stringify(after), (_key, value: unknown) =>
@@ -324,7 +408,9 @@ describe('masking', () => {
     ['keyOps', ['sign'], ['sign', 'verify']],
   ])('shows %s, which only looks like a secret', (field, before, after) => {
     const diff = [{ path: `/${field}`, before, after }];
-    expect(buildAdminDiff({ [field]: before }, { [field]: after })).toEqual(diff);
+    expect(buildAdminDiff({ [field]: before }, { [field]: after })).toEqual(
+      diff
+    );
     expect(scanAdminDiff(diff)).toEqual([]);
   });
 
@@ -349,9 +435,9 @@ describe('masking', () => {
     'response_code',
     'fieldKey',
   ])('masks %s, and the masking check reports it unmasked', (field) => {
-    expect(buildAdminDiff({ [field]: 'old-value' }, { [field]: 'new-value' })).toEqual([
-      { path: `/${field}`, before: MASK, after: MASK },
-    ]);
+    expect(
+      buildAdminDiff({ [field]: 'old-value' }, { [field]: 'new-value' })
+    ).toEqual([{ path: `/${field}`, before: MASK, after: MASK }]);
     expect(scanAdminDiff([{ path: `/${field}`, after: 'new-value' }])).toEqual([
       expect.objectContaining({ path: '/0/after', rule: 'secret_field' }),
     ]);
@@ -360,7 +446,9 @@ describe('masking', () => {
   it('masks a one-time password link by its name, whatever it holds', () => {
     const qr = 'data:image/png;base64,iVBORw0KGgo';
     for (const field of ['totpUri', 'otpauthUrl', 'hotpLink']) {
-      expect(buildAdminDiff({}, { [field]: qr })).toEqual([{ path: `/${field}`, after: MASK }]);
+      expect(buildAdminDiff({}, { [field]: qr })).toEqual([
+        { path: `/${field}`, after: MASK },
+      ]);
       expect(scanAdminDiff([{ path: `/${field}`, after: qr }])).toEqual([
         expect.objectContaining({ rule: 'secret_field' }),
       ]);
@@ -370,16 +458,34 @@ describe('masking', () => {
   // The acceptance criterion of #827: a URL that carries a credential is
   // masked under any name, and the masking check reports it unmasked.
   it.each([
-    ['an access token in the query', 'https://api.example/v1/items?access_token=abc123'],
+    [
+      'an access token in the query',
+      'https://api.example/v1/items?access_token=abc123',
+    ],
     ['a token in the query', 'https://api.example/feed.ics?token=abc123'],
-    ['a secret in the query', 'https://api.example/cb?client_id=a&secret=abc123'],
+    [
+      'a secret in the query',
+      'https://api.example/cb?client_id=a&secret=abc123',
+    ],
     ['a signed URL', 'https://files.example/f.bin?expires=1&sig=c2lnbmF0dXJl'],
     ['an API key in the query', 'https://maps.example/api?key=k-123'],
     ['a code in the query', 'https://app.example/cb?code=abc123&state=x'],
-    ['an access token in the fragment', 'https://app.example/cb#access_token=abc&state=x'],
-    ['a URL with one in a query value', 'https://app.example/go?next=https://api.example/?token=a'],
-    ['an otpauth URI', 'otpauth://totp/QAuth:alice?secret=JBSWY3DPEHPK3PXP&issuer=QAuth'],
-    ['an otpauth migration URI', 'otpauth-migration://offline?data=CjEKCkhlbGxv'],
+    [
+      'an access token in the fragment',
+      'https://app.example/cb#access_token=abc&state=x',
+    ],
+    [
+      'a URL with one in a query value',
+      'https://app.example/go?next=https://api.example/?token=a',
+    ],
+    [
+      'an otpauth URI',
+      'otpauth://totp/QAuth:alice?secret=JBSWY3DPEHPK3PXP&issuer=QAuth',
+    ],
+    [
+      'an otpauth migration URI',
+      'otpauth-migration://offline?data=CjEKCkhlbGxv',
+    ],
     [
       'an incoming webhook with its secret in the path',
       'https://hooks.chat.example/services/T0A1B2C3D/B4E5F6G7H/x9Y8z7W6v5U4t3S2r1Q0p9O8',
@@ -396,9 +502,18 @@ describe('masking', () => {
       'an incoming webhook whose secret has no digit',
       'https://hooks.chat.example/services/TABCDEFGH/BABCDEFGH/abcdefGHIJKLmnopQRSTuvwx',
     ],
-    ['a second URL with no space before it', '["https://a.example","https://u:p@b.example"]'],
-    ['a second URL after a comma', 'https://a.example,https://api.example/?token=abc123'],
-    ['a token as the user name', 'https://ghp0123456789abcdef@git.example/org/repo.git'],
+    [
+      'a second URL with no space before it',
+      '["https://a.example","https://u:p@b.example"]',
+    ],
+    [
+      'a second URL after a comma',
+      'https://a.example,https://api.example/?token=abc123',
+    ],
+    [
+      'a token as the user name',
+      'https://ghp0123456789abcdef@git.example/org/repo.git',
+    ],
     [
       'more URLs than are read',
       Array.from({ length: 65 }, (_, i) => `https://h${i}.example`).join(' '),
@@ -421,23 +536,39 @@ describe('masking', () => {
 
   it('refuses a member name that is a URL carrying a credential', () => {
     const name = 'https://api.example/?access_token=abc123';
-    expect(() => buildAdminDiff({}, { allow: { [name]: true } })).toThrow(/shaped like a secret/);
-    expect(scanAdminDiff([{ path: '/allow', after: { [name]: true } }])).toEqual([
-      expect.objectContaining({ rule: 'secret_value' }),
-    ]);
+    expect(() => buildAdminDiff({}, { allow: { [name]: true } })).toThrow(
+      /shaped like a secret/
+    );
+    expect(
+      scanAdminDiff([{ path: '/allow', after: { [name]: true } }])
+    ).toEqual([expect.objectContaining({ rule: 'secret_value' })]);
   });
 
   it.each([
     ['a redirect URI', 'https://app.example/cb?state=xyz&response_type=code'],
-    ['an authorization URL', 'https://idp.example/authorize?client_id=notes&scope=openid'],
+    [
+      'an authorization URL',
+      'https://idp.example/authorize?client_id=notes&scope=openid',
+    ],
     ['a discovery URL', 'https://idp.example/.well-known/openid-configuration'],
     ['an empty secret member', 'https://app.example/cb?token='],
-    ['a webhook URL with no secret in the path', 'https://app.example/webhooks/qauth-events'],
-    ['a guide about webhooks', 'https://docs.example/webhooks/getting-started-with-webhooks'],
-    ['several URLs', 'https://a.example/x, https://b.example/y,https://c.example/z'],
+    [
+      'a webhook URL with no secret in the path',
+      'https://app.example/webhooks/qauth-events',
+    ],
+    [
+      'a guide about webhooks',
+      'https://docs.example/webhooks/getting-started-with-webhooks',
+    ],
+    [
+      'several URLs',
+      'https://a.example/x, https://b.example/y,https://c.example/z',
+    ],
     ['a webhook host with a short path', 'https://hooks.example/a'],
   ])('shows %s, which carries no credential', (_label, value) => {
-    expect(buildAdminDiff({}, { url: value })).toEqual([{ path: '/url', after: value }]);
+    expect(buildAdminDiff({}, { url: value })).toEqual([
+      { path: '/url', after: value },
+    ]);
     expect(scanAdminDiff([{ path: '/url', after: value }])).toEqual([]);
   });
 
@@ -450,32 +581,46 @@ describe('masking', () => {
       { signingKeys: [publicJwk] },
       { signingKeys: [publicJwk, privateJwk] }
     );
-    expect(diff).toEqual([{ path: '/signingKeys', before: [publicJwk], after: [publicJwk, MASK] }]);
+    expect(diff).toEqual([
+      { path: '/signingKeys', before: [publicJwk], after: [publicJwk, MASK] },
+    ]);
     expect(scanAdminDiff(diff)).toEqual([]);
-    expect(scanAdminDiff([{ path: '/signingKeys', after: [publicJwk, privateJwk] }])).not.toEqual(
-      []
-    );
-    expect(scanAdminDiff([{ path: '/signingKeys', after: [MASK, 'hunter2'] }])).not.toEqual([]);
+    expect(
+      scanAdminDiff([{ path: '/signingKeys', after: [publicJwk, privateJwk] }])
+    ).not.toEqual([]);
+    expect(
+      scanAdminDiff([{ path: '/signingKeys', after: [MASK, 'hunter2'] }])
+    ).not.toEqual([]);
     // A list of private keys only becomes a list of markers, which the check
     // accepts too: emitAdminEvent runs it over the diff it built.
-    const privateOnly = buildAdminDiff({}, { signingKeys: [privateJwk, { ...privateJwk }] });
-    expect(privateOnly).toEqual([{ path: '/signingKeys', after: [MASK, MASK] }]);
+    const privateOnly = buildAdminDiff(
+      {},
+      { signingKeys: [privateJwk, { ...privateJwk }] }
+    );
+    expect(privateOnly).toEqual([
+      { path: '/signingKeys', after: [MASK, MASK] },
+    ]);
     expect(scanAdminDiff(privateOnly)).toEqual([]);
   });
 
   it('reads a long URL in linear time', () => {
     const started = performance.now();
     const value = `https://hooks.example/${'A'.repeat(200_000)}?${'B'.repeat(200_000)}=1`;
-    expect(buildAdminDiff({}, { note: value })).toEqual([{ path: '/note', after: value }]);
+    expect(buildAdminDiff({}, { note: value })).toEqual([
+      { path: '/note', after: value },
+    ]);
     expect(scanAdminDiff([{ path: '/note', after: value }])).toEqual([]);
     // Quadratic splitting of the segment took seconds at 32 000 characters.
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 
   it('keeps a flag under a secret name: it holds no secret', () => {
-    expect(buildAdminDiff({ revokeRefreshToken: false }, { revokeRefreshToken: true })).toEqual([
-      { path: '/revokeRefreshToken', before: false, after: true },
-    ]);
+    expect(
+      buildAdminDiff(
+        { revokeRefreshToken: false },
+        { revokeRefreshToken: true }
+      )
+    ).toEqual([{ path: '/revokeRefreshToken', before: false, after: true }]);
   });
 
   it('masks a value shaped like a secret under a harmless name', () => {
@@ -490,7 +635,10 @@ describe('masking', () => {
     );
     expect(diff).toEqual([
       { path: '/header', after: MASK },
-      { path: '/jwks', after: { keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'pub' }] } },
+      {
+        path: '/jwks',
+        after: { keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'pub' }] },
+      },
       { path: '/material', after: MASK },
       { path: '/upstream', after: MASK },
     ]);
@@ -505,11 +653,19 @@ describe('masking', () => {
     expect(buildAdminDiff({}, { signingKey: privateJwk })).toEqual([
       { path: '/signingKey', after: MASK },
     ]);
-    expect(buildAdminDiff({}, { verifier: publicJwk }, { secretFields: ['verifier'] })).toEqual([
-      { path: '/verifier', after: MASK },
-    ]);
-    expect(scanAdminDiff([{ path: '/signingKey', after: privateJwk }])).not.toEqual([]);
-    expect(scanAdminDiff([{ path: '/signingKey', after: publicJwk }])).toEqual([]);
+    expect(
+      buildAdminDiff(
+        {},
+        { verifier: publicJwk },
+        { secretFields: ['verifier'] }
+      )
+    ).toEqual([{ path: '/verifier', after: MASK }]);
+    expect(
+      scanAdminDiff([{ path: '/signingKey', after: privateJwk }])
+    ).not.toEqual([]);
+    expect(scanAdminDiff([{ path: '/signingKey', after: publicJwk }])).toEqual(
+      []
+    );
   });
 
   it('masks an ML-DSA private key: an AKP JWK with `priv` or `seed`', () => {
@@ -519,7 +675,9 @@ describe('masking', () => {
       expect(buildAdminDiff({}, { signingKey: privateAkp })).toEqual([
         { path: '/signingKey', after: MASK },
       ]);
-      expect(scanAdminDiff([{ path: '/signingKey', after: privateAkp }])).not.toEqual([]);
+      expect(
+        scanAdminDiff([{ path: '/signingKey', after: privateAkp }])
+      ).not.toEqual([]);
     }
     expect(buildAdminDiff({}, { signingKey: publicAkp })).toEqual([
       { path: '/signingKey', after: publicAkp },
@@ -551,8 +709,18 @@ describe('masking', () => {
       )
     ).toEqual([{ path: '/smtp/value', before: MASK, after: MASK }]);
     expect(
-      scanAdminDiff([{ path: '/headers', after: [{ name: 'X-Api-Key', value: 'sk_live_abc123' }] }])
-    ).toEqual([expect.objectContaining({ path: '/0/after/0/value', rule: 'secret_field' })]);
+      scanAdminDiff([
+        {
+          path: '/headers',
+          after: [{ name: 'X-Api-Key', value: 'sk_live_abc123' }],
+        },
+      ])
+    ).toEqual([
+      expect.objectContaining({
+        path: '/0/after/0/value',
+        rule: 'secret_field',
+      }),
+    ]);
   });
 
   it('masks an Authorization value, and shows prose that starts with a scheme', () => {
@@ -579,14 +747,18 @@ describe('masking', () => {
     expect(buildAdminDiff({}, { plans: { 'Basic tier': 5 } })).toEqual([
       { path: '/plans', after: { 'Basic tier': 5 } },
     ]);
-    expect(scanAdminDiff([{ path: '/plans', after: { 'Basic tier': 5 } }])).toEqual([]);
+    expect(
+      scanAdminDiff([{ path: '/plans', after: { 'Basic tier': 5 } }])
+    ).toEqual([]);
   });
 
   it('refuses a member name shaped like a secret, which no mask can hide', () => {
-    expect(() => buildAdminDiff({}, { allow: { [`Bearer ${COMPACT_JWS}`]: true } })).toThrow(
-      /member name under \/allow is shaped like a secret/
+    expect(() =>
+      buildAdminDiff({}, { allow: { [`Bearer ${COMPACT_JWS}`]: true } })
+    ).toThrow(/member name under \/allow is shaped like a secret/);
+    expect(() => buildAdminDiff({}, { [COMPACT_JWS]: 1 })).toThrow(
+      /shaped like a secret/
     );
-    expect(() => buildAdminDiff({}, { [COMPACT_JWS]: 1 })).toThrow(/shaped like a secret/);
   });
 
   it('keeps fields that only name an id, a type or a count of a secret', () => {
@@ -622,20 +794,26 @@ describe('scanAdminDiff', () => {
   });
 
   it('reports a change whose path names a secret but holds a value', () => {
-    expect(scanAdminDiff([{ path: '/smtp/password', before: MASK, after: 'hunter2' }])).toEqual([
+    expect(
+      scanAdminDiff([
+        { path: '/smtp/password', before: MASK, after: 'hunter2' },
+      ])
+    ).toEqual([
       expect.objectContaining({ path: '/0/after', rule: 'secret_field' }),
     ]);
   });
 
   it('reports a secret ancestor in the path, too', () => {
-    expect(scanAdminDiff([{ path: '/secrets/region', after: 'eu' }], '/diff')).toEqual([
-      expect.objectContaining({ path: '/diff/0/after' }),
-    ]);
+    expect(
+      scanAdminDiff([{ path: '/secrets/region', after: 'eu' }], '/diff')
+    ).toEqual([expect.objectContaining({ path: '/diff/0/after' })]);
   });
 
   it('reports a member named like a secret inside a value', () => {
     expect(
-      scanAdminDiff([{ path: '/hooks', after: [{ id: 'w1', signingSecret: 'whsec_a' }] }])
+      scanAdminDiff([
+        { path: '/hooks', after: [{ id: 'w1', signingSecret: 'whsec_a' }] },
+      ])
     ).toEqual([expect.objectContaining({ path: '/0/after/0/signingSecret' })]);
   });
 

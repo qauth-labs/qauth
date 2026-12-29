@@ -140,7 +140,9 @@ export const CLIENT_OPERATION_IDS = Object.freeze({
 
 /** The repositories the state reads, with the transaction they read in. */
 type StateServer = Pick<FastifyInstance, 'repositories'>;
-type Transaction = Parameters<FastifyInstance['repositories']['oauthClients']['findById']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['oauthClients']['findById']
+>[2];
 
 /** RFC 9562: the form of the id the admin API names a client by. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -170,7 +172,9 @@ export async function readClientState(
  *
  * @throws ClientManagedByDocumentError naming the document
  */
-export function refuseDocumentClient(client: Pick<AdminClient, 'metadataDocument'>): void {
+export function refuseDocumentClient(
+  client: Pick<AdminClient, 'metadataDocument'>
+): void {
   if (client.metadataDocument !== null) {
     throw new ClientManagedByDocumentError(client.metadataDocument);
   }
@@ -205,11 +209,13 @@ export async function clientCheckContext(
   return {
     customSchemes: env.REDIRECT_URI_CUSTOM_SCHEMES,
     realmAccessLifetime: (environment) =>
-      resolveEnvironmentPolicy({ environment }, realm).accessTokenLifespanTier === 'long'
+      resolveEnvironmentPolicy({ environment }, realm)
+        .accessTokenLifespanTier === 'long'
         ? lifetimes.developmentAccessTokenLifespanSeconds
         : lifetimes.accessTokenLifespanSeconds,
     realmRefreshLifetime: lifetimes.refreshTokenLifespanSeconds,
-    idTokenSigningAlgorithms: await request.server.jwtUtils.getIdTokenSigningAlgorithms(realm),
+    idTokenSigningAlgorithms:
+      await request.server.jwtUtils.getIdTokenSigningAlgorithms(realm),
     realmSignIn: request.server.policyStore.ofRealm(realm).policies.signIn,
   };
 }
@@ -217,8 +223,10 @@ export async function clientCheckContext(
 /** The description of a refusal a registration validator throws. */
 function refusalOf(error: unknown): string {
   if (typeof error === 'object' && error !== null) {
-    const description = (error as { errorDescription?: unknown }).errorDescription;
-    if (typeof description === 'string' && description !== '') return description;
+    const description = (error as { errorDescription?: unknown })
+      .errorDescription;
+    if (typeof description === 'string' && description !== '')
+      return description;
     const message = (error as { message?: unknown }).message;
     if (typeof message === 'string' && message !== '') return message;
   }
@@ -273,9 +281,11 @@ export function clientSettingsProblems(
   const named = (...names: (keyof AdminClient)[]): boolean =>
     all || names.some((name) => applied.named.has(name));
   const problems: ClientFieldProblem[] = [...applied.problems];
-  const refuse = (pointer: string, message: string) => problems.push({ pointer, message });
+  const refuse = (pointer: string, message: string) =>
+    problems.push({ pointer, message });
 
-  if (named('name') && client.name.trim() === '') refuse('/name', 'name is blank');
+  if (named('name') && client.name.trim() === '')
+    refuse('/name', 'name is blank');
 
   if (named('redirectUris')) {
     client.redirectUris.forEach((uri, index) => {
@@ -297,7 +307,8 @@ export function clientSettingsProblems(
   }
   if (named('backchannelLogoutUri') && client.backchannelLogoutUri !== null) {
     const problem = backchannelLogoutUriProblem(client.backchannelLogoutUri);
-    if (problem !== undefined) refuse('/backchannelLogoutUri', `backchannelLogoutUri ${problem}`);
+    if (problem !== undefined)
+      refuse('/backchannelLogoutUri', `backchannelLogoutUri ${problem}`);
   }
   // #1241: an algorithm the realm cannot sign ID tokens with now is never
   // stored, to be refused at every token request.
@@ -311,8 +322,15 @@ export function clientSettingsProblems(
       `idTokenSignedResponseAlg must be one of the algorithms this realm signs ID tokens with: ${context.idTokenSigningAlgorithms.join(', ')}`
     );
   }
-  if (named('jwksUri') && client.jwksUri !== null && !isHttpsUri(client.jwksUri)) {
-    refuse('/jwksUri', 'jwksUri must be an absolute https URL with no credentials and no fragment');
+  if (
+    named('jwksUri') &&
+    client.jwksUri !== null &&
+    !isHttpsUri(client.jwksUri)
+  ) {
+    refuse(
+      '/jwksUri',
+      'jwksUri must be an absolute https URL with no credentials and no fragment'
+    );
   }
   if (named('jwks') && client.jwks !== null) {
     try {
@@ -326,28 +344,50 @@ export function clientSettingsProblems(
   // RFC 7591 §2: one key set, and a private_key_jwt client needs one.
   if (named('jwks', 'jwksUri', 'tokenEndpointAuthMethod')) {
     if (client.jwks !== null && client.jwksUri !== null) {
-      refuse('/jwks', 'jwks and jwksUri are mutually exclusive (RFC 7591 §2): set at most one');
+      refuse(
+        '/jwks',
+        'jwks and jwksUri are mutually exclusive (RFC 7591 §2): set at most one'
+      );
     }
     if (
       client.tokenEndpointAuthMethod === 'private_key_jwt' &&
       client.jwks === null &&
       client.jwksUri === null
     ) {
-      refuse('/tokenEndpointAuthMethod', 'private_key_jwt requires jwks or jwksUri');
+      refuse(
+        '/tokenEndpointAuthMethod',
+        'private_key_jwt requires jwks or jwksUri'
+      );
     }
   }
 
   // The grant and response rules of every registration path.
-  if (named('grantTypes', 'responseTypes', 'tokenEndpointAuthMethod', 'redirectUris')) {
+  if (
+    named(
+      'grantTypes',
+      'responseTypes',
+      'tokenEndpointAuthMethod',
+      'redirectUris'
+    )
+  ) {
     const grants: readonly string[] = client.grantTypes;
     const responses: readonly string[] = client.responseTypes;
     if (grants.includes('authorization_code') && !responses.includes('code')) {
-      refuse('/responseTypes', 'the authorization_code grant requires the code response type');
+      refuse(
+        '/responseTypes',
+        'the authorization_code grant requires the code response type'
+      );
     }
     if (!grants.includes('authorization_code') && responses.length > 0) {
-      refuse('/responseTypes', 'a response type requires the authorization_code grant');
+      refuse(
+        '/responseTypes',
+        'a response type requires the authorization_code grant'
+      );
     }
-    if (client.tokenEndpointAuthMethod === 'none' && grants.includes('client_credentials')) {
+    if (
+      client.tokenEndpointAuthMethod === 'none' &&
+      grants.includes('client_credentials')
+    ) {
       refuse(
         '/tokenEndpointAuthMethod',
         'the client_credentials grant requires a confidential client: tokenEndpointAuthMethod must not be none'
@@ -362,14 +402,19 @@ export function clientSettingsProblems(
   }
 
   // #891: the list narrows `scopes` for the client_credentials grant.
-  if (named('clientCredentialsScopes', 'scopes', 'grantTypes') && client.clientCredentialsScopes) {
+  if (
+    named('clientCredentialsScopes', 'scopes', 'grantTypes') &&
+    client.clientCredentialsScopes
+  ) {
     if (client.clientCredentialsScopes.length === 0) {
       refuse(
         '/clientCredentialsScopes',
         'clientCredentialsScopes is empty: to let the client get no token as itself, remove the client_credentials grant'
       );
     }
-    if (!(client.grantTypes as readonly string[]).includes('client_credentials')) {
+    if (
+      !(client.grantTypes as readonly string[]).includes('client_credentials')
+    ) {
       refuse(
         '/clientCredentialsScopes',
         'clientCredentialsScopes applies only to a client with the client_credentials grant'
@@ -398,7 +443,9 @@ export function clientSettingsProblems(
       'redirectUris'
     )
   ) {
-    firstPartyProblems(client).forEach(({ pointer, message }) => refuse(pointer, message));
+    firstPartyProblems(client).forEach(({ pointer, message }) =>
+      refuse(pointer, message)
+    );
   }
 
   // ADR-019 Decision 6 (#593): only an operator-provisioned client takes one.
@@ -431,7 +478,10 @@ export function clientSettingsProblems(
       );
     }
   }
-  if (named('refreshTokenLifespanSeconds') && client.refreshTokenLifespanSeconds !== null) {
+  if (
+    named('refreshTokenLifespanSeconds') &&
+    client.refreshTokenLifespanSeconds !== null
+  ) {
     const realm = context.realmRefreshLifetime;
     if (client.refreshTokenLifespanSeconds > realm) {
       refuse(
@@ -449,7 +499,10 @@ export function clientSettingsProblems(
       client.signInPolicy,
       context.realmSignIn
     )) {
-      refuse(`/signInPolicy/${path.replace('.', '/')}`, `signInPolicy.${path} ${message}`);
+      refuse(
+        `/signInPolicy/${path.replace('.', '/')}`,
+        `signInPolicy.${path} ${message}`
+      );
     }
   }
   // An admin signs in with a passkey alone (ADR-020 §2 B): without it, no
@@ -470,31 +523,48 @@ export function clientSettingsProblems(
 /** What first-party trust needs of a client (ADR-017 Decision 2, the seed manifest's rules). */
 function firstPartyProblems(client: AdminClient): ClientFieldProblem[] {
   const problems: ClientFieldProblem[] = [];
-  const refuse = (pointer: string, message: string) => problems.push({ pointer, message });
+  const refuse = (pointer: string, message: string) =>
+    problems.push({ pointer, message });
   const profile = client.firstPartyProfile;
   if (profile === null) {
     if (client.firstPartyPolicy !== null) {
-      refuse('/firstPartyPolicy', 'firstPartyPolicy applies only to the native_backend profile');
+      refuse(
+        '/firstPartyPolicy',
+        'firstPartyPolicy applies only to the native_backend profile'
+      );
     }
     if (client.firstPartyReason !== null) {
-      refuse('/firstPartyReason', 'firstPartyReason applies only together with a profile');
+      refuse(
+        '/firstPartyReason',
+        'firstPartyReason applies only together with a profile'
+      );
     }
     return problems;
   }
   if (client.developerId !== null) {
-    refuse('/firstPartyProfile', 'a client a developer owns is never first party');
+    refuse(
+      '/firstPartyProfile',
+      'a client a developer owns is never first party'
+    );
   }
   if (client.dynamicallyRegistered) {
-    refuse('/firstPartyProfile', 'a client that registered itself is never first party');
+    refuse(
+      '/firstPartyProfile',
+      'a client that registered itself is never first party'
+    );
   }
-  if (client.isAgent) refuse('/firstPartyProfile', 'an agent is never first party');
+  if (client.isAgent)
+    refuse('/firstPartyProfile', 'an agent is never first party');
   if (client.tokenEndpointAuthMethod !== 'private_key_jwt') {
     refuse(
       '/tokenEndpointAuthMethod',
       'a first-party client authenticates with private_key_jwt: never with a secret, nor as a public client'
     );
   }
-  if (client.firstPartyReason === null || client.firstPartyReason.trim() === '') {
+  if (
+    client.firstPartyReason === null ||
+    client.firstPartyReason.trim() === ''
+  ) {
     refuse(
       '/firstPartyReason',
       "a first-party profile needs a written reason: why this deployment's operator controls the app and users see it under the operator's brand"
@@ -502,7 +572,10 @@ function firstPartyProblems(client: AdminClient): ClientFieldProblem[] {
   }
   if (profile === 'web_redirect') {
     if (client.firstPartyPolicy !== null) {
-      refuse('/firstPartyPolicy', 'firstPartyPolicy applies only to the native_backend profile');
+      refuse(
+        '/firstPartyPolicy',
+        'firstPartyPolicy applies only to the native_backend profile'
+      );
     }
     return problems;
   }
@@ -512,12 +585,22 @@ function firstPartyProblems(client: AdminClient): ClientFieldProblem[] {
       'emailCodeAfterPassword is not available yet: set it to false'
     );
   } else if (
-    !firstPartyPolicySchema.safeParse(storedFirstPartyPolicy(client.firstPartyPolicy ?? {})).success
+    !firstPartyPolicySchema.safeParse(
+      storedFirstPartyPolicy(client.firstPartyPolicy ?? {})
+    ).success
   ) {
-    refuse('/firstPartyPolicy', 'firstPartyPolicy is not a valid native_backend policy');
+    refuse(
+      '/firstPartyPolicy',
+      'firstPartyPolicy is not a valid native_backend policy'
+    );
   }
-  if (!(client.grantTypes as readonly string[]).includes('authorization_code')) {
-    refuse('/grantTypes', 'the native_backend profile requires the authorization_code grant');
+  if (
+    !(client.grantTypes as readonly string[]).includes('authorization_code')
+  ) {
+    refuse(
+      '/grantTypes',
+      'the native_backend profile requires the authorization_code grant'
+    );
   }
   if (!client.redirectUris.some(isNativeBrowserLegRedirectUri)) {
     refuse(
@@ -529,7 +612,8 @@ function firstPartyProblems(client: AdminClient): ClientFieldProblem[] {
 }
 
 /** The message of a refused change of a client's settings. */
-export const CLIENT_SETTINGS_REFUSED_MESSAGE = 'The client settings were refused.';
+export const CLIENT_SETTINGS_REFUSED_MESSAGE =
+  'The client settings were refused.';
 
 /**
  * Refuse settings the checks refuse ({@link clientSettingsProblems}).
@@ -543,7 +627,10 @@ export function assertClientSettings(
 ): void {
   const problems = clientSettingsProblems(applied, context, all);
   if (problems.length > 0) {
-    throw new UnprocessableContentError(problems, CLIENT_SETTINGS_REFUSED_MESSAGE);
+    throw new UnprocessableContentError(
+      problems,
+      CLIENT_SETTINGS_REFUSED_MESSAGE
+    );
   }
 }
 
@@ -552,7 +639,9 @@ function pipelineCaller(request: FastifyRequest, operationId: string) {
   // Not through the pipeline module, which imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error(`${operationId} reads its client only behind the admin pipeline`);
+    throw new Error(
+      `${operationId} reads its client only behind the admin pipeline`
+    );
   }
   return caller;
 }
@@ -565,7 +654,8 @@ async function clientOfRequest(
 ): Promise<AdminClient> {
   const caller = pipelineCaller(request, operationId);
   const { clientId } = (input.params ?? {}) as { clientId?: unknown };
-  if (typeof clientId !== 'string') throw new NotFoundError('OAuthClient', String(clientId));
+  if (typeof clientId !== 'string')
+    throw new NotFoundError('OAuthClient', String(clientId));
   // Inside a handler, the
   // read takes the handler's transaction (#887).
   return readClientState(
@@ -587,12 +677,19 @@ async function loadClientUpdateState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminClient> {
-  const state = await clientOfRequest(request, input, CLIENT_OPERATION_IDS.update);
+  const state = await clientOfRequest(
+    request,
+    input,
+    CLIENT_OPERATION_IDS.update
+  );
   refuseDocumentClient(state);
   const caller = pipelineCaller(request, CLIENT_OPERATION_IDS.update);
   await refuseServiceAccountClient(request, caller.targetRealm.id, state.id);
   const applied = applyClientPatch(state, input.body);
-  assertClientSettings(applied, await clientCheckContext(request, caller.targetRealm));
+  assertClientSettings(
+    applied,
+    await clientCheckContext(request, caller.targetRealm)
+  );
   assertShownInFull(input, state, applied);
   await refuseAdminClientChange(request, state, applied.client);
   return state;
@@ -615,9 +712,16 @@ export function assertShownInFull(
   applied: AppliedClientPatch
 ): void {
   if (classifyClientPatch(input, state).class !== 'security') return;
-  const { problems } = clientChangeLines(state, applied.client, CLIENT_HEADER_LINES);
+  const { problems } = clientChangeLines(
+    state,
+    applied.client,
+    CLIENT_HEADER_LINES
+  );
   if (problems.length > 0) {
-    throw new UnprocessableContentError(problems, CLIENT_CHANGE_NOT_SHOWN_MESSAGE);
+    throw new UnprocessableContentError(
+      problems,
+      CLIENT_CHANGE_NOT_SHOWN_MESSAGE
+    );
   }
 }
 
@@ -674,7 +778,11 @@ async function loadClientDeleteState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminClient> {
-  const state = await clientOfRequest(request, input, CLIENT_OPERATION_IDS.delete);
+  const state = await clientOfRequest(
+    request,
+    input,
+    CLIENT_OPERATION_IDS.delete
+  );
   refuseDocumentClient(state);
   await refuseServiceAccountClient(
     request,
@@ -711,7 +819,11 @@ async function loadClientSecretCreateState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminClient> {
-  const state = await clientOfRequest(request, input, CLIENT_OPERATION_IDS.secretsCreate);
+  const state = await clientOfRequest(
+    request,
+    input,
+    CLIENT_OPERATION_IDS.secretsCreate
+  );
   assertTakesSecret(state);
   return state;
 }
@@ -735,7 +847,11 @@ async function loadClientSessionsRevokeAllState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminClient> {
-  return clientOfRequest(request, input, CLIENT_OPERATION_IDS.sessionsRevokeAll);
+  return clientOfRequest(
+    request,
+    input,
+    CLIENT_OPERATION_IDS.sessionsRevokeAll
+  );
 }
 
 /**
@@ -746,7 +862,11 @@ async function loadClientSessionsRevokeAllState(
  */
 export function classifyClientDisable(state: AdminClient): Classification {
   return holdsAdminScope(state)
-    ? { class: 'security', effects: ['administration'], permissions: ['clients.security'] }
+    ? {
+        class: 'security',
+        effects: ['administration'],
+        permissions: ['clients.security'],
+      }
     : { class: 'write', effects: [], permissions: ['clients.write'] };
 }
 
@@ -762,7 +882,8 @@ export function classifyClientSecretDelete(state: AdminClient): Classification {
 }
 
 /** The version of a client state, as `stateVersion` gives it. */
-const clientStateVersion = (state: unknown): string => adminClientVersion(state as AdminClient);
+const clientStateVersion = (state: unknown): string =>
+  adminClientVersion(state as AdminClient);
 
 /** The client an approval is about, as its first lines (`CLIENT_HEADER_LINES`). */
 function clientLines(client: AdminClient): RenderedField[] {
@@ -784,7 +905,9 @@ function clientLines(client: AdminClient): RenderedField[] {
  */
 function shownLines(lines: ClientChangeLines): readonly RenderedField[] {
   if (lines.problems.length > 0) {
-    throw new Error(lines.problems.map((problem) => problem.message).join('; '));
+    throw new Error(
+      lines.problems.map((problem) => problem.message).join('; ')
+    );
   }
   return lines.fields;
 }
@@ -799,10 +922,14 @@ function shownLines(lines: ClientChangeLines): readonly RenderedField[] {
 function renderClientUpdate(input: RenderInput): RenderedOperation {
   const state = input.state as AdminClient | undefined;
   if (state === undefined) {
-    throw new Error('A client update is shown against the client it was filed against');
+    throw new Error(
+      'A client update is shown against the client it was filed against'
+    );
   }
   const { client } = applyClientPatch(state, input.body);
-  const fields = shownLines(clientChangeLines(state, client, CLIENT_HEADER_LINES));
+  const fields = shownLines(
+    clientChangeLines(state, client, CLIENT_HEADER_LINES)
+  );
   return {
     title: 'Change the settings of a client',
     fields: [...clientLines(state), ...fields],
@@ -828,14 +955,19 @@ function renderClientCreate(input: RenderInput): RenderedOperation {
 /** A list, whole when it fits a line, or how many entries it holds. */
 function listLine(label: string, values: readonly string[]): RenderedField {
   const whole = shownValue(values);
-  return { label, value: whole.length <= 900 ? whole : `${values.length} entries` };
+  return {
+    label,
+    value: whole.length <= 900 ? whole : `${values.length} entries`,
+  };
 }
 
 /** What an approver is shown of a deletion: the client, as it stood. */
 function renderClientDelete(input: RenderInput): RenderedOperation {
   const state = input.state as AdminClient | undefined;
   if (state === undefined) {
-    throw new Error('A deletion is shown against the client it was filed against');
+    throw new Error(
+      'A deletion is shown against the client it was filed against'
+    );
   }
   return {
     title: 'Delete a client',
@@ -856,7 +988,9 @@ function renderClientDelete(input: RenderInput): RenderedOperation {
 function renderClientEnable(input: RenderInput): RenderedOperation {
   const state = input.state as AdminClient | undefined;
   if (state === undefined) {
-    throw new Error('An enable is shown against the client it was filed against');
+    throw new Error(
+      'An enable is shown against the client it was filed against'
+    );
   }
   return {
     title: 'Enable a client',
@@ -885,7 +1019,9 @@ function renderClientEnable(input: RenderInput): RenderedOperation {
 function renderClientDisable(input: RenderInput): RenderedOperation {
   const state = input.state as AdminClient | undefined;
   if (state === undefined) {
-    throw new Error('A suspension is shown against the client it was filed against');
+    throw new Error(
+      'A suspension is shown against the client it was filed against'
+    );
   }
   return {
     title: 'Suspend a client that obtains admin tokens',
@@ -908,7 +1044,9 @@ function renderClientDisable(input: RenderInput): RenderedOperation {
 function renderClientSecretDelete(input: RenderInput): RenderedOperation {
   const state = input.state as AdminClient | undefined;
   if (state === undefined) {
-    throw new Error('A retirement is shown against the client it was filed against');
+    throw new Error(
+      'A retirement is shown against the client it was filed against'
+    );
   }
   const { secretId } = (input.params ?? {}) as { secretId?: unknown };
   return {
@@ -919,7 +1057,10 @@ function renderClientSecretDelete(input: RenderInput): RenderedOperation {
         'admin scopes',
         state.scopes.filter((scope) => scope.startsWith('qauth:admin:'))
       ),
-      { label: 'secret', value: typeof secretId === 'string' ? secretId : String(secretId) },
+      {
+        label: 'secret',
+        value: typeof secretId === 'string' ? secretId : String(secretId),
+      },
       {
         label: 'effect',
         value:
@@ -933,7 +1074,9 @@ function renderClientSecretDelete(input: RenderInput): RenderedOperation {
 function renderClientSecretCreate(input: RenderInput): RenderedOperation {
   const state = input.state as AdminClient | undefined;
   if (state === undefined) {
-    throw new Error('A secret is shown against the client it was filed against');
+    throw new Error(
+      'A secret is shown against the client it was filed against'
+    );
   }
   const label = (input.body as { label?: unknown } | null | undefined)?.label;
   return {
@@ -942,7 +1085,10 @@ function renderClientSecretCreate(input: RenderInput): RenderedOperation {
       ...clientLines(state),
       {
         label: 'secret label',
-        value: typeof label === 'string' ? label : 'none given: Secret and the day it is added',
+        value:
+          typeof label === 'string'
+            ? label
+            : 'none given: Secret and the day it is added',
       },
       {
         label: 'effect',
@@ -975,161 +1121,173 @@ function renderClientSessionsRevokeAll(input: RenderInput): RenderedOperation {
 }
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: CLIENT_OPERATION_IDS.list,
-    class: 'read',
-    effects: [],
-    permissions: ['clients.read'],
-    description:
-      'List every client of a realm, whoever owns it, newest first, one page at a time, optionally those whose client_id or name holds a search text; never a secret.',
-  },
-  {
-    id: CLIENT_OPERATION_IDS.get,
-    class: 'read',
-    effects: [],
-    permissions: ['clients.read'],
-    description: 'Read a client of a realm, whoever owns it, with its ETag; never a secret.',
-  },
-  {
-    id: CLIENT_OPERATION_IDS.create,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['clients.security'],
-    description:
-      'Register a client no developer owns, provisioned by the operator, with its redirect URIs, authentication method and trust; a secret, for a client that authenticates with one, is answered once.',
-    render: renderClientCreate,
-  },
-  {
-    id: CLIENT_OPERATION_IDS.update,
-    class: 'security',
-    effects: ['token-content', 'posture-loosening', 'credential-path', 'administration'],
-    permissions: ['clients.write', 'clients.security', 'clients.read', ADMIN_CLIENT_PERMISSION],
-    conditionalPermissions: [ADMIN_CLIENT_PERMISSION],
-    description:
-      "Change a client with a JSON Merge Patch against the version it names; each field it changes needs what the client field table says, and every change of a client that holds an admin scope is a security change that needs admins.security too, and that no admin makes who holds less than the realm's admins; a security change needs an approval; a CIMD client and a service account's are refused; it answers the client, so it needs clients.read too.",
-    loadState: loadClientUpdateState,
-    stateVersion: clientStateVersion,
-    classify: (request: ClassifyInput, state: unknown) =>
-      classifyClientPatch(request, state as AdminClient),
-    render: renderClientUpdate,
-  } as AdminOperationDefinition,
-  {
-    id: CLIENT_OPERATION_IDS.preview,
-    class: 'read',
-    effects: [],
-    permissions: ['clients.read'],
-    description:
-      'Preview a change of a client: what the patch clients.update takes would change, field by field, each before and after with its direction, class, effects and scopes, and what the save would need, its approval included; it writes nothing.',
-  },
-  {
-    id: CLIENT_OPERATION_IDS.delete,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['clients.security'],
-    description:
-      'Delete a client with its refresh tokens, consents and API keys, against the version it names; a CIMD client is refused.',
-    loadState: loadClientDeleteState,
-    stateVersion: clientStateVersion,
-    render: renderClientDelete,
-  } as AdminOperationDefinition,
-  {
-    id: CLIENT_OPERATION_IDS.enable,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['clients.security'],
-    description:
-      "Lift a client's suspension, against the version it names, and switch on a client no developer owns: it obtains tokens again.",
-    loadState: loadClientEnableState,
-    stateVersion: clientStateVersion,
-    render: renderClientEnable,
-  } as AdminOperationDefinition,
-  {
-    id: CLIENT_OPERATION_IDS.disable,
-    class: 'security',
-    effects: ['administration'],
-    permissions: ['clients.write', 'clients.security'],
-    description:
-      'Suspend a client, against the version it names: it obtains no token until clients.enable lifts the suspension, and its owner cannot lift it; its refresh tokens and unredeemed codes end with the suspension, so lifting it brings none back; a write, unless the client holds an admin scope.',
-    loadState: loadClientDisableState,
-    stateVersion: clientStateVersion,
-    classify: (_request: ClassifyInput, state: unknown) =>
-      classifyClientDisable(state as AdminClient),
-    render: renderClientDisable,
-  } as AdminOperationDefinition,
-  {
-    id: CLIENT_OPERATION_IDS.secretsList,
-    class: 'read',
-    effects: [],
-    permissions: ['clients.read'],
-    description:
-      "List a client's secrets, newest first: each one's id, label, when it was added and when it last authenticated the client; never a value or a hash.",
-  },
-  {
-    id: CLIENT_OPERATION_IDS.secretsCreate,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['clients.security'],
-    description:
-      'Add a secret to a client that authenticates with one, against the version it names: it authenticates the client beside the one it holds, and is answered once; a client holds at most two.',
-    loadState: loadClientSecretCreateState,
-    stateVersion: clientStateVersion,
-    render: renderClientSecretCreate,
-  } as AdminOperationDefinition,
-  {
-    id: CLIENT_OPERATION_IDS.secretsDelete,
-    class: 'security',
-    effects: ['administration'],
-    permissions: ['clients.write', 'clients.security'],
-    description:
-      "Retire one of a client's secrets, against the version of the client it names: from then on it no longer authenticates the client; the client's only secret is refused; a write, unless the client holds an admin scope.",
-    loadState: loadClientSecretDeleteState,
-    stateVersion: clientStateVersion,
-    classify: (_request: ClassifyInput, state: unknown) =>
-      classifyClientSecretDelete(state as AdminClient),
-    render: renderClientSecretDelete,
-  } as AdminOperationDefinition,
-  {
-    id: CLIENT_OPERATION_IDS.refreshFamiliesList,
-    class: 'read',
-    effects: [],
-    permissions: ['clients.read'],
-    description:
-      "List a client's live refresh families, newest first: each one's id, user (an id and a display name), scopes, start, last use and expiry; never a token or a hash.",
-  },
-  {
-    id: CLIENT_OPERATION_IDS.refreshFamiliesDelete,
-    class: 'write',
-    effects: [],
-    permissions: ['clients.write'],
-    description:
-      "Revoke one of a client's refresh families: each of its refresh tokens answers invalid_grant from then on; the user stays signed in to QAuth.",
-  },
-  {
-    id: CLIENT_OPERATION_IDS.sessionsList,
-    class: 'read',
-    effects: [],
-    permissions: ['clients.read'],
-    description:
-      "List the sessions that signed a user in to a client and are not revoked, newest first: each one's id, user (an id and a display name), sign-in, first use with the client and end.",
-  },
-  {
-    id: CLIENT_OPERATION_IDS.sessionsDelete,
-    class: 'write',
-    effects: [],
-    permissions: ['clients.write'],
-    description:
-      "End a client's part of one session: its codes for the client are spent, the families its sign-in opened for the client revoked, and the client told by back-channel logout; the session stays live for other clients.",
-  },
-  {
-    id: CLIENT_OPERATION_IDS.sessionsRevokeAll,
-    class: 'security',
-    effects: ['bulk-revocation'],
-    permissions: ['clients.security'],
-    description:
-      'Revoke every refresh family of a client and end its part of every session, against the version of the client it names: every user of the client must sign in to it again.',
-    loadState: loadClientSessionsRevokeAllState,
-    stateVersion: clientStateVersion,
-    render: renderClientSessionsRevokeAll,
-  } as AdminOperationDefinition,
-]);
+export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: CLIENT_OPERATION_IDS.list,
+      class: 'read',
+      effects: [],
+      permissions: ['clients.read'],
+      description:
+        'List every client of a realm, whoever owns it, newest first, one page at a time, optionally those whose client_id or name holds a search text; never a secret.',
+    },
+    {
+      id: CLIENT_OPERATION_IDS.get,
+      class: 'read',
+      effects: [],
+      permissions: ['clients.read'],
+      description:
+        'Read a client of a realm, whoever owns it, with its ETag; never a secret.',
+    },
+    {
+      id: CLIENT_OPERATION_IDS.create,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['clients.security'],
+      description:
+        'Register a client no developer owns, provisioned by the operator, with its redirect URIs, authentication method and trust; a secret, for a client that authenticates with one, is answered once.',
+      render: renderClientCreate,
+    },
+    {
+      id: CLIENT_OPERATION_IDS.update,
+      class: 'security',
+      effects: [
+        'token-content',
+        'posture-loosening',
+        'credential-path',
+        'administration',
+      ],
+      permissions: [
+        'clients.write',
+        'clients.security',
+        'clients.read',
+        ADMIN_CLIENT_PERMISSION,
+      ],
+      conditionalPermissions: [ADMIN_CLIENT_PERMISSION],
+      description:
+        "Change a client with a JSON Merge Patch against the version it names; each field it changes needs what the client field table says, and every change of a client that holds an admin scope is a security change that needs admins.security too, and that no admin makes who holds less than the realm's admins; a security change needs an approval; a CIMD client and a service account's are refused; it answers the client, so it needs clients.read too.",
+      loadState: loadClientUpdateState,
+      stateVersion: clientStateVersion,
+      classify: (request: ClassifyInput, state: unknown) =>
+        classifyClientPatch(request, state as AdminClient),
+      render: renderClientUpdate,
+    } as AdminOperationDefinition,
+    {
+      id: CLIENT_OPERATION_IDS.preview,
+      class: 'read',
+      effects: [],
+      permissions: ['clients.read'],
+      description:
+        'Preview a change of a client: what the patch clients.update takes would change, field by field, each before and after with its direction, class, effects and scopes, and what the save would need, its approval included; it writes nothing.',
+    },
+    {
+      id: CLIENT_OPERATION_IDS.delete,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['clients.security'],
+      description:
+        'Delete a client with its refresh tokens, consents and API keys, against the version it names; a CIMD client is refused.',
+      loadState: loadClientDeleteState,
+      stateVersion: clientStateVersion,
+      render: renderClientDelete,
+    } as AdminOperationDefinition,
+    {
+      id: CLIENT_OPERATION_IDS.enable,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['clients.security'],
+      description:
+        "Lift a client's suspension, against the version it names, and switch on a client no developer owns: it obtains tokens again.",
+      loadState: loadClientEnableState,
+      stateVersion: clientStateVersion,
+      render: renderClientEnable,
+    } as AdminOperationDefinition,
+    {
+      id: CLIENT_OPERATION_IDS.disable,
+      class: 'security',
+      effects: ['administration'],
+      permissions: ['clients.write', 'clients.security'],
+      description:
+        'Suspend a client, against the version it names: it obtains no token until clients.enable lifts the suspension, and its owner cannot lift it; its refresh tokens and unredeemed codes end with the suspension, so lifting it brings none back; a write, unless the client holds an admin scope.',
+      loadState: loadClientDisableState,
+      stateVersion: clientStateVersion,
+      classify: (_request: ClassifyInput, state: unknown) =>
+        classifyClientDisable(state as AdminClient),
+      render: renderClientDisable,
+    } as AdminOperationDefinition,
+    {
+      id: CLIENT_OPERATION_IDS.secretsList,
+      class: 'read',
+      effects: [],
+      permissions: ['clients.read'],
+      description:
+        "List a client's secrets, newest first: each one's id, label, when it was added and when it last authenticated the client; never a value or a hash.",
+    },
+    {
+      id: CLIENT_OPERATION_IDS.secretsCreate,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['clients.security'],
+      description:
+        'Add a secret to a client that authenticates with one, against the version it names: it authenticates the client beside the one it holds, and is answered once; a client holds at most two.',
+      loadState: loadClientSecretCreateState,
+      stateVersion: clientStateVersion,
+      render: renderClientSecretCreate,
+    } as AdminOperationDefinition,
+    {
+      id: CLIENT_OPERATION_IDS.secretsDelete,
+      class: 'security',
+      effects: ['administration'],
+      permissions: ['clients.write', 'clients.security'],
+      description:
+        "Retire one of a client's secrets, against the version of the client it names: from then on it no longer authenticates the client; the client's only secret is refused; a write, unless the client holds an admin scope.",
+      loadState: loadClientSecretDeleteState,
+      stateVersion: clientStateVersion,
+      classify: (_request: ClassifyInput, state: unknown) =>
+        classifyClientSecretDelete(state as AdminClient),
+      render: renderClientSecretDelete,
+    } as AdminOperationDefinition,
+    {
+      id: CLIENT_OPERATION_IDS.refreshFamiliesList,
+      class: 'read',
+      effects: [],
+      permissions: ['clients.read'],
+      description:
+        "List a client's live refresh families, newest first: each one's id, user (an id and a display name), scopes, start, last use and expiry; never a token or a hash.",
+    },
+    {
+      id: CLIENT_OPERATION_IDS.refreshFamiliesDelete,
+      class: 'write',
+      effects: [],
+      permissions: ['clients.write'],
+      description:
+        "Revoke one of a client's refresh families: each of its refresh tokens answers invalid_grant from then on; the user stays signed in to QAuth.",
+    },
+    {
+      id: CLIENT_OPERATION_IDS.sessionsList,
+      class: 'read',
+      effects: [],
+      permissions: ['clients.read'],
+      description:
+        "List the sessions that signed a user in to a client and are not revoked, newest first: each one's id, user (an id and a display name), sign-in, first use with the client and end.",
+    },
+    {
+      id: CLIENT_OPERATION_IDS.sessionsDelete,
+      class: 'write',
+      effects: [],
+      permissions: ['clients.write'],
+      description:
+        "End a client's part of one session: its codes for the client are spent, the families its sign-in opened for the client revoked, and the client told by back-channel logout; the session stays live for other clients.",
+    },
+    {
+      id: CLIENT_OPERATION_IDS.sessionsRevokeAll,
+      class: 'security',
+      effects: ['bulk-revocation'],
+      permissions: ['clients.security'],
+      description:
+        'Revoke every refresh family of a client and end its part of every session, against the version of the client it names: every user of the client must sign in to it again.',
+      loadState: loadClientSessionsRevokeAllState,
+      stateVersion: clientStateVersion,
+      render: renderClientSessionsRevokeAll,
+    } as AdminOperationDefinition,
+  ]);

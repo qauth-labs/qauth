@@ -2,7 +2,13 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { calculateJwkThumbprint, CompactSign, exportJWK, generateKeyPair, type JWK } from 'jose';
+import {
+  calculateJwkThumbprint,
+  CompactSign,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+} from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -70,9 +76,15 @@ interface DpopKey {
 }
 
 async function dpopKey(): Promise<DpopKey> {
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
   const jwk = await exportJWK(publicKey);
-  return { privateKey, jwk, thumbprint: await calculateJwkThumbprint(jwk, 'sha256') };
+  return {
+    privateKey,
+    jwk,
+    thumbprint: await calculateJwkThumbprint(jwk, 'sha256'),
+  };
 }
 
 /** A fresh DPoP proof for one request (RFC 9449 §4.2), with `ath` when a token rides along. */
@@ -129,13 +141,16 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
     dpopEnabled: boolean,
     body: (app: FastifyInstance, log: readonly LogLine[]) => Promise<T>
   ): Promise<T> {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     const log: LogLine[] = [];
     let booted: BootedAuthServer | undefined;
     try {
       booted = await bootAuthServer(
         { ...baseEnvironment(infra, jwt), DPOP_ENABLED: String(dpopEnabled) },
-        { logStream: { write: (line) => log.push(JSON.parse(line) as LogLine) } }
+        {
+          logStream: { write: (line) => log.push(JSON.parse(line) as LogLine) },
+        }
       );
       await resetE2eState(booted.app);
       return await body(booted.app, log);
@@ -154,7 +169,10 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
    * A public native client the operator marked `dpop_bound_access_tokens`, with
    * the user's stored consent, so a code buys a refresh token too.
    */
-  async function seedPublicDpopClient(app: FastifyInstance, userId: string): Promise<void> {
+  async function seedPublicDpopClient(
+    app: FastifyInstance,
+    userId: string
+  ): Promise<void> {
     const realm = await realmId(app);
     const client = await app.repositories.oauthClients.create({
       realmId: realm,
@@ -169,7 +187,12 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
       enabled: true,
       requirePkce: true,
     });
-    await app.repositories.oauthConsents.upsertGrant(realm, userId, client.id, SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realm,
+      userId,
+      client.id,
+      SCOPES
+    );
   }
 
   /** A confidential resource server allowed to introspect the public client's tokens. */
@@ -177,7 +200,9 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
     await app.repositories.oauthClients.create({
       realmId: await realmId(app),
       clientId: RESOURCE_SERVER_ID,
-      clientSecretHash: await app.passwordHasher.hashPassword(RESOURCE_SERVER_SECRET),
+      clientSecretHash: await app.passwordHasher.hashPassword(
+        RESOURCE_SERVER_SECRET
+      ),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'Resource server',
       redirectUris: [],
@@ -219,7 +244,8 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
       location = await allowConsentStep(app, jar.header() as string, response);
     }
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
     return code;
   }
 
@@ -240,7 +266,9 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
   }
 
   async function tokenFailureReasons(app: FastifyInstance): Promise<unknown[]> {
-    const { rows } = await app.dbPool.query<{ data: { reason?: string; error: string } }>(
+    const { rows } = await app.dbPool.query<{
+      data: { reason?: string; error: string };
+    }>(
       `SELECT data FROM events WHERE type = 'urn:qauth:event:token.request_failed:v1-rc.0' ORDER BY seq`
     );
     return rows.map((row) => row.data);
@@ -262,7 +290,13 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
       const pkce = pkcePair();
 
       // RFC 9449 §10: the authorization request binds the code to the key.
-      const code = await authorize(app, jar, PUBLIC_CLIENT_ID, pkce.challenge, key.thumbprint);
+      const code = await authorize(
+        app,
+        jar,
+        PUBLIC_CLIENT_ID,
+        pkce.challenge,
+        key.thumbprint
+      );
       const codeRow = await app.dbPool.query<{ dpop_jkt: string | null }>(
         'SELECT dpop_jkt FROM authorization_codes WHERE code = $1',
         [code]
@@ -281,7 +315,9 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
       // refused, and the code is not spent by it.
       const withoutProof = await tokenRequest(app, codeForm);
       expect(withoutProof.statusCode).toBe(400);
-      expect(withoutProof.json()).toMatchObject({ error: 'invalid_dpop_proof' });
+      expect(withoutProof.json()).toMatchObject({
+        error: 'invalid_dpop_proof',
+      });
       expect(withoutProof.json()).not.toHaveProperty('error_description');
 
       // §10: a proof under another key does not redeem a code bound to this one.
@@ -293,7 +329,11 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
       expect(wrongKey.statusCode).toBe(400);
       expect(wrongKey.json()).toMatchObject({ error: 'invalid_dpop_proof' });
 
-      const issued = await tokenRequest(app, codeForm, await proof(key, 'POST', '/oauth/token'));
+      const issued = await tokenRequest(
+        app,
+        codeForm,
+        await proof(key, 'POST', '/oauth/token')
+      );
       expect(issued.statusCode).toBe(200);
       const tokens = issued.json() as {
         access_token: string;
@@ -301,7 +341,9 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
         token_type: string;
       };
       expect(tokens.token_type).toBe('DPoP');
-      expect(decodeJwtClaims(tokens.access_token)['cnf']).toEqual({ jkt: key.thumbprint });
+      expect(decodeJwtClaims(tokens.access_token)['cnf']).toEqual({
+        jkt: key.thumbprint,
+      });
 
       // §5: a public client's refresh token is bound to the key too.
       const refreshRows = await app.dbPool.query<{ cnf_jkt: string | null }>(
@@ -321,7 +363,11 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
         },
       });
       expect(userinfo.statusCode).toBe(200);
-      expect(userinfo.json()).toEqual({ sub: userId, email, email_verified: true });
+      expect(userinfo.json()).toEqual({
+        sub: userId,
+        email,
+        email_verified: true,
+      });
 
       // The same token without the proof is refused, with a DPoP challenge.
       const noProof = await app.inject({
@@ -341,7 +387,12 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
         url: '/oauth/userinfo',
         headers: {
           authorization: `DPoP ${tokens.access_token}`,
-          dpop: await proof(otherKey, 'GET', '/oauth/userinfo', tokens.access_token),
+          dpop: await proof(
+            otherKey,
+            'GET',
+            '/oauth/userinfo',
+            tokens.access_token
+          ),
         },
       });
       expect(otherProof.statusCode).toBe(401);
@@ -351,7 +402,12 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
       );
 
       // A replayed proof is refused.
-      const once = await proof(key, 'GET', '/oauth/userinfo', tokens.access_token);
+      const once = await proof(
+        key,
+        'GET',
+        '/oauth/userinfo',
+        tokens.access_token
+      );
       const first = await app.inject({
         method: 'GET',
         url: '/oauth/userinfo',
@@ -397,16 +453,23 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
         await proof(otherKey, 'POST', '/oauth/token')
       );
       expect(refreshWrongKey.statusCode).toBe(400);
-      expect(refreshWrongKey.json()).toMatchObject({ error: 'invalid_dpop_proof' });
+      expect(refreshWrongKey.json()).toMatchObject({
+        error: 'invalid_dpop_proof',
+      });
       const refreshed = await tokenRequest(
         app,
         refreshForm,
         await proof(key, 'POST', '/oauth/token')
       );
       expect(refreshed.statusCode).toBe(200);
-      const rotated = refreshed.json() as { access_token: string; token_type: string };
+      const rotated = refreshed.json() as {
+        access_token: string;
+        token_type: string;
+      };
       expect(rotated.token_type).toBe('DPoP');
-      expect(decodeJwtClaims(rotated.access_token)['cnf']).toEqual({ jkt: key.thumbprint });
+      expect(decodeJwtClaims(rotated.access_token)['cnf']).toEqual({
+        jkt: key.thumbprint,
+      });
       const live = await app.dbPool.query<{ cnf_jkt: string | null }>(
         'SELECT cnf_jkt FROM refresh_tokens WHERE user_id = $1 AND revoked = false',
         [userId]
@@ -425,7 +488,11 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
           error: 'invalid_dpop_proof',
           reason: 'dpop_key_mismatch',
         },
-        { grantType: 'refresh_token', error: 'invalid_dpop_proof', reason: 'dpop_key_mismatch' },
+        {
+          grantType: 'refresh_token',
+          error: 'invalid_dpop_proof',
+          reason: 'dpop_key_mismatch',
+        },
       ]);
       expectNoServerError(log);
     });
@@ -452,19 +519,32 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
         await proof(key, 'POST', '/oauth/token')
       );
       expect(issued.statusCode).toBe(200);
-      const { access_token: accessToken } = issued.json() as { access_token: string };
+      const { access_token: accessToken } = issued.json() as {
+        access_token: string;
+      };
 
       // RFC 9449 §7.2: never accepted as a bearer token.
       for (const request of [
-        { method: 'GET' as const, headers: { authorization: `Bearer ${accessToken}` } },
-        { method: 'POST' as const, headers: { authorization: `Bearer ${accessToken}` } },
+        {
+          method: 'GET' as const,
+          headers: { authorization: `Bearer ${accessToken}` },
+        },
+        {
+          method: 'POST' as const,
+          headers: { authorization: `Bearer ${accessToken}` },
+        },
         {
           method: 'POST' as const,
           headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          payload: new URLSearchParams({ access_token: accessToken }).toString(),
+          payload: new URLSearchParams({
+            access_token: accessToken,
+          }).toString(),
         },
       ]) {
-        const response = await app.inject({ ...request, url: '/oauth/userinfo' });
+        const response = await app.inject({
+          ...request,
+          url: '/oauth/userinfo',
+        });
         expect(response.statusCode).toBe(401);
         expect(response.json()).toMatchObject({ error: 'invalid_token' });
         expect(response.headers['www-authenticate']).toMatch(
@@ -497,7 +577,12 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
         // proof is the subject token's own binding.
         enabled: true,
       });
-      await app.repositories.oauthConsents.upsertGrant(realm, userId, agent.id, SCOPES);
+      await app.repositories.oauthConsents.upsertGrant(
+        realm,
+        userId,
+        agent.id,
+        SCOPES
+      );
       await app.repositories.oauthClients.create({
         realmId: realm,
         clientId: MACHINE_CLIENT_ID,
@@ -528,7 +613,10 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
         await proof(key, 'POST', '/oauth/token')
       );
       expect(issued.statusCode).toBe(200);
-      const subject = issued.json() as { access_token: string; token_type: string };
+      const subject = issued.json() as {
+        access_token: string;
+        token_type: string;
+      };
       expect(subject.token_type).toBe('DPoP');
       const refreshRows = await app.dbPool.query<{ cnf_jkt: string | null }>(
         'SELECT cnf_jkt FROM refresh_tokens WHERE user_id = $1',
@@ -547,16 +635,24 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
       // the agent's secret and a copy of the token buy nothing.
       const exchangeWithoutProof = await tokenRequest(app, exchangeForm);
       expect(exchangeWithoutProof.statusCode).toBe(400);
-      expect(exchangeWithoutProof.json()).toMatchObject({ error: 'invalid_dpop_proof' });
+      expect(exchangeWithoutProof.json()).toMatchObject({
+        error: 'invalid_dpop_proof',
+      });
       const exchangeOtherKey = await tokenRequest(
         app,
         exchangeForm,
         await proof(await dpopKey(), 'POST', '/oauth/token')
       );
       expect(exchangeOtherKey.statusCode).toBe(400);
-      expect(exchangeOtherKey.json()).toMatchObject({ error: 'invalid_request' });
+      expect(exchangeOtherKey.json()).toMatchObject({
+        error: 'invalid_request',
+      });
       expect(await tokenFailureReasons(app)).toEqual([
-        { grantType: TOKEN_EXCHANGE, error: 'invalid_dpop_proof', reason: 'dpop_missing_proof' },
+        {
+          grantType: TOKEN_EXCHANGE,
+          error: 'invalid_dpop_proof',
+          reason: 'dpop_missing_proof',
+        },
         {
           grantType: TOKEN_EXCHANGE,
           error: 'invalid_request',
@@ -574,7 +670,10 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
         token_type: string;
         issued_token_type: string;
       };
-      expect(delegated).toMatchObject({ token_type: 'DPoP', issued_token_type: ACCESS_TOKEN_TYPE });
+      expect(delegated).toMatchObject({
+        token_type: 'DPoP',
+        issued_token_type: ACCESS_TOKEN_TYPE,
+      });
       expect(decodeJwtClaims(delegated.access_token)).toMatchObject({
         act: { sub: AGENT_CLIENT_ID },
         cnf: { jkt: key.thumbprint },
@@ -597,7 +696,9 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
       expect(machine.statusCode).toBe(200);
       expect(machine.json()).toMatchObject({ token_type: 'DPoP' });
       expect(
-        decodeJwtClaims((machine.json() as { access_token: string }).access_token)['cnf']
+        decodeJwtClaims(
+          (machine.json() as { access_token: string }).access_token
+        )['cnf']
       ).toEqual({ jkt: key.thumbprint });
       expectNoServerError(log);
     });
@@ -609,10 +710,9 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
         '/.well-known/oauth-authorization-server',
         '/.well-known/openid-configuration',
       ]) {
-        const metadata = (await app.inject({ method: 'GET', url: path })).json() as Record<
-          string,
-          unknown
-        >;
+        const metadata = (
+          await app.inject({ method: 'GET', url: path })
+        ).json() as Record<string, unknown>;
         expect(metadata['dpop_signing_alg_values_supported']).toEqual([
           'ES256',
           'ES384',
@@ -645,10 +745,9 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
         '/.well-known/oauth-authorization-server',
         '/.well-known/openid-configuration',
       ]) {
-        const metadata = (await app.inject({ method: 'GET', url: path })).json() as Record<
-          string,
-          unknown
-        >;
+        const metadata = (
+          await app.inject({ method: 'GET', url: path })
+        ).json() as Record<string, unknown>;
         expect('dpop_signing_alg_values_supported' in metadata).toBe(false);
       }
 
@@ -677,7 +776,9 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
           },
           withDpop ? await proof(key, 'POST', '/oauth/token') : undefined
         );
-        const body = response.json() as Record<string, unknown> & { access_token: string };
+        const body = response.json() as Record<string, unknown> & {
+          access_token: string;
+        };
         const claims = decodeJwtClaims(body.access_token);
         return {
           status: response.statusCode,
@@ -716,7 +817,9 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
         });
         expect(response.statusCode).toBe(302);
         expect(
-          new URL(response.headers['location'] as string).searchParams.get('code')
+          new URL(response.headers['location'] as string).searchParams.get(
+            'code'
+          )
         ).not.toBeNull();
       }
 
@@ -725,7 +828,11 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
       const { accessToken: plainToken, ...plainShape } = plain;
       const { accessToken: dpopToken, ...dpopShape } = dpop;
       expect(dpopShape).toEqual(plainShape);
-      expect(plainShape).toMatchObject({ status: 200, tokenType: 'Bearer', codeBinding: null });
+      expect(plainShape).toMatchObject({
+        status: 200,
+        tokenType: 'Bearer',
+        codeBinding: null,
+      });
       expect(plainShape.claimKeys).not.toContain('cnf');
       const refreshRows = await app.dbPool.query<{ cnf_jkt: string | null }>(
         'SELECT DISTINCT cnf_jkt FROM refresh_tokens WHERE user_id = $1',
@@ -755,10 +862,15 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
           dpop: await proof(key, 'GET', '/oauth/userinfo', dpopToken),
         },
       });
-      const noHeader = await app.inject({ method: 'GET', url: '/oauth/userinfo' });
+      const noHeader = await app.inject({
+        method: 'GET',
+        url: '/oauth/userinfo',
+      });
       expect(dpopScheme.statusCode).toBe(401);
       expect(dpopScheme.body).toBe(noHeader.body);
-      expect(dpopScheme.headers['www-authenticate']).toBe(noHeader.headers['www-authenticate']);
+      expect(dpopScheme.headers['www-authenticate']).toBe(
+        noHeader.headers['www-authenticate']
+      );
 
       expect(await tokenFailureReasons(app)).toEqual([]);
       expectNoServerError(log);
@@ -775,10 +887,10 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
       const pkce = pkcePair();
       const code = await authorize(app, jar, PUBLIC_CLIENT_ID, pkce.challenge);
       // The row as a deployment with DPoP on would have written it.
-      await app.dbPool.query('UPDATE authorization_codes SET dpop_jkt = $1 WHERE code = $2', [
-        key.thumbprint,
-        code,
-      ]);
+      await app.dbPool.query(
+        'UPDATE authorization_codes SET dpop_jkt = $1 WHERE code = $2',
+        [key.thumbprint, code]
+      );
 
       const response = await tokenRequest(
         app,
@@ -794,7 +906,11 @@ describe('DPoP-bound tokens at the token endpoint (#480, real containers)', () =
       expect(response.statusCode).toBe(400);
       expect(response.json()).toMatchObject({ error: 'invalid_grant' });
       expect(await tokenFailureReasons(app)).toEqual([
-        { grantType: 'authorization_code', error: 'invalid_grant', reason: 'dpop_disabled' },
+        {
+          grantType: 'authorization_code',
+          error: 'invalid_grant',
+          reason: 'dpop_disabled',
+        },
       ]);
     });
   }, 120_000);

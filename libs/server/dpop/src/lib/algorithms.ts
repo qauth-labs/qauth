@@ -42,7 +42,9 @@ export const DEFAULT_DPOP_ALGORITHMS: readonly DpopAlgorithm[] = Object.freeze([
 ]);
 
 /** The key an algorithm verifies with: its JWK `kty` and, for EC and OKP, its `crv`. */
-const KEY_TYPES: Readonly<Record<DpopAlgorithm, { kty: string; crv?: string }>> = {
+const KEY_TYPES: Readonly<
+  Record<DpopAlgorithm, { kty: string; crv?: string }>
+> = {
   ES256: { kty: 'EC', crv: 'P-256' },
   ES384: { kty: 'EC', crv: 'P-384' },
   ES512: { kty: 'EC', crv: 'P-521' },
@@ -59,7 +61,8 @@ const KEY_TYPES: Readonly<Record<DpopAlgorithm, { kty: string; crv?: string }>> 
 /** Whether `value` names one of {@link DPOP_SIGNATURE_ALGORITHMS}. */
 export function isDpopAlgorithm(value: unknown): value is DpopAlgorithm {
   return (
-    typeof value === 'string' && (DPOP_SIGNATURE_ALGORITHMS as readonly string[]).includes(value)
+    typeof value === 'string' &&
+    (DPOP_SIGNATURE_ALGORITHMS as readonly string[]).includes(value)
   );
 }
 

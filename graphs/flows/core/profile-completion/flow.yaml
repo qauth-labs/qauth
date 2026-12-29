@@ -121,7 +121,12 @@ effects:
 failures:
   readingProfile: { from: profiles, store: [unavailable] }
   savingProfile:
-    { from: profiles, rejected: [profile_rejected], gone: [subject_mismatch], store: [unavailable] }
+    {
+      from: profiles,
+      rejected: [profile_rejected],
+      gone: [subject_mismatch],
+      store: [unavailable],
+    }
   clearingAction: { from: requiredActions, store: [unavailable] }
 
 # The main story: an account made before the realm required a field signs in, gives a value the validators refuse, then
@@ -255,7 +260,10 @@ states:
           error: profile_rejected
         alternatives: []
         personal:
-          { identifier: "the account's address, if it has one", values: 'what the person typed' }
+          {
+            identifier: "the account's address, if it has one",
+            values: 'what the person typed',
+          }
     on:
       ROUND:
         target: offeringProfile
@@ -311,7 +319,12 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:3088
     response:
       kind: refused
-      body: { reason: transaction_ended, transaction: null, cause: subject_mismatch }
+      body:
+        {
+          reason: transaction_ended,
+          transaction: null,
+          cause: subject_mismatch,
+        }
 
   answerRefused:
     type: final

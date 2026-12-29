@@ -38,7 +38,9 @@ export function stepRecordExample(step: StepDefinition) {
     params: step.example.step.params,
     answer: step.example.answer,
     personal: step.example.personal ?? {},
-    ...(step.example.step.error === undefined ? {} : { error: step.example.step.error }),
+    ...(step.example.step.error === undefined
+      ? {}
+      : { error: step.example.step.error }),
     amr: [...step.amr],
   };
 }
@@ -62,7 +64,12 @@ export function stepJsonSchema(step: StepDefinition): JsonSchema {
       answer:
         switchAnswer === undefined
           ? { $ref: '#/$defs/answer' }
-          : { anyOf: [{ $ref: '#/$defs/answer' }, { $ref: '#/$defs/switchAnswer' }] },
+          : {
+              anyOf: [
+                { $ref: '#/$defs/answer' },
+                { $ref: '#/$defs/switchAnswer' },
+              ],
+            },
       personal: { $ref: '#/$defs/personal' },
       ...(hasErrors ? { error: { $ref: '#/$defs/error' } } : {}),
       amr: { $ref: '#/$defs/amr' },
@@ -72,7 +79,9 @@ export function stepJsonSchema(step: StepDefinition): JsonSchema {
     $defs: {
       params: { ...step.params, examples: [step.example.step.params] },
       answer: withExamples(step.answer, step.example.answer),
-      ...(switchAnswer === undefined ? {} : { switchAnswer: withExamples(switchAnswer, {}) }),
+      ...(switchAnswer === undefined
+        ? {}
+        : { switchAnswer: withExamples(switchAnswer, {}) }),
       personal: withExamples(step.personal, step.example.personal ?? {}),
       ...(hasErrors
         ? {

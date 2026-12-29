@@ -21,7 +21,9 @@ import { documentedImages, releaseImageProblems } from './lib.mjs';
 
 function main(args) {
   if (args.length !== 2) {
-    console.error('usage: node scripts/release-images/check.mjs <workflow file> <docs page>');
+    console.error(
+      'usage: node scripts/release-images/check.mjs <workflow file> <docs page>'
+    );
     return 2;
   }
   let workflow;
@@ -33,9 +35,12 @@ function main(args) {
     return 2;
   }
   const problems = releaseImageProblems(workflow, page);
-  for (const problem of problems) console.error(`::error file=${args[0]}::${problem}`);
+  for (const problem of problems)
+    console.error(`::error file=${args[0]}::${problem}`);
   if (problems.length > 0) return 1;
-  console.log(`release-images: ${documentedImages(page).join(', ')}: workflow and docs agree`);
+  console.log(
+    `release-images: ${documentedImages(page).join(', ')}: workflow and docs agree`
+  );
   return 0;
 }
 

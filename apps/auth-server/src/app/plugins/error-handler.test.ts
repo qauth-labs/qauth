@@ -41,14 +41,24 @@ vi.mock('../../config/env', () => ({
 }));
 
 import { ERROR_CLASSES } from '../api-conventions/error-classes';
-import { OAUTH_ERROR_CODES, oauthErrorResponses } from '../api-conventions/oauth-error';
+import {
+  OAUTH_ERROR_CODES,
+  oauthErrorResponses,
+} from '../api-conventions/oauth-error';
 import { pageQuerySchema, pageSchema } from '../api-conventions/paging';
-import { PROBLEM_CODES, PROBLEM_TYPE_BASE, problemResponses } from '../api-conventions/problem';
+import {
+  PROBLEM_CODES,
+  PROBLEM_TYPE_BASE,
+  problemResponses,
+} from '../api-conventions/problem';
 import {
   DelegatedTokenRefusedError,
   InsufficientUserAuthenticationError,
 } from '../helpers/account-operation-errors';
-import { SandboxCeilingError, UnprocessableContentError } from '../helpers/api-request-errors';
+import {
+  SandboxCeilingError,
+  UnprocessableContentError,
+} from '../helpers/api-request-errors';
 import errorHandler from './error-handler';
 
 /**
@@ -60,7 +70,14 @@ const PROBLEM_CONTENT_TYPE = /^application\/problem\+json(?:;|$)/;
 const JSON_CONTENT_TYPE = /^application\/json(?:;|$)/;
 
 /** The members of the body every route answered before #513. */
-const LEGACY_MEMBERS = ['error', 'statusCode', 'message', 'details', 'feedback', 'retryAfter'];
+const LEGACY_MEMBERS = [
+  'error',
+  'statusCode',
+  'message',
+  'details',
+  'feedback',
+  'retryAfter',
+];
 
 /** The route option that makes a test route an OAuth protocol endpoint. */
 const OAUTH = { config: { errorFormat: 'oauth' as const } };
@@ -104,8 +121,14 @@ async function buildApp(): Promise<FastifyInstance> {
     '/auth/thing',
     {
       schema: {
-        body: z.object({ email: z.email(), name: z.string().regex(/^[a-z_]+$/) }),
-        response: { 200: z.object({ ok: z.boolean() }), ...problemResponses(400) },
+        body: z.object({
+          email: z.email(),
+          name: z.string().regex(/^[a-z_]+$/),
+        }),
+        response: {
+          200: z.object({ ok: z.boolean() }),
+          ...problemResponses(400),
+        },
       },
     },
     async () => ({ ok: true })
@@ -120,15 +143,23 @@ async function buildApp(): Promise<FastifyInstance> {
     throw new JWTInvalidError('Invalid JWT token');
   });
   app.get('/account/v1-rc.1/no-token', async () => {
-    throw new MissingAccessTokenError('Missing or malformed Authorization header');
+    throw new MissingAccessTokenError(
+      'Missing or malformed Authorization header'
+    );
   });
   app.post('/auth/password', async () => {
-    throw new WeakPasswordError(undefined, ['Add another word or two.', 'Avoid common phrases.']);
+    throw new WeakPasswordError(undefined, [
+      'Add another word or two.',
+      'Avoid common phrases.',
+    ]);
   });
   app.post('/auth/password-policy', async () => {
     throw new WeakPasswordError(
       'Password does not meet the password policy',
-      ['Password must be at least 15 characters', 'Password is too easy to guess'],
+      [
+        'Password must be at least 15 characters',
+        'Password is too easy to guess',
+      ],
       ['too_short', 'too_weak']
     );
   });
@@ -137,7 +168,11 @@ async function buildApp(): Promise<FastifyInstance> {
   });
   app.patch('/account/v1-rc.1/profile', async () => {
     throw new UnprocessableContentError([
-      { pointer: '/fields/nickname', message: 'fields.nickname is required', reason: 'required' },
+      {
+        pointer: '/fields/nickname',
+        message: 'fields.nickname is required',
+        reason: 'required',
+      },
       { pointer: '/name', message: 'name is too long' },
     ]);
   });
@@ -145,7 +180,10 @@ async function buildApp(): Promise<FastifyInstance> {
     throw new InvalidRequestError('the cursor has expired');
   });
   app.get('/auth/odd-code', async () => {
-    throw Object.assign(new Error('mismatched'), { statusCode: 400, code: 'NOT_FOUND' });
+    throw Object.assign(new Error('mismatched'), {
+      statusCode: 400,
+      code: 'NOT_FOUND',
+    });
   });
   app.get('/auth/proof-for-a-token-request', async () => {
     throw new InvalidDpopProofError();
@@ -154,14 +192,20 @@ async function buildApp(): Promise<FastifyInstance> {
     throw new MisdirectedRequestError({ host: 'unknown.example' });
   });
   app.get('/admin/v1-rc.0/scoped', async () => {
-    throw new ForbiddenError('The access token lacks a scope this operation needs', {
-      requiredScope: ['qauth:admin:read', 'qauth:admin:write'],
-    });
+    throw new ForbiddenError(
+      'The access token lacks a scope this operation needs',
+      {
+        requiredScope: ['qauth:admin:read', 'qauth:admin:write'],
+      }
+    );
   });
   app.get('/admin/v1-rc.0/scoped-odd', async () => {
-    throw new ForbiddenError('The access token lacks a scope this operation needs', {
-      requiredScope: ['account:read', 'bad"scope', 'bad\\scope'],
-    });
+    throw new ForbiddenError(
+      'The access token lacks a scope this operation needs',
+      {
+        requiredScope: ['account:read', 'bad"scope', 'bad\\scope'],
+      }
+    );
   });
   app.get('/auth/shed', async () => {
     throw new TemporarilyUnavailableError(3, { reason: 'argon2_queue_full' });
@@ -180,12 +224,22 @@ async function buildApp(): Promise<FastifyInstance> {
   app.get('/auth/credentials', async () => {
     throw new InvalidCredentialsError();
   });
-  app.get('/api/bearer-forbidden', { schema: { security: [{ bearerAuth: [] }] } }, async () => {
-    throw new ForbiddenError('Static API keys are disabled for production clients.');
-  });
-  app.get('/api/bearer-unauthorized', { schema: { security: [{ bearerAuth: [] }] } }, async () => {
-    throw Object.assign(new Error('Unauthorized'), { statusCode: 401 });
-  });
+  app.get(
+    '/api/bearer-forbidden',
+    { schema: { security: [{ bearerAuth: [] }] } },
+    async () => {
+      throw new ForbiddenError(
+        'Static API keys are disabled for production clients.'
+      );
+    }
+  );
+  app.get(
+    '/api/bearer-unauthorized',
+    { schema: { security: [{ bearerAuth: [] }] } },
+    async () => {
+      throw Object.assign(new Error('Unauthorized'), { statusCode: 401 });
+    }
+  );
   app.get('/cookie-only', async () => {
     throw Object.assign(new Error('Sign in first.'), { statusCode: 401 });
   });
@@ -197,7 +251,10 @@ async function buildApp(): Promise<FastifyInstance> {
       ...OAUTH,
       schema: {
         body: z.object({ grant_type: z.string().regex(/^[a-z_]+$/) }),
-        response: { 200: z.object({ ok: z.boolean() }), ...oauthErrorResponses(400, 401) },
+        response: {
+          200: z.object({ ok: z.boolean() }),
+          ...oauthErrorResponses(400, 401),
+        },
       },
     },
     async () => ({ ok: true })
@@ -209,13 +266,18 @@ async function buildApp(): Promise<FastifyInstance> {
     throw new InvalidClientError('CIMD document is not valid JSON');
   });
   app.post('/oauth/unauthorized-client', OAUTH, async () => {
-    throw new UnauthorizedClientError('client is not registered for the refresh_token grant');
+    throw new UnauthorizedClientError(
+      'client is not registered for the refresh_token grant'
+    );
   });
   app.get('/oauth/userinfo', OAUTH, async () => {
     throw new JWTExpiredError('JWT token has expired');
   });
   app.post('/oauth/shed', OAUTH, async () => {
-    throw new TemporarilyUnavailableError(1, { reason: 'argon2_queue_full', queued: 32 });
+    throw new TemporarilyUnavailableError(1, {
+      reason: 'argon2_queue_full',
+      queued: 32,
+    });
   });
   app.post('/oauth/hbs-busy', OAUTH, async () => {
     throw new PqcHbsSigningBusyError();
@@ -236,14 +298,17 @@ async function buildApp(): Promise<FastifyInstance> {
     throw new InvalidRequestError('the "scope" is \\ not valid');
   });
   app.post('/oauth/bad-request', OAUTH, async () => {
-    throw Object.assign(new Error('Body is not valid JSON'), { statusCode: 400 });
+    throw Object.assign(new Error('Body is not valid JSON'), {
+      statusCode: 400,
+    });
   });
   typed.post(
     '/oauth/register',
     {
       ...OAUTH,
       schema: { body: z.object({ redirect_uris: z.array(z.url()) }) },
-      schemaErrorFormatter: () => new InvalidClientMetadataError('redirect_uris: not a list'),
+      schemaErrorFormatter: () =>
+        new InvalidClientMetadataError('redirect_uris: not a list'),
     },
     async () => ({ ok: true })
   );
@@ -281,7 +346,8 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         code: 'not_found',
         trace_id: 'trace-123',
       });
-      for (const member of LEGACY_MEMBERS) expect(body).not.toHaveProperty(member);
+      for (const member of LEGACY_MEMBERS)
+        expect(body).not.toHaveProperty(member);
 
       await app.close();
     });
@@ -289,11 +355,17 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('is the default on a route that names no format', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'GET', url: '/auth/forbidden' });
+      const response = await app.inject({
+        method: 'GET',
+        url: '/auth/forbidden',
+      });
 
       expect(response.statusCode).toBe(403);
       expect(response.headers['content-type']).toMatch(PROBLEM_CONTENT_TYPE);
-      expect(bodyOf(response)).toMatchObject({ status: 403, code: 'forbidden' });
+      expect(bodyOf(response)).toMatchObject({
+        status: 403,
+        code: 'forbidden',
+      });
       // Not a bearer-protected route: no challenge.
       expect(response.headers['www-authenticate']).toBeUndefined();
 
@@ -330,7 +402,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       expect(response.statusCode).toBe(503);
       expect(response.headers['retry-after']).toBe('3');
-      expect(bodyOf(response)).toMatchObject({ status: 503, code: 'service_unavailable' });
+      expect(bodyOf(response)).toMatchObject({
+        status: 503,
+        code: 'service_unavailable',
+      });
       expect(bodyOf(response)).not.toHaveProperty('detail');
       // The reason is the operator's, in the log line.
       expect(response.body).not.toContain('argon2');
@@ -348,7 +423,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       });
 
       expect(response.statusCode).toBe(421);
-      expect(bodyOf(response)).toMatchObject({ status: 421, code: 'misdirected_request' });
+      expect(bodyOf(response)).toMatchObject({
+        status: 421,
+        code: 'misdirected_request',
+      });
       expect(response.body).not.toContain('unknown.example');
 
       await app.close();
@@ -371,7 +449,13 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         { pointer: '/email', message: expect.any(String) },
         { pointer: '/name', message: expect.any(String) },
       ]);
-      for (const internal of ['schemaPath', 'keyword', 'params', 'instancePath', 'FST_ERR']) {
+      for (const internal of [
+        'schemaPath',
+        'keyword',
+        'params',
+        'instancePath',
+        'FST_ERR',
+      ]) {
         expect(response.body).not.toContain(internal);
       }
 
@@ -387,7 +471,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       });
 
       expect(response.statusCode).toBe(400);
-      expect(bodyOf(response)).toMatchObject({ status: 400, code: 'validation_error' });
+      expect(bodyOf(response)).toMatchObject({
+        status: 400,
+        code: 'validation_error',
+      });
       expect(bodyOf(response)['errors']).toEqual([
         { pointer: '/limit', message: expect.any(String) },
       ]);
@@ -398,7 +485,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('pages with limit and cursor and answers { items, nextCursor }', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'GET', url: '/developer/v1-rc.1/widgets' });
+      const response = await app.inject({
+        method: 'GET',
+        url: '/developer/v1-rc.1/widgets',
+      });
 
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({ items: [], nextCursor: null });
@@ -425,7 +515,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       });
 
       expect(response.statusCode).toBe(415);
-      expect(bodyOf(response)).toMatchObject({ status: 415, code: 'unsupported_media_type' });
+      expect(bodyOf(response)).toMatchObject({
+        status: 415,
+        code: 'unsupported_media_type',
+      });
 
       await app.close();
     });
@@ -433,10 +526,16 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('sends a 500 with no detail and no stack, even outside production', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'GET', url: '/admin/v1-rc.0/fail' });
+      const response = await app.inject({
+        method: 'GET',
+        url: '/admin/v1-rc.0/fail',
+      });
 
       expect(response.statusCode).toBe(500);
-      expect(bodyOf(response)).toMatchObject({ status: 500, code: 'internal_error' });
+      expect(bodyOf(response)).toMatchObject({
+        status: 500,
+        code: 'internal_error',
+      });
       expect(bodyOf(response)).not.toHaveProperty('detail');
       expect(response.body).not.toContain('postgres://');
       expect(response.body).not.toContain('stack');
@@ -447,7 +546,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('does not leak the constraint name of a UniqueConstraintError (enumeration defence)', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'GET', url: '/auth/conflict' });
+      const response = await app.inject({
+        method: 'GET',
+        url: '/auth/conflict',
+      });
 
       expect(response.statusCode).toBe(409);
       // Code + status preserved so legitimate clients can branch on the conflict.
@@ -518,7 +620,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('puts weak-password feedback in errors[] under /password', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'POST', url: '/auth/password' });
+      const response = await app.inject({
+        method: 'POST',
+        url: '/auth/password',
+      });
 
       expect(response.statusCode).toBe(422);
       expect(bodyOf(response)['code']).toBe('weak_password');
@@ -536,14 +641,20 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it("lists a refused password's reasons in reasons[], beside a message for each (#634)", async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'POST', url: '/auth/password-policy' });
+      const response = await app.inject({
+        method: 'POST',
+        url: '/auth/password-policy',
+      });
 
       expect(response.statusCode).toBe(422);
       expect(bodyOf(response)).toMatchObject({
         code: 'weak_password',
         reasons: ['too_short', 'too_weak'],
         errors: [
-          { pointer: '/password', message: 'Password must be at least 15 characters' },
+          {
+            pointer: '/password',
+            message: 'Password must be at least 15 characters',
+          },
           { pointer: '/password', message: 'Password is too easy to guess' },
         ],
       });
@@ -554,11 +665,18 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('names why a field was refused in its reason, where the refusal gives one (#698)', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'PATCH', url: '/account/v1-rc.1/profile' });
+      const response = await app.inject({
+        method: 'PATCH',
+        url: '/account/v1-rc.1/profile',
+      });
 
       expect(response.statusCode).toBe(422);
       expect(bodyOf(response)['errors']).toEqual([
-        { pointer: '/fields/nickname', message: 'fields.nickname is required', reason: 'required' },
+        {
+          pointer: '/fields/nickname',
+          message: 'fields.nickname is required',
+          reason: 'required',
+        },
         { pointer: '/name', message: 'name is too long' },
       ]);
 
@@ -582,7 +700,8 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         errors: [
           {
             pointer: '/posture/maxEnvironmentLaxity',
-            message: 'posture.maxEnvironmentLaxity of a sandbox realm is staging or production',
+            message:
+              'posture.maxEnvironmentLaxity of a sandbox realm is staging or production',
           },
         ],
       });
@@ -597,7 +716,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       const odd = await app.inject({ method: 'GET', url: '/auth/odd-code' });
       expect(bodyOf(odd)).toMatchObject({ status: 400, code: 'bad_request' });
       // A class thrown with a status its entry does not list gets its status's code.
-      const proof = await app.inject({ method: 'GET', url: '/auth/proof-for-a-token-request' });
+      const proof = await app.inject({
+        method: 'GET',
+        url: '/auth/proof-for-a-token-request',
+      });
       expect(bodyOf(proof)).toMatchObject({ status: 400, code: 'bad_request' });
 
       await app.close();
@@ -617,7 +739,9 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         expect(bodyOf(response)['code']).toBe('forbidden');
         // Not insufficient_scope: a client reading it would go back for a
         // wider token that cannot help (RFC 6750 §3.1).
-        expect(response.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
+        expect(response.headers['www-authenticate']).toBe(
+          'Bearer realm="OAuth"'
+        );
 
         await app.close();
       });
@@ -643,7 +767,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       it('answers a 401 with no credentials with a challenge that names no error', async () => {
         const app = await buildApp();
 
-        const bare = await app.inject({ method: 'GET', url: '/api/bearer-unauthorized' });
+        const bare = await app.inject({
+          method: 'GET',
+          url: '/api/bearer-unauthorized',
+        });
         expect(bare.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
         expect(bodyOf(bare)['code']).toBe('unauthorized');
 
@@ -663,14 +790,25 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         const app = await buildApp();
 
         // What `requireJwt` throws for a request without a credential.
-        const missing = await app.inject({ method: 'GET', url: '/account/v1-rc.1/no-token' });
+        const missing = await app.inject({
+          method: 'GET',
+          url: '/account/v1-rc.1/no-token',
+        });
         expect(missing.statusCode).toBe(401);
-        expect(bodyOf(missing)).toMatchObject({ status: 401, code: 'unauthorized' });
-        expect(missing.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
+        expect(bodyOf(missing)).toMatchObject({
+          status: 401,
+          code: 'unauthorized',
+        });
+        expect(missing.headers['www-authenticate']).toBe(
+          'Bearer realm="OAuth"'
+        );
 
         // A refused-token class met by a request that sent no Authorization
         // header: the code is the class's, the challenge still names no error.
-        const unsent = await app.inject({ method: 'GET', url: '/account/v1-rc.1/token' });
+        const unsent = await app.inject({
+          method: 'GET',
+          url: '/account/v1-rc.1/token',
+        });
         expect(bodyOf(unsent)['code']).toBe('invalid_access_token');
         expect(unsent.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
 
@@ -680,11 +818,19 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       it('answers a route of an API family the same way, whatever its schema declares', async () => {
         const app = await buildApp();
 
-        const forbidden = await app.inject({ method: 'GET', url: '/admin/v1-rc.0/forbidden' });
+        const forbidden = await app.inject({
+          method: 'GET',
+          url: '/admin/v1-rc.0/forbidden',
+        });
         expect(forbidden.statusCode).toBe(403);
-        expect(forbidden.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
+        expect(forbidden.headers['www-authenticate']).toBe(
+          'Bearer realm="OAuth"'
+        );
         // Not a 401 or 403: no challenge.
-        const missing = await app.inject({ method: 'GET', url: '/developer/v1-rc.1/widgets/x' });
+        const missing = await app.inject({
+          method: 'GET',
+          url: '/developer/v1-rc.1/widgets/x',
+        });
         expect(missing.headers['www-authenticate']).toBeUndefined();
 
         await app.close();
@@ -693,7 +839,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       it('gives no challenge on a route that takes no bearer token', async () => {
         const app = await buildApp();
 
-        const response = await app.inject({ method: 'GET', url: '/cookie-only' });
+        const response = await app.inject({
+          method: 'GET',
+          url: '/cookie-only',
+        });
 
         expect(response.statusCode).toBe(401);
         expect(response.headers['www-authenticate']).toBeUndefined();
@@ -714,9 +863,15 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         const app = Fastify({ logger: false });
         app.decorate('dpop', { algorithms: ['ES256', 'EdDSA'] } as never);
         await app.register(errorHandler);
-        app.get('/api/x', { schema: { security: [{ bearerAuth: [] }] } }, async () => {
-          throw new ForbiddenError('Needs a scope.', { requiredScope: 'clients:write' });
-        });
+        app.get(
+          '/api/x',
+          { schema: { security: [{ bearerAuth: [] }] } },
+          async () => {
+            throw new ForbiddenError('Needs a scope.', {
+              requiredScope: 'clients:write',
+            });
+          }
+        );
 
         const response = await app.inject({
           method: 'GET',
@@ -737,7 +892,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('sends only error and error_description, as application/json', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'POST', url: '/oauth/invalid-client-described' });
+      const response = await app.inject({
+        method: 'POST',
+        url: '/oauth/invalid-client-described',
+      });
 
       expect(response.statusCode).toBe(401);
       expect(response.headers['content-type']).toMatch(JSON_CONTENT_TYPE);
@@ -754,7 +912,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       // failure that describes itself is a client-enumeration oracle.
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'POST', url: '/oauth/invalid-client' });
+      const response = await app.inject({
+        method: 'POST',
+        url: '/oauth/invalid-client',
+      });
 
       expect(response.json()).toEqual({ error: 'invalid_client' });
       expect(response.headers['www-authenticate']).toBeUndefined();
@@ -768,7 +929,9 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       const response = await app.inject({
         method: 'POST',
         url: '/oauth/invalid-client-described',
-        headers: { authorization: `Basic ${Buffer.from('cid:bad').toString('base64')}` },
+        headers: {
+          authorization: `Basic ${Buffer.from('cid:bad').toString('base64')}`,
+        },
       });
 
       expect(response.statusCode).toBe(401);
@@ -783,7 +946,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('renders UnauthorizedClientError as unauthorized_client with a 400', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'POST', url: '/oauth/unauthorized-client' });
+      const response = await app.inject({
+        method: 'POST',
+        url: '/oauth/unauthorized-client',
+      });
 
       expect(response.statusCode).toBe(400);
       expect(bodyOf(response)['error']).toBe('unauthorized_client');
@@ -824,7 +990,13 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       expect(body['error']).toBe('invalid_request');
       expect(String(body['error_description'])).toContain('/grant_type');
       expect(Object.keys(body).sort()).toEqual(['error', 'error_description']);
-      for (const internal of ['schemaPath', 'keyword', 'params', 'instancePath', 'FST_ERR']) {
+      for (const internal of [
+        'schemaPath',
+        'keyword',
+        'params',
+        'instancePath',
+        'FST_ERR',
+      ]) {
         expect(response.body).not.toContain(internal);
       }
 
@@ -861,7 +1033,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('answers a full hash-based signing pool as a shed request: 503, Retry-After, no token (#1248)', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'POST', url: '/oauth/hbs-busy' });
+      const response = await app.inject({
+        method: 'POST',
+        url: '/oauth/hbs-busy',
+      });
 
       expect(response.statusCode).toBe(503);
       expect(response.headers['retry-after']).toBe('1');
@@ -886,7 +1061,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('does not leak the constraint name of a UniqueConstraintError', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'POST', url: '/oauth/conflict' });
+      const response = await app.inject({
+        method: 'POST',
+        url: '/oauth/conflict',
+      });
 
       expect(response.statusCode).toBe(409);
       expect(response.json()).toEqual({ error: 'invalid_request' });
@@ -897,7 +1075,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('names no internal row id: a NotFoundError carries no description', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'POST', url: '/oauth/not-found' });
+      const response = await app.inject({
+        method: 'POST',
+        url: '/oauth/not-found',
+      });
 
       expect(response.statusCode).toBe(404);
       expect(response.json()).toEqual({ error: 'invalid_request' });
@@ -908,11 +1089,17 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it("answers a class with no token of its own with its registry entry's OAuth error", async () => {
       const app = await buildApp();
 
-      const forbidden = await app.inject({ method: 'POST', url: '/oauth/forbidden' });
+      const forbidden = await app.inject({
+        method: 'POST',
+        url: '/oauth/forbidden',
+      });
       expect(forbidden.statusCode).toBe(403);
       expect(bodyOf(forbidden)['error']).toBe('access_denied');
 
-      const framework = await app.inject({ method: 'POST', url: '/oauth/bad-request' });
+      const framework = await app.inject({
+        method: 'POST',
+        url: '/oauth/bad-request',
+      });
       expect(framework.statusCode).toBe(400);
       expect(bodyOf(framework)['error']).toBe('invalid_request');
 
@@ -922,7 +1109,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
     it('keeps error_description inside the character set RFC 6749 §5.2 allows', async () => {
       const app = await buildApp();
 
-      const response = await app.inject({ method: 'POST', url: '/oauth/quoted' });
+      const response = await app.inject({
+        method: 'POST',
+        url: '/oauth/quoted',
+      });
 
       const description = String(bodyOf(response)['error_description']);
       expect(description).toMatch(/^[\x20-\x21\x23-\x5b\x5d-\x7e]+$/);
@@ -950,7 +1140,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       expect(bodyOf(oauth)).not.toHaveProperty('statusCode');
       expect(problem.statusCode).toBe(429);
       expect(problem.headers['retry-after']).toMatch(/^\d+$/);
-      expect(bodyOf(problem)).toMatchObject({ status: 429, code: 'too_many_requests' });
+      expect(bodyOf(problem)).toMatchObject({
+        status: 429,
+        code: 'too_many_requests',
+      });
     });
 
     it('sends only error values the OAuth error schema lists', () => {
@@ -967,7 +1160,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
   describe('DPoP challenges (RFC 9449 §5, §7.1)', () => {
     async function buildDpopApp(dpopOn: boolean): Promise<FastifyInstance> {
       const app = Fastify({ logger: false });
-      app.decorate('dpop', dpopOn ? ({ algorithms: ['ES256', 'EdDSA'] } as never) : null);
+      app.decorate(
+        'dpop',
+        dpopOn ? ({ algorithms: ['ES256', 'EdDSA'] } as never) : null
+      );
       await app.register(errorHandler);
       app.post('/token', OAUTH, async () => {
         throw new InvalidDpopProofError();
@@ -1004,7 +1200,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
     it('answers a refused proof at a resource with 401 and a DPoP challenge naming the algorithms', async () => {
       const app = await buildDpopApp(true);
-      const response = await app.inject({ method: 'GET', url: '/resource-proof' });
+      const response = await app.inject({
+        method: 'GET',
+        url: '/resource-proof',
+      });
       expect(response.statusCode).toBe(401);
       expect(response.json()).toMatchObject({ error: 'invalid_dpop_proof' });
       expect(response.headers['www-authenticate']).toBe(
@@ -1057,7 +1256,9 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       });
 
       expect(response.statusCode).toBe(401);
-      expect(response.headers['www-authenticate']).toBe('DPoP algs="ES256 EdDSA"');
+      expect(response.headers['www-authenticate']).toBe(
+        'DPoP algs="ES256 EdDSA"'
+      );
       expect(response.json()).toMatchObject({ error: 'invalid_token' });
       await app.close();
     });
@@ -1068,7 +1269,9 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         app.decorate('dpop', { algorithms: ['ES256', 'EdDSA'] } as never);
         await app.register(errorHandler, { dpopOnly: true });
         app.get('/admin/v1-rc.0/realms/:realmId/token', async () => {
-          throw new JWTInvalidError('The admin API takes a DPoP-bound access token only');
+          throw new JWTInvalidError(
+            'The admin API takes a DPoP-bound access token only'
+          );
         });
         app.get('/admin/v1-rc.0/realms/:realmId/none', async () => {
           throw new MissingAccessTokenError();
@@ -1100,7 +1303,9 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
             headers,
           });
           expect(response.statusCode).toBe(401);
-          expect(response.headers['www-authenticate']).toBe('DPoP algs="ES256 EdDSA"');
+          expect(response.headers['www-authenticate']).toBe(
+            'DPoP algs="ES256 EdDSA"'
+          );
         }
         await app.close();
       });
@@ -1113,7 +1318,9 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         url: '/resource-token',
         headers: { authorization: 'DPoP some.token.value' },
       });
-      expect(response.headers['www-authenticate']).toMatch(/^Bearer realm="OAuth"/);
+      expect(response.headers['www-authenticate']).toMatch(
+        /^Bearer realm="OAuth"/
+      );
       await app.close();
     });
   });
@@ -1125,12 +1332,22 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
    * allows none.
    */
   describe('the account API guard’s refusals (RFC 9470 §3, #663)', () => {
-    async function buildGuardApp(dpop: 'on' | 'off' | 'only'): Promise<FastifyInstance> {
+    async function buildGuardApp(
+      dpop: 'on' | 'off' | 'only'
+    ): Promise<FastifyInstance> {
       const app = Fastify({ logger: false, requestIdHeader: 'x-request-id' });
-      app.decorate('dpop', dpop === 'off' ? null : ({ algorithms: ['ES256', 'EdDSA'] } as never));
-      await app.register(errorHandler, dpop === 'only' ? { dpopOnly: true } : {});
+      app.decorate(
+        'dpop',
+        dpop === 'off' ? null : ({ algorithms: ['ES256', 'EdDSA'] } as never)
+      );
+      await app.register(
+        errorHandler,
+        dpop === 'only' ? { dpopOnly: true } : {}
+      );
       app.post('/account/v1-rc.1/password/change', async (request) => {
-        const maxAge = Number((request.query as { max_age?: string }).max_age ?? '300');
+        const maxAge = Number(
+          (request.query as { max_age?: string }).max_age ?? '300'
+        );
         throw new InsufficientUserAuthenticationError(maxAge);
       });
       app.post('/account/v1-rc.1/deletion', async () => {
@@ -1192,9 +1409,14 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       );
 
       expect(match?.[1]).toBe('Bearer');
-      expect(parameters).toEqual({ error: 'insufficient_user_authentication', max_age: '300' });
+      expect(parameters).toEqual({
+        error: 'insufficient_user_authentication',
+        max_age: '300',
+      });
       // A `max_age` that is no whole number of seconds never reaches the header.
-      expect(new InsufficientUserAuthenticationError(Number.NaN).maxAge).toBe(0);
+      expect(new InsufficientUserAuthenticationError(Number.NaN).maxAge).toBe(
+        0
+      );
       expect(new InsufficientUserAuthenticationError(-1).maxAge).toBe(0);
       expect(new InsufficientUserAuthenticationError(1.5).maxAge).toBe(0);
 
@@ -1282,7 +1504,9 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
             body: {
               type: 'object',
               required: ['grant_type'],
-              properties: { grant_type: { type: 'string', pattern: '^[a-z_]+$' } },
+              properties: {
+                grant_type: { type: 'string', pattern: '^[a-z_]+$' },
+              },
             },
           },
         },
@@ -1350,7 +1574,10 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         payload: { grant_type: 'NOT LOWERCASE' },
       });
 
-      const [first] = bodyOf(response)['errors'] as { pointer: string; message: string }[];
+      const [first] = bodyOf(response)['errors'] as {
+        pointer: string;
+        message: string;
+      }[];
       expect(first?.pointer).toBe('/grant_type');
       expect(first?.message).toBeTruthy();
     });
@@ -1400,8 +1627,13 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
           instancePath: `/grant_types/${i}`,
           message: 'Invalid option',
         }));
-        const message = validation.map((v) => `body${v.instancePath} ${v.message}`).join(', ');
-        throw Object.assign(new Error(message), { validation, validationContext: 'body' });
+        const message = validation
+          .map((v) => `body${v.instancePath} ${v.message}`)
+          .join(', ');
+        throw Object.assign(new Error(message), {
+          validation,
+          validationContext: 'body',
+        });
       });
 
       const response = await app.inject({ method: 'GET', url: '/many' });
@@ -1441,10 +1673,14 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         throw new Error('something came apart');
       });
       app.post('/shed', async () => {
-        throw new TemporarilyUnavailableError(1, { reason: 'argon2_queue_full', queued: 32 });
+        throw new TemporarilyUnavailableError(1, {
+          reason: 'argon2_queue_full',
+          queued: 32,
+        });
       });
 
-      const calls: Array<{ level: string; payload: Record<string, unknown> }> = [];
+      const calls: Array<{ level: string; payload: Record<string, unknown> }> =
+        [];
       app.addHook('onRequest', async (request) => {
         for (const level of ['error', 'warn'] as const) {
           const original = request.log[level].bind(request.log);
@@ -1535,7 +1771,9 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       await app.register(rateLimit, { max: 2, timeWindow: 60_000 });
       app.get('/interaction/v1-rc.0/wallet/return', async (request) => {
         if (request.headers['x-fail'] === 'unique') {
-          throw new UniqueConstraintError('oid4vp_request_states_response_code_hash_unique');
+          throw new UniqueConstraintError(
+            'oid4vp_request_states_response_code_hash_unique'
+          );
         }
         throw new Error('redemption store unavailable');
       });
@@ -1544,7 +1782,11 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       const url = `/interaction/v1-rc.0/wallet/return?response_code=${code}`;
 
       const thrown = await app.inject({ method: 'GET', url });
-      const conflict = await app.inject({ method: 'GET', url, headers: { 'x-fail': 'unique' } });
+      const conflict = await app.inject({
+        method: 'GET',
+        url,
+        headers: { 'x-fail': 'unique' },
+      });
       const limited = await app.inject({ method: 'GET', url });
       await app.close();
 
@@ -1559,7 +1801,14 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       // operator-only constraint line as well, and every one of them carries
       // the path with the value censored — never the raw request-target.
       const lines = captured
-        .map((line) => JSON.parse(line) as { msg?: string; url?: string; statusCode?: number })
+        .map(
+          (line) =>
+            JSON.parse(line) as {
+              msg?: string;
+              url?: string;
+              statusCode?: number;
+            }
+        )
         .filter((line) => typeof line.url === 'string');
       const redactedUrl = `/interaction/v1-rc.0/wallet/return?response_code=${LOG_REDACT_CENSOR}`;
 
@@ -1571,7 +1820,9 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       ]);
       expect(lines.map((line) => line.url)).toEqual(Array(4).fill(redactedUrl));
       expect(
-        lines.filter((line) => line.msg === 'Error occurred').map((line) => line.statusCode)
+        lines
+          .filter((line) => line.msg === 'Error occurred')
+          .map((line) => line.statusCode)
       ).toEqual([500, 409, 429]);
     });
   });

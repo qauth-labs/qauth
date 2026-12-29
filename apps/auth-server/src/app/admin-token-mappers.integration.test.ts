@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -60,7 +63,11 @@ const MERGE_PATCH = 'application/merge-patch+json';
 const REDIRECT_URI = 'https://app.example.com/callback';
 const CLIENT_ID = 'orders-app';
 
-const GROUPS = { type: 'group', claim: ['groups'], tokens: ['access_token', 'id_token'] };
+const GROUPS = {
+  type: 'group',
+  claim: ['groups'],
+  tokens: ['access_token', 'id_token'],
+};
 
 /** A dry run's plan, as far as the suite reads it. */
 interface PlanBody {
@@ -71,11 +78,16 @@ interface PlanBody {
 }
 
 /** `claims` with the members of each object under one name each, `limits/approval`. */
-function flat(claims: Record<string, unknown>, parent = ''): Record<string, unknown> {
+function flat(
+  claims: Record<string, unknown>,
+  parent = ''
+): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(claims).flatMap(([name, value]) =>
       typeof value === 'object' && value !== null && !Array.isArray(value)
-        ? Object.entries(flat(value as Record<string, unknown>, `${parent}${name}/`))
+        ? Object.entries(
+            flat(value as Record<string, unknown>, `${parent}${name}/`)
+          )
         : [[`${parent}${name}`, value]]
     )
   );
@@ -102,7 +114,10 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, await generateJwtPem()), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, await generateJwtPem()),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
@@ -120,7 +135,8 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
     const row = await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!row?.issuer) throw new Error('default realm missing');
@@ -145,12 +161,17 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     scope = ALL_ADMIN_SCOPES
   ) {
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
       role:
-        typeof role === 'string' ? { kind: 'built-in', name: role } : { kind: 'custom', ...role },
+        typeof role === 'string'
+          ? { kind: 'built-in', name: role }
+          : { kind: 'custom', ...role },
       targetRealmId: realm.id,
       createdBy: null,
     });
@@ -160,21 +181,33 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   /** A second realm, which the admins of the default realm hold nothing on. */
   async function otherRealm(): Promise<string> {
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
-    const { realm: created } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
-      host
-    );
+    const { realm: created } =
+      await app().repositories.realms.createWithPrimaryHost(
+        {
+          name: `other-${randomUUID()}`,
+          issuer: `https://${host}`,
+          enabled: true,
+        },
+        host
+      );
     return created.id;
   }
 
   /** An operator-provisioned client of `realmId`, its row id. */
-  async function createClient(realmId: string, clientId = CLIENT_ID): Promise<string> {
+  async function createClient(
+    realmId: string,
+    clientId = CLIENT_ID
+  ): Promise<string> {
     const created = await app().repositories.oauthClients.create({
       realmId,
       clientId,
@@ -192,8 +225,16 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
   }
 
   /** An account of `realmId` in the groups named, its id. */
-  async function accountInGroups(realmId: string, groups: readonly string[]): Promise<string> {
-    const userId = (await app().repositories.users.create({ realmId }, testPrimaryCredential())).id;
+  async function accountInGroups(
+    realmId: string,
+    groups: readonly string[]
+  ): Promise<string> {
+    const userId = (
+      await app().repositories.users.create(
+        { realmId },
+        testPrimaryCredential()
+      )
+    ).id;
     for (const name of groups) {
       const group = await app().repositories.groups.create(realmId, {
         name,
@@ -202,13 +243,17 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
         isDefault: false,
       });
       if (group === undefined) throw new Error(`group ${name} not created`);
-      expect(await app().repositories.groups.addMember(realmId, group.id, userId)).toBe(true);
+      expect(
+        await app().repositories.groups.addMember(realmId, group.id, userId)
+      ).toBe(true);
     }
     return userId;
   }
 
-  const mappersPath = (realmId = realm.id) => `/admin/v1-rc.0/realms/${realmId}/mappers`;
-  const mapperPath = (id: string, realmId = realm.id) => `${mappersPath(realmId)}/${id}`;
+  const mappersPath = (realmId = realm.id) =>
+    `/admin/v1-rc.0/realms/${realmId}/mappers`;
+  const mapperPath = (id: string, realmId = realm.id) =>
+    `${mappersPath(realmId)}/${id}`;
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
   async function send(
@@ -223,7 +268,9 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, path)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -258,7 +305,11 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -272,16 +323,25 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     params: Record<string, string>,
     body?: unknown
   ): Promise<LightMyRequestResponse> {
-    return send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, requester.token, {
-      operation,
-      params,
-      ...(body === undefined ? {} : { body }),
-      reason: 'The operator asked for it in ticket OPS-704.',
-    });
+    return send(
+      'POST',
+      `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+      requester.token,
+      {
+        operation,
+        params,
+        ...(body === undefined ? {} : { body }),
+        reason: 'The operator asked for it in ticket OPS-704.',
+      }
+    );
   }
 
   /** A mapper stored as the admin API stores one, its row. */
-  async function storedMapper(realmId: string, clientRowId: string, name = 'Groups') {
+  async function storedMapper(
+    realmId: string,
+    clientRowId: string,
+    name = 'Groups'
+  ) {
     const created = await app().repositories.tokenMappers.create(
       realmId,
       { oauthClientId: clientRowId },
@@ -316,7 +376,11 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       await adminWith({ roleId: custom.id }, WRITE_SCOPES),
     ];
     for (const writer of writers) {
-      const listed = await send('GET', `${mappersPath()}?client_id=${CLIENT_ID}`, writer.token);
+      const listed = await send(
+        'GET',
+        `${mappersPath()}?client_id=${CLIENT_ID}`,
+        writer.token
+      );
       expect(listed.statusCode, listed.body).toBe(200);
       const refused = [
         await send('POST', mappersPath(), writer.token, {
@@ -324,7 +388,12 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
           name: 'Teams',
           definition: GROUPS,
         }),
-        await patchMapper(stored.id, writer, { name: 'Teams' }, `"${stored.version}"`),
+        await patchMapper(
+          stored.id,
+          writer,
+          { name: 'Teams' },
+          `"${stored.version}"`
+        ),
         await send('DELETE', mapperPath(stored.id), writer.token, undefined, {
           'if-match': `"${stored.version}"`,
         }),
@@ -341,12 +410,19 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       ];
       for (const response of refused) {
         expect(response.statusCode, response.body).toBe(403);
-        expect(response.headers['www-authenticate']).toContain('error="insufficient_scope"');
-        expect(response.headers['www-authenticate']).toContain('qauth:admin:security');
+        expect(response.headers['www-authenticate']).toContain(
+          'error="insufficient_scope"'
+        );
+        expect(response.headers['www-authenticate']).toContain(
+          'qauth:admin:security'
+        );
       }
     }
     expect(await mapperNames()).toEqual(['Groups']);
-    expect((await app().repositories.tokenMappers.findById(realm.id, stored.id))?.version).toBe(1);
+    expect(
+      (await app().repositories.tokenMappers.findById(realm.id, stored.id))
+        ?.version
+    ).toBe(1);
   });
 
   it('refuses a reserved claim itself, before an approval is filed and at the write, whoever calls', async () => {
@@ -364,11 +440,23 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       const sent = await send('POST', mappersPath(), securityAdmin.token, body);
       expect(sent.statusCode, sent.body).toBe(400);
       expect(sent.body).toContain('reserved_claim');
-      const filed = await fileApproval(securityAdmin, 'mappers.create', {}, body);
+      const filed = await fileApproval(
+        securityAdmin,
+        'mappers.create',
+        {},
+        body
+      );
       expect(filed.statusCode, filed.body).toBe(400);
 
-      const change = { definition: { type: 'role', claim: [claim], tokens: ['access_token'] } };
-      const patched = await patchMapper(stored.id, securityAdmin, change, `"${stored.version}"`);
+      const change = {
+        definition: { type: 'role', claim: [claim], tokens: ['access_token'] },
+      };
+      const patched = await patchMapper(
+        stored.id,
+        securityAdmin,
+        change,
+        `"${stored.version}"`
+      );
       expect(patched.statusCode, patched.body).toBe(400);
     }
     // A merge patch the body schema reads only with the stored mapper: refused
@@ -384,7 +472,10 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     const direct = await app().repositories.tokenMappers.create(
       realm.id,
       { oauthClientId: clientRowId },
-      { name: 'Direct', definition: { type: 'group', claim: ['iss'], tokens: ['id_token'] } }
+      {
+        name: 'Direct',
+        definition: { type: 'group', claim: ['iss'], tokens: ['id_token'] },
+      }
     );
     expect(direct).toMatchObject({ ok: false, reason: 'invalid' });
     expect(await mapperNames()).toEqual(['Groups']);
@@ -417,15 +508,28 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     expect(await mapperNames()).toEqual([]);
 
     // The document is checked as a save checks it.
-    const reserved = await send('POST', `${mappersPath()}/dry-run`, reader.token, {
-      userId: account,
-      definition: { type: 'group', claim: ['sub'], tokens: ['id_token'] },
-    });
+    const reserved = await send(
+      'POST',
+      `${mappersPath()}/dry-run`,
+      reader.token,
+      {
+        userId: account,
+        definition: { type: 'group', claim: ['sub'], tokens: ['id_token'] },
+      }
+    );
     expect(reserved.statusCode, reserved.body).toBe(400);
-    const unregistered = await send('POST', `${mappersPath()}/dry-run`, reader.token, {
-      userId: account,
-      definition: { type: 'audience', resource: 'https://api.example.com/orders' },
-    });
+    const unregistered = await send(
+      'POST',
+      `${mappersPath()}/dry-run`,
+      reader.token,
+      {
+        userId: account,
+        definition: {
+          type: 'audience',
+          resource: 'https://api.example.com/orders',
+        },
+      }
+    );
     expect(unregistered.statusCode, unregistered.body).toBe(422);
 
     // It shows the account's roles and groups: a role that may not read them
@@ -435,12 +539,23 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       name: 'mapper-reader',
       permissionIds: ['mappers.read', 'users.read'],
     });
-    const narrowReader = await adminWith({ roleId: narrow.id }, 'qauth:admin:read');
-    for (const definition of [GROUPS, { type: 'role', claim: ['roles'], tokens: ['id_token'] }]) {
-      const refused = await send('POST', `${mappersPath()}/dry-run`, narrowReader.token, {
-        userId: account,
-        definition,
-      });
+    const narrowReader = await adminWith(
+      { roleId: narrow.id },
+      'qauth:admin:read'
+    );
+    for (const definition of [
+      GROUPS,
+      { type: 'role', claim: ['roles'], tokens: ['id_token'] },
+    ]) {
+      const refused = await send(
+        'POST',
+        `${mappersPath()}/dry-run`,
+        narrowReader.token,
+        {
+          userId: account,
+          definition,
+        }
+      );
       expect(refused.statusCode, refused.body).toBe(403);
     }
   });
@@ -465,8 +580,18 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     const assigned = assignmentsOf(person, { federated: false });
     const jane = await accountInGroups(realm.id, assigned.groups);
     await app().repositories.userAttributes.upsertMany(jane, [
-      { source: 'admin_reported', attrKey: 'department', attrValue: 'logistics', verified: false },
-      { source: 'admin_reported', attrKey: 'costCenter', attrValue: '4711', verified: false },
+      {
+        source: 'admin_reported',
+        attrKey: 'department',
+        attrValue: 'logistics',
+        verified: false,
+      },
+      {
+        source: 'admin_reported',
+        attrKey: 'costCenter',
+        attrValue: '4711',
+        verified: false,
+      },
     ]);
     const orders = await createClient(realm.id, 'orders');
     const held = [
@@ -475,7 +600,9 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
         assigned.groups.includes(group) ? (roles ?? []) : []
       ),
     ];
-    for (const key of new Set(held.map(({ role, client_id }) => `${client_id ?? ''}/${role}`))) {
+    for (const key of new Set(
+      held.map(({ role, client_id }) => `${client_id ?? ''}/${role}`)
+    )) {
       const [client_id, name = ''] = key.split('/');
       expect(['', 'orders']).toContain(client_id);
       const role = await app().repositories.roles.create(realm.id, {
@@ -484,7 +611,9 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
         oauthClientId: client_id === 'orders' ? orders : null,
       });
       if (role === undefined) throw new Error(`role ${key} not created`);
-      expect(await app().repositories.roles.assignToUser(realm.id, jane, role.id)).toBe(true);
+      expect(
+        await app().repositories.roles.assignToUser(realm.id, jane, role.id)
+      ).toBe(true);
     }
 
     // The dry run of each mapper that applies when `orders` asks for the
@@ -497,7 +626,8 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     };
     const applying = (file.mappers ?? []).filter(
       ({ client_id, scope }) =>
-        client_id === 'orders' || (scope !== undefined && requested.includes(scope))
+        client_id === 'orders' ||
+        (scope !== undefined && requested.includes(scope))
     );
     expect(applying.length).toBeGreaterThan(0);
     for (const { definition } of applying) {
@@ -514,7 +644,12 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     // What Keycloak 26 put in Jane's tokens for `orders` through its mappers,
     // written from the settings of the mappers in the export.
     const roles = ['auditor', 'customer', 'manager', 'staff'];
-    const keycloakRoles = [...roles, 'default-roles-acme', 'offline_access', 'uma_authorization'];
+    const keycloakRoles = [
+      ...roles,
+      'default-roles-acme',
+      'offline_access',
+      'uma_authorization',
+    ];
     const both = {
       sub: 'user-1',
       acr: '1',
@@ -546,7 +681,9 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     // The claims that differ: the line of the report that says so, and what
     // the mappers give instead, if they give the claim.
     const realmLines = report.realm;
-    const orderLines = report.clients.find((client) => client.client_id === 'orders')?.lines ?? [];
+    const orderLines =
+      report.clients.find((client) => client.client_id === 'orders')?.lines ??
+      [];
     const ofScope = (scope: string, mapper?: string) => ({
       lines: realmLines,
       element: `clientScopes["${scope}"]${mapper === undefined ? '' : `.protocolMappers["${mapper}"]`}`,
@@ -558,36 +695,66 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     const groups = ['default-roles', 'staff', 'staff:admins'];
     const reported: Record<
       string,
-      { lines: typeof realmLines; element: string; status: string; given?: unknown }
+      {
+        lines: typeof realmLines;
+        element: string;
+        status: string;
+        given?: unknown;
+      }
     > = {
       sub: { ...ofScope('basic'), status: 'dropped' },
       acr: { ...ofScope('acr'), status: 'dropped' },
       name: { ...ofScope('profile', 'full name'), status: 'dropped' },
-      given_name: { ...ofScope('profile', 'given name'), status: 'needs-operator' },
-      family_name: { ...ofScope('profile', 'family name'), status: 'needs-operator' },
-      preferred_username: { ...ofScope('profile', 'username'), status: 'needs-operator' },
+      given_name: {
+        ...ofScope('profile', 'given name'),
+        status: 'needs-operator',
+      },
+      family_name: {
+        ...ofScope('profile', 'family name'),
+        status: 'needs-operator',
+      },
+      preferred_username: {
+        ...ofScope('profile', 'username'),
+        status: 'needs-operator',
+      },
       email: { ...ofScope('email', 'email'), status: 'dropped' },
-      email_verified: { ...ofScope('email', 'email verified'), status: 'dropped' },
-      groups: { ...ofScope('orders:read', 'groups'), status: 'needs-operator', given: groups },
+      email_verified: {
+        ...ofScope('email', 'email verified'),
+        status: 'dropped',
+      },
+      groups: {
+        ...ofScope('orders:read', 'groups'),
+        status: 'needs-operator',
+        given: groups,
+      },
       roles: { ...ofOrders('realm roles'), status: 'changed', given: roles },
       badge: { ...ofOrders('badge'), status: 'unsupported' },
       aud: { ...ofOrders('orders-audience'), status: 'needs-operator' },
       'allowed-origins': { ...ofScope('web-origins'), status: 'dropped' },
       'realm_access/roles': { ...ofScope('roles'), status: 'dropped' },
-      'resource_access/account/roles': { ...ofScope('roles'), status: 'dropped' },
+      'resource_access/account/roles': {
+        ...ofScope('roles'),
+        status: 'dropped',
+      },
     };
-    for (const [claim, { lines, element, status }] of Object.entries(reported)) {
+    for (const [claim, { lines, element, status }] of Object.entries(
+      reported
+    )) {
       expect(
         lines.find((line) => line.element === element),
         claim
       ).toMatchObject({ status });
     }
     for (const token of ['accessToken', 'idToken'] as const) {
-      const expected = Object.entries(keycloak[token]).flatMap(([claim, value]) => {
-        const difference = reported[claim];
-        if (difference === undefined) return [[claim, value]];
-        return difference.given === undefined ? [] : [[claim, difference.given]];
-      });
+      const expected = Object.entries(keycloak[token]).flatMap(
+        ([claim, value]) => {
+          const difference = reported[claim];
+          if (difference === undefined) return [[claim, value]];
+          return difference.given === undefined
+            ? []
+            : [[claim, difference.given]];
+        }
+      );
       expect(given[token], token).toEqual(Object.fromEntries(expected));
     }
   });
@@ -603,30 +770,75 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     const etag = { 'if-match': `"${foreign.version}"` };
     const answers = [
       await send('GET', mapperPath(foreign.id), securityAdmin.token),
-      await patchMapper(foreign.id, securityAdmin, { name: 'Taken over' }, `"${foreign.version}"`),
-      await send('DELETE', mapperPath(foreign.id), securityAdmin.token, undefined, etag),
-      await fileApproval(securityAdmin, 'mappers.update', { mapperId: foreign.id }, { name: 'X' }),
-      await fileApproval(securityAdmin, 'mappers.delete', { mapperId: foreign.id }),
-      await send('GET', `${mappersPath()}?client_id=foreign-app`, securityAdmin.token),
-      await send('GET', `${mappersPath()}?scope=foreign:read`, securityAdmin.token),
+      await patchMapper(
+        foreign.id,
+        securityAdmin,
+        { name: 'Taken over' },
+        `"${foreign.version}"`
+      ),
+      await send(
+        'DELETE',
+        mapperPath(foreign.id),
+        securityAdmin.token,
+        undefined,
+        etag
+      ),
+      await fileApproval(
+        securityAdmin,
+        'mappers.update',
+        { mapperId: foreign.id },
+        { name: 'X' }
+      ),
+      await fileApproval(securityAdmin, 'mappers.delete', {
+        mapperId: foreign.id,
+      }),
+      await send(
+        'GET',
+        `${mappersPath()}?client_id=foreign-app`,
+        securityAdmin.token
+      ),
+      await send(
+        'GET',
+        `${mappersPath()}?scope=foreign:read`,
+        securityAdmin.token
+      ),
       await send('POST', `${mappersPath()}/dry-run`, securityAdmin.token, {
         userId: foreignAccount,
         definition: GROUPS,
       }),
     ];
     for (const response of answers) {
-      expect(response.statusCode, `${response.statusCode} ${response.body}`).toBe(404);
+      expect(
+        response.statusCode,
+        `${response.statusCode} ${response.body}`
+      ).toBe(404);
     }
     // A mapper of the other realm's client, by its client_id: that realm's client is not this one's.
-    const body = { client_id: 'foreign-app', name: 'Foreign', definition: GROUPS };
-    const created = await send('POST', mappersPath(), securityAdmin.token, body, {
-      'qauth-approval': await fileAndApprove(securityAdmin, 'mappers.create', {}, body),
-    });
+    const body = {
+      client_id: 'foreign-app',
+      name: 'Foreign',
+      definition: GROUPS,
+    };
+    const created = await send(
+      'POST',
+      mappersPath(),
+      securityAdmin.token,
+      body,
+      {
+        'qauth-approval': await fileAndApprove(
+          securityAdmin,
+          'mappers.create',
+          {},
+          body
+        ),
+      }
+    );
     expect(created.statusCode, created.body).toBe(404);
     expect(await mapperNames(elsewhere)).toEqual(['Foreign']);
-    expect((await app().repositories.tokenMappers.findById(elsewhere, foreign.id))?.version).toBe(
-      1
-    );
+    expect(
+      (await app().repositories.tokenMappers.findById(elsewhere, foreign.id))
+        ?.version
+    ).toBe(1);
   });
 
   it('adds, changes and removes a group mapper with an approval each, and lists them in the order they apply', async () => {
@@ -634,21 +846,48 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     const securityAdmin = await adminWith('security-admin');
     const body = { client_id: CLIENT_ID, name: 'Groups', definition: GROUPS };
 
-    const unapproved = await send('POST', mappersPath(), securityAdmin.token, body);
+    const unapproved = await send(
+      'POST',
+      mappersPath(),
+      securityAdmin.token,
+      body
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
-    const created = await send('POST', mappersPath(), securityAdmin.token, body, {
-      'qauth-approval': await fileAndApprove(securityAdmin, 'mappers.create', {}, body),
-    });
+    const created = await send(
+      'POST',
+      mappersPath(),
+      securityAdmin.token,
+      body,
+      {
+        'qauth-approval': await fileAndApprove(
+          securityAdmin,
+          'mappers.create',
+          {},
+          body
+        ),
+      }
+    );
     expect(created.statusCode, created.body).toBe(201);
     const mapper = created.json<AdminMapperBody>();
     expect(mapper).toMatchObject({ ...body, scope: null, version: 1 });
     expect(created.headers['etag']).toBe('"1"');
 
     const second = { client_id: CLIENT_ID, name: 'Groups', definition: GROUPS };
-    const taken = await send('POST', mappersPath(), securityAdmin.token, second, {
-      'qauth-approval': await fileAndApprove(securityAdmin, 'mappers.create', {}, second),
-    });
+    const taken = await send(
+      'POST',
+      mappersPath(),
+      securityAdmin.token,
+      second,
+      {
+        'qauth-approval': await fileAndApprove(
+          securityAdmin,
+          'mappers.create',
+          {},
+          second
+        ),
+      }
+    );
     expect(taken.statusCode, taken.body).toBe(409);
 
     const listed = await send(
@@ -657,11 +896,14 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       securityAdmin.token
     );
     expect(listed.statusCode, listed.body).toBe(200);
-    expect(listed.json<{ items: AdminMapperBody[] }>().items.map((item) => item.name)).toEqual([
-      'Groups',
-    ]);
+    expect(
+      listed.json<{ items: AdminMapperBody[] }>().items.map((item) => item.name)
+    ).toEqual(['Groups']);
 
-    const patch = { name: 'Teams', definition: { ...GROUPS, claim: ['teams'] } };
+    const patch = {
+      name: 'Teams',
+      definition: { ...GROUPS, claim: ['teams'] },
+    };
     const stale = await patchMapper(mapper.id, securityAdmin, patch, '"7"');
     expect(stale.statusCode, stale.body).toBe(412);
     const changed = await patchMapper(mapper.id, securityAdmin, patch, '"1"', {
@@ -673,14 +915,27 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       ),
     });
     expect(changed.statusCode, changed.body).toBe(200);
-    expect(changed.json<AdminMapperBody>()).toMatchObject({ ...patch, version: 2 });
-
-    const removed = await send('DELETE', mapperPath(mapper.id), securityAdmin.token, undefined, {
-      'if-match': '"2"',
-      'qauth-approval': await fileAndApprove(securityAdmin, 'mappers.delete', {
-        mapperId: mapper.id,
-      }),
+    expect(changed.json<AdminMapperBody>()).toMatchObject({
+      ...patch,
+      version: 2,
     });
+
+    const removed = await send(
+      'DELETE',
+      mapperPath(mapper.id),
+      securityAdmin.token,
+      undefined,
+      {
+        'if-match': '"2"',
+        'qauth-approval': await fileAndApprove(
+          securityAdmin,
+          'mappers.delete',
+          {
+            mapperId: mapper.id,
+          }
+        ),
+      }
+    );
     expect(removed.statusCode, removed.body).toBe(204);
     expect(await mapperNames()).toEqual([]);
 
@@ -698,7 +953,9 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       'mappers.update',
       'mappers.delete',
     ]);
-    const events = await app().dbPool.query<{ data: { operation: string; target: unknown } }>(
+    const events = await app().dbPool.query<{
+      data: { operation: string; target: unknown };
+    }>(
       `SELECT data FROM events WHERE realm_id = $1 AND type = $2 ORDER BY seq`,
       [realm.id, 'urn:qauth:event:admin.change_applied:v1-rc.0']
     );
@@ -710,7 +967,10 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       'mappers.update',
       'mappers.delete',
     ]);
-    expect(mapperEvents[0]?.target).toEqual({ type: 'token_mapper', id: mapper.id });
+    expect(mapperEvents[0]?.target).toEqual({
+      type: 'token_mapper',
+      id: mapper.id,
+    });
   });
 
   // Acceptance criterion (#704): a mappers section of the realm file, with
@@ -742,7 +1002,12 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
 
     const base = await exported();
     expect(base['mappers']).toEqual([]);
-    const tier = { type: 'constant', claim: ['tier'], tokens: ['id_token'], value: 'gold' };
+    const tier = {
+      type: 'constant',
+      claim: ['tier'],
+      tokens: ['id_token'],
+      value: 'gold',
+    };
     const file = {
       ...base,
       mappers: [
@@ -755,13 +1020,20 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     const planned = await plan(file);
     expect(planned.class).toBe('security');
     expect(planned.permissions).toContain('mappers.security');
-    expect(planned.changes.map(({ section, key, op }) => [section, key, op])).toEqual([
+    expect(
+      planned.changes.map(({ section, key, op }) => [section, key, op])
+    ).toEqual([
       ['mappers', `client:${CLIENT_ID}/Groups`, 'create'],
       ['mappers', 'scope:openid/Tier', 'create'],
     ]);
 
     // The import, approved against the plan's digest.
-    const body = { mode: 'apply', prune: false, file, planDigest: planned.digest };
+    const body = {
+      mode: 'apply',
+      prune: false,
+      file,
+      planDigest: planned.digest,
+    };
     const applied = await send(
       'POST',
       `/admin/v1-rc.0/realms/${realm.id}/imports/apply`,
@@ -769,7 +1041,12 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       body,
       {
         'if-match': `"${planned.digest}"`,
-        'qauth-approval': await fileAndApprove(securityAdmin, 'realms.imports.apply', {}, body),
+        'qauth-approval': await fileAndApprove(
+          securityAdmin,
+          'realms.imports.apply',
+          {},
+          body
+        ),
       }
     );
     expect(applied.statusCode, applied.body).toBe(200);
@@ -782,18 +1059,30 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
     expect((await plan(after)).changes).toEqual([]);
     const changed = await plan({
       ...after,
-      mappers: [file.mappers[0], { ...file.mappers[1], definition: { ...tier, value: 'silver' } }],
+      mappers: [
+        file.mappers[0],
+        { ...file.mappers[1], definition: { ...tier, value: 'silver' } },
+      ],
     });
-    expect(changed.changes.map(({ section, key, path, op }) => [section, key, path, op])).toEqual([
-      ['mappers', 'scope:openid/Tier', 'definition', 'update'],
-    ]);
+    expect(
+      changed.changes.map(({ section, key, path, op }) => [
+        section,
+        key,
+        path,
+        op,
+      ])
+    ).toEqual([['mappers', 'scope:openid/Tier', 'definition', 'update']]);
 
     // A reserved claim, and an audience the realm does not register, are
     // refused before anything is planned.
     const reserved = await dryRun({
       ...after,
       mappers: [
-        { client_id: CLIENT_ID, name: 'Subject', definition: { ...GROUPS, claim: ['sub'] } },
+        {
+          client_id: CLIENT_ID,
+          name: 'Subject',
+          definition: { ...GROUPS, claim: ['sub'] },
+        },
       ],
     });
     expect(reserved.statusCode, reserved.body).toBe(422);
@@ -803,7 +1092,10 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
         {
           client_id: CLIENT_ID,
           name: 'API',
-          definition: { type: 'audience', resource: 'https://unregistered.example.com/api' },
+          definition: {
+            type: 'audience',
+            resource: 'https://unregistered.example.com/api',
+          },
         },
       ],
     });

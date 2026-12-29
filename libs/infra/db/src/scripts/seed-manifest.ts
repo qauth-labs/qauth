@@ -53,7 +53,10 @@ const tokenEndpointAuthMethodZ = z.enum(tokenEndpointAuthMethodEnum.enumValues);
 const agentModeZ = z.enum(agentModeEnum.enumValues);
 
 /** The grants a client listed for the management API may hold (#656). */
-const MANAGEMENT_API_GRANTS: ReadonlySet<string> = new Set(['authorization_code', 'refresh_token']);
+const MANAGEMENT_API_GRANTS: ReadonlySet<string> = new Set([
+  'authorization_code',
+  'refresh_token',
+]);
 
 /**
  * A single JWK inside a manifest-supplied key set: public only, with the
@@ -99,10 +102,12 @@ const verifiedDomainZ = z.string().transform((value, ctx) => {
  * A URL the consent screen can show where the code goes to (ADR-019 Decision
  * 6, #593). A post-logout redirect URI (#675) passes this rule.
  */
-const showableUriZ = z.url().refine((uri) => redirectTarget(uri) !== undefined, {
-  error: (issue) =>
-    `"${String(issue.input)}": the consent screen cannot show where this redirect URI goes: name a DNS host of valid labels, an IPv4 address or a loopback address, or a scheme of at most 64 characters`,
-});
+const showableUriZ = z
+  .url()
+  .refine((uri) => redirectTarget(uri) !== undefined, {
+    error: (issue) =>
+      `"${String(issue.input)}": the consent screen cannot show where this redirect URI goes: name a DNS host of valid labels, an IPv4 address or a loopback address, or a scheme of at most 64 characters`,
+  });
 
 /**
  * One redirect URI: a {@link showableUriZ} whose query carries no parameter of
@@ -160,7 +165,10 @@ export const clientSpecSchema = z
       .superRefine((uri, ctx) => {
         const problem = backchannelLogoutUriProblem(uri);
         if (problem !== undefined) {
-          ctx.addIssue({ code: 'custom', message: `"${uri}": backchannel_logout_uri ${problem}` });
+          ctx.addIssue({
+            code: 'custom',
+            message: `"${uri}": backchannel_logout_uri ${problem}`,
+          });
         }
       })
       .optional(),
@@ -235,7 +243,12 @@ export const clientSpecSchema = z
     // The operator's written reason for the profile, stored with the client
     // and recorded in its `client.first_party_changed` event. Required with a
     // profile, refused without one.
-    first_party_reason: z.string().trim().min(1).max(FIRST_PARTY_REASON_MAX_LENGTH).optional(),
+    first_party_reason: z
+      .string()
+      .trim()
+      .min(1)
+      .max(FIRST_PARTY_REASON_MAX_LENGTH)
+      .optional(),
     // ADR-017 Decision 8 (#640): the hosted flows this redirect-flow client
     // may start beyond sign-in. `["register"]` lets it start registration with
     // `prompt=create`, while the realm allows sign-up too (`accounts.allowSignUp`).
@@ -278,7 +291,8 @@ export const clientSpecSchema = z
     }
   )
   .refine((spec) => !(spec.jwks && spec.jwks_uri), {
-    message: 'jwks and jwks_uri are mutually exclusive (RFC 7591 §2) — set at most one',
+    message:
+      'jwks and jwks_uri are mutually exclusive (RFC 7591 §2) — set at most one',
     path: ['jwks'],
   })
   // #522: no client that authenticates with a secret, or as a public client,
@@ -299,9 +313,11 @@ export const clientSpecSchema = z
   // `invalid_client` nobody can explain.
   .refine(
     (spec) =>
-      spec.token_endpoint_auth_method !== 'private_key_jwt' || Boolean(spec.jwks || spec.jwks_uri),
+      spec.token_endpoint_auth_method !== 'private_key_jwt' ||
+      Boolean(spec.jwks || spec.jwks_uri),
     {
-      message: 'token_endpoint_auth_method=private_key_jwt requires either jwks or jwks_uri',
+      message:
+        'token_endpoint_auth_method=private_key_jwt requires either jwks or jwks_uri',
       path: ['token_endpoint_auth_method'],
     }
   )
@@ -332,7 +348,9 @@ export const clientSpecSchema = z
   // on every path; these say what is wrong in the operator's own terms first,
   // and add the rules only the seed can check.
   .refine(
-    (spec) => spec.first_party_profile === undefined || spec.first_party_reason !== undefined,
+    (spec) =>
+      spec.first_party_profile === undefined ||
+      spec.first_party_reason !== undefined,
     {
       message:
         "first_party_profile requires first_party_reason: a written reason why this deployment's operator controls the app and users see it under the operator's brand",
@@ -340,17 +358,22 @@ export const clientSpecSchema = z
     }
   )
   .refine(
-    (spec) => spec.first_party_reason === undefined || spec.first_party_profile !== undefined,
+    (spec) =>
+      spec.first_party_reason === undefined ||
+      spec.first_party_profile !== undefined,
     {
-      message: 'first_party_reason applies only together with first_party_profile',
+      message:
+        'first_party_reason applies only together with first_party_profile',
       path: ['first_party_reason'],
     }
   )
   .refine(
     (spec) =>
-      spec.first_party_policy === undefined || spec.first_party_profile === 'native_backend',
+      spec.first_party_policy === undefined ||
+      spec.first_party_profile === 'native_backend',
     {
-      message: 'first_party_policy applies only to first_party_profile=native_backend',
+      message:
+        'first_party_policy applies only to first_party_profile=native_backend',
       path: ['first_party_policy'],
     }
   )
@@ -364,12 +387,17 @@ export const clientSpecSchema = z
       path: ['token_endpoint_auth_method'],
     }
   )
-  .refine((spec) => spec.first_party_profile === undefined || spec.is_agent !== true, {
-    message: 'first_party_profile cannot be set on an agent (is_agent: true)',
-    path: ['first_party_profile'],
-  })
   .refine(
-    (spec) => spec.first_party_profile !== 'native_backend' || Boolean(spec.jwks || spec.jwks_uri),
+    (spec) => spec.first_party_profile === undefined || spec.is_agent !== true,
+    {
+      message: 'first_party_profile cannot be set on an agent (is_agent: true)',
+      path: ['first_party_profile'],
+    }
+  )
+  .refine(
+    (spec) =>
+      spec.first_party_profile !== 'native_backend' ||
+      Boolean(spec.jwks || spec.jwks_uri),
     {
       message:
         "first_party_profile=native_backend requires the backend's public keys: set jwks or jwks_uri",
@@ -381,7 +409,8 @@ export const clientSpecSchema = z
       spec.first_party_profile !== 'native_backend' ||
       spec.grant_types.includes('authorization_code'),
     {
-      message: 'first_party_profile=native_backend requires the authorization_code grant',
+      message:
+        'first_party_profile=native_backend requires the authorization_code grant',
       path: ['grant_types'],
     }
   )
@@ -401,7 +430,8 @@ export const clientSpecSchema = z
   // flag on an agent; this says so in the operator's terms first.
   .refine(
     (spec) =>
-      spec.management_api_access !== true || spec.grant_types.includes('authorization_code'),
+      spec.management_api_access !== true ||
+      spec.grant_types.includes('authorization_code'),
     {
       message:
         'management_api_access requires the authorization_code grant: a management token names the developer who signed in',
@@ -410,30 +440,42 @@ export const clientSpecSchema = z
   )
   .refine(
     (spec) =>
-      spec.management_api_access !== true || (spec.audience ?? []).includes(DEVELOPER_API_AUDIENCE),
+      spec.management_api_access !== true ||
+      (spec.audience ?? []).includes(DEVELOPER_API_AUDIENCE),
     {
       message: `management_api_access requires audience to list the developer API's audience (${DEVELOPER_API_AUDIENCE}): the management API takes only tokens for it`,
       path: ['audience'],
     }
   )
-  .refine((spec) => spec.management_api_access !== true || spec.is_agent !== true, {
-    message: 'management_api_access cannot be set on an agent (is_agent: true)',
-    path: ['management_api_access'],
-  })
+  .refine(
+    (spec) => spec.management_api_access !== true || spec.is_agent !== true,
+    {
+      message:
+        'management_api_access cannot be set on an agent (is_agent: true)',
+      path: ['management_api_access'],
+    }
+  )
   // ADR-017 question 8: the CLI client has no first-party profile, so the
   // ordinary consent rules apply, never the waiver of Decision 9.
-  .refine((spec) => spec.management_api_access !== true || spec.first_party_profile === undefined, {
-    message:
-      'management_api_access cannot be set on a first-party client: the person consents to a script, the waiver never stands for it',
-    path: ['first_party_profile'],
-  })
+  .refine(
+    (spec) =>
+      spec.management_api_access !== true ||
+      spec.first_party_profile === undefined,
+    {
+      message:
+        'management_api_access cannot be set on a first-party client: the person consents to a script, the waiver never stands for it',
+      path: ['first_party_profile'],
+    }
+  )
   // Only the grants a sign-in at the browser gives: no other grant mints
   // the client's tokens without the person at `/oauth/authorize`. The CHECK
   // `oauth_clients_management_api_access_operator_only` holds both rules.
   .refine(
     (spec) =>
       spec.management_api_access !== true ||
-      (spec.grant_types ?? []).every((grant) => MANAGEMENT_API_GRANTS.has(grant)),
+      (spec.grant_types ?? []).every((grant) =>
+        MANAGEMENT_API_GRANTS.has(grant)
+      ),
     {
       message:
         'management_api_access allows only the authorization_code and refresh_token grants: no other grant may mint management tokens without the person at the browser',
@@ -600,8 +642,10 @@ export const manifestSchema = z
   .strict()
   .refine(
     (m) =>
-      (m.clients?.length ?? 0) + (m.cimd_clients?.length ?? 0) + (m.resources?.length ?? 0) > 0 ||
-      m.system_client !== undefined,
+      (m.clients?.length ?? 0) +
+        (m.cimd_clients?.length ?? 0) +
+        (m.resources?.length ?? 0) >
+        0 || m.system_client !== undefined,
     {
       message:
         'the manifest lists nothing: add an entry to clients, cimd_clients, resources or system_client',
@@ -647,7 +691,10 @@ export const manifestSchema = z
       }
       return true;
     },
-    { message: 'a cimd_clients client_id is listed twice in the manifest', path: ['cimd_clients'] }
+    {
+      message: 'a cimd_clients client_id is listed twice in the manifest',
+      path: ['cimd_clients'],
+    }
   );
 
 export type ClientSpec = z.infer<typeof clientSpecSchema>;

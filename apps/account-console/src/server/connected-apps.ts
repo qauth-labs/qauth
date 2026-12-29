@@ -32,11 +32,15 @@ export { CONNECTED_APP_REMOVE_ACTION };
  * first page. Any other failure fails the route, whose error state names the
  * request's trace id and whose cause goes to the log.
  */
-export async function loadConnectedApps(cursor: string | undefined): Promise<ConnectedAppsView> {
+export async function loadConnectedApps(
+  cursor: string | undefined
+): Promise<ConnectedAppsView> {
   const person = await requireSignedIn();
   const { settings } = currentRequest();
   if (settings === undefined) throw redirect({ to: SIGNED_OUT_PATH });
-  const query = new URLSearchParams({ limit: String(CONNECTED_APPS_PAGE_SIZE) });
+  const query = new URLSearchParams({
+    limit: String(CONNECTED_APPS_PAGE_SIZE),
+  });
   if (cursor !== undefined) query.set('cursor', cursor);
   let data: unknown;
   try {
@@ -49,14 +53,20 @@ export async function loadConnectedApps(cursor: string | undefined): Promise<Con
     if (error instanceof AccountApiError && error.status === 401) {
       throw redirect({ to: SIGNED_OUT_PATH });
     }
-    if (error instanceof AccountApiError && error.status === 400 && cursor !== undefined) {
+    if (
+      error instanceof AccountApiError &&
+      error.status === 400 &&
+      cursor !== undefined
+    ) {
       throw redirect({ to: '/connected-apps', search: {} });
     }
     throw error;
   }
   const apps = connectedAppsOf(data);
   if (apps === undefined) {
-    throw new Error('the account API answered connected apps the console cannot read');
+    throw new Error(
+      'the account API answered connected apps the console cannot read'
+    );
   }
   return { apps, later: cursor !== undefined };
 }

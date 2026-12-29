@@ -27,7 +27,9 @@ export async function ageAdminAccount(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query('ALTER TABLE admin_grants DISABLE TRIGGER admin_grants_revoke_only');
+    await client.query(
+      'ALTER TABLE admin_grants DISABLE TRIGGER admin_grants_revoke_only'
+    );
     await client.query(
       `UPDATE admin_grants
           SET created_at = created_at - $2,
@@ -36,11 +38,13 @@ export async function ageAdminAccount(
         WHERE user_id = $1`,
       [userId, byMs]
     );
-    await client.query('ALTER TABLE admin_grants ENABLE TRIGGER admin_grants_revoke_only');
-    await client.query('UPDATE users SET created_at = created_at - $2 WHERE id = $1', [
-      userId,
-      byMs,
-    ]);
+    await client.query(
+      'ALTER TABLE admin_grants ENABLE TRIGGER admin_grants_revoke_only'
+    );
+    await client.query(
+      'UPDATE users SET created_at = created_at - $2 WHERE id = $1',
+      [userId, byMs]
+    );
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');

@@ -50,7 +50,9 @@ const EVENT_WORD_STARTS: readonly string[] = ['event', 'audit'];
  */
 export function namesEvents(name: string): boolean {
   return fieldNameWords(name).some(
-    (word) => EVENT_WORDS.has(word) || EVENT_WORD_STARTS.some((start) => word.startsWith(start))
+    (word) =>
+      EVENT_WORDS.has(word) ||
+      EVENT_WORD_STARTS.some((start) => word.startsWith(start))
   );
 }
 
@@ -69,8 +71,12 @@ export function findEventNames(
 ): string[] {
   for (const [name, reason] of Object.entries(allowed)) {
     if (typeof reason !== 'string' || reason.trim() === '') {
-      throw new TypeError(`findEventNames: "${name}" is allowed without a reason`);
+      throw new TypeError(
+        `findEventNames: "${name}" is allowed without a reason`
+      );
     }
   }
-  return [...new Set(names)].filter((name) => namesEvents(name) && !Object.hasOwn(allowed, name));
+  return [...new Set(names)].filter(
+    (name) => namesEvents(name) && !Object.hasOwn(allowed, name)
+  );
 }

@@ -108,7 +108,8 @@ export const RECOVERY_CODES_FILE_NAME = 'recovery-codes.txt';
  * reads without counting code points. The test compares the two on every
  * character.
  */
-export const TRACE_ID_PATTERN = /^[!#$%&'()*+,\-./0-9:;=?@A-Z[\\\]^_`a-z{|}~]+$/;
+export const TRACE_ID_PATTERN =
+  /^[!#$%&'()*+,\-./0-9:;=?@A-Z[\\\]^_`a-z{|}~]+$/;
 
 /** `TRACE_ID_MAX_LENGTH`. */
 export const TRACE_ID_MAX_LENGTH = 128;
@@ -116,7 +117,9 @@ export const TRACE_ID_MAX_LENGTH = 128;
 /** `isTraceId`: whether a value is one a `trace_id` can carry. */
 export function isTraceId(value: unknown): value is string {
   return (
-    typeof value === 'string' && value.length <= TRACE_ID_MAX_LENGTH && TRACE_ID_PATTERN.test(value)
+    typeof value === 'string' &&
+    value.length <= TRACE_ID_MAX_LENGTH &&
+    TRACE_ID_PATTERN.test(value)
   );
 }
 

@@ -266,7 +266,17 @@ context:
       'true': 'a minute or more has passed since the last code was issued'
   # What the round brings: set by the event that starts it.
   answer:
-    values: [none, address, passkey, rightCode, wrongCode, resend, newPassword, signIn]
+    values:
+      [
+        none,
+        address,
+        passkey,
+        rightCode,
+        wrongCode,
+        resend,
+        newPassword,
+        signIn,
+      ]
     initial: none
   # the transaction holds the address the person gave
   addressTaken: { values: [false, true], initial: false }
@@ -392,7 +402,14 @@ failures:
   readingPasswordHolder: { from: accountDirectory, store: [unavailable] }
   checkingNewBreachList:
     from: breachList
-    lookup: [not_configured, list_not_loaded, lookup_blocked, lookup_failed, bad_response]
+    lookup:
+      [
+        not_configured,
+        list_not_loaded,
+        lookup_blocked,
+        lookup_failed,
+        bad_response,
+      ]
   creatingAccount: { from: accountRegistrations, store: [unavailable] }
 
 # The main story: a transport with no passkey to offer, a new address, the code typed from the mail, a password the policy accepts, and the account created.
@@ -985,11 +1002,17 @@ states:
       kind: step
       body:
         current:
-          { step: webauthn_create, params: { optional: false, options: 'the creation options' } }
+          {
+            step: webauthn_create,
+            params: { optional: false, options: 'the creation options' },
+          }
         alternatives: 'identifier; then the sign_in marker, while the transport lets the flows switch (#1079)'
         required: false
         personal:
-          { user: 'a new user handle, and the account name made from it', excludeCredentials: [] }
+          {
+            user: 'a new user handle, and the account name made from it',
+            excludeCredentials: [],
+          }
     on:
       ROUND:
         target: checkingSwitch
@@ -1263,7 +1286,12 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:3819
     response:
       kind: refused
-      body: { reason: transaction_ended, transaction: null, cause: method_not_allowed }
+      body:
+        {
+          reason: transaction_ended,
+          transaction: null,
+          cause: method_not_allowed,
+        }
 
   redirected:
     type: final

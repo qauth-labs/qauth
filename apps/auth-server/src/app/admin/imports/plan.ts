@@ -7,10 +7,16 @@ import {
   type RealmFile,
   realmNameWarning,
 } from '@qauth-labs/realm-file';
-import { SECURITY_EFFECTS, type SecurityEffect } from '@qauth-labs/shared-validation';
+import {
+  SECURITY_EFFECTS,
+  type SecurityEffect,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
-import { PERMISSION_REGISTRY, type PermissionRegistry } from '../../helpers/admin-permissions';
+import {
+  PERMISSION_REGISTRY,
+  type PermissionRegistry,
+} from '../../helpers/admin-permissions';
 import { ADMIN_SCOPES } from '../../helpers/admin-scopes';
 import { CHANGE_DIRECTIONS, scopesOf } from '../change-preview';
 import { CLIENTS_SECTION } from './clients-section';
@@ -136,14 +142,18 @@ export const importChangeSchema = z
         'security when the single operation the change equals is a security operation (ADR-019 Decision 11).',
     }),
     effects: effectsSchema.meta({
-      description: 'The effects that make the change a security change; empty for a write.',
+      description:
+        'The effects that make the change a security change; empty for a write.',
     }),
     permissions: z.array(z.string()).meta({
       description: 'The admin permissions the change needs.',
     }),
-    scopes: scopesSchema.meta({ description: 'The admin scopes the change needs.' }),
+    scopes: scopesSchema.meta({
+      description: 'The admin scopes the change needs.',
+    }),
     secret: z.boolean().meta({
-      description: 'Whether the field is a secret, shown only as set or not set.',
+      description:
+        'Whether the field is a secret, shown only as set or not set.',
     }),
     environmentBound: z.boolean().meta({
       description:
@@ -199,7 +209,9 @@ const sourceSchema = z
         "The environment-bound values of the sandbox the admin selected to promote, by path, as the request's source.select names them; empty for a file.",
     }),
   })
-  .meta({ description: 'Where the configuration the plan imports comes from.' });
+  .meta({
+    description: 'Where the configuration the plan imports comes from.',
+  });
 
 const withheldSchema = z
   .array(
@@ -208,7 +220,9 @@ const withheldSchema = z
         description:
           'The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it.',
       }),
-      reason: z.string().meta({ description: 'Why the value describes the environment.' }),
+      reason: z
+        .string()
+        .meta({ description: 'Why the value describes the environment.' }),
     })
   )
   .meta({
@@ -226,7 +240,8 @@ export const importPlanSchema = z
         "The realm's policies_version the plan was made against: the realm's ETag, without its quotes.",
     }),
     prune: z.boolean().meta({
-      description: 'Whether items the realm has and the file leaves out are deleted.',
+      description:
+        'Whether items the realm has and the file leaves out are deleted.',
     }),
     digest: z.string().meta({
       description:
@@ -236,13 +251,19 @@ export const importPlanSchema = z
       description:
         'The strictest class of the changes: security when any change is; write when none is, or when there is no change.',
     }),
-    effects: effectsSchema.meta({ description: 'Every effect of the security changes.' }),
-    permissions: z.array(z.string()).meta({
-      description: 'Every admin permission the changes need; empty when there is no change.',
+    effects: effectsSchema.meta({
+      description: 'Every effect of the security changes.',
     }),
-    scopes: scopesSchema.meta({ description: 'Every admin scope the changes need.' }),
+    permissions: z.array(z.string()).meta({
+      description:
+        'Every admin permission the changes need; empty when there is no change.',
+    }),
+    scopes: scopesSchema.meta({
+      description: 'Every admin scope the changes need.',
+    }),
     approvalRequired: z.boolean().meta({
-      description: 'Whether applying the plan needs an approval: exactly when it is security.',
+      description:
+        'Whether applying the plan needs an approval: exactly when it is security.',
     }),
     secretsToSet: z.array(z.string()).meta({
       description:
@@ -303,7 +324,10 @@ export function maskUrlCredentials(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(maskUrlCredentials);
   if (typeof value === 'object' && value !== null) {
     return Object.fromEntries(
-      Object.entries(value).map(([member, entry]) => [member, maskUrlCredentials(entry)])
+      Object.entries(value).map(([member, entry]) => [
+        member,
+        maskUrlCredentials(entry),
+      ])
     );
   }
   return value;
@@ -319,11 +343,14 @@ export function maskUrlCredentials(value: unknown): unknown {
 export function maskPathCredentials(path: string): string {
   const segments = promotionPathSegments(path);
   if (segments === undefined || !segments.some(hasUrlCredentials)) return path;
-  return promotionPath(...segments.map((segment) => String(maskUrlCredentials(segment))));
+  return promotionPath(
+    ...segments.map((segment) => String(maskUrlCredentials(segment)))
+  );
 }
 
 /** Strings in UTF-16 code unit order. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /**
  * The digest of a plan: SHA-256, base64url, of the RFC 8785 canonical JSON
@@ -415,7 +442,9 @@ function changeOf(
     after: maskUrlCredentials(draft.after),
     direction: draft.direction,
     class: draft.class,
-    effects: SECURITY_EFFECTS.filter((effect) => draft.effects.includes(effect)),
+    effects: SECURITY_EFFECTS.filter((effect) =>
+      draft.effects.includes(effect)
+    ),
     permissions: needed,
     scopes: scopesOf(needed, permissions),
     secret: draft.secret,
@@ -453,9 +482,14 @@ export function planImport(
   const source = options.source ?? FILE_SOURCE;
   const withheld = options.withheld ?? [];
   const selected = source.select;
-  const planned = withheldFile(state, file, new Set(withheld.map((entry) => entry.path)), {
-    prune,
-  });
+  const planned = withheldFile(
+    state,
+    file,
+    new Set(withheld.map((entry) => entry.path)),
+    {
+      prune,
+    }
+  );
   const changes: ImportChange[] = [];
   const secrets = new Set<string>();
   const warnings: string[] = [];
@@ -469,13 +503,24 @@ export function planImport(
   }
 
   const security = changes.some((change) => change.class === 'security');
-  const effects = new Set<SecurityEffect>(changes.flatMap((change) => change.effects));
-  const needed = [...new Set(changes.flatMap((change) => change.permissions))].sort(byCodeUnit);
+  const effects = new Set<SecurityEffect>(
+    changes.flatMap((change) => change.effects)
+  );
+  const needed = [
+    ...new Set(changes.flatMap((change) => change.permissions)),
+  ].sort(byCodeUnit);
   // A promotion names its realm; the sandbox's name in its file is no mistake.
-  const warning = source.type === 'file' ? realmNameWarning(file, state.realmName) : undefined;
+  const warning =
+    source.type === 'file'
+      ? realmNameWarning(file, state.realmName)
+      : undefined;
   return {
     realmId: state.realmId,
-    source: { type: source.type, realmId: source.realmId, select: [...source.select] },
+    source: {
+      type: source.type,
+      realmId: source.realmId,
+      select: [...source.select],
+    },
     baseVersion: state.policiesVersion,
     prune,
     digest: planDigest({

@@ -118,7 +118,11 @@ export interface TestRealmKeys {
    * resource that asked for one. Needs a signer whose mode enables ML-DSA
    * (`mlDsa` or `hybridSigning`). None when absent.
    */
-  readonly mlDsaTokenKeys?: readonly ('ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87')[];
+  readonly mlDsaTokenKeys?: readonly (
+    | 'ML-DSA-44'
+    | 'ML-DSA-65'
+    | 'ML-DSA-87'
+  )[];
   /**
    * An Ed25519 private key, PKCS#8 PEM, to import as the realm's EdDSA
    * `token_signing` key, as the key boot step imports `JWT_PRIVATE_KEY`: for
@@ -161,17 +165,27 @@ export interface TestSigner {
    * retired, published until its retention ends. See `rotateTokenKeys`. A
    * signer whose refresh interval is not `0` sees it only after that interval.
    */
-  rotateTokenKeys(realmId: string, options?: TokenKeyRotationOptions): Promise<TokenKeyRotation>;
+  rotateTokenKeys(
+    realmId: string,
+    options?: TokenKeyRotationOptions
+  ): Promise<TokenKeyRotation>;
   /**
    * Configure an upstream provider for the realm (#601): the client id the
    * signer signs its assertions as, and an active `upstream_client_assertion`
    * key scoped to the provider, which `getUpstreamJwks` then publishes.
    */
-  addUpstreamClient(realmId: string, providerId: string, client: TestUpstreamClient): Promise<void>;
+  addUpstreamClient(
+    realmId: string,
+    providerId: string,
+    client: TestUpstreamClient
+  ): Promise<void>;
   /** Every store read the signer made, by method name, in order. */
   readonly storeReads: string[];
   /** The signing pool of {@link TestSignerOptions.hashBasedSigningThreads}, when one was asked for. */
-  readonly hashBasedPool?: Pick<SlhDsaSigningPool, 'sign' | 'threads' | 'stats' | 'close'>;
+  readonly hashBasedPool?: Pick<
+    SlhDsaSigningPool,
+    'sign' | 'threads' | 'stats' | 'close'
+  >;
 }
 
 /** An upstream provider a {@link TestSigner} signs client assertions toward. */
@@ -204,7 +218,14 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
   // With ML-DSA on, every set, as `ed25519+ml-dsa-65` enables them (#1241).
   const enabledSignatureAlgorithms: readonly SignatureAlgorithm[] =
     hybridSigning || options.mlDsa === true
-      ? ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'ES384', 'SLH-DSA-SHA2-128f']
+      ? [
+          'EdDSA',
+          'ML-DSA-65',
+          'ML-DSA-87',
+          'ML-DSA-44',
+          'ES384',
+          'SLH-DSA-SHA2-128f',
+        ]
       : ['EdDSA', 'ES384'];
   const kekProvider = createLocalKekProvider({
     env: { KEK: TEST_KEK, NODE_ENV: 'test' },
@@ -212,12 +233,20 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
   });
   const rows: MemoryRow[] = [];
   const issuers = new Map<string, string>();
-  const upstreamClients = new Map<string, { clientId: string; assertionIssuer?: string }>();
+  const upstreamClients = new Map<
+    string,
+    { clientId: string; assertionIssuer?: string }
+  >();
   const storeReads: string[] = [];
 
   /** A row with its sealed material, as `realm_keys` holds it. */
-  function wrappedKey(realmId: string, kid: string): WrappedSignerKey | undefined {
-    const row = rows.find(({ key }) => key.realmId === realmId && key.kid === kid);
+  function wrappedKey(
+    realmId: string,
+    kid: string
+  ): WrappedSignerKey | undefined {
+    const row = rows.find(
+      ({ key }) => key.realmId === realmId && key.kid === kid
+    );
     if (row === undefined) return undefined;
     const { key } = row;
     return {
@@ -246,7 +275,8 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
       }
     },
     findByKid: async (realmId, kid) =>
-      rows.find((row) => row.key.realmId === realmId && row.key.kid === kid)?.key,
+      rows.find((row) => row.key.realmId === realmId && row.key.kid === kid)
+        ?.key,
     listByRealm: async (realmId, filter) =>
       rows
         .filter(
@@ -256,7 +286,11 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
             (filter.scopeId === undefined || key.scopeId === filter.scopeId) &&
             (filter.status === undefined || key.status === filter.status)
         )
-        .map(({ key, retireAt, unpublishAt }) => ({ ...key, retireAt, unpublishAt })),
+        .map(({ key, retireAt, unpublishAt }) => ({
+          ...key,
+          retireAt,
+          unpublishAt,
+        })),
     create: async (input) => {
       rows.push({
         key: { ...input.key },
@@ -270,11 +304,16 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
     updateStatus: async (realmId, kid, change) => {
       const from = change.status === 'active' ? 'next' : 'active';
       const row = rows.find(
-        ({ key }) => key.realmId === realmId && key.kid === kid && key.status === from
+        ({ key }) =>
+          key.realmId === realmId && key.kid === kid && key.status === from
       );
       if (row === undefined) return undefined;
       if (change.status === 'active') {
-        row.key = { ...row.key, status: 'active', activateAt: change.activateAt };
+        row.key = {
+          ...row.key,
+          status: 'active',
+          activateAt: change.activateAt,
+        };
       } else {
         row.key = { ...row.key, status: 'retired' };
         row.retireAt = change.retireAt;
@@ -291,13 +330,21 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
           key.realmId !== realmId &&
           publicJwk !== undefined &&
           Object.entries(identity).every(
-            ([name, value]) => (publicJwk as Record<string, unknown>)[name] === value
+            ([name, value]) =>
+              (publicJwk as Record<string, unknown>)[name] === value
           )
       ),
     listPublicKeys: async (realmId) =>
       rows.flatMap(({ key, publicJwk }) =>
         key.realmId === realmId && publicJwk !== undefined
-          ? [{ kid: key.kid, purpose: key.purpose, status: key.status, publicJwk }]
+          ? [
+              {
+                kid: key.kid,
+                purpose: key.purpose,
+                status: key.status,
+                publicJwk,
+              },
+            ]
           : []
       ),
   };
@@ -323,7 +370,8 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
           pairId: key.pairId,
           activateAt: key.activateAt,
           // A key `setKeyStatus` retired has no time of its own.
-          retireAt: retireAt ?? (key.status === 'retired' ? key.createdAt : null),
+          retireAt:
+            retireAt ?? (key.status === 'retired' ? key.createdAt : null),
           unpublishAt,
           createdAt: key.createdAt + index,
         }));
@@ -335,7 +383,9 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
     async listPublicKeys(realmId): Promise<readonly PublicKeyRecord[]> {
       storeReads.push('listPublicKeys');
       return rows.flatMap(({ key, publicJwk, unpublishAt }) =>
-        key.realmId === realmId && publicJwk !== undefined && key.publishAt !== null
+        key.realmId === realmId &&
+        publicJwk !== undefined &&
+        key.publishAt !== null
           ? [
               {
                 kid: key.kid,
@@ -367,7 +417,10 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
     enabledSignatureAlgorithms,
     hybridSigning,
   });
-  if (options.hashBasedSigner !== undefined && options.hashBasedSigningThreads !== undefined) {
+  if (
+    options.hashBasedSigner !== undefined &&
+    options.hashBasedSigningThreads !== undefined
+  ) {
     throw new Error(
       'createTestSigner: hashBasedSigner and hashBasedSigningThreads exclude each other'
     );
@@ -399,7 +452,8 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
       const id = realm.id ?? randomUUID();
       issuers.set(id, realm.issuer);
       if (realm.ed25519PrivateKey === undefined) {
-        const classical = realm.es384 === true ? { algorithm: 'ES384' as const } : {};
+        const classical =
+          realm.es384 === true ? { algorithm: 'ES384' as const } : {};
         if (
           realm.hybridCompanion !== undefined ||
           realm.es384 === true ||
@@ -416,7 +470,11 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
           });
         }
         if (realm.es384 === true) {
-          await factory.createKey({ realmId: id, purpose: 'event_signing', ...classical });
+          await factory.createKey({
+            realmId: id,
+            purpose: 'event_signing',
+            ...classical,
+          });
         }
         await factory.provisionRealmKeys(id);
       } else {
@@ -428,16 +486,27 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
           realmId: id,
           environmentKeys: {
             ed25519: {
-              privateKey: { value: realm.ed25519PrivateKey, variables: ['JWT_PRIVATE_KEY'] },
+              privateKey: {
+                value: realm.ed25519PrivateKey,
+                variables: ['JWT_PRIVATE_KEY'],
+              },
             },
           },
         });
       }
       if (realm.rs256 === true) {
-        await factory.createKey({ realmId: id, purpose: 'token_signing', algorithm: 'RS256' });
+        await factory.createKey({
+          realmId: id,
+          purpose: 'token_signing',
+          algorithm: 'RS256',
+        });
       }
       for (const algorithm of realm.mlDsaTokenKeys ?? []) {
-        await factory.createKey({ realmId: id, purpose: 'ml_dsa_token_signing', algorithm });
+        await factory.createKey({
+          realmId: id,
+          purpose: 'ml_dsa_token_signing',
+          algorithm,
+        });
       }
       if (realm.oid4vpRequestSigningKey !== undefined) {
         // The realm has its token keys by now, so the step imports this key alone.
@@ -460,8 +529,11 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
       return id;
     },
     setKeyStatus(realmId, kid, status) {
-      const row = rows.find(({ key }) => key.realmId === realmId && key.kid === kid);
-      if (row === undefined) throw new Error(`No key ${kid} in realm ${realmId}`);
+      const row = rows.find(
+        ({ key }) => key.realmId === realmId && key.kid === kid
+      );
+      if (row === undefined)
+        throw new Error(`No key ${kid} in realm ${realmId}`);
       row.key = { ...row.key, status };
     },
     prepublishTokenKeys(realmId, prepublication) {
@@ -475,7 +547,9 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
         realmId,
         purpose: 'upstream_client_assertion',
         scopeId: providerId,
-        ...(client.algorithm === undefined ? {} : { algorithm: client.algorithm }),
+        ...(client.algorithm === undefined
+          ? {}
+          : { algorithm: client.algorithm }),
       });
       upstreamClients.set(`${realmId}/${providerId}`, {
         clientId: client.clientId,

@@ -27,4 +27,5 @@ export const REALM_FILE_EXPORT_COMMAND =
   'pnpm exec nx run realm-file:schema-export --skip-nx-cache';
 
 /** The docs page that describes the format, from the repository root. */
-export const REALM_FILE_PAGE_PATH = 'apps/docs-site/src/content/docs/reference/realm-file.md';
+export const REALM_FILE_PAGE_PATH =
+  'apps/docs-site/src/content/docs/reference/realm-file.md';

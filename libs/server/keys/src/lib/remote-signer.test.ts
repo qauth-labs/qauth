@@ -13,7 +13,11 @@ import {
   SERVICE_SUBSCRIPTION,
   type ServiceSigner,
 } from '../testing/service-signer';
-import { COOKIE_DERIVED_KEY_LABELS, cookieMacInput, deriveCookieKey } from './cookie-derivation';
+import {
+  COOKIE_DERIVED_KEY_LABELS,
+  cookieMacInput,
+  deriveCookieKey,
+} from './cookie-derivation';
 import {
   createRemoteSigner,
   IDEMPOTENT_SIGNER_OPERATIONS,
@@ -24,7 +28,11 @@ import {
   type SignerTransportResponse,
 } from './remote-signer';
 import { type Signer, SIGNER_OPERATIONS, type SignerOperation } from './signer';
-import { isSignerError, SignerAccessDeniedError, SignerRequestRefusedError } from './signer-errors';
+import {
+  isSignerError,
+  SignerAccessDeniedError,
+  SignerRequestRefusedError,
+} from './signer-errors';
 import type { SignerCaller } from './signer-policy';
 import { createSignerService } from './signer-service';
 import { SIGNER_SERVICE_PATH, SIGNER_SERVICE_ROUTES } from './signer-wire';
@@ -47,7 +55,9 @@ const ACCESS_TOKEN = Object.freeze({
 
 function operationOf(path: string): SignerOperation {
   const route = path.slice(SIGNER_SERVICE_PATH.length);
-  const operation = SIGNER_OPERATIONS.find((name) => SIGNER_SERVICE_ROUTES[name] === route);
+  const operation = SIGNER_OPERATIONS.find(
+    (name) => SIGNER_SERVICE_ROUTES[name] === route
+  );
   if (operation === undefined || !path.startsWith(SIGNER_SERVICE_PATH)) {
     throw new Error(`no route ${path}`);
   }
@@ -69,7 +79,11 @@ function loopback(
     calls,
     async send(request) {
       calls.push(request);
-      const reply = await service.call(role, operationOf(request.path), JSON.parse(request.body));
+      const reply = await service.call(
+        role,
+        operationOf(request.path),
+        JSON.parse(request.body)
+      );
       return answer(reply.status, reply.body);
     },
   };
@@ -77,7 +91,10 @@ function loopback(
 
 /** A transport whose every call answers with `respond`. */
 function scripted(
-  respond: (request: SignerTransportRequest, index: number) => Promise<SignerTransportResponse>
+  respond: (
+    request: SignerTransportRequest,
+    index: number
+  ) => Promise<SignerTransportResponse>
 ): SignerTransport & { readonly calls: SignerTransportRequest[] } {
   const calls: SignerTransportRequest[] = [];
   return {
@@ -90,7 +107,9 @@ function scripted(
 }
 
 const unreachable = () =>
-  Promise.reject(Object.assign(new Error('connect ECONNREFUSED'), { code: 'unreachable' }));
+  Promise.reject(
+    Object.assign(new Error('connect ECONNREFUSED'), { code: 'unreachable' })
+  );
 
 async function caught(promise: Promise<unknown>): Promise<unknown> {
   try {
@@ -108,7 +127,10 @@ describe('the remote signer (#497)', () => {
     setup = await createServiceSigner();
   });
 
-  function remote(transport: SignerTransport, options: Partial<RemoteSignerOptions> = {}): Signer {
+  function remote(
+    transport: SignerTransport,
+    options: Partial<RemoteSignerOptions> = {}
+  ): Signer {
     return createRemoteSigner({
       transport,
       publishedKeys: setup.publishedKeys,
@@ -122,16 +144,23 @@ describe('the remote signer (#497)', () => {
       const signer = remote(loopback(setup.signer, 'api'));
       const token = await signer.signJws('local', ACCESS_TOKEN);
       const jwks = await signer.getJwks('api', SERVICE_REALM);
-      const { payload } = await jwtVerify(token, createLocalJWKSet({ keys: [...jwks.keys] }), {
-        issuer: SERVICE_ISSUER,
-        currentDate: new Date(SERVICE_NOW),
-      });
+      const { payload } = await jwtVerify(
+        token,
+        createLocalJWKSet({ keys: [...jwks.keys] }),
+        {
+          issuer: SERVICE_ISSUER,
+          currentDate: new Date(SERVICE_NOW),
+        }
+      );
       expect(payload.sub).toBe('user-1');
     });
 
     it('answers every operation as the in-process signer does for the same role', async () => {
       const cases: ReadonlyArray<
-        readonly [SignerCaller, (s: Signer, c: SignerCaller) => Promise<unknown>]
+        readonly [
+          SignerCaller,
+          (s: Signer, c: SignerCaller) => Promise<unknown>,
+        ]
       > = [
         ['web', (s, c) => s.getCookieSecrets(c, SERVICE_REALM)],
         [
@@ -155,8 +184,14 @@ describe('the remote signer (#497)', () => {
               claims: { exp: SERVICE_NOW / 1000 + 60, jti: 'j-1' },
             }),
         ],
-        ['api', (s, c) => s.getUpstreamJwks(c, SERVICE_REALM, SERVICE_PROVIDER)],
-        ['api', (s, c) => s.getVerificationKeys(c, SERVICE_REALM, 'token_signing')],
+        [
+          'api',
+          (s, c) => s.getUpstreamJwks(c, SERVICE_REALM, SERVICE_PROVIDER),
+        ],
+        [
+          'api',
+          (s, c) => s.getVerificationKeys(c, SERVICE_REALM, 'token_signing'),
+        ],
         ['admin', (s, c) => s.getJwks(c, SERVICE_REALM, 'event_signing')],
       ];
       for (const [role, run] of cases) {
@@ -175,12 +210,22 @@ describe('the remote signer (#497)', () => {
         context,
       });
       expect(
-        (await signer.decrypt('api', { realmId: SERVICE_REALM, ciphertext, context })).toString()
+        (
+          await signer.decrypt('api', {
+            realmId: SERVICE_REALM,
+            ciphertext,
+            context,
+          })
+        ).toString()
       ).toBe('s3cret');
       // The in-process signer opens what the remote one sealed.
       expect(
         (
-          await setup.signer.decrypt('api', { realmId: SERVICE_REALM, ciphertext, context })
+          await setup.signer.decrypt('api', {
+            realmId: SERVICE_REALM,
+            ciphertext,
+            context,
+          })
         ).toString()
       ).toBe('s3cret');
     });
@@ -194,26 +239,44 @@ describe('the remote signer (#497)', () => {
       });
       // `local` may read the cookie secrets; the certificate's `api` may not.
       // A deployment fault, not the caller's: 503, and the signer stays up.
-      const refused = await caught(signer.getCookieSecrets('local', SERVICE_REALM));
+      const refused = await caught(
+        signer.getCookieSecrets('local', SERVICE_REALM)
+      );
       expect(refused).toBeInstanceOf(TemporarilyUnavailableError);
       expect(refused).toMatchObject({
         statusCode: 503,
-        details: { reason: 'signer_role_refused', operation: 'getCookieSecrets' },
+        details: {
+          reason: 'signer_role_refused',
+          operation: 'getCookieSecrets',
+        },
       });
       expect(transport.calls).toHaveLength(1);
       expect(events).toEqual([
-        { type: 'call_failed', operation: 'getCookieSecrets', reason: 'role_refused', status: 403 },
+        {
+          type: 'call_failed',
+          operation: 'getCookieSecrets',
+          reason: 'role_refused',
+          status: 403,
+        },
       ]);
       expect(await signer.signJws('api', ACCESS_TOKEN)).toMatch(/^ey/);
     });
 
     it('hands api a derived key and checks a cookie for it, never the cookie secret (#497)', async () => {
       const api = remote(loopback(setup.signer, 'api'));
-      const { current } = await setup.signer.getCookieSecrets('local', SERVICE_REALM);
+      const { current } = await setup.signer.getCookieSecrets(
+        'local',
+        SERVICE_REALM
+      );
       const label = COOKIE_DERIVED_KEY_LABELS[1];
-      const derived = await api.getCookieDerivedKey('local', { realmId: SERVICE_REALM, label });
+      const derived = await api.getCookieDerivedKey('local', {
+        realmId: SERVICE_REALM,
+        label,
+      });
       expect(derived.kid).toBe(current.kid);
-      expect(derived.key.equals(deriveCookieKey(current.secret, label))).toBe(true);
+      expect(derived.key.equals(deriveCookieKey(current.secret, label))).toBe(
+        true
+      );
 
       const fields = {
         realmId: SERVICE_REALM,
@@ -226,32 +289,52 @@ describe('the remote signer (#497)', () => {
         .digest('base64url');
       expect(await api.verifyCookieMac('local', { ...fields, mac })).toBe(true);
       expect(
-        await api.verifyCookieMac('local', { ...fields, payload: 'eyJzIjpbIm90aGVyIl19', mac })
+        await api.verifyCookieMac('local', {
+          ...fields,
+          payload: 'eyJzIjpbIm90aGVyIl19',
+          mac,
+        })
       ).toBe(false);
       // The cookie secrets stay the web role's.
-      expect(await caught(api.getCookieSecrets('local', SERVICE_REALM))).toMatchObject({
+      expect(
+        await caught(api.getCookieSecrets('local', SERVICE_REALM))
+      ).toMatchObject({
         details: { reason: 'signer_role_refused' },
       });
       // And delivery gets neither.
       const delivery = remote(loopback(setup.signer, 'delivery'));
       expect(
-        await caught(delivery.getCookieDerivedKey('local', { realmId: SERVICE_REALM, label }))
+        await caught(
+          delivery.getCookieDerivedKey('local', {
+            realmId: SERVICE_REALM,
+            label,
+          })
+        )
       ).toMatchObject({ details: { reason: 'signer_role_refused' } });
     });
 
     it('refuses a request larger than the service takes, before it is sent, and a 413 alike', async () => {
       const transport = loopback(setup.signer, 'api');
       const signer = remote(transport, { failureThreshold: 1 });
-      const large = { ...ACCESS_TOKEN, claims: { ...CLAIMS, blob: 'x'.repeat(2 * 1024 * 1024) } };
+      const large = {
+        ...ACCESS_TOKEN,
+        claims: { ...CLAIMS, blob: 'x'.repeat(2 * 1024 * 1024) },
+      };
       const refused = await caught(signer.signJws('api', large));
       expect(refused).toBeInstanceOf(SignerRequestRefusedError);
-      expect((refused as SignerRequestRefusedError).reason).toBe('REQUEST_TOO_LARGE');
+      expect((refused as SignerRequestRefusedError).reason).toBe(
+        'REQUEST_TOO_LARGE'
+      );
       expect(transport.calls).toEqual([]);
 
-      const capped = scripted(async () => answer(413, { code: 'payload_too_large' }));
+      const capped = scripted(async () =>
+        answer(413, { code: 'payload_too_large' })
+      );
       const service = remote(capped, { failureThreshold: 1 });
       for (let index = 0; index < 2; index += 1) {
-        expect(await caught(service.signJws('api', ACCESS_TOKEN))).toMatchObject({
+        expect(
+          await caught(service.signJws('api', ACCESS_TOKEN))
+        ).toMatchObject({
           code: 'SIGNER_REQUEST_REFUSED',
           reason: 'REQUEST_TOO_LARGE',
         });
@@ -263,12 +346,18 @@ describe('the remote signer (#497)', () => {
     it('refuses a call the named caller may not make before anything is sent', async () => {
       const transport = loopback(setup.signer, 'web');
       const signer = remote(transport);
-      expect(await caught(signer.getCookieSecrets('api', SERVICE_REALM))).toBeInstanceOf(
-        SignerAccessDeniedError
-      );
       expect(
-        await caught(signer.signJws('api', { ...ACCESS_TOKEN, typ: 'logout+jwt' }))
-      ).toMatchObject({ code: 'SIGNER_ACCESS_DENIED', caller: 'api', purpose: 'token_signing' });
+        await caught(signer.getCookieSecrets('api', SERVICE_REALM))
+      ).toBeInstanceOf(SignerAccessDeniedError);
+      expect(
+        await caught(
+          signer.signJws('api', { ...ACCESS_TOKEN, typ: 'logout+jwt' })
+        )
+      ).toMatchObject({
+        code: 'SIGNER_ACCESS_DENIED',
+        caller: 'api',
+        purpose: 'token_signing',
+      });
       expect(
         await caught(
           signer.decrypt('delivery', {
@@ -284,10 +373,15 @@ describe('the remote signer (#497)', () => {
     it("rebuilds the signer's refusals as its own errors, with no claim value in them", async () => {
       const signer = remote(loopback(setup.signer, 'api'));
       const refused = await caught(
-        signer.signJws('local', { ...ACCESS_TOKEN, claims: { ...CLAIMS, iss: MARKER } })
+        signer.signJws('local', {
+          ...ACCESS_TOKEN,
+          claims: { ...CLAIMS, iss: MARKER },
+        })
       );
       expect(refused).toBeInstanceOf(SignerRequestRefusedError);
-      expect((refused as SignerRequestRefusedError).reason).toBe('RESERVED_CLAIM');
+      expect((refused as SignerRequestRefusedError).reason).toBe(
+        'RESERVED_CLAIM'
+      );
       expect(JSON.stringify(refused)).not.toContain(MARKER);
       expect((refused as Error).message).not.toContain(MARKER);
       const missing = await caught(
@@ -307,8 +401,14 @@ describe('the remote signer (#497)', () => {
       expect(await signer.getJwks('api', SERVICE_REALM)).toEqual(
         await setup.signer.getJwks('local', SERVICE_REALM)
       );
-      expect(await signer.getVerificationKeys('api', SERVICE_REALM, 'token_signing')).toEqual(
-        await setup.signer.getVerificationKeys('local', SERVICE_REALM, 'token_signing')
+      expect(
+        await signer.getVerificationKeys('api', SERVICE_REALM, 'token_signing')
+      ).toEqual(
+        await setup.signer.getVerificationKeys(
+          'local',
+          SERVICE_REALM,
+          'token_signing'
+        )
       );
       expect(transport.calls).toEqual([]);
     });
@@ -317,9 +417,15 @@ describe('the remote signer (#497)', () => {
       let clock = SERVICE_NOW;
       const transport = loopback(setup.signer, 'api');
       const signer = remote(transport, { now: () => clock });
-      const first = await signer.getUpstreamJwks('api', SERVICE_REALM, SERVICE_PROVIDER);
+      const first = await signer.getUpstreamJwks(
+        'api',
+        SERVICE_REALM,
+        SERVICE_PROVIDER
+      );
       clock += 59_000;
-      expect(await signer.getUpstreamJwks('api', SERVICE_REALM, SERVICE_PROVIDER)).toBe(first);
+      expect(
+        await signer.getUpstreamJwks('api', SERVICE_REALM, SERVICE_PROVIDER)
+      ).toBe(first);
       expect(transport.calls).toHaveLength(1);
       clock += 2_000;
       await signer.getUpstreamJwks('api', SERVICE_REALM, SERVICE_PROVIDER);
@@ -329,7 +435,9 @@ describe('the remote signer (#497)', () => {
     it('sends no claim in the path, and the body as JSON', async () => {
       const transport = loopback(setup.signer, 'api');
       await remote(transport).signJws('local', ACCESS_TOKEN);
-      expect(transport.calls[0]?.path).toBe('/internal/signer/v1-rc.0/sign-jws');
+      expect(transport.calls[0]?.path).toBe(
+        '/internal/signer/v1-rc.0/sign-jws'
+      );
       expect(JSON.parse(transport.calls[0]?.body ?? '')).toEqual(ACCESS_TOKEN);
     });
   });
@@ -338,7 +446,9 @@ describe('the remote signer (#497)', () => {
     it('fails closed with 503, and tries an idempotent call once more', async () => {
       const events: RemoteSignerEvent[] = [];
       const transport = scripted(unreachable);
-      const signer = remote(transport, { onEvent: (event) => events.push(event) });
+      const signer = remote(transport, {
+        onEvent: (event) => events.push(event),
+      });
       const signing = await caught(
         signer.signJws('local', { ...ACCESS_TOKEN, claims: { secret: MARKER } })
       );
@@ -371,7 +481,10 @@ describe('the remote signer (#497)', () => {
       );
       const started = Date.now();
       const error = await caught(
-        remote(transport, { attemptTimeoutMs: 30 }).signJws('local', ACCESS_TOKEN)
+        remote(transport, { attemptTimeoutMs: 30 }).signJws(
+          'local',
+          ACCESS_TOKEN
+        )
       );
       expect(error).toBeInstanceOf(TemporarilyUnavailableError);
       expect(Date.now() - started).toBeLessThan(2_000);
@@ -386,7 +499,9 @@ describe('the remote signer (#497)', () => {
         );
         const signer = remote(failing, { failureThreshold: 1 });
         for (let index = 0; index < 3; index += 1) {
-          expect(await caught(signer.signJws('local', ACCESS_TOKEN))).toMatchObject({
+          expect(
+            await caught(signer.signJws('local', ACCESS_TOKEN))
+          ).toMatchObject({
             statusCode: 503,
             details: { reason: 'signer_signer_failed' },
           });
@@ -409,7 +524,13 @@ describe('the remote signer (#497)', () => {
         answer(200, { result: { keys: [{ kty: 'OKP', d: 'x' }] } })
       );
       expect(
-        await caught(remote(malformed).getUpstreamJwks('api', SERVICE_REALM, SERVICE_PROVIDER))
+        await caught(
+          remote(malformed).getUpstreamJwks(
+            'api',
+            SERVICE_REALM,
+            SERVICE_PROVIDER
+          )
+        )
       ).toMatchObject({ details: { reason: 'signer_malformed_answer' } });
     });
 
@@ -430,11 +551,15 @@ describe('the remote signer (#497)', () => {
           })
         );
         expect(refused).toBeInstanceOf(TemporarilyUnavailableError);
-        expect(refused).toMatchObject({ details: { reason: 'signer_not_served' } });
+        expect(refused).toMatchObject({
+          details: { reason: 'signer_not_served' },
+        });
       }
       // Not tried again: the signer answered.
       expect(transport.calls).toHaveLength(3);
-      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe('string');
+      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe(
+        'string'
+      );
     });
 
     it("sends a call again once when the signer's listener refused it before it ran", async () => {
@@ -447,17 +572,23 @@ describe('the remote signer (#497)', () => {
       expect(transport.calls).toHaveLength(2);
 
       const refusing = scripted(async () => answer(403, { code: 'forbidden' }));
-      expect(await caught(remote(refusing).signJws('local', ACCESS_TOKEN))).toMatchObject({
+      expect(
+        await caught(remote(refusing).signJws('local', ACCESS_TOKEN))
+      ).toMatchObject({
         details: { reason: 'signer_peer_refused' },
       });
       expect(refusing.calls).toHaveLength(2);
     });
 
     it('answers 503 to a rate-limited call without opening the circuit', async () => {
-      const transport = scripted(async () => answer(429, { code: 'too_many_requests' }));
+      const transport = scripted(async () =>
+        answer(429, { code: 'too_many_requests' })
+      );
       const signer = remote(transport, { failureThreshold: 1 });
       for (let index = 0; index < 3; index += 1) {
-        expect(await caught(signer.signJws('local', ACCESS_TOKEN))).toMatchObject({
+        expect(
+          await caught(signer.signJws('local', ACCESS_TOKEN))
+        ).toMatchObject({
           details: { reason: 'signer_rate_limited' },
         });
       }
@@ -471,7 +602,9 @@ describe('the remote signer (#497)', () => {
       let up = false;
       const events: RemoteSignerEvent[] = [];
       const service = loopback(setup.signer, 'api');
-      const transport = scripted((request) => (up ? service.send(request) : unreachable()));
+      const transport = scripted((request) =>
+        up ? service.send(request) : unreachable()
+      );
       const signer = remote(transport, {
         now: () => clock,
         failureThreshold: 3,
@@ -481,7 +614,11 @@ describe('the remote signer (#497)', () => {
 
       for (let index = 0; index < 3; index += 1)
         await caught(signer.signJws('local', ACCESS_TOKEN));
-      expect(events).toContainEqual({ type: 'circuit_opened', failures: 3, openMs: 5_000 });
+      expect(events).toContainEqual({
+        type: 'circuit_opened',
+        failures: 3,
+        openMs: 5_000,
+      });
       expect(transport.calls).toHaveLength(3);
 
       // Open: calls fail at once, with how long to wait.
@@ -496,16 +633,22 @@ describe('the remote signer (#497)', () => {
       clock += 5_000;
       await caught(signer.signJws('local', ACCESS_TOKEN));
       expect(transport.calls).toHaveLength(4);
-      expect(await caught(signer.signJws('local', ACCESS_TOKEN))).toMatchObject({
-        details: { reason: 'signer_circuit_open' },
-      });
+      expect(await caught(signer.signJws('local', ACCESS_TOKEN))).toMatchObject(
+        {
+          details: { reason: 'signer_circuit_open' },
+        }
+      );
 
       // The signer is back: the next probe gets its answer, and calls flow again.
       up = true;
       clock += 5_000;
-      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe('string');
+      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe(
+        'string'
+      );
       expect(events.at(-1)).toEqual({ type: 'circuit_closed' });
-      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe('string');
+      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe(
+        'string'
+      );
     });
 
     it('lets one probe out at a time', async () => {
@@ -520,14 +663,20 @@ describe('the remote signer (#497)', () => {
         });
         return service.send(request);
       });
-      const signer = remote(transport, { now: () => clock, failureThreshold: 1, openMs: 1_000 });
+      const signer = remote(transport, {
+        now: () => clock,
+        failureThreshold: 1,
+        openMs: 1_000,
+      });
       await caught(signer.signJws('local', ACCESS_TOKEN));
       up = true;
       clock += 1_000;
       const probe = signer.signJws('local', ACCESS_TOKEN);
-      expect(await caught(signer.signJws('local', ACCESS_TOKEN))).toMatchObject({
-        details: { reason: 'signer_circuit_open' },
-      });
+      expect(await caught(signer.signJws('local', ACCESS_TOKEN))).toMatchObject(
+        {
+          details: { reason: 'signer_circuit_open' },
+        }
+      );
       await vi.waitFor(() => expect(release).toBeDefined());
       release?.();
       expect(typeof (await probe)).toBe('string');
@@ -556,9 +705,13 @@ describe('the remote signer (#497)', () => {
         caught(signer.signJws('local', { ...ACCESS_TOKEN, realmId: slow }))
       );
       // During the burst and once its circuit opened alike.
-      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe('string');
+      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe(
+        'string'
+      );
       await Promise.all(burst);
-      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe('string');
+      expect(typeof (await signer.signJws('local', ACCESS_TOKEN))).toBe(
+        'string'
+      );
       expect(events).toContainEqual({
         type: 'circuit_opened',
         failures: 3,
@@ -567,11 +720,13 @@ describe('the remote signer (#497)', () => {
       });
       // The slow realm's own calls fail at once, and few of its burst went out.
       expect(
-        await caught(signer.signJws('local', { ...ACCESS_TOKEN, realmId: slow }))
+        await caught(
+          signer.signJws('local', { ...ACCESS_TOKEN, realmId: slow })
+        )
       ).toMatchObject({ details: { reason: 'signer_circuit_open' } });
-      expect(transport.calls.filter(({ body }) => body.includes(slow)).length).toBeLessThanOrEqual(
-        10
-      );
+      expect(
+        transport.calls.filter(({ body }) => body.includes(slow)).length
+      ).toBeLessThanOrEqual(10);
     });
 
     it('fails every realm’s calls at once when the signer answers nobody', async () => {
@@ -583,7 +738,10 @@ describe('the remote signer (#497)', () => {
             );
           })
       );
-      const signer = remote(transport, { attemptTimeoutMs: 50, failureThreshold: 3 });
+      const signer = remote(transport, {
+        attemptTimeoutMs: 50,
+        failureThreshold: 3,
+      });
       const call = (at: number) =>
         caught(
           signer.signJws('local', {
@@ -595,7 +753,9 @@ describe('the remote signer (#497)', () => {
       await Promise.all(Array.from({ length: 6 }, (_, at) => call(at)));
       const sent = transport.calls.length;
 
-      expect(await call(99)).toMatchObject({ details: { reason: 'signer_circuit_open' } });
+      expect(await call(99)).toMatchObject({
+        details: { reason: 'signer_circuit_open' },
+      });
       expect(transport.calls).toHaveLength(sent);
     });
 
@@ -613,9 +773,11 @@ describe('the remote signer (#497)', () => {
       });
       const first = signer.signJws('local', ACCESS_TOKEN);
       const second = signer.signJws('local', ACCESS_TOKEN);
-      expect(await caught(signer.signJws('local', ACCESS_TOKEN))).toMatchObject({
-        details: { reason: 'signer_busy' },
-      });
+      expect(await caught(signer.signJws('local', ACCESS_TOKEN))).toMatchObject(
+        {
+          details: { reason: 'signer_busy' },
+        }
+      );
       await vi.waitFor(() => expect(held).toHaveLength(1));
       held[0]?.();
       expect(typeof (await first)).toBe('string');
@@ -639,13 +801,15 @@ describe('the remote signer (#497)', () => {
 
     it('counts a refusal of the request as an answer: the signer is up', async () => {
       const transport = scripted(async () =>
-        answer(400, { error: { code: 'SIGNER_REQUEST_REFUSED', reason: 'UNEXPECTED_FIELD' } })
+        answer(400, {
+          error: { code: 'SIGNER_REQUEST_REFUSED', reason: 'UNEXPECTED_FIELD' },
+        })
       );
       const signer = remote(transport, { failureThreshold: 1 });
       for (let index = 0; index < 3; index += 1) {
-        expect(await caught(signer.signJws('local', ACCESS_TOKEN))).toBeInstanceOf(
-          SignerRequestRefusedError
-        );
+        expect(
+          await caught(signer.signJws('local', ACCESS_TOKEN))
+        ).toBeInstanceOf(SignerRequestRefusedError);
       }
       expect(transport.calls).toHaveLength(3);
     });

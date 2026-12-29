@@ -9,7 +9,11 @@ import {
 
 const NOW = 1_700_000_000_000;
 
-function row(source: string, attrValue = `${source}@example.com`, expiresAt?: number | null) {
+function row(
+  source: string,
+  attrValue = `${source}@example.com`,
+  expiresAt?: number | null
+) {
   return { source, attrValue, expiresAt };
 }
 
@@ -35,23 +39,34 @@ describe('rankAttributeSource (ADR-002 trust order)', () => {
   // #671: by how the method that wrote the row was built, never by a
   // provider's name.
   it("ranks a row of a method the loader built from a preset with oidc_*, and a plain plugin's as unknown", () => {
-    expect(rankAttributeSource('example_idp', UPSTREAM_PRESET_PROVENANCE)).toBe(2);
+    expect(rankAttributeSource('example_idp', UPSTREAM_PRESET_PROVENANCE)).toBe(
+      2
+    );
     // A JSON round trip, as the row comes back from the database.
     expect(
-      rankAttributeSource('example_idp', JSON.parse(JSON.stringify(UPSTREAM_PRESET_PROVENANCE)))
+      rankAttributeSource(
+        'example_idp',
+        JSON.parse(JSON.stringify(UPSTREAM_PRESET_PROVENANCE))
+      )
     ).toBe(2);
     expect(rankAttributeSource('example_idp')).toBe(0);
     expect(rankAttributeSource('corp_sso', null)).toBe(0);
-    expect(rankAttributeSource('corp_sso', { builtFrom: 'auth-method' })).toBe(0);
+    expect(rankAttributeSource('corp_sso', { builtFrom: 'auth-method' })).toBe(
+      0
+    );
     expect(rankAttributeSource('corp_sso', ['upstream-oidc-preset'])).toBe(0);
     // The provenance never changes the rank of QAuth's own sources.
     expect(rankAttributeSource('wallet', UPSTREAM_PRESET_PROVENANCE)).toBe(3);
-    expect(rankAttributeSource('self_reported', UPSTREAM_PRESET_PROVENANCE)).toBe(1);
+    expect(
+      rankAttributeSource('self_reported', UPSTREAM_PRESET_PROVENANCE)
+    ).toBe(1);
   });
 
   it('reads only the provenance it wrote', () => {
     expect(isUpstreamPresetProvenance(UPSTREAM_PRESET_PROVENANCE)).toBe(true);
-    expect(isUpstreamPresetProvenance({ builtFrom: 'upstream-oidc-preset', more: 1 })).toBe(true);
+    expect(
+      isUpstreamPresetProvenance({ builtFrom: 'upstream-oidc-preset', more: 1 })
+    ).toBe(true);
     expect(isUpstreamPresetProvenance('upstream-oidc-preset')).toBe(false);
     expect(isUpstreamPresetProvenance(undefined)).toBe(false);
     expect(Object.isFrozen(UPSTREAM_PRESET_PROVENANCE)).toBe(true);
@@ -86,17 +101,26 @@ describe('selectTrustedAttribute', () => {
   });
 
   it('excludes rows expiring exactly at now (boundary) and earlier', () => {
-    expect(selectTrustedAttribute([row('wallet', 'w@x.co', NOW)], NOW)).toBeUndefined();
-    expect(selectTrustedAttribute([row('wallet', 'w@x.co', NOW - 1)], NOW)).toBeUndefined();
-    expect(selectTrustedAttribute([row('wallet', 'w@x.co', NOW + 1)], NOW)?.attrValue).toBe(
-      'w@x.co'
-    );
+    expect(
+      selectTrustedAttribute([row('wallet', 'w@x.co', NOW)], NOW)
+    ).toBeUndefined();
+    expect(
+      selectTrustedAttribute([row('wallet', 'w@x.co', NOW - 1)], NOW)
+    ).toBeUndefined();
+    expect(
+      selectTrustedAttribute([row('wallet', 'w@x.co', NOW + 1)], NOW)?.attrValue
+    ).toBe('w@x.co');
   });
 
   it('null or absent expiresAt never expires', () => {
-    expect(selectTrustedAttribute([row('self_reported', 's@x.co', null)], NOW)).toBeDefined();
     expect(
-      selectTrustedAttribute([{ source: 'self_reported', attrValue: 's@x.co' }], NOW)
+      selectTrustedAttribute([row('self_reported', 's@x.co', null)], NOW)
+    ).toBeDefined();
+    expect(
+      selectTrustedAttribute(
+        [{ source: 'self_reported', attrValue: 's@x.co' }],
+        NOW
+      )
     ).toBeDefined();
   });
 
@@ -107,7 +131,10 @@ describe('selectTrustedAttribute', () => {
   });
 
   it("ranks each row by its own provenance: a preset-built method's beats self_reported (#671)", () => {
-    const preset = { ...row('example_idp'), provenance: UPSTREAM_PRESET_PROVENANCE };
+    const preset = {
+      ...row('example_idp'),
+      provenance: UPSTREAM_PRESET_PROVENANCE,
+    };
     const plain = { ...row('corp_sso'), provenance: null };
     const self = row('self_reported');
     expect(selectTrustedAttribute([self, preset], NOW)).toBe(preset);

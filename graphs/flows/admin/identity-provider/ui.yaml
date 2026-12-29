@@ -120,7 +120,8 @@ nodes:
   providerBody:
     type: text
     component: Text
-    text: { oneOf: [Provider.body, Provider.pluginBody], params: { realm: realm } }
+    text:
+      { oneOf: [Provider.body, Provider.pluginBody], params: { realm: realm } }
     in:
       [
         providerShown,
@@ -141,7 +142,11 @@ nodes:
     component: Status
     role: status
     tone: success
-    text: { oneOf: [Provider.doneUpdated, Provider.doneEnabled, Provider.doneDisabled] }
+    text:
+      {
+        oneOf:
+          [Provider.doneUpdated, Provider.doneEnabled, Provider.doneDisabled],
+      }
     in: [updated, turnedOn, turnedOff]
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:149
   detailsHeading:
@@ -167,7 +172,15 @@ nodes:
     type: text
     component: Text
     text:
-      { oneOf: [Provider.stateOn, Provider.stateUnready, Provider.stateHidden, Provider.stateOff] }
+      {
+        oneOf:
+          [
+            Provider.stateOn,
+            Provider.stateUnready,
+            Provider.stateHidden,
+            Provider.stateOff,
+          ],
+      }
     in:
       [
         providerShown,
@@ -380,7 +393,15 @@ nodes:
     role: alert
     tone: danger
     text:
-      { oneOf: [Provider.refusedChange, Provider.signedOut, Provider.lost, Provider.sealFailed] }
+      {
+        oneOf:
+          [
+            Provider.refusedChange,
+            Provider.signedOut,
+            Provider.lost,
+            Provider.sealFailed,
+          ],
+      }
     when: "formSays == 'notSealed'"
     in: [providerShown]
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:506
@@ -995,7 +1016,15 @@ nodes:
     role: alert
     tone: warning
     text:
-      { oneOf: [Provider.closed, Provider.refusedChange, Provider.signInAgain, Provider.signedOut] }
+      {
+        oneOf:
+          [
+            Provider.closed,
+            Provider.refusedChange,
+            Provider.signInAgain,
+            Provider.signedOut,
+          ],
+      }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161
 

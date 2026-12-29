@@ -5,10 +5,15 @@ import {
   NATIVE_BACKEND_CLIENTS_NAMED,
   NATIVE_BACKEND_WARNING_WAIT_MS,
 } from './native-backend-boot-warning';
-import { logPkceWaivingClients, pkceWaiverWarning } from './pkce-waiver-warning';
+import {
+  logPkceWaivingClients,
+  pkceWaiverWarning,
+} from './pkce-waiver-warning';
 
 type PkceWaivingClient = Awaited<
-  ReturnType<FastifyInstance['repositories']['oauthClients']['findPkceWaivingClients']>
+  ReturnType<
+    FastifyInstance['repositories']['oauthClients']['findPkceWaivingClients']
+  >
 >[number];
 
 /** A `native_backend` client of `realmName` whose operator set `pkce_required: false`. */
@@ -17,7 +22,11 @@ function waiving(clientId: string, realmName = 'master'): PkceWaivingClient {
     realmName,
     clientId,
     firstPartyProfile: 'native_backend',
-    firstPartyPolicy: { flows: ['login'], email_code_after_password: false, pkce_required: false },
+    firstPartyPolicy: {
+      flows: ['login'],
+      email_code_after_password: false,
+      pkce_required: false,
+    },
     tokenEndpointAuthMethod: 'private_key_jwt',
     grantTypes: ['authorization_code', 'refresh_token'],
     developerId: null,
@@ -33,7 +42,10 @@ function run(result: PkceWaivingClient[] | Error | Promise<never>) {
     if (result instanceof Error) throw result;
     return result;
   });
-  const done = logPkceWaivingClients({ clients: { findPkceWaivingClients }, log: { warn } });
+  const done = logPkceWaivingClients({
+    clients: { findPkceWaivingClients },
+    log: { warn },
+  });
   return { done, warn, findPkceWaivingClients };
 }
 
@@ -50,13 +62,18 @@ describe('logPkceWaivingClients (ADR-017 Decision 2, #664)', () => {
     await done;
 
     // One more than it names, to know whether there are more.
-    expect(findPkceWaivingClients).toHaveBeenCalledWith(NATIVE_BACKEND_CLIENTS_NAMED + 1);
+    expect(findPkceWaivingClients).toHaveBeenCalledWith(
+      NATIVE_BACKEND_CLIENTS_NAMED + 1
+    );
     expect(warn.mock.calls).toEqual([
       [
         { realm: 'master', clientId: 'notes-backend' },
         pkceWaiverWarning('master', 'notes-backend'),
       ],
-      [{ realm: 'acme', clientId: 'mail-backend' }, pkceWaiverWarning('acme', 'mail-backend')],
+      [
+        { realm: 'acme', clientId: 'mail-backend' },
+        pkceWaiverWarning('acme', 'mail-backend'),
+      ],
     ]);
     expect(pkceWaiverWarning('master', 'notes-backend')).toBe(
       'the client "notes-backend" of the realm "master" has pkce_required false: its codes from the authorization challenge endpoint are bound to the client alone, without PKCE (ADR-017 Decision 2, a knowing deviation); the operator sets pkce_required true to end it'
@@ -71,9 +88,15 @@ describe('logPkceWaivingClients (ADR-017 Decision 2, #664)', () => {
 
   it('names no client whose profile does not resolve: it keeps PKCE', async () => {
     const { done, warn } = run([
-      { ...waiving('secret-app'), tokenEndpointAuthMethod: 'client_secret_post' },
+      {
+        ...waiving('secret-app'),
+        tokenEndpointAuthMethod: 'client_secret_post',
+      },
       { ...waiving('no-code'), grantTypes: ['refresh_token'] },
-      { ...waiving('odd-policy'), firstPartyPolicy: { pkce_required: false, extra: true } },
+      {
+        ...waiving('odd-policy'),
+        firstPartyPolicy: { pkce_required: false, extra: true },
+      },
       waiving('notes-backend'),
     ]);
     await done;
@@ -89,8 +112,9 @@ describe('logPkceWaivingClients (ADR-017 Decision 2, #664)', () => {
   });
 
   it('says there are more when the read found more than it names', async () => {
-    const clients = Array.from({ length: NATIVE_BACKEND_CLIENTS_NAMED + 1 }, (_, index) =>
-      waiving(`client-${String(index).padStart(3, '0')}`)
+    const clients = Array.from(
+      { length: NATIVE_BACKEND_CLIENTS_NAMED + 1 },
+      (_, index) => waiving(`client-${String(index).padStart(3, '0')}`)
     );
     const { done, warn } = run(clients);
     await done;
@@ -103,9 +127,14 @@ describe('logPkceWaivingClients (ADR-017 Decision 2, #664)', () => {
 
   it('lets the boot go on when the read answers no list', async () => {
     const warn = vi.fn();
-    const findPkceWaivingClients = vi.fn(async () => undefined as unknown as PkceWaivingClient[]);
+    const findPkceWaivingClients = vi.fn(
+      async () => undefined as unknown as PkceWaivingClient[]
+    );
     await expect(
-      logPkceWaivingClients({ clients: { findPkceWaivingClients }, log: { warn } })
+      logPkceWaivingClients({
+        clients: { findPkceWaivingClients },
+        log: { warn },
+      })
     ).resolves.toBeUndefined();
     expect(warn).not.toHaveBeenCalled();
   });
@@ -125,7 +154,10 @@ describe('logPkceWaivingClients (ADR-017 Decision 2, #664)', () => {
       throw new TypeError('not a function');
     });
     await expect(
-      logPkceWaivingClients({ clients: { findPkceWaivingClients }, log: { warn } })
+      logPkceWaivingClients({
+        clients: { findPkceWaivingClients },
+        log: { warn },
+      })
     ).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       { error: 'TypeError' },

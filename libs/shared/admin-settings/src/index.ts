@@ -16,13 +16,15 @@ export type * from './lib/sign-in';
  * The realm policy settings, as generated from the realm policy schema
  * (`@qauth-labs/server-realm-policy`, `pnpm nx test server-realm-policy -- -u`).
  */
-export const REALM_POLICY_SETTINGS = realmPolicySettings as RealmPolicySettingsFile;
+export const REALM_POLICY_SETTINGS =
+  realmPolicySettings as RealmPolicySettingsFile;
 
 /**
  * The admin permission catalog and the built-in admin roles, as generated from
  * the auth server's registry (`pnpm nx test auth-server -- -u`, #679).
  */
-export const ADMIN_PERMISSION_CATALOG = adminPermissions as AdminPermissionCatalogFile;
+export const ADMIN_PERMISSION_CATALOG =
+  adminPermissions as AdminPermissionCatalogFile;
 
 /**
  * The security headers the auth server sets on every answer, which the admin

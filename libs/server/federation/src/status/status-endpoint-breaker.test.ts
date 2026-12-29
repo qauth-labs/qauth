@@ -11,7 +11,10 @@ const B = 'https://b.example/lists/1';
 
 describe('createStatusEndpointBreaker (#297)', () => {
   it('allows requests while the circuit is closed', () => {
-    const breaker = createStatusEndpointBreaker({ failureThreshold: 3, now: () => 0 });
+    const breaker = createStatusEndpointBreaker({
+      failureThreshold: 3,
+      now: () => 0,
+    });
     expect(breaker.allows(A)).toBe(true);
 
     breaker.recordFailure(A);
@@ -20,7 +23,10 @@ describe('createStatusEndpointBreaker (#297)', () => {
   });
 
   it('opens after the configured number of consecutive failures', () => {
-    const breaker = createStatusEndpointBreaker({ failureThreshold: 3, now: () => 0 });
+    const breaker = createStatusEndpointBreaker({
+      failureThreshold: 3,
+      now: () => 0,
+    });
     breaker.recordFailure(A);
     breaker.recordFailure(A);
     breaker.recordFailure(A);
@@ -28,7 +34,10 @@ describe('createStatusEndpointBreaker (#297)', () => {
   });
 
   it('resets the counter on success', () => {
-    const breaker = createStatusEndpointBreaker({ failureThreshold: 3, now: () => 0 });
+    const breaker = createStatusEndpointBreaker({
+      failureThreshold: 3,
+      now: () => 0,
+    });
     breaker.recordFailure(A);
     breaker.recordFailure(A);
     breaker.recordSuccess(A);
@@ -54,7 +63,8 @@ describe('createStatusEndpointBreaker (#297)', () => {
       openDurationMs: 1_000,
       now: () => clock,
     });
-    for (const path of ['1', '2', '3']) breaker.recordFailure(`https://a.example/lists/${path}`);
+    for (const path of ['1', '2', '3'])
+      breaker.recordFailure(`https://a.example/lists/${path}`);
     expect(breaker.allows('https://a.example/lists/4')).toBe(false);
 
     clock = 1_000;
@@ -74,7 +84,10 @@ describe('createStatusEndpointBreaker (#297)', () => {
       openDurationMs: 1_000,
       now: () => clock,
     });
-    const lists = Array.from({ length: 10 }, (_, index) => `https://a.example/lists/${index}`);
+    const lists = Array.from(
+      { length: 10 },
+      (_, index) => `https://a.example/lists/${index}`
+    );
     for (const list of lists.slice(0, 3)) breaker.recordFailure(list);
 
     clock = 1_000;
@@ -87,7 +100,10 @@ describe('createStatusEndpointBreaker (#297)', () => {
   });
 
   it('counts different lists of an ORIGIN together, so varying the path cannot keep the circuit closed', () => {
-    const breaker = createStatusEndpointBreaker({ failureThreshold: 2, now: () => 0 });
+    const breaker = createStatusEndpointBreaker({
+      failureThreshold: 2,
+      now: () => 0,
+    });
     breaker.recordFailure(A);
     breaker.recordFailure(A_OTHER_PATH);
     expect(breaker.allows(A)).toBe(false);
@@ -95,7 +111,10 @@ describe('createStatusEndpointBreaker (#297)', () => {
   });
 
   it('isolates origins from one another', () => {
-    const breaker = createStatusEndpointBreaker({ failureThreshold: 1, now: () => 0 });
+    const breaker = createStatusEndpointBreaker({
+      failureThreshold: 1,
+      now: () => 0,
+    });
     breaker.recordFailure(A);
     expect(breaker.allows(A)).toBe(false);
     expect(breaker.allows(B)).toBe(true);

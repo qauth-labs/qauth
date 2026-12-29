@@ -14,7 +14,10 @@ decision: the upstream sign-in flow (#639) looks the identity up and decides.
 ```ts
 import { createUpstreamOidcMethod } from '@qauth-labs/server-upstream-oidc';
 
-const method = createUpstreamOidcMethod({ type: 'oidc_corp', display: { name: 'Example Corp' } });
+const method = createUpstreamOidcMethod({
+  type: 'oidc_corp',
+  display: { name: 'Example Corp' },
+});
 ```
 
 - **Type and callback.** A provider's `type` is `oidc_` and a lower-case alias. Its routes mount
@@ -116,7 +119,10 @@ const method = createUpstreamOidcPresetMethod({
   upstreamConfig: (config) => ({
     issuer: 'https://idp.example.com',
     clientId: config.clientId,
-    clientAuthentication: { method: 'client_secret_basic', clientSecret: config.clientSecret },
+    clientAuthentication: {
+      method: 'client_secret_basic',
+      clientSecret: config.clientSecret,
+    },
   }),
 });
 ```

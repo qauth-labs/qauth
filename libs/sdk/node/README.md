@@ -170,7 +170,8 @@ the login route. Behind a load balancer, give every instance the same store:
 
 ```ts
 const pendingLogins: PendingLoginStore = {
-  set: (key, login, ttl) => redis.set(`login:${key}`, JSON.stringify(login), 'EX', ttl),
+  set: (key, login, ttl) =>
+    redis.set(`login:${key}`, JSON.stringify(login), 'EX', ttl),
   take: async (key) => {
     const value = await redis.getdel(`login:${key}`); // read and delete in one step
     return value === null ? undefined : JSON.parse(value);
@@ -186,7 +187,10 @@ browser holds a random 256-bit id in a `__Host-qauth-session` cookie
 tokens live in the store and nowhere else.
 
 ```ts
-import { createRedisSessionStore, createSessionManager } from '@qauth-labs/node';
+import {
+  createRedisSessionStore,
+  createSessionManager,
+} from '@qauth-labs/node';
 
 const sessions = createSessionManager({
   client: qauth,
@@ -248,7 +252,8 @@ leaves the user's trees as they are.
 
 ```ts
 // POST /backchannel-logout, the client's backchannel_logout_uri
-export const backchannelLogout = (request: Request) => sessions.backchannelLogout(request);
+export const backchannelLogout = (request: Request) =>
+  sessions.backchannelLogout(request);
 ```
 
 It verifies the logout token (OpenID Connect Back-Channel Logout 1.0 §2.6:
@@ -309,7 +314,10 @@ Cluster, use a prefix with a hash tag, such as `{qauth}:`. For `node-redis`:
 const store = createRedisSessionStore({
   get: (key) => client.get(key),
   eval: (script, keys, ...args) =>
-    client.eval(script, { keys: args.slice(0, keys), arguments: args.slice(keys) }),
+    client.eval(script, {
+      keys: args.slice(0, keys),
+      arguments: args.slice(keys),
+    }),
 });
 ```
 

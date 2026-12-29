@@ -1,4 +1,9 @@
-import { createHash, createSecretKey, type KeyObject, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  createSecretKey,
+  type KeyObject,
+  timingSafeEqual,
+} from 'node:crypto';
 import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
@@ -39,7 +44,11 @@ const KEK_REF_BYTES = 8;
  * Short and safe to store and log. The KEK it was computed from is not.
  */
 export function computeKekRef(kek: Uint8Array): string {
-  return createHash('sha256').update(kek).digest().subarray(0, KEK_REF_BYTES).toString('hex');
+  return createHash('sha256')
+    .update(kek)
+    .digest()
+    .subarray(0, KEK_REF_BYTES)
+    .toString('hex');
 }
 
 /** One KEK as the provider holds it. */
@@ -57,7 +66,10 @@ interface KekSetting {
 }
 
 const CURRENT: KekSetting = { variable: 'KEK', pathVariable: 'KEK_PATH' };
-const PREVIOUS: KekSetting = { variable: 'KEK_PREVIOUS', pathVariable: 'KEK_PREVIOUS_PATH' };
+const PREVIOUS: KekSetting = {
+  variable: 'KEK_PREVIOUS',
+  pathVariable: 'KEK_PREVIOUS_PATH',
+};
 
 /** Standard base64, padding optional. */
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -76,7 +88,8 @@ function decodeKek(text: string, variable: string): Buffer {
   // BASE64 already allows at most two `=`; the bounded strip keeps it linear.
   if (
     bytes === undefined ||
-    bytes.toString('base64').replace(/={1,2}$/, '') !== text.replace(/={1,2}$/, '')
+    bytes.toString('base64').replace(/={1,2}$/, '') !==
+      text.replace(/={1,2}$/, '')
   ) {
     bytes?.fill(0);
     throw new InvalidConfigurationError(
@@ -120,10 +133,13 @@ function readKekFile(
     // Checked on the open descriptor, so the file checked is the file read.
     const stat = fstatSync(fd);
     if (!stat.isFile()) {
-      throw new InvalidConfigurationError(`${pathVariable} must name a regular file.`, {
-        variable: pathVariable,
-        path,
-      });
+      throw new InvalidConfigurationError(
+        `${pathVariable} must name a regular file.`,
+        {
+          variable: pathVariable,
+          path,
+        }
+      );
     }
     if (process.platform !== 'win32' && (stat.mode & OPEN_TO_OTHERS) !== 0) {
       warn({
@@ -133,10 +149,13 @@ function readKekFile(
     }
     const text = readFileSync(fd, 'utf8').trim();
     if (text === '') {
-      throw new InvalidConfigurationError(`The file ${pathVariable} names is empty.`, {
-        variable: pathVariable,
-        path,
-      });
+      throw new InvalidConfigurationError(
+        `The file ${pathVariable} names is empty.`,
+        {
+          variable: pathVariable,
+          path,
+        }
+      );
     }
     return text;
   } finally {
@@ -160,19 +179,28 @@ function readKekSetting(
   const path = env[setting.pathVariable]?.trim();
   if (path) {
     return {
-      bytes: decodeKek(readKekFile(path, setting.pathVariable, warn), setting.pathVariable),
+      bytes: decodeKek(
+        readKekFile(path, setting.pathVariable, warn),
+        setting.pathVariable
+      ),
       variable: setting.pathVariable,
     };
   }
   const value = env[setting.variable]?.trim();
   if (value) {
-    return { bytes: decodeKek(value, setting.variable), variable: setting.variable };
+    return {
+      bytes: decodeKek(value, setting.variable),
+      variable: setting.variable,
+    };
   }
   return undefined;
 }
 
 function toLocalKek(bytes: Buffer): LocalKek {
-  const kek = Object.freeze({ key: createSecretKey(bytes), ref: computeKekRef(bytes) });
+  const kek = Object.freeze({
+    key: createSecretKey(bytes),
+    ref: computeKekRef(bytes),
+  });
   bytes.fill(0);
   return kek;
 }
@@ -182,7 +210,10 @@ function refuseDevelopmentKek(
   kek: { readonly bytes: Buffer; readonly variable: string },
   production: boolean
 ): void {
-  if (production && timingSafeEqual(kek.bytes, Buffer.from(DEV_KEK_DEFAULT, 'base64'))) {
+  if (
+    production &&
+    timingSafeEqual(kek.bytes, Buffer.from(DEV_KEK_DEFAULT, 'base64'))
+  ) {
     kek.bytes.fill(0);
     throw new InvalidConfigurationError(
       `${kek.variable} holds the published development KEK, which NODE_ENV=production does not allow. Generate a KEK with \`openssl rand -base64 ${KEK_BYTES}\`.`,
@@ -211,7 +242,10 @@ export interface LocalKeks {
  *
  * @throws InvalidConfigurationError naming the variable at fault
  */
-export function readLocalKeks(env: KekEnv, warn: (warning: KekWarning) => void): LocalKeks {
+export function readLocalKeks(
+  env: KekEnv,
+  warn: (warning: KekWarning) => void
+): LocalKeks {
   const production = env['NODE_ENV']?.trim() === 'production';
 
   const configured = readKekSetting(env, CURRENT, warn);
@@ -244,7 +278,10 @@ export function readLocalKeks(env: KekEnv, warn: (warning: KekWarning) => void):
     throw error;
   }
 
-  if (previous !== undefined && timingSafeEqual(previous.bytes, current.bytes)) {
+  if (
+    previous !== undefined &&
+    timingSafeEqual(previous.bytes, current.bytes)
+  ) {
     warn({
       variable: previous.variable,
       message: `${previous.variable} holds the same KEK as the current one, so it opens nothing more. Remove it, or set it to the KEK in use before the rotation.`,

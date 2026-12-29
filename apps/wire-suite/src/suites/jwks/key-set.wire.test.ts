@@ -37,7 +37,9 @@ const CLASSICAL_TOKEN_ALGORITHMS = ['EdDSA', 'ES384', 'RS256'];
 const JWK_SET_CONTENT_TYPE = /^application\/(jwk-set\+)?json\b/i;
 
 async function discovery(): Promise<Record<string, unknown>> {
-  const { body } = await getJsonObject(serverPath(baseUrl, '/.well-known/openid-configuration'));
+  const { body } = await getJsonObject(
+    serverPath(baseUrl, '/.well-known/openid-configuration')
+  );
   return body;
 }
 
@@ -46,7 +48,9 @@ async function discoveredKeySet(): Promise<Record<string, unknown>[]> {
   expect(jwksUri, 'discovery names a jwks_uri').toBeTypeOf('string');
 
   const { body } = await getJsonObject(jwksUri as string, JWK_SET_CONTENT_TYPE);
-  expect(Array.isArray(body['keys']), 'the key set has a "keys" array').toBe(true);
+  expect(Array.isArray(body['keys']), 'the key set has a "keys" array').toBe(
+    true
+  );
   return body['keys'] as Record<string, unknown>[];
 }
 
@@ -62,8 +66,12 @@ describe('[GET /.well-known/jwks.json] RFC 7517 §5 — the JWK Set at the disco
     await response.body?.cancel();
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-type') ?? '').toMatch(/^application\/jwk-set\+json\b/i);
-    expect((await discovery())['jwks_uri']).toBe(serverPath(baseUrl, '/.well-known/jwks.json'));
+    expect(response.headers.get('content-type') ?? '').toMatch(
+      /^application\/jwk-set\+json\b/i
+    );
+    expect((await discovery())['jwks_uri']).toBe(
+      serverPath(baseUrl, '/.well-known/jwks.json')
+    );
   });
 
   it('publishes public keys only, each with a "kty" (§4.1)', async () => {
@@ -72,7 +80,9 @@ describe('[GET /.well-known/jwks.json] RFC 7517 §5 — the JWK Set at the disco
     for (const key of keys) {
       expect(key['kty'], JSON.stringify(key)).toBeTypeOf('string');
       for (const member of PRIVATE_MEMBERS) {
-        expect(key, `a published key carries "${member}"`).not.toHaveProperty(member);
+        expect(key, `a published key carries "${member}"`).not.toHaveProperty(
+          member
+        );
       }
     }
   });
@@ -81,22 +91,29 @@ describe('[GET /.well-known/jwks.json] RFC 7517 §5 — the JWK Set at the disco
     const keys = await discoveredKeySet();
 
     const kids = keys.map((key) => key['kid']);
-    for (const kid of kids) expect(kid, JSON.stringify(kids)).toBeTypeOf('string');
+    for (const kid of kids)
+      expect(kid, JSON.stringify(kids)).toBeTypeOf('string');
     expect(new Set(kids).size, JSON.stringify(kids)).toBe(kids.length);
   });
 
   it('marks every key for signatures, with an algorithm discovery advertises (§4.2, §4.4)', async () => {
     const keys = await discoveredKeySet();
-    const advertised = (await discovery())['id_token_signing_alg_values_supported'] as string[];
+    const advertised = (await discovery())[
+      'id_token_signing_alg_values_supported'
+    ] as string[];
 
     for (const key of keys) {
-      if (key['use'] !== undefined) expect(key['use'], JSON.stringify(key)).toBe('sig');
+      if (key['use'] !== undefined)
+        expect(key['use'], JSON.stringify(key)).toBe('sig');
       expect(key['alg'], JSON.stringify(key)).toBeTypeOf('string');
       // A hybrid set's ML-DSA and SLH-DSA keys sign beside a classical
       // signature; neither is an ID token's only algorithm, so discovery
       // does not list them.
       const algorithm = key['alg'] as string;
-      if (!ML_DSA_ALGORITHMS.includes(algorithm) && !SLH_DSA_ALGORITHMS.includes(algorithm)) {
+      if (
+        !ML_DSA_ALGORITHMS.includes(algorithm) &&
+        !SLH_DSA_ALGORITHMS.includes(algorithm)
+      ) {
         expect(advertised, JSON.stringify(key)).toContain(key['alg']);
       }
     }
@@ -112,11 +129,16 @@ describe('[GET /.well-known/jwks.json] RFC 7517 §5 — the JWK Set at the disco
   it('names the post-quantum algorithms of each classical token key\'s set in "pqc_algs", each with a published key (ADR-022, the 2026-12-08 amendment)', async () => {
     const keys = await discoveredKeySet();
     const postQuantum = new Set(
-      keys.filter((key) => key['kty'] === 'AKP').map((key) => key['alg'] as string)
+      keys
+        .filter((key) => key['kty'] === 'AKP')
+        .map((key) => key['alg'] as string)
     );
 
     for (const key of keys) {
-      if (key['kty'] === 'AKP' || !CLASSICAL_TOKEN_ALGORITHMS.includes(key['alg'] as string)) {
+      if (
+        key['kty'] === 'AKP' ||
+        !CLASSICAL_TOKEN_ALGORITHMS.includes(key['alg'] as string)
+      ) {
         expect(key, JSON.stringify(key)).not.toHaveProperty('pqc_algs');
         continue;
       }

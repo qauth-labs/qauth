@@ -137,7 +137,14 @@ nodes:
     role: status
     tone: success
     text:
-      oneOf: [Admins.added, Admins.granted, Admins.removed, Admins.removedLast, Admins.deleted]
+      oneOf:
+        [
+          Admins.added,
+          Admins.granted,
+          Admins.removed,
+          Admins.removedLast,
+          Admins.deleted,
+        ]
     in: [added, granted, removed, removedLast, deleted]
     source: apps/admin-console/src/components/administration.tsx:456
   # A CopyField: the link as code, with a copy button where the browser allows it.
@@ -273,7 +280,15 @@ nodes:
     component: Heading
     role: heading
     text:
-      { oneOf: [Admins.addReview, Admins.grantReview, Admins.removeReview, Admins.deleteReview] }
+      {
+        oneOf:
+          [
+            Admins.addReview,
+            Admins.grantReview,
+            Admins.removeReview,
+            Admins.deleteReview,
+          ],
+      }
     in: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/administration.tsx:148
   changesTable:
@@ -311,7 +326,16 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [Admins.closed, Admins.refusedChange, Admins.signInAgain, Admins.signedOut] }
+    text:
+      {
+        oneOf:
+          [
+            Admins.closed,
+            Admins.refusedChange,
+            Admins.signInAgain,
+            Admins.signedOut,
+          ],
+      }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161
 
@@ -406,7 +430,8 @@ nodes:
   accountApproves:
     type: text
     component: Text
-    text: { oneOf: [Admins.approvesNow, Admins.approvesFrom, Admins.approvesNever] }
+    text:
+      { oneOf: [Admins.approvesNow, Admins.approvesFrom, Admins.approvesNever] }
     repeat: admins.accounts
     in:
       - listing
@@ -423,7 +448,8 @@ nodes:
   accountRole:
     type: text
     component: Text
-    text: { key: Admins.grantText, params: { role: row.role, target: row.target } }
+    text:
+      { key: Admins.grantText, params: { role: row.role, target: row.target } }
     repeat: admins.roles
     in:
       - listing
@@ -446,7 +472,8 @@ nodes:
     name:
       {
         key: Admins.removeLabel,
-        params: { role: row.role, target: row.target, accountId: row.accountId },
+        params:
+          { role: row.role, target: row.target, accountId: row.accountId },
       }
     text: { key: Admins.removeOpen }
     emits: REMOVE

@@ -201,7 +201,14 @@ nodes:
     role: status
     tone: success
     text:
-      { oneOf: [UserData.doneSessionEnded, UserData.doneSignedOut, UserData.doneConsentRevoked] }
+      {
+        oneOf:
+          [
+            UserData.doneSessionEnded,
+            UserData.doneSignedOut,
+            UserData.doneConsentRevoked,
+          ],
+      }
     in: [sessionEnded, signedOut, consentRevoked]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:351
   # The account changed since the page loaded (412): the review closed, and the page says so.
@@ -277,21 +284,28 @@ nodes:
     component: Text
     text: { key: UserData.sessionSummary, params: { kind: kind, time: time } }
     when: canEnd
-    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    in:
+      [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
     source: apps/admin-console/src/components/user-data.tsx:219
   sessionSignedIn:
     type: text
     component: Text
-    text: { key: UserData.sessionSignedIn, params: { time: time, methods: methods } }
+    text:
+      {
+        key: UserData.sessionSignedIn,
+        params: { time: time, methods: methods },
+      }
     when: canEnd
-    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    in:
+      [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
     source: apps/admin-console/src/components/user-data.tsx:224
   sessionClients:
     type: text
     component: Text
     text: { key: UserData.sessionClients }
     when: canEnd
-    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    in:
+      [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
     source: apps/admin-console/src/components/user-data.tsx:255
   endButton:
     type: action
@@ -302,7 +316,8 @@ nodes:
     text: { key: UserData.end }
     emits: END_SESSION
     when: canEnd
-    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    in:
+      [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
     disabledIn: [reviewing, sending, sendNotMade]
     source: apps/admin-console/src/components/user-data.tsx:272
   signOutHeading:
@@ -368,7 +383,8 @@ nodes:
         sessionEnded,
         signedOut,
       ]
-    disabledIn: [reviewing, sending, sendNotMade, steppingUp, notMade, accountMoved]
+    disabledIn:
+      [reviewing, sending, sendNotMade, steppingUp, notMade, accountMoved]
     source: apps/admin-console/src/components/user-data.tsx:295
 
   # The Consents tab.
@@ -378,14 +394,30 @@ nodes:
     role: heading
     text: { key: UserData.consentsHeading }
     when: onConsents
-    in: [consentsShown, confirming, reviewing, sending, sendNotMade, consentRevoked]
+    in:
+      [
+        consentsShown,
+        confirming,
+        reviewing,
+        sending,
+        sendNotMade,
+        consentRevoked,
+      ]
     source: apps/admin-console/src/components/user-data.tsx:357
   consentsBody:
     type: text
     component: Text
     text: { key: UserData.consentsBody }
     when: onConsents
-    in: [consentsShown, confirming, reviewing, sending, sendNotMade, consentRevoked]
+    in:
+      [
+        consentsShown,
+        confirming,
+        reviewing,
+        sending,
+        sendNotMade,
+        consentRevoked,
+      ]
     source: apps/admin-console/src/components/user-data.tsx:360
   consentsNone:
     type: text
@@ -496,13 +528,25 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [UserData.confirmEnd, UserData.confirmSignOut, UserData.confirmRevoke] }
+    text:
+      {
+        oneOf:
+          [
+            UserData.confirmEnd,
+            UserData.confirmSignOut,
+            UserData.confirmRevoke,
+          ],
+      }
     in: [confirming]
     source: apps/admin-console/src/components/user-data.tsx:73
   confirmBody:
     type: text
     component: Text
-    text: { oneOf: [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke] }
+    text:
+      {
+        oneOf:
+          [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke],
+      }
     in: [confirming]
     source: apps/admin-console/src/components/user-data.tsx:81
   cancelButton:
@@ -532,13 +576,21 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [UserData.reviewEnd, UserData.reviewSignOut, UserData.reviewRevoke] }
+    text:
+      {
+        oneOf:
+          [UserData.reviewEnd, UserData.reviewSignOut, UserData.reviewRevoke],
+      }
     in: [reviewing, sending, sendNotMade, steppingUp, notMade]
     source: apps/admin-console/src/components/administration.tsx:148
   reviewNote:
     type: text
     component: Text
-    text: { oneOf: [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke] }
+    text:
+      {
+        oneOf:
+          [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke],
+      }
     in: [reviewing, sending, sendNotMade, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:375
   changesTable:
@@ -586,7 +638,15 @@ nodes:
     role: alert
     tone: warning
     text:
-      { oneOf: [UserData.closed, UserData.refusedChange, UserData.signInAgain, UserData.signedOut] }
+      {
+        oneOf:
+          [
+            UserData.closed,
+            UserData.refusedChange,
+            UserData.signInAgain,
+            UserData.signedOut,
+          ],
+      }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161
 

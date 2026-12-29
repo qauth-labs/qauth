@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 
-import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  PreconditionFailedError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -41,7 +44,12 @@ vi.mock('../../helpers/user-events', () => ({
       _request: unknown,
       type: string,
       data: Record<string, unknown>,
-      options: { tx: unknown; realmId: string; userId: string; actor: { type: string; id: string } }
+      options: {
+        tx: unknown;
+        realmId: string;
+        userId: string;
+        actor: { type: string; id: string };
+      }
     ) => {
       steps.push(
         `event ${type.replace('urn:qauth:event:', '')} ${JSON.stringify(data)} ${options.userId} ${options.actor.type}:${options.actor.id} ${options.tx === TX ? 'tx' : 'no-tx'}`
@@ -117,7 +125,10 @@ function requestWith(fakes: Fakes = {}) {
           findInvitations: quiet(() => []),
           invite,
           updateProfile: log('rename', (args) => {
-            const names = args[2] as { firstName: string | null; lastName: string | null };
+            const names = args[2] as {
+              firstName: string | null;
+              lastName: string | null;
+            };
             row.firstName = names.firstName;
             row.lastName = names.lastName as string;
             return fakes.written ?? true;
@@ -125,7 +136,8 @@ function requestWith(fakes: Fakes = {}) {
           setEnabled: log('switch', (args) => {
             row.enabled = args[2] as boolean;
             // The 0044 trigger records the disablement's time.
-            if (!row.enabled) row.notValidBefore = (row.notValidBefore ?? CREATED) + 1;
+            if (!row.enabled)
+              row.notValidBefore = (row.notValidBefore ?? CREATED) + 1;
             return fakes.written ?? true;
           }),
         },
@@ -144,7 +156,9 @@ function requestWith(fakes: Fakes = {}) {
           findImportedHashFormats: quiet(() => new Map()),
         },
         serviceAccounts: {
-          findByUser: quiet(() => (fakes.boundServiceAccount ? { id: 'bound' } : undefined)),
+          findByUser: quiet(() =>
+            fakes.boundServiceAccount ? { id: 'bound' } : undefined
+          ),
         },
         adminGrants: { listByUser: quiet(() => fakes.grants ?? []) },
         userRecoveryCodes: { currentSet: quiet(() => undefined) },
@@ -166,13 +180,21 @@ function requestWith(fakes: Fakes = {}) {
               const row = attributes[index];
               if (
                 row?.key === key &&
-                ['self_reported', 'admin_reported', 'imported'].includes(row.source)
+                ['self_reported', 'admin_reported', 'imported'].includes(
+                  row.source
+                )
               ) {
                 attributes.splice(index, 1);
               }
             }
             if (value !== null)
-              attributes.push({ key, source, value, verified: false, expiresAt: null });
+              attributes.push({
+                key,
+                source,
+                value,
+                verified: false,
+                expiresAt: null,
+              });
             return fakes.written ?? true;
           },
         },
@@ -183,8 +205,14 @@ function requestWith(fakes: Fakes = {}) {
           },
         },
         refreshTokens: {
-          revokeAllForUser: async (userId: string, reason: string, tx: unknown) => {
-            steps.push(`revoke refresh ${userId} ${reason} ${tx === TX ? 'tx' : 'no-tx'}`);
+          revokeAllForUser: async (
+            userId: string,
+            reason: string,
+            tx: unknown
+          ) => {
+            steps.push(
+              `revoke refresh ${userId} ${reason} ${tx === TX ? 'tx' : 'no-tx'}`
+            );
           },
         },
         sessions: {
@@ -198,7 +226,10 @@ function requestWith(fakes: Fakes = {}) {
             steps.push(
               `end sessions ${realmId === REALM ? 'realm' : 'other'} ${userId} ${reason} ${JSON.stringify(filter)} ${tx === TX ? 'tx' : 'no-tx'}`
             );
-            return (fakes.ended ?? [SID_A, SID_B]).map((id) => ({ session: { id }, clients: [] }));
+            return (fakes.ended ?? [SID_A, SID_B]).map((id) => ({
+              session: { id },
+              clients: [],
+            }));
           },
         },
       },
@@ -207,7 +238,9 @@ function requestWith(fakes: Fakes = {}) {
           steps.push(
             `policies ${realmId === REALM ? 'realm' : 'other'} ${tx === TX ? 'tx' : 'no-tx'}`
           );
-          return { policies: { userProfile: { fields: fakes.profileFields ?? [] } } };
+          return {
+            policies: { userProfile: { fields: fakes.profileFields ?? [] } },
+          };
         },
       },
     },
@@ -225,7 +258,13 @@ async function versionOf(fakes: Fakes = {}): Promise<string> {
 const ACTOR = { type: 'user' as const, id: ADMIN };
 
 function context(operation: string, stateVersion: string | null) {
-  return { realmId: REALM, userId: USER, operation, stateVersion, tx: TX as never };
+  return {
+    realmId: REALM,
+    userId: USER,
+    operation,
+    stateVersion,
+    tx: TX as never,
+  };
 }
 
 beforeEach(() => {
@@ -292,19 +331,28 @@ describe("an admin's disablement of an account, step by step (#1322)", () => {
 
   it.each([
     ['a marked service account', { isServiceAccount: true }, 'service_account'],
-    ['a bound service account', { boundServiceAccount: true }, 'service_account'],
+    [
+      'a bound service account',
+      { boundServiceAccount: true },
+      'service_account',
+    ],
     ['an admin', { grants: [{ revokedAt: null }] }, 'administrator'],
-  ] as const)('refuses %s under the lock, before any write (409)', async (_, fakes, refusal) => {
-    const { request } = requestWith(fakes);
-    const refused = switchAccount(request, {
-      ...context('users.disable', await versionOf(fakes)),
-      enabled: false,
-      actor: ACTOR,
-    });
-    await expect(refused).rejects.toBeInstanceOf(AccountAdministrationConflictError);
-    await expect(refused).rejects.toMatchObject({ refusal, statusCode: 409 });
-    expect(steps).toEqual(['lock realm tx']);
-  });
+  ] as const)(
+    'refuses %s under the lock, before any write (409)',
+    async (_, fakes, refusal) => {
+      const { request } = requestWith(fakes);
+      const refused = switchAccount(request, {
+        ...context('users.disable', await versionOf(fakes)),
+        enabled: false,
+        actor: ACTOR,
+      });
+      await expect(refused).rejects.toBeInstanceOf(
+        AccountAdministrationConflictError
+      );
+      await expect(refused).rejects.toMatchObject({ refusal, statusCode: 409 });
+      expect(steps).toEqual(['lock realm tx']);
+    }
+  );
 
   it('switches an account whose admin grants are all revoked', async () => {
     const fakes = { grants: [{ revokedAt: CREATED }] };
@@ -334,7 +382,10 @@ describe("an admin's enablement of an account (#1322)", () => {
   it('does not match an approval filed before the account was enabled and disabled again', async () => {
     // Filed against the disabled account; then enabled and disabled again.
     const filed = await versionOf({ enabled: false, notValidBefore: CREATED });
-    const { request } = requestWith({ enabled: false, notValidBefore: CREATED });
+    const { request } = requestWith({
+      enabled: false,
+      notValidBefore: CREATED,
+    });
     const enabled = await switchAccount(request, {
       ...context('users.enable', filed),
       enabled: true,
@@ -348,7 +399,11 @@ describe("an admin's enablement of an account (#1322)", () => {
     expect(disabledAgain.after.state.enabled).toBe(false);
     expect(accountStateVersion(disabledAgain.after.state)).not.toBe(filed);
     await expect(
-      switchAccount(request, { ...context('users.enable', filed), enabled: true, actor: ACTOR })
+      switchAccount(request, {
+        ...context('users.enable', filed),
+        enabled: true,
+        actor: ACTOR,
+      })
     ).rejects.toBeInstanceOf(PreconditionFailedError);
   });
 
@@ -496,7 +551,9 @@ describe("an admin's edit of an account's profile values (#697)", () => {
         })
       ).rejects.toMatchObject({ statusCode: 422 });
       expect(
-        steps.filter((step) => step.startsWith('profile') || step.startsWith('rename'))
+        steps.filter(
+          (step) => step.startsWith('profile') || step.startsWith('rename')
+        )
       ).toEqual([]);
     }
   });
@@ -520,7 +577,9 @@ describe("an admin's edit of an account's profile values (#697)", () => {
       ...context('users.update', await versionOf(fakes)),
       patch: { profile: { department: null } },
     });
-    expect(steps.at(-1)).toBe('profile department=null admin_reported realm tx tx');
+    expect(steps.at(-1)).toBe(
+      'profile department=null admin_reported realm tx tx'
+    );
     // The registered address is never a profile value.
     expect(emptied.before.state.profile).toEqual([
       { key: 'department', source: 'admin_reported', value: 'eng' },
@@ -588,7 +647,9 @@ describe("an admin's invitation of an account (#1322)", () => {
       tx: TX as never,
     });
     expect(invited.setupToken).toBeNull();
-    expect((invite.mock.calls[0] as [string, { invitation: unknown }])[1].invitation).toBeNull();
+    expect(
+      (invite.mock.calls[0] as [string, { invitation: unknown }])[1].invitation
+    ).toBeNull();
   });
 });
 
@@ -604,7 +665,13 @@ describe("an account's state, version and audit (#1322)", () => {
     operatorVerifiedAt: null,
     notValidBefore: null,
     credentials: [
-      { id: CREDENTIAL, type: 'password', primary: true, disabled: false, identifier: 'a@x.io' },
+      {
+        id: CREDENTIAL,
+        type: 'password',
+        primary: true,
+        disabled: false,
+        identifier: 'a@x.io',
+      },
     ],
     invitation: {
       address: 'ada@example.com',
@@ -625,7 +692,12 @@ describe("an account's state, version and audit (#1322)", () => {
       { ...state, credentials: [] },
       { ...state, invitation: null },
       { ...state, notValidBefore: CREATED },
-      { ...state, profile: [{ key: 'department', source: 'admin_reported', value: 'eng' }] },
+      {
+        ...state,
+        profile: [
+          { key: 'department', source: 'admin_reported', value: 'eng' },
+        ],
+      },
     ]) {
       expect(accountStateVersion(moved)).not.toBe(accountStateVersion(state));
     }
@@ -649,23 +721,28 @@ describe("an account's state, version and audit (#1322)", () => {
     expect(audited).not.toContain('Lovelace');
     expect(audited).not.toContain('ada@example.com');
     expect(audited).not.toContain('a@x.io');
-    expect(auditedAccount(state)).toMatchObject({ userId: USER, enabled: true });
+    expect(auditedAccount(state)).toMatchObject({
+      userId: USER,
+      enabled: true,
+    });
   });
 
   it('refuses a service account for any change and an admin for a switch only', () => {
-    expect(() => refuseUnchangeableAccount({ ...state, serviceAccount: true }, 'profile')).toThrow(
-      AccountAdministrationConflictError
-    );
-    expect(() => refuseUnchangeableAccount({ ...state, administrator: true }, 'switch')).toThrow(
-      AccountAdministrationConflictError
-    );
+    expect(() =>
+      refuseUnchangeableAccount({ ...state, serviceAccount: true }, 'profile')
+    ).toThrow(AccountAdministrationConflictError);
+    expect(() =>
+      refuseUnchangeableAccount({ ...state, administrator: true }, 'switch')
+    ).toThrow(AccountAdministrationConflictError);
     expect(() =>
       refuseUnchangeableAccount({ ...state, administrator: true }, 'profile')
     ).not.toThrow();
   });
 
   it('shows an approver of an enable the account and its credentials masked, never a name or an address whole', () => {
-    const enable = ACCOUNT_OPERATION_DEFINITIONS.find((op) => op.id === 'users.enable');
+    const enable = ACCOUNT_OPERATION_DEFINITIONS.find(
+      (op) => op.id === 'users.enable'
+    );
     const rendered = enable?.render?.({
       operationId: 'users.enable',
       method: 'POST',
@@ -686,7 +763,12 @@ describe("an account's state, version and audit (#1322)", () => {
 describe('the account operations (#1322)', () => {
   it('classes enable alone as a security operation, with credential-path', () => {
     expect(
-      ACCOUNT_OPERATION_DEFINITIONS.map((op) => [op.id, op.class, op.effects, op.permissions])
+      ACCOUNT_OPERATION_DEFINITIONS.map((op) => [
+        op.id,
+        op.class,
+        op.effects,
+        op.permissions,
+      ])
     ).toEqual([
       ['users.list', 'read', [], ['users.read']],
       ['users.get', 'read', [], ['users.read']],
@@ -698,7 +780,9 @@ describe('the account operations (#1322)', () => {
   });
 
   it('reads the account of every change, so each takes If-Match', () => {
-    for (const op of ACCOUNT_OPERATION_DEFINITIONS.filter((op) => op.class !== 'read')) {
+    for (const op of ACCOUNT_OPERATION_DEFINITIONS.filter(
+      (op) => op.class !== 'read'
+    )) {
       if (op.id === 'users.create') continue;
       expect(op.loadState, op.id).toBeTypeOf('function');
       expect(op.stateVersion, op.id).toBeTypeOf('function');

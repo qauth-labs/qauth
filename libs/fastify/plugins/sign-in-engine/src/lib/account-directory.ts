@@ -55,7 +55,9 @@ function namedOf(row: CredentialRow): {
 } {
   return {
     credentialId: row.id,
-    ...(row.newUntil === undefined || row.newUntil === null ? {} : { newUntil: row.newUntil }),
+    ...(row.newUntil === undefined || row.newUntil === null
+      ? {}
+      : { newUntil: row.newUntil }),
   };
 }
 
@@ -107,7 +109,9 @@ function isRequiredAction(action: string): action is RequiredAction {
   return (REQUIRED_ACTIONS as readonly string[]).includes(action);
 }
 
-function isRequiredActionSource(source: string): source is RequiredActionSource {
+function isRequiredActionSource(
+  source: string
+): source is RequiredActionSource {
   return (REQUIRED_ACTION_SOURCES as readonly string[]).includes(source);
 }
 
@@ -176,12 +180,17 @@ export function createRepositoryAccountDirectory(
     realmId: string,
     rows: readonly CredentialRow[]
   ): Promise<boolean[]> => {
-    const marked = rows.map((row) => row.disabledAt !== undefined && row.disabledAt !== null);
+    const marked = rows.map(
+      (row) => row.disabledAt !== undefined && row.disabledAt !== null
+    );
     const honoured = marked.some(Boolean) ? await armed(realmId) : false;
     return marked.map((mark) => mark && honoured);
   };
   return Object.freeze({
-    async findByIdentifier(realmId: string, identifier: string): Promise<SignInCandidate | null> {
+    async findByIdentifier(
+      realmId: string,
+      identifier: string
+    ): Promise<SignInCandidate | null> {
       const credential = await stores.userCredentials.findByRealmProviderSub(
         realmId,
         PASSWORD_PROVIDER_TYPE,
@@ -191,17 +200,23 @@ export function createRepositoryAccountDirectory(
       const user = await stores.users.findById(realmId, credential.userId);
       if (user === undefined) {
         // The foreign key makes this impossible; answered as no account.
-        log.error({ credentialId: credential.id }, 'password credential without a users row');
+        log.error(
+          { credentialId: credential.id },
+          'password credential without a users row'
+        );
         return null;
       }
-      const data = passwordCredentialDataSchema.safeParse(credential.credentialData);
+      const data = passwordCredentialDataSchema.safeParse(
+        credential.credentialData
+      );
       if (!data.success) {
         log.error(
           { credentialId: credential.id },
           'malformed credential_data on password credential'
         );
       }
-      const marked = credential.disabledAt !== undefined && credential.disabledAt !== null;
+      const marked =
+        credential.disabledAt !== undefined && credential.disabledAt !== null;
       const disabled = (await disabledOf(realmId, [credential]))[0] === true;
       const addressProved = data.success && data.data.email_verified;
       const operatorVerified = isOperatorVerified(user);
@@ -233,18 +248,32 @@ export function createRepositoryAccountDirectory(
       });
     },
 
-    async findByUserId(realmId: string, userId: string): Promise<SignInAccount | null> {
+    async findByUserId(
+      realmId: string,
+      userId: string
+    ): Promise<SignInAccount | null> {
       const user = await stores.users.findById(realmId, userId);
       if (user === undefined) return null;
-      const credentials = (await stores.userCredentials.findAllByUserId(user.id)).filter(
-        (row) => row.realmId === realmId
+      const credentials = (
+        await stores.userCredentials.findAllByUserId(user.id)
+      ).filter((row) => row.realmId === realmId);
+      const passwords = credentials.filter(
+        (row) => row.providerType === PASSWORD_PROVIDER_TYPE
       );
-      const passwords = credentials.filter((row) => row.providerType === PASSWORD_PROVIDER_TYPE);
-      const passkeys = credentials.filter((row) => row.providerType === WEBAUTHN_PROVIDER_TYPE);
-      const totps = credentials.filter((row) => row.providerType === TOTP_PROVIDER_TYPE);
-      const upstreams = credentials.filter((row) => isUpstreamCredentialData(row.credentialData));
+      const passkeys = credentials.filter(
+        (row) => row.providerType === WEBAUTHN_PROVIDER_TYPE
+      );
+      const totps = credentials.filter(
+        (row) => row.providerType === TOTP_PROVIDER_TYPE
+      );
+      const upstreams = credentials.filter((row) =>
+        isUpstreamCredentialData(row.credentialData)
+      );
       const grants = await stores.adminGrants.listLive(realmId, user.id);
-      const pending = await stores.userRequiredActions.listForUser(realmId, user.id);
+      const pending = await stores.userRequiredActions.listForUser(
+        realmId,
+        user.id
+      );
       const requiredActions: RequiredAction[] = [];
       // Who asked for the password update, which its page says (#645): the
       // first row's, as the table keeps the first request.
@@ -265,7 +294,8 @@ export function createRepositoryAccountDirectory(
         }
       }
       const disabled = await disabledOf(realmId, passwords);
-      const address = passwords.length === 1 ? passwords[0]?.externalSub : undefined;
+      const address =
+        passwords.length === 1 ? passwords[0]?.externalSub : undefined;
       const factors: BoundFactor[] = [
         ...passwords.map((_, index) => ({
           type: 'password' as const,
@@ -289,13 +319,20 @@ export function createRepositoryAccountDirectory(
       ];
       const addressProved =
         passwords.every((row) => {
-          const data = passwordCredentialDataSchema.safeParse(row.credentialData);
+          const data = passwordCredentialDataSchema.safeParse(
+            row.credentialData
+          );
           return data.success && data.data.email_verified;
         }) &&
         upstreams.every((row) => {
-          const data = upstreamCredentialDataSchema.safeParse(row.credentialData);
+          const data = upstreamCredentialDataSchema.safeParse(
+            row.credentialData
+          );
           if (!data.success) {
-            log.error({ credentialId: row.id }, 'malformed credential_data on upstream credential');
+            log.error(
+              { credentialId: row.id },
+              'malformed credential_data on upstream credential'
+            );
           }
           return data.success && data.data.verified;
         });

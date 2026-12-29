@@ -8,9 +8,14 @@ import { randomBytes } from 'node:crypto';
 
 export interface ServiceAccountKeyPair {
   /** The private JWK the job signs its client assertions with. Keep it secret. */
-  readonly privateJwk: JsonWebKey & { readonly kid: string; readonly alg: string };
+  readonly privateJwk: JsonWebKey & {
+    readonly kid: string;
+    readonly alg: string;
+  };
   /** The public JWK Set to give QAuth. */
-  readonly publicJwks: { readonly keys: readonly (JsonWebKey & { readonly kid: string })[] };
+  readonly publicJwks: {
+    readonly keys: readonly (JsonWebKey & { readonly kid: string })[];
+  };
 }
 
 export async function makeKeyPair(): Promise<ServiceAccountKeyPair> {
@@ -20,7 +25,10 @@ export async function makeKeyPair(): Promise<ServiceAccountKeyPair> {
     ['sign', 'verify']
   )) as CryptoKeyPair;
   const kid = randomBytes(8).toString('hex');
-  const { kty, crv, x, y, d } = await crypto.subtle.exportKey('jwk', privateKey);
+  const { kty, crv, x, y, d } = await crypto.subtle.exportKey(
+    'jwk',
+    privateKey
+  );
   const exportedPublic = await crypto.subtle.exportKey('jwk', publicKey);
   return {
     privateJwk: { kty, crv, x, y, d, kid, alg: 'ES256' },

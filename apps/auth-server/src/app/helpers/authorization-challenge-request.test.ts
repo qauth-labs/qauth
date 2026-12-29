@@ -33,7 +33,9 @@ const fastify = {
 } as unknown as Pick<FastifyInstance, 'repositories'>;
 
 /** An operator-flagged `native_backend` client, as authentication returns its row. */
-function backendClient(overrides: Record<string, unknown> = {}): ChallengeClient {
+function backendClient(
+  overrides: Record<string, unknown> = {}
+): ChallengeClient {
   return {
     id: 'client-row-1',
     clientId: 'notes-backend',
@@ -57,7 +59,9 @@ function backendClient(overrides: Record<string, unknown> = {}): ChallengeClient
 }
 
 /** A round 0 request that passes every check, with `overrides`. */
-function request(overrides: Record<string, string | undefined> = {}): FrozenAuthorizationRequest {
+function request(
+  overrides: Record<string, string | undefined> = {}
+): FrozenAuthorizationRequest {
   return frozenRequestOf({
     response_type: 'code',
     code_challenge: CHALLENGE,
@@ -95,7 +99,9 @@ describe('the frozen authorization request', () => {
         nonce: '',
       })
     ).toEqual(['scope', 'redirect_uri']);
-    expect(frozenParametersIn({ auth_session: 'x', password: 'secret' })).toEqual([]);
+    expect(
+      frozenParametersIn({ auth_session: 'x', password: 'secret' })
+    ).toEqual([]);
   });
 });
 
@@ -112,7 +118,10 @@ describe('checkChallengeRequest (ADR-017 Decision 3)', () => {
         redirectUri: null,
         codeChallenge: CHALLENGE,
         codeChallengeMethod: 'S256',
-        administrativeConsent: { basis: 'native_backend', scopes: ['openid', 'profile'] },
+        administrativeConsent: {
+          basis: 'native_backend',
+          scopes: ['openid', 'profile'],
+        },
       },
       freshSignIn: false,
       listed: true,
@@ -194,20 +203,34 @@ describe('checkChallengeRequest (ADR-017 Decision 3)', () => {
       'create_without_openid',
     ],
   ])('refuses %s', async (_case, overrides, error, reason) => {
-    expect(await check(request(overrides))).toEqual({ kind: 'refuse', error, reason });
+    expect(await check(request(overrides))).toEqual({
+      kind: 'refuse',
+      error,
+      reason,
+    });
   });
 
   it('checks the request in order: response_type before PKCE before prompt', async () => {
     expect(
-      await check(request({ response_type: 'token', code_challenge: undefined, prompt: 'none' }))
+      await check(
+        request({
+          response_type: 'token',
+          code_challenge: undefined,
+          prompt: 'none',
+        })
+      )
     ).toMatchObject({ error: 'unsupported_response_type' });
-    expect(await check(request({ code_challenge: undefined, prompt: 'none' }))).toMatchObject({
+    expect(
+      await check(request({ code_challenge: undefined, prompt: 'none' }))
+    ).toMatchObject({
       reason: 'pkce_incomplete',
     });
   });
 
   it('takes no PKCE only from a client whose operator set pkce_required false', async () => {
-    const waived = backendClient({ firstPartyPolicy: { flows: ['login'], pkce_required: false } });
+    const waived = backendClient({
+      firstPartyPolicy: { flows: ['login'], pkce_required: false },
+    });
     const result = await check(
       request({ code_challenge: undefined, code_challenge_method: undefined }),
       waived
@@ -219,14 +242,18 @@ describe('checkChallengeRequest (ADR-017 Decision 3)', () => {
   });
 
   it('takes a redirect_uri the client registered, for the browser leg', async () => {
-    expect(await check(request({ redirect_uri: 'com.example.notes:/callback' }))).toMatchObject({
+    expect(
+      await check(request({ redirect_uri: 'com.example.notes:/callback' }))
+    ).toMatchObject({
       kind: 'checked',
       grant: { redirectUri: 'com.example.notes:/callback' },
     });
   });
 
   it('reads login_hint as an email address, normalised', async () => {
-    expect(await check(request({ login_hint: 'Alice@Example.COM' }))).toMatchObject({
+    expect(
+      await check(request({ login_hint: 'Alice@Example.COM' }))
+    ).toMatchObject({
       kind: 'checked',
       loginHint: readIdentifier('Alice@Example.COM'),
     });
@@ -234,9 +261,16 @@ describe('checkChallengeRequest (ADR-017 Decision 3)', () => {
 
   it.each<[string, Record<string, string | undefined>, string]>([
     ['prompt=consent', { prompt: 'consent' }, 'prompt_consent'],
-    ['a dangerous scope', { scope: 'openid qauth:admin:users' }, 'consent_required'],
+    [
+      'a dangerous scope',
+      { scope: 'openid qauth:admin:users' },
+      'consent_required',
+    ],
   ])('sends %s to a browser', async (_case, overrides, reason) => {
-    expect(await check(request(overrides))).toEqual({ kind: 'redirect', reason });
+    expect(await check(request(overrides))).toEqual({
+      kind: 'redirect',
+      reason,
+    });
   });
 
   it('drops a scope the client may not have, as /oauth/authorize does', async () => {
@@ -247,15 +281,23 @@ describe('checkChallengeRequest (ADR-017 Decision 3)', () => {
   });
 
   it('marks a fresh sign-in: max_age or prompt=login', async () => {
-    expect(await check(request({ max_age: '0' }))).toMatchObject({ freshSignIn: true });
-    expect(await check(request({ prompt: 'login' }))).toMatchObject({ freshSignIn: true });
-    expect(await check(request({ prompt: 'create', scope: 'openid' }))).toMatchObject({
+    expect(await check(request({ max_age: '0' }))).toMatchObject({
+      freshSignIn: true,
+    });
+    expect(await check(request({ prompt: 'login' }))).toMatchObject({
+      freshSignIn: true,
+    });
+    expect(
+      await check(request({ prompt: 'create', scope: 'openid' }))
+    ).toMatchObject({
       freshSignIn: false,
     });
   });
 
   it('marks a request that lists no step, which the round sends to a browser', async () => {
-    expect(await check(request({ interaction_types_supported: undefined }))).toMatchObject({
+    expect(
+      await check(request({ interaction_types_supported: undefined }))
+    ).toMatchObject({
       kind: 'checked',
       listed: false,
     });

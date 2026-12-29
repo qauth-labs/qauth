@@ -142,7 +142,9 @@ function codePointLength(text: string): number {
  */
 function limitMarks(text: string): string {
   let out = '';
-  for (const { segment } of graphemes.segment(text.replace(LEADING_MARKS, ''))) {
+  for (const { segment } of graphemes.segment(
+    text.replace(LEADING_MARKS, '')
+  )) {
     let marks = 0;
     for (const char of segment) {
       if (MARK.test(char)) {
@@ -182,11 +184,15 @@ export function clientNameClaim(client: { readonly name?: string | null }): {
  * @returns the text, or `undefined` when nothing showable is left (or the
  * value is not a string).
  */
-export function declaredText(value: unknown, maxLength: number): string | undefined {
+export function declaredText(
+  value: unknown,
+  maxLength: number
+): string | undefined {
   if (typeof value !== 'string' || maxLength < 2) return undefined;
   // Bound the work before any per-character step: nothing past this point can
   // reach the result. A surrogate pair split here is removed below.
-  const bounded = value.length > maxLength * 8 ? value.slice(0, maxLength * 8) : value;
+  const bounded =
+    value.length > maxLength * 8 ? value.slice(0, maxLength * 8) : value;
   let text = bounded
     .replace(LINE_BREAKS, ' ')
     .replace(REMOVED, '')
@@ -224,7 +230,10 @@ export function declaredText(value: unknown, maxLength: number): string | undefi
  * that is itself a suffix, or an IP address, is its own registrable domain.
  */
 function verifiedDomainOf(host: string): VerifiedDomain {
-  const info = parseHost(host, { allowPrivateDomains: true, extractHostname: false });
+  const info = parseHost(host, {
+    allowPrivateDomains: true,
+    extractHostname: false,
+  });
   return {
     host,
     registrableDomain: info.domain ?? host,
@@ -234,7 +243,10 @@ function verifiedDomainOf(host: string): VerifiedDomain {
 
 /** True when `host` has a registrable domain: it is not itself a public suffix. */
 function isRegistrable(host: string): boolean {
-  return parseHost(host, { allowPrivateDomains: true, extractHostname: false }).domain !== null;
+  return (
+    parseHost(host, { allowPrivateDomains: true, extractHostname: false })
+      .domain !== null
+  );
 }
 
 /**
@@ -257,12 +269,14 @@ function cimdClientIdUrl(
   // The URL parser writes the host lower case, with an IDN in `xn--` form. A
   // trailing dot names the same DNS name.
   const host = url.hostname.replace(/\.$/, '');
-  if (host.length > DISPLAY_HOST_MAX_LENGTH || !DISPLAY_HOST.test(host)) return undefined;
+  if (host.length > DISPLAY_HOST_MAX_LENGTH || !DISPLAY_HOST.test(host))
+    return undefined;
   url.username = '';
   url.password = '';
   url.hash = '';
   const { href } = url;
-  if (href.length > CLIENT_ID_URL_MAX_LENGTH || !CLIENT_ID_URL.test(href)) return undefined;
+  if (href.length > CLIENT_ID_URL_MAX_LENGTH || !CLIENT_ID_URL.test(href))
+    return undefined;
   return { host, href };
 }
 
@@ -271,8 +285,14 @@ function cimdClientIdUrl(
  * in force and accepts it. Under `accept-any-https` no host is, whatever
  * `trustedDomains` still holds, since that policy never reads the list.
  */
-function isOnCimdAllowlist(host: string, policy: CimdTrustPolicy | undefined): boolean {
-  return policy?.trustPolicy === 'allowlist' && cimdHostRefusal(host, policy) === undefined;
+function isOnCimdAllowlist(
+  host: string,
+  policy: CimdTrustPolicy | undefined
+): boolean {
+  return (
+    policy?.trustPolicy === 'allowlist' &&
+    cimdHostRefusal(host, policy) === undefined
+  );
 }
 
 /**
@@ -285,9 +305,12 @@ function isOnCimdAllowlist(host: string, policy: CimdTrustPolicy | undefined): b
  * client registered before it can hold one. The screen of an unverified
  * client has nothing else the user can check, so it is not shown without it.
  */
-function redirectOf(redirectUri: string): NonNullable<ClientDisplay['redirect']> {
+function redirectOf(
+  redirectUri: string
+): NonNullable<ClientDisplay['redirect']> {
   const target = redirectTarget(redirectUri);
-  if (target === undefined) throw new InvalidRequestError('redirect_uri cannot be shown');
+  if (target === undefined)
+    throw new InvalidRequestError('redirect_uri cannot be shown');
   return target;
 }
 
@@ -317,9 +340,13 @@ export function clientDisplay(
     if (url !== undefined) {
       kind = 'cimd';
       verifiedDomain = verifiedDomainOf(url.host);
-      if (!isOnCimdAllowlist(url.host, options.cimdPolicy?.())) clientIdUrl = url.href;
+      if (!isOnCimdAllowlist(url.host, options.cimdPolicy?.()))
+        clientIdUrl = url.href;
     }
-  } else if (client.provisionedByOperator === true && isVerifiedDomain(client.verifiedDomain)) {
+  } else if (
+    client.provisionedByOperator === true &&
+    isVerifiedDomain(client.verifiedDomain)
+  ) {
     // The admin's domain counts only while the operator vouches for the row:
     // an owner who changes the redirect URIs clears `provisioned_by_operator`,
     // and with it the verified domain. A value written by hand in any other
@@ -332,7 +359,10 @@ export function clientDisplay(
     }
   }
 
-  const redirect = options.redirectUri !== undefined ? redirectOf(options.redirectUri) : undefined;
+  const redirect =
+    options.redirectUri !== undefined
+      ? redirectOf(options.redirectUri)
+      : undefined;
   const declaredName = declaredText(client.name, DECLARED_NAME_MAX_LENGTH);
 
   // Built in the order a screen shows it: verified data first, the client's

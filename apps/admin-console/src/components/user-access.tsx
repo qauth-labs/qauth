@@ -5,7 +5,13 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import type { SecurityMap } from '../server/administration';
 import type { AccessView } from '../server/roles-groups';
 import { describedChange, ListFailureNotice } from './administration';
-import { byRoleOrder, groupPath, PickForm, rolePath, useRoleLabel } from './roles-groups';
+import {
+  byRoleOrder,
+  groupPath,
+  PickForm,
+  rolePath,
+  useRoleLabel,
+} from './roles-groups';
 import type { UserReview } from './user-credentials';
 
 /**
@@ -46,11 +52,17 @@ export function RolesTab({
   const roleLabel = useRoleLabel();
   if (access.kind !== 'shown') {
     return (
-      <section aria-labelledby="user-roles-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-roles-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-roles-heading">
           {t('admin.users.roles.heading')}
         </Heading>
-        <ListFailureNotice failure={access} refused={t('admin.users.roles.refused')} />
+        <ListFailureNotice
+          failure={access}
+          refused={t('admin.users.roles.refused')}
+        />
       </section>
     );
   }
@@ -60,21 +72,31 @@ export function RolesTab({
   const groupName = (groupId: string) =>
     access.access.groups.find((group) => group.id === groupId)?.name ?? groupId;
 
-  const review = (role: AdminSchemas.AdminRealmRoleReference, assign: boolean) => {
+  const review = (
+    role: AdminSchemas.AdminRealmRoleReference,
+    assign: boolean
+  ) => {
     const after = assign
       ? [...direct, role].sort(byRoleOrder).map(roleLabel)
       : direct.filter((entry) => entry.id !== role.id).map(roleLabel);
     const through = held.find((entry) => entry.id === role.id)?.groups ?? [];
     onReview({
-      heading: assign ? t('admin.users.roles.assign-review') : t('admin.users.roles.remove-review'),
+      heading: assign
+        ? t('admin.users.roles.assign-review')
+        : t('admin.users.roles.remove-review'),
       done: assign ? 'role-assigned' : 'role-removed',
       note:
         !assign && through.length > 0
-          ? t('admin.users.roles.still-held', { group: through.map(groupName).join(', ') })
+          ? t('admin.users.roles.still-held', {
+              group: through.map(groupName).join(', '),
+            })
           : undefined,
       change: describedChange(
         assign ? 'users.roles.assign' : 'users.roles.remove',
-        { path: { realmId, userId, roleId: role.id }, headers: { 'if-match': '*' } },
+        {
+          path: { realmId, userId, roleId: role.id },
+          headers: { 'if-match': '*' },
+        },
         security,
         [
           {
@@ -94,7 +116,10 @@ export function RolesTab({
     .sort(byRoleOrder);
   return (
     <>
-      <section aria-labelledby="user-roles-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-roles-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-roles-heading">
           {t('admin.users.roles.heading')}
         </Heading>
@@ -102,7 +127,10 @@ export function RolesTab({
         {held.length === 0 ? (
           <Text>{t('admin.users.roles.none')}</Text>
         ) : (
-          <ul className="flex flex-col gap-2" aria-labelledby="user-roles-heading">
+          <ul
+            className="flex flex-col gap-2"
+            aria-labelledby="user-roles-heading"
+          >
             {held.map((role) => (
               <li
                 key={role.id}
@@ -135,7 +163,9 @@ export function RolesTab({
                     variant="outline"
                     disabled={busy}
                     onClick={() => review(role, false)}
-                    aria-label={t('admin.users.roles.remove-label', { role: roleLabel(role) })}
+                    aria-label={t('admin.users.roles.remove-label', {
+                      role: roleLabel(role),
+                    })}
                   >
                     {t('admin.users.roles.remove')}
                   </Button>
@@ -145,7 +175,10 @@ export function RolesTab({
           </ul>
         )}
       </section>
-      <section aria-labelledby="user-roles-assign-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-roles-assign-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-roles-assign-heading">
           {t('admin.users.roles.assign-heading')}
         </Heading>
@@ -159,7 +192,10 @@ export function RolesTab({
           <PickForm
             label={t('admin.users.roles.assign')}
             help={t('admin.users.roles.assign-help')}
-            options={offered.map((role) => ({ value: role.id, label: roleLabel(role) }))}
+            options={offered.map((role) => ({
+              value: role.id,
+              label: roleLabel(role),
+            }))}
             locked={busy}
             onReview={(roleId) => {
               const role = offered.find((entry) => entry.id === roleId);
@@ -186,11 +222,17 @@ export function GroupsTab({
   const roleLabel = useRoleLabel();
   if (access.kind !== 'shown') {
     return (
-      <section aria-labelledby="user-groups-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-groups-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-groups-heading">
           {t('admin.users.groups.heading')}
         </Heading>
-        <ListFailureNotice failure={access} refused={t('admin.users.roles.refused')} />
+        <ListFailureNotice
+          failure={access}
+          refused={t('admin.users.roles.refused')}
+        />
       </section>
     );
   }
@@ -213,14 +255,22 @@ export function GroupsTab({
       : t('admin.users.groups.leave-effect', { role });
   };
 
-  const review = (group: { readonly id: string; readonly name: string }, join: boolean) => {
+  const review = (
+    group: { readonly id: string; readonly name: string },
+    join: boolean
+  ) => {
     onReview({
-      heading: join ? t('admin.users.groups.join-review') : t('admin.users.groups.leave-review'),
+      heading: join
+        ? t('admin.users.groups.join-review')
+        : t('admin.users.groups.leave-review'),
       done: join ? 'group-joined' : 'group-left',
       note: groupNote(group.id, join),
       change: describedChange(
         join ? 'groups.members.add' : 'groups.members.remove',
-        { path: { realmId, groupId: group.id, userId }, headers: { 'if-match': '*' } },
+        {
+          path: { realmId, groupId: group.id, userId },
+          headers: { 'if-match': '*' },
+        },
         security,
         [
           {
@@ -271,18 +321,30 @@ function GroupsTabBody({
   readonly unreadable: boolean;
   /** Whether the realm holds no group at all. */
   readonly realmHasNone: boolean;
-  readonly rolesThrough: (groupId: string) => readonly AdminSchemas.AdminHeldRole[];
-  readonly carriedBy: (groupId: string) => readonly AdminSchemas.AdminRealmRoleReference[] | null;
+  readonly rolesThrough: (
+    groupId: string
+  ) => readonly AdminSchemas.AdminHeldRole[];
+  readonly carriedBy: (
+    groupId: string
+  ) => readonly AdminSchemas.AdminRealmRoleReference[] | null;
   readonly href: (path: string) => string;
   readonly busy: boolean;
-  readonly onReview: (group: { readonly id: string; readonly name: string }, join: boolean) => void;
+  readonly onReview: (
+    group: { readonly id: string; readonly name: string },
+    join: boolean
+  ) => void;
 }) {
   const { t } = useTranslator();
   const roleLabel = useRoleLabel();
-  const sorted = [...memberOf].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const sorted = [...memberOf].sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+  );
   return (
     <>
-      <section aria-labelledby="user-groups-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-groups-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-groups-heading">
           {t('admin.users.groups.heading')}
         </Heading>
@@ -290,7 +352,10 @@ function GroupsTabBody({
         {sorted.length === 0 ? (
           <Text>{t('admin.users.groups.none')}</Text>
         ) : (
-          <ul className="flex flex-col gap-2" aria-labelledby="user-groups-heading">
+          <ul
+            className="flex flex-col gap-2"
+            aria-labelledby="user-groups-heading"
+          >
             {sorted.map((group) => {
               const roles = [...rolesThrough(group.id)].sort(byRoleOrder);
               return (
@@ -309,7 +374,9 @@ function GroupsTabBody({
                     <Text as="span" size="sm" tone="muted">
                       {roles.length === 0
                         ? t('admin.users.groups.no-roles')
-                        : t('admin.users.groups.roles', { role: roles.map(roleLabel).join(', ') })}
+                        : t('admin.users.groups.roles', {
+                            role: roles.map(roleLabel).join(', '),
+                          })}
                     </Text>
                   </span>
                   <Button
@@ -317,7 +384,9 @@ function GroupsTabBody({
                     variant="outline"
                     disabled={busy}
                     onClick={() => onReview(group, false)}
-                    aria-label={t('admin.users.groups.leave-label', { group: group.name })}
+                    aria-label={t('admin.users.groups.leave-label', {
+                      group: group.name,
+                    })}
                   >
                     {t('admin.users.groups.leave')}
                   </Button>
@@ -327,7 +396,10 @@ function GroupsTabBody({
           </ul>
         )}
       </section>
-      <section aria-labelledby="user-groups-join-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-groups-join-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-groups-join-heading">
           {t('admin.users.groups.join-heading')}
         </Heading>
@@ -350,7 +422,10 @@ function GroupsTabBody({
                     ? group.name
                     : t('admin.users.groups.option', {
                         group: group.name,
-                        role: [...carried].sort(byRoleOrder).map(roleLabel).join(', '),
+                        role: [...carried]
+                          .sort(byRoleOrder)
+                          .map(roleLabel)
+                          .join(', '),
                       }),
               };
             })}

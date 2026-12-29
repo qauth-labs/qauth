@@ -1,5 +1,8 @@
 import type { RoundResult } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { type RestartNotice, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  type RestartNotice,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 
 import type { InteractionStep } from './interaction-record';
 import type { UpstreamLinkRefusal } from './upstream-links';
@@ -81,7 +84,9 @@ export type UpstreamProviderError =
  * of this sign-in can complete. A reason this list does not know is
  * `unknown_identity` as well, so a new one never tells more.
  */
-export function upstreamRefusalCodeOf(reason: string): UpstreamProviderError | null {
+export function upstreamRefusalCodeOf(
+  reason: string
+): UpstreamProviderError | null {
   switch (reason) {
     case 'transaction_mismatch':
     case 'interaction_expired':
@@ -126,11 +131,18 @@ export function refusedUpstreamStep(
 ): InteractionStep | undefined {
   const params = upstreamParamsOf(step);
   if (params === undefined) return undefined;
-  const others = [step.name, ...step.alternatives].filter((name) => name !== UPSTREAM_STEP_URN);
-  const alternativeParams: Record<string, Readonly<Record<string, unknown>>> = {};
+  const others = [step.name, ...step.alternatives].filter(
+    (name) => name !== UPSTREAM_STEP_URN
+  );
+  const alternativeParams: Record<
+    string,
+    Readonly<Record<string, unknown>>
+  > = {};
   for (const name of others) {
-    const held = name === step.name ? step.params : step.alternativeParams?.[name];
-    if (held !== undefined && Object.keys(held).length > 0) alternativeParams[name] = { ...held };
+    const held =
+      name === step.name ? step.params : step.alternativeParams?.[name];
+    if (held !== undefined && Object.keys(held).length > 0)
+      alternativeParams[name] = { ...held };
   }
   return {
     name: UPSTREAM_STEP_URN,
@@ -139,7 +151,9 @@ export function refusedUpstreamStep(
       error_provider: { provider: provider.provider, name: provider.name },
     },
     alternatives: others,
-    ...(Object.keys(alternativeParams).length === 0 ? {} : { alternativeParams }),
+    ...(Object.keys(alternativeParams).length === 0
+      ? {}
+      : { alternativeParams }),
     error,
   };
 }
@@ -156,14 +170,20 @@ export function listedUpstreamProvider(
   if (!Array.isArray(providers)) return undefined;
   for (const listed of providers as readonly unknown[]) {
     if (typeof listed !== 'object' || listed === null) continue;
-    const { provider, name } = listed as { readonly provider?: unknown; readonly name?: unknown };
-    if (provider === type && typeof name === 'string') return { provider, name };
+    const { provider, name } = listed as {
+      readonly provider?: unknown;
+      readonly name?: unknown;
+    };
+    if (provider === type && typeof name === 'string')
+      return { provider, name };
   }
   return undefined;
 }
 
 /** The `upstream` step's params `step` holds, current or as an alternative. */
-function upstreamParamsOf(step: InteractionStep): Readonly<Record<string, unknown>> | undefined {
+function upstreamParamsOf(
+  step: InteractionStep
+): Readonly<Record<string, unknown>> | undefined {
   if (step.name === UPSTREAM_STEP_URN) {
     // A provider refused before: its error and provider give way to this one.
     const params: Record<string, unknown> = { ...step.params };
@@ -187,7 +207,10 @@ export function refusedLinkStep(
 ): InteractionStep {
   return {
     name: UPSTREAM_LINK_STEP_URN,
-    params: { provider: { provider: provider.provider, name: provider.name }, create: false },
+    params: {
+      provider: { provider: provider.provider, name: provider.name },
+      create: false,
+    },
     alternatives: [],
     error: reason,
   };

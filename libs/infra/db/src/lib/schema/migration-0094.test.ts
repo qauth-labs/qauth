@@ -54,9 +54,13 @@ describe('migration 0094 (the delivery history and the sender’s failure count)
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0093', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0093_admin_approver_functions');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0093_admin_approver_functions'
+    );
   });
 
   it('creates one table, its foreign key, two indexes and two functions, and rewrites nothing', () => {
@@ -65,15 +69,21 @@ describe('migration 0094 (the delivery history and the sender’s failure count)
     expect(statements[1]).toMatch(
       /^ALTER TABLE "event_delivery_attempts" ADD CONSTRAINT "event_delivery_attempts_delivery_id_event_deliveries_id_fk" FOREIGN KEY \("delivery_id"\) REFERENCES "public"\."event_deliveries"\("id"\) ON DELETE cascade/
     );
-    expect(statements[2]).toMatch(/^CREATE INDEX "idx_event_delivery_attempts_delivery"/);
+    expect(statements[2]).toMatch(
+      /^CREATE INDEX "idx_event_delivery_attempts_delivery"/
+    );
     expect(statements[3]).toMatch(
       /^CREATE INDEX "idx_event_deliveries_destination_history" ON "event_deliveries"/
     );
-    expect(statements[4]).toMatch(/^CREATE FUNCTION "webhook_subscriptions_record_delivery"\(/);
+    expect(statements[4]).toMatch(
+      /^CREATE FUNCTION "webhook_subscriptions_record_delivery"\(/
+    );
     expect(statements[5]).toBe(
       'REVOKE ALL ON FUNCTION "webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer) FROM PUBLIC;'
     );
-    expect(statements[6]).toMatch(/^CREATE FUNCTION "event_deliveries_redeliver"\(/);
+    expect(statements[6]).toMatch(
+      /^CREATE FUNCTION "event_deliveries_redeliver"\(/
+    );
     expect(statements[7]).toBe(
       'REVOKE ALL ON FUNCTION "event_deliveries_redeliver"(uuid, uuid, uuid, bigint) FROM PUBLIC;'
     );
@@ -95,7 +105,9 @@ describe('migration 0094 (the delivery history and the sender’s failure count)
     const fn = defined(statements[4]);
     expect(fn).toContain('SECURITY DEFINER');
     expect(fn).toContain('SET search_path = pg_catalog, pg_temp');
-    const written = [...fn.matchAll(/"([a-z_]+)" = /g)].map((match) => match[1]);
+    const written = [...fn.matchAll(/"([a-z_]+)" = /g)].map(
+      (match) => match[1]
+    );
     expect(new Set(written)).toEqual(
       new Set([
         'consecutive_failures',
@@ -123,7 +135,9 @@ describe('migration 0094 (the delivery history and the sender’s failure count)
     expect(fn).toContain('d."destination_id" = p_subscription_id::text');
     expect(fn).toContain(`d."status" IN ('delivered', 'failed')`);
     const set = fn.slice(fn.indexOf(' SET '), fn.indexOf(' WHERE '));
-    expect([...set.matchAll(/"([a-z_]+)" = /g)].map((match) => match[1])).toEqual([
+    expect(
+      [...set.matchAll(/"([a-z_]+)" = /g)].map((match) => match[1])
+    ).toEqual([
       'status',
       'attempt_count',
       'next_attempt_at',
@@ -167,7 +181,9 @@ describe('migration 0094 (the delivery history and the sender’s failure count)
   });
 
   it('keeps no request, header, signature or whole answer: only an excerpt of the answer', () => {
-    const columns = getTableConfig(eventDeliveryAttempts).columns.map((column) => column.name);
+    const columns = getTableConfig(eventDeliveryAttempts).columns.map(
+      (column) => column.name
+    );
     expect(columns).toEqual([
       'id',
       'delivery_id',

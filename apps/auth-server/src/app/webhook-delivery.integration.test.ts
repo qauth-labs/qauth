@@ -69,26 +69,33 @@ import type { ServiceRole } from './service-roles';
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
-const SUBSCRIPTION_DISABLED = 'urn:qauth:event:webhook.subscription_disabled:v1-rc.0';
+const SUBSCRIPTION_DISABLED =
+  'urn:qauth:event:webhook.subscription_disabled:v1-rc.0';
 
 /** Public addresses the fixture DNS hands out; each is served by a local server. */
 const RECEIVER_ADDRESS = '93.184.215.14';
@@ -411,14 +418,21 @@ describe.each<Deployment>(['one process', 'split roles'])(
     it('signs a delivery that the standardwebhooks library verifies, and refuses a changed byte or an old timestamp', async () => {
       const { app, realmId } = await boot();
       const path = `/hooks/${randomUUID()}`;
-      const hook = await subscription(app, realmId, `https://hooks.egress.test${path}`);
+      const hook = await subscription(
+        app,
+        realmId,
+        `https://hooks.egress.test${path}`
+      );
       await fanOutStarted(realmId);
       const eventId = await signedIn(app, realmId);
 
-      await vi.waitFor(() => expect(requestsTo(receiver, path)).toHaveLength(1), {
-        timeout: 20_000,
-        interval: 200,
-      });
+      await vi.waitFor(
+        () => expect(requestsTo(receiver, path)).toHaveLength(1),
+        {
+          timeout: 20_000,
+          interval: 200,
+        }
+      );
       const [request] = requestsTo(receiver, path);
       assert.isDefined(request);
       expect(request.method).toBe('POST');
@@ -430,13 +444,25 @@ describe.each<Deployment>(['one process', 'split roles'])(
 
       // The receiver's side: the library verifies the body as it arrived.
       const receiverSide = new Webhook(hook.secret);
-      const payload = receiverSide.verify(request.body, headers) as Record<string, unknown>;
-      expect(payload).toMatchObject({ id: eventId, type: SIGNED_IN, realm: realmId });
+      const payload = receiverSide.verify(request.body, headers) as Record<
+        string,
+        unknown
+      >;
+      expect(payload).toMatchObject({
+        id: eventId,
+        type: SIGNED_IN,
+        realm: realmId,
+      });
 
       // One byte of the body changed: no signature matches.
       const changed = Buffer.from(request.body);
-      changed.writeUInt8(changed.readUInt8(changed.length - 2) ^ 0x01, changed.length - 2);
-      expect(() => receiverSide.verify(changed, headers)).toThrow(WebhookVerificationError);
+      changed.writeUInt8(
+        changed.readUInt8(changed.length - 2) ^ 0x01,
+        changed.length - 2
+      );
+      expect(() => receiverSide.verify(changed, headers)).toThrow(
+        WebhookVerificationError
+      );
 
       // The same delivery replayed past the library's tolerance is refused.
       const sentAt = Number(headers['webhook-timestamp']) * 1000;
@@ -444,14 +470,18 @@ describe.each<Deployment>(['one process', 'split roles'])(
         .spyOn(Date, 'now')
         .mockReturnValue(sentAt + (LIBRARY_TOLERANCE_SECONDS + 60) * 1000);
       try {
-        expect(() => receiverSide.verify(request.body, headers)).toThrow(/too old/);
+        expect(() => receiverSide.verify(request.body, headers)).toThrow(
+          /too old/
+        );
       } finally {
         later.mockRestore();
       }
 
       await vi.waitFor(
         async () =>
-          expect((await deliveriesOf(hook.id)).map((row) => row.status)).toEqual(['delivered']),
+          expect(
+            (await deliveriesOf(hook.id)).map((row) => row.status)
+          ).toEqual(['delivered']),
         { timeout: 10_000, interval: 200 }
       );
     });
@@ -460,7 +490,11 @@ describe.each<Deployment>(['one process', 'split roles'])(
       const { app, realmId } = await boot();
       flakyFailures = 1;
       const path = `/hooks/${randomUUID()}`;
-      const hook = await subscription(app, realmId, `https://flaky.egress.test${path}`);
+      const hook = await subscription(
+        app,
+        realmId,
+        `https://flaky.egress.test${path}`
+      );
       await fanOutStarted(realmId);
       const eventId = await signedIn(app, realmId);
 
@@ -486,28 +520,47 @@ describe.each<Deployment>(['one process', 'split roles'])(
       expect(requests[1]?.body.equals(defined(requests[0]).body)).toBe(true);
       const receiverSide = new Webhook(hook.secret);
       for (const request of requests) {
-        expect(() => receiverSide.verify(request.body, webhookHeaders(request))).not.toThrow();
+        expect(() =>
+          receiverSide.verify(request.body, webhookHeaders(request))
+        ).not.toThrow();
       }
 
       const [delivery] = await deliveriesOf(hook.id);
       assert.isDefined(delivery);
       expect(await attemptsOf(delivery.id)).toEqual([
-        { attempt: 1, result: 'retry', status_code: 500, error_class: 'http_status' },
-        { attempt: 2, result: 'delivered', status_code: 204, error_class: null },
+        {
+          attempt: 1,
+          result: 'retry',
+          status_code: 500,
+          error_class: 'http_status',
+        },
+        {
+          attempt: 2,
+          result: 'delivered',
+          status_code: 204,
+          error_class: null,
+        },
       ]);
     });
 
     it('never dials a destination that resolves to a private address at delivery time: destination_blocked', async () => {
       const { app, realmId } = await boot();
       // Registered while it resolved publicly; it resolves privately now.
-      const hook = await subscription(app, realmId, 'https://private.egress.test/hooks/moved');
+      const hook = await subscription(
+        app,
+        realmId,
+        'https://private.egress.test/hooks/moved'
+      );
       await fanOutStarted(realmId);
       await signedIn(app, realmId);
 
       await vi.waitFor(
         async () => {
           const [row] = await deliveriesOf(hook.id);
-          expect(row).toMatchObject({ status: 'failed', last_error_class: 'destination_blocked' });
+          expect(row).toMatchObject({
+            status: 'failed',
+            last_error_class: 'destination_blocked',
+          });
         },
         { timeout: 30_000, interval: 250 }
       );
@@ -520,13 +573,20 @@ describe.each<Deployment>(['one process', 'split roles'])(
         'destination_blocked',
         'destination_blocked',
       ]);
-      expect(attempts.map((attempt) => attempt.status_code)).toEqual([null, null]);
+      expect(attempts.map((attempt) => attempt.status_code)).toEqual([
+        null,
+        null,
+      ]);
     });
 
     it('disables a subscription after its threshold of failed events and records webhook.subscription_disabled', async () => {
       const { app, realmId } = await boot();
       const path = `/hooks/${randomUUID()}`;
-      const hook = await subscription(app, realmId, `https://down.egress.test${path}`);
+      const hook = await subscription(
+        app,
+        realmId,
+        `https://down.egress.test${path}`
+      );
       await fanOutStarted(realmId);
       await signedIn(app, realmId);
       await signedIn(app, realmId);
@@ -536,8 +596,13 @@ describe.each<Deployment>(['one process', 'split roles'])(
           const { rows } = await ownerPool().query<{
             enabled: boolean;
             disabled_reason: string | null;
-          }>('SELECT enabled, disabled_reason FROM webhook_subscriptions WHERE id = $1', [hook.id]);
-          expect(rows).toEqual([{ enabled: false, disabled_reason: 'consecutive_failures' }]);
+          }>(
+            'SELECT enabled, disabled_reason FROM webhook_subscriptions WHERE id = $1',
+            [hook.id]
+          );
+          expect(rows).toEqual([
+            { enabled: false, disabled_reason: 'consecutive_failures' },
+          ]);
         },
         { timeout: 40_000, interval: 250 }
       );
@@ -550,8 +615,13 @@ describe.each<Deployment>(['one process', 'split roles'])(
            FROM webhook_subscriptions WHERE id = $1`,
         [hook.id]
       );
-      expect(counted).toEqual([{ consecutive_failures: 2, failure_count: '2', version: 2 }]);
-      expect((await deliveriesOf(hook.id)).map((row) => row.status)).toEqual(['failed', 'failed']);
+      expect(counted).toEqual([
+        { consecutive_failures: 2, failure_count: '2', version: 2 },
+      ]);
+      expect((await deliveriesOf(hook.id)).map((row) => row.status)).toEqual([
+        'failed',
+        'failed',
+      ]);
 
       const { rows: events } = await ownerPool().query<{
         category: string;

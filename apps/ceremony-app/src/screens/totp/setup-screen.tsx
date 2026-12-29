@@ -5,7 +5,12 @@ import { CancelForm, StepForm } from '../../components/step-form';
 import { qrCodePath, totpKeyPath } from '../../contract';
 import type { ScreenProps } from '../registry';
 import { TOTP_DIGITS } from '../reset/steps';
-import { AddAccountForm, AnswerAlerts, PathForm, StepError } from '../sign-in/parts';
+import {
+  AddAccountForm,
+  AnswerAlerts,
+  PathForm,
+  StepError,
+} from '../sign-in/parts';
 import { IDENTIFIER_STEP, offers } from '../sign-in/steps';
 import { TotpSetupPanel } from './setup-panel';
 import { TOTP_SETUP_STEP } from './steps';
@@ -36,7 +41,8 @@ import { TOTP_SETUP_STEP } from './steps';
 export function TotpSetupScreen({ interactionId, interaction }: ScreenProps) {
   const { t, rich } = useTranslator();
   const digits = interaction.params[TOTP_SETUP_STEP]?.digits ?? TOTP_DIGITS;
-  const errorId = interaction.error === undefined ? undefined : 'totp-setup-error';
+  const errorId =
+    interaction.error === undefined ? undefined : 'totp-setup-error';
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -46,15 +52,24 @@ export function TotpSetupScreen({ interactionId, interaction }: ScreenProps) {
       <div className="flex flex-col gap-1">
         <Text data-personal-line="" hidden>
           {rich('ceremony.sign-in.password.account', {
-            account: () => <strong className="wrap-anywhere" data-personal="identifier" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="identifier" />
+            ),
           })}
         </Text>
         {offers(interaction.alternatives, IDENTIFIER_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP}>
+          <PathForm
+            interactionId={interactionId}
+            interaction={interaction}
+            step={IDENTIFIER_STEP}
+          >
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
-        <AddAccountForm interactionId={interactionId} interaction={interaction} />
+        <AddAccountForm
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       </div>
       <StepError
         id="totp-setup-error"

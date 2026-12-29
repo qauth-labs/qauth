@@ -59,7 +59,11 @@ export interface TestApprovalFactor {
    * The same answer as a WebAuthn assertion, `PublicKeyCredential.toJSON()`
    * as a JSON string: what a browser posts to the approval step (#617).
    */
-  assertion(challenge: ApprovalChallenge, approver: Approver, credentialId?: string): string;
+  assertion(
+    challenge: ApprovalChallenge,
+    approver: Approver,
+    credentialId?: string
+  ): string;
   /** The credential id the authenticator holds for `approver`. */
   credentialOf(approver: Approver): string;
   /**
@@ -109,7 +113,8 @@ function responseOf(response: unknown): Partial<TestApprovalResponse> | null {
 
 /** Build a test factor with a key of its own. */
 export function createTestApprovalFactor(): TestApprovalFactor {
-  const testRun = process.env['VITEST'] !== undefined || process.env['NODE_ENV'] === 'test';
+  const testRun =
+    process.env['VITEST'] !== undefined || process.env['NODE_ENV'] === 'test';
   if (process.env['NODE_ENV'] === 'production' || !testRun) {
     throw new Error(
       'The test approval factor is built only in a test run, and never built in production'
@@ -122,45 +127,66 @@ export function createTestApprovalFactor(): TestApprovalFactor {
   >();
   const slot = (approval: ApprovalForFactor, approver: Approver) =>
     JSON.stringify([approval.id, approver.realmId, approver.accountId]);
-  const credentialOf = (approver: Approver) => `test-credential:${approver.accountId}`;
-  const accountKey = (account: Approver) => JSON.stringify([account.realmId, account.accountId]);
+  const credentialOf = (approver: Approver) =>
+    `test-credential:${approver.accountId}`;
+  const accountKey = (account: Approver) =>
+    JSON.stringify([account.realmId, account.accountId]);
   const registered = new Map<string, Set<string>>();
   const holds = (account: Approver, credentialId: string) =>
     credentialId === credentialOf(account) ||
     (registered.get(accountKey(account))?.has(credentialId) ?? false);
   const sign = (challenge: string, credentialId: string) =>
-    createHmac('sha256', key).update(`${challenge}.${credentialId}`).digest('base64url');
+    createHmac('sha256', key)
+      .update(`${challenge}.${credentialId}`)
+      .digest('base64url');
 
   const factor: ApprovalFactor = {
     name: 'test',
     async createChallenge(approval, approver) {
       const nonce = randomBytes(32);
-      const challenge = approvalChallengeOf(approval, approver, nonce).toString('base64url');
-      challenges.set(slot(approval, approver), { challenge, nonce, used: false });
+      const challenge = approvalChallengeOf(approval, approver, nonce).toString(
+        'base64url'
+      );
+      challenges.set(slot(approval, approver), {
+        challenge,
+        nonce,
+        used: false,
+      });
       return { challenge };
     },
     async verify(assertion: ApprovalAssertion) {
       const response = responseOf(assertion.response);
-      const stored = challenges.get(slot(assertion.approval, assertion.approver));
+      const stored = challenges.get(
+        slot(assertion.approval, assertion.approver)
+      );
       if (
         stored === undefined ||
         stored.used ||
         // Derived again from the approval as it is now: a changed op_hash
         // makes another challenge.
-        approvalChallengeOf(assertion.approval, assertion.approver, stored.nonce).toString(
-          'base64url'
-        ) !== stored.challenge ||
+        approvalChallengeOf(
+          assertion.approval,
+          assertion.approver,
+          stored.nonce
+        ).toString('base64url') !== stored.challenge ||
         typeof response?.challenge !== 'string' ||
         response.challenge !== stored.challenge ||
         typeof response.credentialId !== 'string' ||
         !holds(assertion.approver, response.credentialId) ||
         typeof response.signature !== 'string'
       ) {
-        throw new ApprovalFactorError('the answer is not for a challenge of this approval');
+        throw new ApprovalFactorError(
+          'the answer is not for a challenge of this approval'
+        );
       }
-      const expected = Buffer.from(sign(response.challenge, response.credentialId));
+      const expected = Buffer.from(
+        sign(response.challenge, response.credentialId)
+      );
       const given = Buffer.from(response.signature);
-      if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
+      if (
+        expected.length !== given.length ||
+        !timingSafeEqual(expected, given)
+      ) {
         throw new ApprovalFactorError('the signature does not verify');
       }
       stored.used = true;
@@ -170,7 +196,10 @@ export function createTestApprovalFactor(): TestApprovalFactor {
       return holds(account, credentialId);
     },
     async credentialsOf(account) {
-      return [credentialOf(account), ...(registered.get(accountKey(account)) ?? [])];
+      return [
+        credentialOf(account),
+        ...(registered.get(accountKey(account)) ?? []),
+      ];
     },
   };
 
@@ -179,7 +208,10 @@ export function createTestApprovalFactor(): TestApprovalFactor {
     credentialOf,
     register(account, credentialId) {
       const key = accountKey(account);
-      registered.set(key, new Set([...(registered.get(key) ?? []), credentialId]));
+      registered.set(
+        key,
+        new Set([...(registered.get(key) ?? []), credentialId])
+      );
     },
     answer(challenge, approver, credentialId = credentialOf(approver)) {
       return {

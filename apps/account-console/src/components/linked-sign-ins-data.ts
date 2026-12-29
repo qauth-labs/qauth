@@ -72,7 +72,8 @@ export interface LinkedSignIns {
 export const LINKED_SHOWN = 100;
 
 /** A link's id: a UUID, as the account API names one. */
-export const LINK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const LINK_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The contract's bounds of the texts the page shows. */
 const LABEL_MAX_LENGTH = 254;
@@ -85,21 +86,30 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isDateTime = (value: unknown): value is string =>
   typeof value === 'string' &&
   value.length <= 64 &&
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+    value
+  ) &&
   !Number.isNaN(Date.parse(value));
 
 /** A text the contract bounds, or none. */
-const isTextOrAbsent = (value: unknown, max: number): value is string | undefined =>
-  value === undefined || (typeof value === 'string' && value.length >= 1 && value.length <= max);
+const isTextOrAbsent = (
+  value: unknown,
+  max: number
+): value is string | undefined =>
+  value === undefined ||
+  (typeof value === 'string' && value.length >= 1 && value.length <= max);
 
-const isId = (value: unknown): value is string => typeof value === 'string' && LINK_ID.test(value);
+const isId = (value: unknown): value is string =>
+  typeof value === 'string' && LINK_ID.test(value);
 
 /** One linked account of the API's answer, or `undefined` when it is not what the contract states. */
 export function linkedAccountOf(value: unknown): LinkedAccount | undefined {
   if (!isRecord(value)) return undefined;
   const { id, provider, providerName, label, createdAt } = value;
-  if (!isId(id) || !isProviderType(provider) || !isDateTime(createdAt)) return undefined;
-  if (providerName !== undefined && !isProviderName(providerName)) return undefined;
+  if (!isId(id) || !isProviderType(provider) || !isDateTime(createdAt))
+    return undefined;
+  if (providerName !== undefined && !isProviderName(providerName))
+    return undefined;
   if (!isTextOrAbsent(label, LABEL_MAX_LENGTH)) return undefined;
   return {
     id,
@@ -115,7 +125,8 @@ export function linkedWalletOf(value: unknown): LinkedWallet | undefined {
   if (!isRecord(value)) return undefined;
   const { id, credentialType, issuer, linkedAt } = value;
   if (!isId(id) || !isDateTime(linkedAt)) return undefined;
-  if (!isTextOrAbsent(credentialType, CREDENTIAL_TEXT_MAX_LENGTH)) return undefined;
+  if (!isTextOrAbsent(credentialType, CREDENTIAL_TEXT_MAX_LENGTH))
+    return undefined;
   if (!isTextOrAbsent(issuer, CREDENTIAL_TEXT_MAX_LENGTH)) return undefined;
   return {
     id,
@@ -156,8 +167,11 @@ export function linkedSignInsOf(
   wallets: unknown
 ): LinkedSignIns | undefined {
   const linked = linksOf(accounts, linkedAccountOf);
-  const held = methods.wallets.available ? linksOf(wallets, linkedWalletOf) : undefined;
-  if (linked === undefined || (methods.wallets.available && held === undefined)) return undefined;
+  const held = methods.wallets.available
+    ? linksOf(wallets, linkedWalletOf)
+    : undefined;
+  if (linked === undefined || (methods.wallets.available && held === undefined))
+    return undefined;
   return {
     accounts: linked.items,
     offered: methods.linkedAccounts.providers,
@@ -165,8 +179,13 @@ export function linkedSignInsOf(
       ? {}
       : { wallets: { items: held.items, linkable: methods.password.set } }),
     more: linked.more || held?.more === true,
-    removable: methods.password.set || methods.passkeys.count > 0 || methods.totp.enabled,
-    ownWayIn: methods.password.set || (methods.passkeys.available && methods.passkeys.count > 0),
+    removable:
+      methods.password.set ||
+      methods.passkeys.count > 0 ||
+      methods.totp.enabled,
+    ownWayIn:
+      methods.password.set ||
+      (methods.passkeys.available && methods.passkeys.count > 0),
     passkeysOffered: methods.passkeys.available,
   };
 }
@@ -194,7 +213,10 @@ export function onlyWayInOf(links: LinkedSignIns): string | undefined {
 }
 
 /** The page's data once the links of `ids` are removed, with nothing read again. */
-export function withoutLinks(links: LinkedSignIns, ids: ReadonlySet<string>): LinkedSignIns {
+export function withoutLinks(
+  links: LinkedSignIns,
+  ids: ReadonlySet<string>
+): LinkedSignIns {
   if (ids.size === 0) return links;
   const kept = (link: { readonly id: string }) => !ids.has(link.id);
   return {
@@ -202,7 +224,12 @@ export function withoutLinks(links: LinkedSignIns, ids: ReadonlySet<string>): Li
     accounts: links.accounts.filter(kept),
     ...(links.wallets === undefined
       ? {}
-      : { wallets: { ...links.wallets, items: links.wallets.items.filter(kept) } }),
+      : {
+          wallets: {
+            ...links.wallets,
+            items: links.wallets.items.filter(kept),
+          },
+        }),
   };
 }
 
@@ -223,14 +250,18 @@ export const WALLET_ADD_ACTION = 'wallets.add';
 export const WALLET_REMOVE_ACTION = 'wallets.remove';
 
 /** The page's input of a new link, checked: the provider's type and nothing else. */
-export function linkAccountInputOf(value: unknown): { readonly provider: string } | undefined {
+export function linkAccountInputOf(
+  value: unknown
+): { readonly provider: string } | undefined {
   if (!isRecord(value) || Object.keys(value).length !== 1) return undefined;
   const { provider } = value;
   return isProviderType(provider) ? { provider } : undefined;
 }
 
 /** The page's input of a removal, checked: the link's id and nothing else. */
-export function removeLinkInputOf(value: unknown): { readonly id: string } | undefined {
+export function removeLinkInputOf(
+  value: unknown
+): { readonly id: string } | undefined {
   if (!isRecord(value) || Object.keys(value).length !== 1) return undefined;
   const { id } = value;
   return isId(id) ? { id } : undefined;
@@ -252,7 +283,10 @@ export type LinkStart =
     }
   | {
       readonly kind: 'wallet';
-      readonly known: readonly { readonly id: string; readonly linkedAt: string }[];
+      readonly known: readonly {
+        readonly id: string;
+        readonly linkedAt: string;
+      }[];
     };
 
 /** A link action's kept data, as the page reads it back, or `undefined`. */
@@ -262,14 +296,17 @@ export function linkStartOf(value: unknown): LinkStart | undefined {
   if (known.length > LINKED_SHOWN) return undefined;
   if (value['kind'] === 'account') {
     const { provider, name } = value;
-    return isProviderType(provider) && typeof name === 'string' && known.every(isId)
+    return isProviderType(provider) &&
+      typeof name === 'string' &&
+      known.every(isId)
       ? { kind: 'account', provider, name, known }
       : undefined;
   }
   if (value['kind'] !== 'wallet') return undefined;
   const wallets: { id: string; linkedAt: string }[] = [];
   for (const item of known) {
-    if (!isRecord(item) || !isId(item['id']) || !isDateTime(item['linkedAt'])) return undefined;
+    if (!isRecord(item) || !isId(item['id']) || !isDateTime(item['linkedAt']))
+      return undefined;
     wallets.push({ id: item['id'], linkedAt: item['linkedAt'] });
   }
   return { kind: 'wallet', known: wallets };
@@ -288,16 +325,20 @@ export function linkedSince(
 ): 'new' | 'replaced' | undefined {
   if (start.kind === 'account') {
     return links.accounts.some(
-      ({ id, provider }) => provider === start.provider && !start.known.includes(id)
+      ({ id, provider }) =>
+        provider === start.provider && !start.known.includes(id)
     )
       ? 'new'
       : undefined;
   }
   const wallets = links.wallets?.items ?? [];
-  if (wallets.some(({ id }) => !start.known.some((known) => known.id === id))) return 'new';
+  if (wallets.some(({ id }) => !start.known.some((known) => known.id === id)))
+    return 'new';
   return wallets.some(
     ({ id, linkedAt }) =>
-      !start.known.some((known) => known.id === id && known.linkedAt === linkedAt)
+      !start.known.some(
+        (known) => known.id === id && known.linkedAt === linkedAt
+      )
   )
     ? 'replaced'
     : undefined;
@@ -327,7 +368,10 @@ const WALLET: LinkedWallet = {
 
 const WORK: LinkableProvider = { provider: 'oidc_work', name: 'Example Work' };
 
-const SCHOOL: LinkableProvider = { provider: 'oidc_school', name: 'Example School' };
+const SCHOOL: LinkableProvider = {
+  provider: 'oidc_school',
+  name: 'Example School',
+};
 
 /**
  * The accounts the checks' build shows by `?state=` on

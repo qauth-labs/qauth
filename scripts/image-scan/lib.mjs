@@ -10,12 +10,14 @@ import { documentedImages, REGISTRY } from '../release-images/lib.mjs';
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
-const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isRecord = (value) =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** The images of a docs page's table; a page that lists none is refused. */
 function imagesOf(page) {
   const images = documentedImages(page);
-  if (images.length === 0) throw new Error(`the docs page lists no ${REGISTRY} image`);
+  if (images.length === 0)
+    throw new Error(`the docs page lists no ${REGISTRY} image`);
   return images;
 }
 
@@ -37,7 +39,9 @@ export function pushedImages(page, digests) {
   if (!isRecord(byImage)) throw new Error('the digests are not a JSON object');
 
   const images = imagesOf(page);
-  const unlisted = Object.keys(byImage).filter((image) => !images.includes(image));
+  const unlisted = Object.keys(byImage).filter(
+    (image) => !images.includes(image)
+  );
   if (unlisted.length > 0) {
     throw new Error(`the docs page does not list ${unlisted.join(', ')}`);
   }
@@ -57,6 +61,10 @@ export function pushedImages(page, digests) {
  * @returns {{ image: string, ref: string }[]}
  */
 export function releasedImages(page, version) {
-  if (!VERSION.test(version)) throw new Error(`${version} is not a release version (X.Y.Z)`);
-  return imagesOf(page).map((image) => ({ image, ref: `${REGISTRY}${image}:${version}` }));
+  if (!VERSION.test(version))
+    throw new Error(`${version} is not a release version (X.Y.Z)`);
+  return imagesOf(page).map((image) => ({
+    image,
+    ref: `${REGISTRY}${image}:${version}`,
+  }));
 }

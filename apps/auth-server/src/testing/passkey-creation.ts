@@ -1,4 +1,7 @@
-import { INTERACTION_API_PREFIX, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  INTERACTION_API_PREFIX,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance } from 'fastify';
 
 import { type InteractionInBrowser, readInteractionStep } from './e2e-harness';
@@ -28,16 +31,21 @@ export async function passkeyCreationOptions(
   { jar, interactionId }: InteractionInBrowser
 ): Promise<PasskeyCreationOptions> {
   const { step, params } = await readInteractionStep(app, interactionId);
-  if (step !== WEBAUTHN_CREATE) throw new Error(`the interaction is at ${step}`);
+  if (step !== WEBAUTHN_CREATE)
+    throw new Error(`the interaction is at ${step}`);
   const personal = await app.inject({
     method: 'GET',
     url: `${INTERACTION_API_PREFIX}/${interactionId}/personal`,
     headers: { cookie: jar.header() ?? '', 'sec-fetch-site': 'same-origin' },
   });
   if (personal.statusCode !== 200) {
-    throw new Error(`the personal read answered ${personal.statusCode}: ${personal.body}`);
+    throw new Error(
+      `the personal read answered ${personal.statusCode}: ${personal.body}`
+    );
   }
-  const { data } = personal.json<{ data: Record<string, Record<string, unknown>> }>();
+  const { data } = personal.json<{
+    data: Record<string, Record<string, unknown>>;
+  }>();
   return {
     ...(params[WEBAUTHN_CREATE]?.['options'] as SoftPasskeyCreation),
     ...(data[WEBAUTHN_CREATE] as Pick<PasskeyCreationOptions, 'user'>),

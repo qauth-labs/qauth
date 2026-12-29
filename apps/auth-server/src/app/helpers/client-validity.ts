@@ -34,7 +34,10 @@
  * back on.
  */
 
-import { issuedBeforeDisablement, NOT_VALID_BEFORE_MARGIN_MS } from './account-validity';
+import {
+  issuedBeforeDisablement,
+  NOT_VALID_BEFORE_MARGIN_MS,
+} from './account-validity';
 import { isAdminActChain } from './admin-act-chain';
 
 export { NOT_VALID_BEFORE_MARGIN_MS };
@@ -58,7 +61,9 @@ export interface ClientCutOff {
  * Why a client no longer accepts a credential it was issued: issued before
  * its last suspension, or its client suspended now.
  */
-export type ClientCredentialRefusal = 'issued_before_client_suspension' | 'client_suspended';
+export type ClientCredentialRefusal =
+  | 'issued_before_client_suspension'
+  | 'client_suspended';
 
 /** How far the clocks of two nodes may be apart where a token's `iat` is held to its client's row. */
 const CLIENT_CREATION_TOLERANCE_MS = 30_000;
@@ -84,7 +89,12 @@ export function clientCredentialRefusal(
   client: ClientCutOff,
   issuedAtMs: number | undefined
 ): ClientCredentialRefusal | null {
-  if (issuedBeforeDisablement({ notValidBefore: client.notValidBefore ?? null }, issuedAtMs)) {
+  if (
+    issuedBeforeDisablement(
+      { notValidBefore: client.notValidBefore ?? null },
+      issuedAtMs
+    )
+  ) {
     return 'issued_before_client_suspension';
   }
   return client.suspended === true ? 'client_suspended' : null;
@@ -107,7 +117,10 @@ export function issuedToEarlierClient(
 
 /** How {@link tokenClientRefusal} reads a client: `repositories.oauthClients`. */
 export interface ClientLookup {
-  findByClientId(realmId: string, clientId: string): Promise<ClientCutOff | undefined>;
+  findByClientId(
+    realmId: string,
+    clientId: string
+  ): Promise<ClientCutOff | undefined>;
 }
 
 /** What {@link tokenClientRefusal} reads of an access token's verified claims. */
@@ -157,7 +170,9 @@ export async function tokenClientRefusal(
       : await oauthClients.findByClientId(realmId, clientId);
   if (client === undefined || client === null) return 'client_unknown';
   const issuedAt =
-    typeof claims.iat === 'number' && Number.isFinite(claims.iat) ? claims.iat * 1000 : undefined;
+    typeof claims.iat === 'number' && Number.isFinite(claims.iat)
+      ? claims.iat * 1000
+      : undefined;
   if (issuedToEarlierClient(client, issuedAt)) return 'client_unknown';
   return clientCredentialRefusal(client, issuedAt);
 }
@@ -168,7 +183,8 @@ export async function tokenClientRefusal(
  * actor names `clientId` as the admin's client, as `admin-access.ts` holds it.
  */
 function isAdminActChainOfItsClient(clientId: string, act: unknown): boolean {
-  if (!isAdminActChain(act as Parameters<typeof isAdminActChain>[0])) return false;
+  if (!isAdminActChain(act as Parameters<typeof isAdminActChain>[0]))
+    return false;
   return (
     typeof act === 'object' &&
     act !== null &&

@@ -3,12 +3,22 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { OPERATION_ID_PATTERN, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  OPERATION_ID_PATTERN,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { pathIdSchema } from '../path-id';
 import { ADMIN_SECURITY_SCHEME, requestAdminCaller } from '../pipeline';
 import { SECRET_OPERATION_IDS } from './operations';
-import { declaresSecretMember, sealBindingOf, sealValue } from './sealed-values';
-import { MAX_SEALED_SECRET_LENGTH, MAX_SECRET_MEMBER_LENGTH } from './secret-members';
+import {
+  declaresSecretMember,
+  sealBindingOf,
+  sealValue,
+} from './sealed-values';
+import {
+  MAX_SEALED_SECRET_LENGTH,
+  MAX_SECRET_MEMBER_LENGTH,
+} from './secret-members';
 
 /**
  * THE SEAL ROUTE OF THE ADMIN API (ADR-019 Decision 7, issue #984):
@@ -37,9 +47,9 @@ const SECRETS_PATH = '/admin/v1-rc.0/realms/:realmId/secrets';
  * in its place, and the secret the operation stores would not be the one sent.
  */
 function isWellFormedText(value: string): boolean {
-  return (String.prototype as unknown as { isWellFormed(this: string): boolean }).isWellFormed.call(
-    value
-  );
+  return (
+    String.prototype as unknown as { isWellFormed(this: string): boolean }
+  ).isWellFormed.call(value);
 }
 
 /** A path parameter's name, as a route's URL writes it. */
@@ -60,10 +70,13 @@ export const sealBodySchema = z
       description:
         "The secret member of that operation's body the value is for, as a JSON Pointer (RFC 6901), such as `/secrets/clientSecret`: one the operation declares secret.",
     }),
-    params: z.record(z.string().regex(PARAMETER_NAME), z.string().max(1024)).optional().meta({
-      description:
-        'The path parameters of the operation\'s request the value is for, but realmId, such as `{ "plugin": "corp-sso" }`: the value opens only in a request with the same ones. None when the operation\'s path names only the realm.',
-    }),
+    params: z
+      .record(z.string().regex(PARAMETER_NAME), z.string().max(1024))
+      .optional()
+      .meta({
+        description:
+          'The path parameters of the operation\'s request the value is for, but realmId, such as `{ "plugin": "corp-sso" }`: the value opens only in a request with the same ones. None when the operation\'s path names only the realm.',
+      }),
     value: z
       .string()
       .min(1)
@@ -72,9 +85,14 @@ export const sealBodySchema = z
         message:
           'value is not well-formed text: it holds a lone surrogate, which UTF-8 cannot carry',
       })
-      .meta({ description: 'The secret. Write-only: no response, row or log holds it.' }),
+      .meta({
+        description:
+          'The secret. Write-only: no response, row or log holds it.',
+      }),
   })
-  .meta({ description: "A value to seal for a security operation's secret member." });
+  .meta({
+    description: "A value to seal for a security operation's secret member.",
+  });
 
 /** Register the seal route behind the admin pipeline. */
 export const secretRoutes: FastifyPluginAsync = async (fastify) => {
@@ -93,7 +111,8 @@ export const secretRoutes: FastifyPluginAsync = async (fastify) => {
         'x-qauth-stability': 'experimental',
         // A DPoP-bound admin token (#520).
         security: [{ [ADMIN_SECURITY_SCHEME]: [] }],
-        summary: "Seal a value for a security operation's secret member in the realm",
+        summary:
+          "Seal a value for a security operation's secret member in the realm",
         description:
           "Encrypts the value with the realm's data_at_rest key, bound to the operation, the member and the path parameters of the request it is for, and answers the ciphertext. It changes nothing and records no value; the operation's request carries the sealed value, never the secret, so its approval holds none.",
         'x-qauth-errors': [400, 401, 403, 404],
@@ -114,9 +133,17 @@ export const secretRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request) => {
-      const { operation: operationId, member, params = {}, value } = request.body;
+      const {
+        operation: operationId,
+        member,
+        params = {},
+        value,
+      } = request.body;
       const operation = fastify.adminApi.registry.get(operationId);
-      const route = operation === undefined ? undefined : fastify.adminApi.routeOf(operation.id);
+      const route =
+        operation === undefined
+          ? undefined
+          : fastify.adminApi.routeOf(operation.id);
       // Nothing is echoed: a client that swapped the member, a parameter and
       // the value would get the value back, and the log would keep it.
       if (
@@ -129,11 +156,21 @@ export const secretRoutes: FastifyPluginAsync = async (fastify) => {
       }
       // The parameters as the operation's own route parses its request's, in
       // the realm of this path: the binding its handler reads.
-      const parsed = route.params.safeParse({ ...params, realmId: request.params.realmId });
-      if (!parsed.success || typeof parsed.data !== 'object' || parsed.data === null) {
+      const parsed = route.params.safeParse({
+        ...params,
+        realmId: request.params.realmId,
+      });
+      if (
+        !parsed.success ||
+        typeof parsed.data !== 'object' ||
+        parsed.data === null
+      ) {
         throw new BadRequestError(NO_SECRET_MEMBER);
       }
-      const binding = await sealBindingOf(route, parsed.data as Record<string, unknown>);
+      const binding = await sealBindingOf(
+        route,
+        parsed.data as Record<string, unknown>
+      );
       if (binding === undefined) throw new BadRequestError(NO_SECRET_MEMBER);
       const sealed = await sealValue(
         fastify,

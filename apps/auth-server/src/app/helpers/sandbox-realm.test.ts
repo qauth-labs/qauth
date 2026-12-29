@@ -1,4 +1,7 @@
-import { BadRequestError, SandboxPairingError } from '@qauth-labs/shared-errors';
+import {
+  BadRequestError,
+  SandboxPairingError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -39,14 +42,18 @@ function sandboxRow(overrides: Partial<RealmRow> = {}): RealmRow {
   } as RealmRow;
 }
 
-function stubs(overrides: Partial<Record<'create' | 'update' | 'keys', unknown>> = {}) {
+function stubs(
+  overrides: Partial<Record<'create' | 'update' | 'keys', unknown>> = {}
+) {
   const calls: string[] = [];
   const deps = {
     db: {
-      transaction: vi.fn(async (work: (tx: SandboxRealmTransaction) => Promise<unknown>) => {
-        calls.push('transaction');
-        return work(TX);
-      }),
+      transaction: vi.fn(
+        async (work: (tx: SandboxRealmTransaction) => Promise<unknown>) => {
+          calls.push('transaction');
+          return work(TX);
+        }
+      ),
     },
     realms: {
       lockProvisioning: vi.fn(async () => {
@@ -55,7 +62,10 @@ function stubs(overrides: Partial<Record<'create' | 'update' | 'keys', unknown>>
       createSandboxWithPrimaryHost: vi.fn(async () => {
         calls.push('createSandboxWithPrimaryHost');
         if (overrides.create instanceof Error) throw overrides.create;
-        return { realm: sandboxRow(), host: { host: 'sandbox.example.com', kind: 'primary' } };
+        return {
+          realm: sandboxRow(),
+          host: { host: 'sandbox.example.com', kind: 'primary' },
+        };
       }),
       findById: vi.fn(async () => {
         calls.push('findById');
@@ -73,7 +83,11 @@ function stubs(overrides: Partial<Record<'create' | 'update' | 'keys', unknown>>
       if (overrides.keys instanceof Error) throw overrides.keys;
     }),
   };
-  return { deps: deps as unknown as SandboxRealmDependencies, raw: deps, calls };
+  return {
+    deps: deps as unknown as SandboxRealmDependencies,
+    raw: deps,
+    calls,
+  };
 }
 
 describe('createSandboxRealm', () => {
@@ -96,15 +110,26 @@ describe('createSandboxRealm', () => {
     expect(raw.realms.lockProvisioning).toHaveBeenCalledWith(TX);
     expect(raw.realms.createSandboxWithPrimaryHost).toHaveBeenCalledWith(
       LIVE_ID,
-      { name: 'live-sandbox', issuer: 'https://sandbox.example.com', enabled: true },
+      {
+        name: 'live-sandbox',
+        issuer: 'https://sandbox.example.com',
+        enabled: true,
+      },
       'sandbox.example.com',
       TX
     );
-    expect(raw.policies.update).toHaveBeenCalledWith(SANDBOX_ID, SANDBOX_POLICY_PATCH, {
-      expectedVersion: 1,
-      tx: TX,
-    });
-    expect(raw.provisionKeys).toHaveBeenCalledWith(expect.objectContaining({ id: SANDBOX_ID }), TX);
+    expect(raw.policies.update).toHaveBeenCalledWith(
+      SANDBOX_ID,
+      SANDBOX_POLICY_PATCH,
+      {
+        expectedVersion: 1,
+        tx: TX,
+      }
+    );
+    expect(raw.provisionKeys).toHaveBeenCalledWith(
+      expect.objectContaining({ id: SANDBOX_ID }),
+      TX
+    );
     expect(created).toMatchObject({
       realm: { id: SANDBOX_ID, policiesVersion: 2 },
       host: 'sandbox.example.com',
@@ -136,13 +161,18 @@ describe('createSandboxRealm', () => {
     const { deps, calls } = stubs();
 
     await expect(
-      createSandboxRealm(deps, LIVE_ID, { name: 'live-sandbox', issuer: 'not a url' })
+      createSandboxRealm(deps, LIVE_ID, {
+        name: 'live-sandbox',
+        issuer: 'not a url',
+      })
     ).rejects.toBeInstanceOf(BadRequestError);
     expect(calls).toEqual([]);
   });
 
   it('passes a refused pairing through, and stops before the policies and keys', async () => {
-    const { deps, calls } = stubs({ create: new SandboxPairingError('one_sandbox') });
+    const { deps, calls } = stubs({
+      create: new SandboxPairingError('one_sandbox'),
+    });
 
     await expect(
       createSandboxRealm(deps, LIVE_ID, {
@@ -170,13 +200,20 @@ describe('sandboxPairingOf', () => {
   it("shows a sandbox's live realm without a query, and a live realm's sandbox", async () => {
     const realms = { findSandboxOf: vi.fn(async () => sandboxRow()) };
 
-    expect(await sandboxPairingOf(realms, { id: SANDBOX_ID, sandboxOfRealmId: LIVE_ID })).toEqual({
+    expect(
+      await sandboxPairingOf(realms, {
+        id: SANDBOX_ID,
+        sandboxOfRealmId: LIVE_ID,
+      })
+    ).toEqual({
       sandboxOf: LIVE_ID,
       sandbox: null,
     });
     expect(realms.findSandboxOf).not.toHaveBeenCalled();
 
-    expect(await sandboxPairingOf(realms, { id: LIVE_ID, sandboxOfRealmId: null })).toEqual({
+    expect(
+      await sandboxPairingOf(realms, { id: LIVE_ID, sandboxOfRealmId: null })
+    ).toEqual({
       sandboxOf: null,
       sandbox: SANDBOX_ID,
     });
@@ -186,7 +223,9 @@ describe('sandboxPairingOf', () => {
   it('shows null for both on a realm that is not paired', async () => {
     const realms = { findSandboxOf: vi.fn(async () => undefined) };
 
-    expect(await sandboxPairingOf(realms, { id: LIVE_ID, sandboxOfRealmId: null })).toEqual({
+    expect(
+      await sandboxPairingOf(realms, { id: LIVE_ID, sandboxOfRealmId: null })
+    ).toEqual({
       sandboxOf: null,
       sandbox: null,
     });
@@ -216,7 +255,12 @@ describe("updateRealmPolicies and a sandbox's ceiling", () => {
     await expect(refused).rejects.toMatchObject({
       statusCode: 422,
       code: 'SANDBOX_CEILING',
-      fields: [{ pointer: '/posture/maxEnvironmentLaxity', message: expect.any(String) }],
+      fields: [
+        {
+          pointer: '/posture/maxEnvironmentLaxity',
+          message: expect.any(String),
+        },
+      ],
     });
   });
 
@@ -244,12 +288,17 @@ describe("updateRealmPolicies and a sandbox's ceiling", () => {
  */
 describe('flowTestEnvironments', () => {
   it('runs development and staging clients in a live realm, never production ones', () => {
-    expect(flowTestEnvironments({ sandboxOfRealmId: null })).toEqual(['development', 'staging']);
+    expect(flowTestEnvironments({ sandboxOfRealmId: null })).toEqual([
+      'development',
+      'staging',
+    ]);
   });
 
   it('runs every client in a paired sandbox, production ones included', () => {
     expect(
-      flowTestEnvironments({ sandboxOfRealmId: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a11' })
+      flowTestEnvironments({
+        sandboxOfRealmId: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a11',
+      })
     ).toEqual(['development', 'staging', 'production']);
   });
 
@@ -257,6 +306,9 @@ describe('flowTestEnvironments', () => {
     const live = flowTestEnvironments({ sandboxOfRealmId: null });
     expect(Object.isFrozen(live)).toBe(true);
     expect(() => (live as string[]).push('production')).toThrow();
-    expect(flowTestEnvironments({ sandboxOfRealmId: null })).toEqual(['development', 'staging']);
+    expect(flowTestEnvironments({ sandboxOfRealmId: null })).toEqual([
+      'development',
+      'staging',
+    ]);
   });
 });

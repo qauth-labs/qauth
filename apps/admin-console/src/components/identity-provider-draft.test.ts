@@ -83,7 +83,11 @@ describe('the form of a new provider', () => {
       enabled: true,
       marksVerified: true,
       hidden: false,
-      oidc: { issuer: 'https://login.example', client_id: 'qauth', scopes: oidc.scopes },
+      oidc: {
+        issuer: 'https://login.example',
+        client_id: 'qauth',
+        scopes: oidc.scopes,
+      },
       clientSecret: { sealed: 'v1.sealed' },
     });
     expect(body.oidc).not.toHaveProperty('endpoints');
@@ -98,16 +102,23 @@ describe('the form of a new provider', () => {
       clientId: 'client-id',
       secret: 'secret-needed',
     });
-    expect(draftProblems(typed, { before: null, taken: ['oidc_work'] })).toEqual({
+    expect(
+      draftProblems(typed, { before: null, taken: ['oidc_work'] })
+    ).toEqual({
       alias: 'alias-taken',
     });
   });
 
-  it.each(['Work', 'work-1', '_work', 'w'.repeat(59)])('refuses the alias %s', (alias) => {
-    expect(draftProblems({ ...typed, alias }, { before: null, taken: [] })).toEqual({
-      alias: 'alias',
-    });
-  });
+  it.each(['Work', 'work-1', '_work', 'w'.repeat(59)])(
+    'refuses the alias %s',
+    (alias) => {
+      expect(
+        draftProblems({ ...typed, alias }, { before: null, taken: [] })
+      ).toEqual({
+        alias: 'alias',
+      });
+    }
+  );
 
   it.each([
     'http://login.example',
@@ -116,7 +127,9 @@ describe('the form of a new provider', () => {
     'https://login.example#top',
     'https://user:pass@login.example',
   ])('refuses the issuer %s', (issuer) => {
-    expect(draftProblems({ ...typed, issuer }, { before: null, taken: [] })).toEqual({
+    expect(
+      draftProblems({ ...typed, issuer }, { before: null, taken: [] })
+    ).toEqual({
       issuer: 'issuer',
     });
   });
@@ -131,9 +144,16 @@ describe('the form of a new provider', () => {
   });
 
   it('checks the endpoints set by hand only when they are', () => {
-    const wrong = { ...typed, authorization: 'http://login.example/a', token: '', jwks: '' };
+    const wrong = {
+      ...typed,
+      authorization: 'http://login.example/a',
+      token: '',
+      jwks: '',
+    };
     expect(draftProblems(wrong, { before: null, taken: [] })).toEqual({});
-    expect(draftProblems({ ...wrong, manual: true }, { before: null, taken: [] })).toEqual({
+    expect(
+      draftProblems({ ...wrong, manual: true }, { before: null, taken: [] })
+    ).toEqual({
       authorization: 'url',
       token: 'url',
       jwks: 'url',
@@ -147,17 +167,28 @@ describe('the form of a new provider', () => {
       'https://%6cogin.example',
       'https:///login.example',
     ]) {
-      expect(draftProblems({ ...typed, issuer }, { before: null, taken: [] })).toEqual({
+      expect(
+        draftProblems({ ...typed, issuer }, { before: null, taken: [] })
+      ).toEqual({
         issuer: 'issuer',
       });
     }
-    for (const issuer of ['https://Login.example:443/a', 'https://xn--bcher-kva.example']) {
-      expect(draftProblems({ ...typed, issuer }, { before: null, taken: [] })).toEqual({});
+    for (const issuer of [
+      'https://Login.example:443/a',
+      'https://xn--bcher-kva.example',
+    ]) {
+      expect(
+        draftProblems({ ...typed, issuer }, { before: null, taken: [] })
+      ).toEqual({});
     }
   });
 
   it('asks for no secret with a signed assertion, and names its algorithm', () => {
-    const assertion: ProviderDraft = { ...typed, method: 'private_key_jwt', secret: '' };
+    const assertion: ProviderDraft = {
+      ...typed,
+      method: 'private_key_jwt',
+      secret: '',
+    };
     expect(draftProblems(assertion, { before: null, taken: [] })).toEqual({});
     expect(createBodyOf(assertion, null).oidc).toMatchObject({
       token_endpoint_auth_method: 'private_key_jwt',
@@ -166,11 +197,15 @@ describe('the form of a new provider', () => {
   });
 
   it('is not sent while an upload has no file', () => {
-    expect(displayProblems({ ...typed, icon: { kind: 'pending' } })).toEqual({ icon: 'icon' });
+    expect(displayProblems({ ...typed, icon: { kind: 'pending' } })).toEqual({
+      icon: 'icon',
+    });
   });
 
   it('takes the spaces off what was typed, but not off the secret', () => {
-    expect(trimmed({ ...typed, issuer: ' https://login.example ', secret: ' s ' })).toMatchObject({
+    expect(
+      trimmed({ ...typed, issuer: ' https://login.example ', secret: ' s ' })
+    ).toMatchObject({
       issuer: 'https://login.example',
       secret: ' s ',
     });
@@ -181,7 +216,11 @@ describe('a change of a stored provider', () => {
   const draft = draftOf(provider());
 
   it('sends nothing when nothing changed', () => {
-    expect(patchOf(provider(), draft)).toEqual({ patch: {}, needsSeal: false, unlinks: false });
+    expect(patchOf(provider(), draft)).toEqual({
+      patch: {},
+      needsSeal: false,
+      unlinks: false,
+    });
     const byHand = provider({ oidc: { ...oidc, endpoints: manual } });
     expect(patchOf(byHand, draftOf(byHand)).patch).toEqual({});
   });
@@ -209,16 +248,30 @@ describe('a change of a stored provider', () => {
     expect(secretNeedOf(oidc, draft)).toBeNull();
     const moved = { ...draft, issuer: 'https://other.example' };
     expect(secretNeedOf(oidc, moved)).toBe('moved');
-    expect(draftProblems(moved, { before: oidc })).toEqual({ secret: 'secret-moved' });
+    expect(draftProblems(moved, { before: oidc })).toEqual({
+      secret: 'secret-moved',
+    });
     const byHand = { ...oidc, endpoints: manual };
-    const token = { ...draftOf(provider({ oidc: byHand })), token: 'https://login.example/t2' };
+    const token = {
+      ...draftOf(provider({ oidc: byHand })),
+      token: 'https://login.example/t2',
+    };
     expect(secretNeedOf(byHand, token)).toBe('moved');
     // Another key set sends the secret nowhere new.
-    expect(secretNeedOf(byHand, { ...token, token: manual.token, jwks: manual.token })).toBeNull();
+    expect(
+      secretNeedOf(byHand, {
+        ...token,
+        token: manual.token,
+        jwks: manual.token,
+      })
+    ).toBeNull();
   });
 
   it('needs one when the provider had none to send', () => {
-    const assertion = { ...oidc, token_endpoint_auth_method: 'private_key_jwt' as const };
+    const assertion = {
+      ...oidc,
+      token_endpoint_auth_method: 'private_key_jwt' as const,
+    };
     expect(secretNeedOf(assertion, draft)).toBe('none-stored');
     expect(secretNeedOf(null, draft)).toBe('none-stored');
     // An imported provider's is still to be entered: its name may change without it.
@@ -230,13 +283,18 @@ describe('a change of a stored provider', () => {
     const moved = { ...draft, issuer: 'https://other.example', secret: 'new' };
     expect(trustChanges(oidc, moved)).toBe(true);
     expect(patchOf(linked, moved)).toEqual({
-      patch: { oidc: { issuer: 'https://other.example' }, unlinkCredentials: true },
+      patch: {
+        oidc: { issuer: 'https://other.example' },
+        unlinkCredentials: true,
+      },
       needsSeal: true,
       unlinks: true,
     });
     // No account is linked: there is nothing to unlink, and nothing to say.
     expect(patchOf(provider(), moved)).toMatchObject({ unlinks: false });
-    expect(patchOf(provider(), moved).patch).not.toHaveProperty('unlinkCredentials');
+    expect(patchOf(provider(), moved).patch).not.toHaveProperty(
+      'unlinkCredentials'
+    );
   });
 
   it('counts a switch to endpoints set by hand, and back, as another provider', () => {
@@ -247,15 +305,29 @@ describe('a change of a stored provider', () => {
     expect(trustChanges(byHand, switched)).toBe(false);
     // Where people sign in and where their claims are read are not who says who they are.
     expect(
-      trustChanges(byHand, { ...switched, authorization: 'https://login.example/authorize2' })
+      trustChanges(byHand, {
+        ...switched,
+        authorization: 'https://login.example/authorize2',
+      })
     ).toBe(false);
-    expect(patchOf(provider({ oidc: byHand }), draft).patch).toEqual({ oidc: { endpoints: null } });
+    expect(patchOf(provider({ oidc: byHand }), draft).patch).toEqual({
+      oidc: { endpoints: null },
+    });
   });
 
   it('sends a plugin’s display settings alone', () => {
-    const plugin = provider({ kind: 'plugin', alias: null, plugin: 'campus', oidc: null });
+    const plugin = provider({
+      kind: 'plugin',
+      alias: null,
+      plugin: 'campus',
+      oidc: null,
+    });
     expect(
-      patchOf(plugin, { ...draftOf(plugin), hidden: true, issuer: 'https://x.example' })
+      patchOf(plugin, {
+        ...draftOf(plugin),
+        hidden: true,
+        issuer: 'https://x.example',
+      })
     ).toEqual({ patch: { hidden: true }, needsSeal: false, unlinks: false });
   });
 });

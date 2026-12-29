@@ -200,7 +200,8 @@ failures:
   readingDescriptions:
     from: adminApi
     signedOut: [session_ended, session_not_found, unauthorized]
-    unread: [forbidden, not_found, server_error, network, timeout, undeclared_answer]
+    unread:
+      [forbidden, not_found, server_error, network, timeout, undeclared_answer]
   readingEvents:
     from: adminApi
     signedOut: [session_ended, session_not_found, unauthorized]

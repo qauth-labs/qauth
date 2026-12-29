@@ -29,7 +29,9 @@ import {
 } from './approved-operation';
 
 /** 32 bytes, 0x00 to 0x1f. */
-const NONCE = Buffer.from(Array.from({ length: 32 }, (_, index) => index)).toString('base64url');
+const NONCE = Buffer.from(
+  Array.from({ length: 32 }, (_, index) => index)
+).toString('base64url');
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
 const ADMIN = {
   kind: 'human',
@@ -37,14 +39,24 @@ const ADMIN = {
   accountId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6eaa',
 } as const;
 
-function input(overrides: Partial<KeyRotationOperationInput> = {}): KeyRotationOperationInput {
-  return { realmId: REALM, purpose: 'token_signing', requester: ADMIN, nonce: NONCE, ...overrides };
+function input(
+  overrides: Partial<KeyRotationOperationInput> = {}
+): KeyRotationOperationInput {
+  return {
+    realmId: REALM,
+    purpose: 'token_signing',
+    requester: ADMIN,
+    nonce: NONCE,
+    ...overrides,
+  };
 }
 
 describe('the canonical record of a manual key rotation', () => {
   it('has stable bytes: a golden test pins them, and the digest taken over them', () => {
     // The realm id in upper case is the same realm: the record holds it in lower case.
-    const record = keyRotationOperation(input({ realmId: REALM.toUpperCase() }));
+    const record = keyRotationOperation(
+      input({ realmId: REALM.toUpperCase() })
+    );
     expect(canonicalOperationBytes(record).toString('utf8')).toBe(
       '{"nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8","op":"keys.rotate",' +
         '"purpose":"token_signing","realm":"0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01",' +
@@ -88,14 +100,9 @@ describe('the canonical record of a manual key rotation', () => {
       nonce: NONCE,
     });
     expect(Object.isFrozen(record)).toBe(true);
-    expect(Object.keys(JSON.parse(canonicalOperationBytes(record).toString('utf8')))).toEqual([
-      'nonce',
-      'op',
-      'purpose',
-      'realm',
-      'requester',
-      'scope',
-    ]);
+    expect(
+      Object.keys(JSON.parse(canonicalOperationBytes(record).toString('utf8')))
+    ).toEqual(['nonce', 'op', 'purpose', 'realm', 'requester', 'scope']);
   });
 
   it('binds every member: another realm, purpose, scope, requester or nonce is another digest', () => {
@@ -104,11 +111,20 @@ describe('the canonical record of a manual key rotation', () => {
       input({ realmId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02' }),
       input({ purpose: 'event_signing' }),
       input({ purpose: 'webhook_signing', scopeId: 'sub-1' }),
-      input({ requester: { ...ADMIN, accountId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6eab' } }),
+      input({
+        requester: {
+          ...ADMIN,
+          accountId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6eab',
+        },
+      }),
       input({ requester: { ...ADMIN, kind: 'service_account' } }),
-      input({ requester: { kind: 'break_glass', operatingSystemUser: 'root' } }),
+      input({
+        requester: { kind: 'break_glass', operatingSystemUser: 'root' },
+      }),
       input({ nonce: newOperationNonce() }),
-    ].map((each) => operationDigest(keyRotationOperation(each)).toString('hex'));
+    ].map((each) =>
+      operationDigest(keyRotationOperation(each)).toString('hex')
+    );
     expect(others).not.toContain(base);
     expect(new Set(others).size).toBe(others.length);
   });
@@ -120,12 +136,20 @@ describe('the canonical record of a manual key rotation', () => {
       requester: { ...record.requester, extra: 'x' },
       extra: 'y',
     } as unknown as KeyRotationOperationRecord;
-    expect(canonicalOperationBytes(padded)).toEqual(canonicalOperationBytes(record));
+    expect(canonicalOperationBytes(padded)).toEqual(
+      canonicalOperationBytes(record)
+    );
     // A record of another operation is not hashed as this one.
-    const other = { ...record, op: 'keys.disable' } as unknown as KeyRotationOperationRecord;
+    const other = {
+      ...record,
+      op: 'keys.disable',
+    } as unknown as KeyRotationOperationRecord;
     expect(() => canonicalOperationBytes(other)).toThrow(TypeError);
     // Nor is a rotation's record relabelled as a retirement: it names no kid.
-    const retire = { ...record, op: KEY_RETIRE_OPERATION } as unknown as KeyRotationOperationRecord;
+    const retire = {
+      ...record,
+      op: KEY_RETIRE_OPERATION,
+    } as unknown as KeyRotationOperationRecord;
     expect(() => canonicalOperationBytes(retire)).toThrow(TypeError);
   });
 
@@ -134,11 +158,19 @@ describe('the canonical record of a manual key rotation', () => {
     ['an unknown purpose', input({ purpose: 'signing' as never })],
     ['an empty scope id', input({ scopeId: '' })],
     ['a scope id with a lone surrogate', input({ scopeId: 'a\ud800' })],
-    ['a requester of no known kind', input({ requester: { kind: 'robot' } as never })],
-    ['a human requester without an account', input({ requester: { ...ADMIN, accountId: '' } })],
+    [
+      'a requester of no known kind',
+      input({ requester: { kind: 'robot' } as never }),
+    ],
+    [
+      'a human requester without an account',
+      input({ requester: { ...ADMIN, accountId: '' } }),
+    ],
     [
       'an operating-system user with a control character',
-      input({ requester: { kind: 'break_glass', operatingSystemUser: 'root\n' } }),
+      input({
+        requester: { kind: 'break_glass', operatingSystemUser: 'root\n' },
+      }),
     ],
     ['a short nonce', input({ nonce: NONCE.slice(0, 40) })],
     ['a nonce in standard base64', input({ nonce: `${NONCE.slice(0, 42)}+` })],
@@ -148,7 +180,9 @@ describe('the canonical record of a manual key rotation', () => {
   });
 });
 
-function kekInput(overrides: Partial<KekRotationOperationInput> = {}): KekRotationOperationInput {
+function kekInput(
+  overrides: Partial<KekRotationOperationInput> = {}
+): KekRotationOperationInput {
   return {
     from: '3f1c0b2a9d8e7f60',
     to: 'a1b2c3d4e5f60718',
@@ -162,7 +196,9 @@ describe('the canonical record of a KEK rotation (#545)', () => {
   it('has stable bytes: a golden test pins them, and the digest taken over them', () => {
     // The requester's realm id in upper case is the same realm: the record holds it in lower case.
     const record = kekRotationOperation(
-      kekInput({ requester: { ...ADMIN, realmId: ADMIN.realmId.toUpperCase() } })
+      kekInput({
+        requester: { ...ADMIN, realmId: ADMIN.realmId.toUpperCase() },
+      })
     );
     expect(canonicalOperationBytes(record).toString('utf8')).toBe(
       '{"from":"3f1c0b2a9d8e7f60","nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",' +
@@ -205,19 +241,27 @@ describe('the canonical record of a KEK rotation (#545)', () => {
   });
 
   it('binds every member: another source, target, requester or nonce is another digest', () => {
-    const base = operationDigest(kekRotationOperation(kekInput())).toString('hex');
+    const base = operationDigest(kekRotationOperation(kekInput())).toString(
+      'hex'
+    );
     const others = [
       kekInput({ from: '3f1c0b2a9d8e7f61' }),
       kekInput({ to: 'a1b2c3d4e5f60719' }),
       // The two references swapped: the rotation back is another operation.
       kekInput({ from: 'a1b2c3d4e5f60718', to: '3f1c0b2a9d8e7f60' }),
-      kekInput({ requester: { kind: 'break_glass', operatingSystemUser: 'root' } }),
+      kekInput({
+        requester: { kind: 'break_glass', operatingSystemUser: 'root' },
+      }),
       kekInput({ nonce: newOperationNonce() }),
-    ].map((each) => operationDigest(kekRotationOperation(each)).toString('hex'));
+    ].map((each) =>
+      operationDigest(kekRotationOperation(each)).toString('hex')
+    );
     expect(others).not.toContain(base);
     expect(new Set(others).size).toBe(others.length);
     // A manual key rotation never hashes to a KEK rotation's digest.
-    expect(others).not.toContain(operationDigest(keyRotationOperation(input())).toString('hex'));
+    expect(others).not.toContain(
+      operationDigest(keyRotationOperation(input())).toString('hex')
+    );
   });
 
   it('hashes only the members of a record, whatever else the object carries', () => {
@@ -227,16 +271,24 @@ describe('the canonical record of a KEK rotation (#545)', () => {
       realm: REALM,
       requester: { ...record.requester, extra: 'x' },
     } as unknown as KekRotationOperationRecord;
-    expect(canonicalOperationBytes(padded)).toEqual(canonicalOperationBytes(record));
+    expect(canonicalOperationBytes(padded)).toEqual(
+      canonicalOperationBytes(record)
+    );
   });
 
   it.each([
     ['an empty source', kekInput({ from: '' })],
     ['a target with a control character', kekInput({ to: 'a1b2\u0000' })],
-    ['a reference over the length limit', kekInput({ to: 'a'.repeat(MAX_KEK_REF_LENGTH + 1) })],
+    [
+      'a reference over the length limit',
+      kekInput({ to: 'a'.repeat(MAX_KEK_REF_LENGTH + 1) }),
+    ],
     ['a reference with a lone surrogate', kekInput({ from: 'kek\ud800' })],
     ['the same reference twice', kekInput({ to: '3f1c0b2a9d8e7f60' })],
-    ['a requester of no known kind', kekInput({ requester: { kind: 'robot' } as never })],
+    [
+      'a requester of no known kind',
+      kekInput({ requester: { kind: 'robot' } as never }),
+    ],
     ['a short nonce', kekInput({ nonce: NONCE.slice(0, 40) })],
   ])('refuses %s', (_name, value) => {
     expect(() => kekRotationOperation(value)).toThrow(TypeError);
@@ -262,13 +314,21 @@ const KID = 'Zr9kq2v_Y3lJm8T0dWbXo1sNcPfQhUaE-4gRiKxL7';
 function retireInput(
   overrides: Partial<KeyRetirementOperationInput> = {}
 ): KeyRetirementOperationInput {
-  return { realmId: REALM, kid: KID, requester: ADMIN, nonce: NONCE, ...overrides };
+  return {
+    realmId: REALM,
+    kid: KID,
+    requester: ADMIN,
+    nonce: NONCE,
+    ...overrides,
+  };
 }
 
 describe('the canonical record of an emergency key retirement (#551)', () => {
   it('has stable bytes: a golden test pins them, and the digest taken over them', () => {
     // The realm id in upper case is the same realm: the record holds it in lower case.
-    const record = keyRetirementOperation(retireInput({ realmId: REALM.toUpperCase() }));
+    const record = keyRetirementOperation(
+      retireInput({ realmId: REALM.toUpperCase() })
+    );
     expect(canonicalOperationBytes(record).toString('utf8')).toBe(
       '{"kid":"Zr9kq2v_Y3lJm8T0dWbXo1sNcPfQhUaE-4gRiKxL7",' +
         '"nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8","op":"keys.retire",' +
@@ -283,7 +343,9 @@ describe('the canonical record of an emergency key retirement (#551)', () => {
 
   it("pins the break-glass CLI's record too", () => {
     const record = keyRetirementOperation(
-      retireInput({ requester: { kind: 'break_glass', operatingSystemUser: 'qauth-ops' } })
+      retireInput({
+        requester: { kind: 'break_glass', operatingSystemUser: 'qauth-ops' },
+      })
     );
     expect(canonicalOperationBytes(record).toString('utf8')).toBe(
       '{"kid":"Zr9kq2v_Y3lJm8T0dWbXo1sNcPfQhUaE-4gRiKxL7",' +
@@ -309,18 +371,26 @@ describe('the canonical record of an emergency key retirement (#551)', () => {
   });
 
   it('binds every member: another realm, kid, requester or nonce is another digest', () => {
-    const base = operationDigest(keyRetirementOperation(retireInput())).toString('hex');
+    const base = operationDigest(
+      keyRetirementOperation(retireInput())
+    ).toString('hex');
     const others = [
       retireInput({ realmId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02' }),
       // A kid is compared byte for byte: another case is another key.
       retireInput({ kid: KID.toLowerCase() }),
-      retireInput({ requester: { kind: 'break_glass', operatingSystemUser: 'root' } }),
+      retireInput({
+        requester: { kind: 'break_glass', operatingSystemUser: 'root' },
+      }),
       retireInput({ nonce: newOperationNonce() }),
-    ].map((each) => operationDigest(keyRetirementOperation(each)).toString('hex'));
+    ].map((each) =>
+      operationDigest(keyRetirementOperation(each)).toString('hex')
+    );
     expect(others).not.toContain(base);
     expect(new Set(others).size).toBe(others.length);
     // No rotation of the same realm hashes to a retirement's digest.
-    expect(others).not.toContain(operationDigest(keyRotationOperation(input())).toString('hex'));
+    expect(others).not.toContain(
+      operationDigest(keyRotationOperation(input())).toString('hex')
+    );
   });
 
   it('hashes only the members of a record, whatever else the object carries', () => {
@@ -330,17 +400,25 @@ describe('the canonical record of an emergency key retirement (#551)', () => {
       purpose: 'token_signing',
       requester: { ...record.requester, extra: 'x' },
     } as unknown as KeyRetirementOperationRecord;
-    expect(canonicalOperationBytes(padded)).toEqual(canonicalOperationBytes(record));
+    expect(canonicalOperationBytes(padded)).toEqual(
+      canonicalOperationBytes(record)
+    );
   });
 
   it.each([
     ['a realm id that is not a UUID', retireInput({ realmId: 'realm-1' })],
     ['an empty kid', retireInput({ kid: '' })],
-    ['a kid over the length limit', retireInput({ kid: 'k'.repeat(MAX_KID_LENGTH + 1) })],
+    [
+      'a kid over the length limit',
+      retireInput({ kid: 'k'.repeat(MAX_KID_LENGTH + 1) }),
+    ],
     ['a kid with a control character', retireInput({ kid: 'kid\n' })],
     ['a kid with a lone surrogate', retireInput({ kid: 'kid\ud800' })],
     ['a kid that is no text', retireInput({ kid: 42 as never })],
-    ['a requester of no known kind', retireInput({ requester: { kind: 'robot' } as never })],
+    [
+      'a requester of no known kind',
+      retireInput({ requester: { kind: 'robot' } as never }),
+    ],
     ['a short nonce', retireInput({ nonce: NONCE.slice(0, 40) })],
   ])('refuses %s', (_name, value) => {
     expect(() => keyRetirementOperation(value)).toThrow(TypeError);
@@ -364,7 +442,11 @@ describe('checking an approval before an operation reads anything', () => {
   };
 
   it('copies the members it reads, with the id in lower case', () => {
-    const checked = checkedApproval(approval, KEK_ROTATE_OPERATION, 'needs one');
+    const checked = checkedApproval(
+      approval,
+      KEK_ROTATE_OPERATION,
+      'needs one'
+    );
     expect(checked).toMatchObject({
       id: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6ebb',
       requester: ADMIN,
@@ -380,13 +462,21 @@ describe('checking an approval before an operation reads anything', () => {
       { ...approval, operation: KEY_ROTATE_OPERATION },
       'other_operation',
     ],
-    ['an approval without an operation', { ...approval, operation: undefined }, 'malformed'],
+    [
+      'an approval without an operation',
+      { ...approval, operation: undefined },
+      'malformed',
+    ],
     ['an id that is no UUID', { ...approval, id: 'approval-1' }, 'malformed'],
     ['no consume', { ...approval, consume: undefined }, 'malformed'],
   ])('refuses %s', (_name, value, reason) => {
     const error = (() => {
       try {
-        checkedApproval(value, KEK_ROTATE_OPERATION, 'A KEK rotation needs an approval');
+        checkedApproval(
+          value,
+          KEK_ROTATE_OPERATION,
+          'A KEK rotation needs an approval'
+        );
       } catch (caught) {
         return caught;
       }
@@ -407,11 +497,18 @@ describe('approval nonces and actors', () => {
 
   it('reads an actor of each kind, and nothing else', () => {
     expect(isSecurityOperationActor(ADMIN)).toBe(true);
-    expect(isSecurityOperationActor({ ...ADMIN, kind: 'service_account' })).toBe(true);
-    expect(isSecurityOperationActor({ kind: 'break_glass', operatingSystemUser: 'ops' })).toBe(
-      true
+    expect(
+      isSecurityOperationActor({ ...ADMIN, kind: 'service_account' })
+    ).toBe(true);
+    expect(
+      isSecurityOperationActor({
+        kind: 'break_glass',
+        operatingSystemUser: 'ops',
+      })
+    ).toBe(true);
+    expect(isSecurityOperationActor({ ...ADMIN, realmId: 'operator' })).toBe(
+      false
     );
-    expect(isSecurityOperationActor({ ...ADMIN, realmId: 'operator' })).toBe(false);
     expect(isSecurityOperationActor({ kind: 'break_glass' })).toBe(false);
     expect(isSecurityOperationActor(null)).toBe(false);
     expect(isSecurityOperationActor('admin')).toBe(false);

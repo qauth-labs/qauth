@@ -23,7 +23,8 @@
  * followed by the type's slug (RFC 9457 §3.1.1), as on every other route that
  * answers problem documents.
  */
-export const PROBLEM_TYPE_BASE = 'https://docs.qauth.dev/reference/problem-types/#';
+export const PROBLEM_TYPE_BASE =
+  'https://docs.qauth.dev/reference/problem-types/#';
 
 /**
  * One code: the status it is sent with, its problem type's slug and title
@@ -101,7 +102,8 @@ export const INTERACTION_PROBLEM_CODES = {
     status: 500,
     type: 'internal-error',
     title: 'Internal error',
-    description: 'The server failed. `trace_id` finds the failure in the server log.',
+    description:
+      'The server failed. `trace_id` finds the failure in the server log.',
   },
   service_unavailable: {
     status: 503,
@@ -140,7 +142,7 @@ export const STATUS_TITLES: Readonly<Record<number, string>> = {
 
 /** The codes sent with `status`, in the order above. */
 export function codesWithStatus(status: number): InteractionProblemCodeName[] {
-  return (Object.keys(INTERACTION_PROBLEM_CODES) as InteractionProblemCodeName[]).filter(
-    (code) => INTERACTION_PROBLEM_CODES[code].status === status
-  );
+  return (
+    Object.keys(INTERACTION_PROBLEM_CODES) as InteractionProblemCodeName[]
+  ).filter((code) => INTERACTION_PROBLEM_CODES[code].status === status);
 }

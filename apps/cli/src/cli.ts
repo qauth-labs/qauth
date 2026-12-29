@@ -1,6 +1,10 @@
 import { version } from '../package.json';
 import { COMMAND_GROUPS } from './commands';
-import { type Command, type CommandGroup, groupUsage } from './commands/command';
+import {
+  type Command,
+  type CommandGroup,
+  groupUsage,
+} from './commands/command';
 import { CliError, UsageError } from './errors';
 import { EXIT, type ExitCode } from './exit-codes';
 import type { Runtime } from './runtime';
@@ -31,7 +35,9 @@ const HELP = new Set(['--help', '-h', 'help']);
 export const CLI_VERSION: string = version;
 
 /** The top-level usage: the groups, one line each. */
-export function cliUsage(groups: readonly CommandGroup[] = COMMAND_GROUPS): string {
+export function cliUsage(
+  groups: readonly CommandGroup[] = COMMAND_GROUPS
+): string {
   const width = Math.max(...groups.map((group) => group.name.length));
   return [
     'Usage: qauth <group> <command> [flags]',
@@ -58,14 +64,18 @@ async function runCommand(
     return await command.run(args, runtime);
   } catch (error) {
     if (error instanceof UsageError) {
-      runtime.stderr(`qauth: ${printable(error.message)}\n\n${command.usage}\n`);
+      runtime.stderr(
+        `qauth: ${printable(error.message)}\n\n${command.usage}\n`
+      );
       return EXIT.usage;
     }
     if (error instanceof CliError) {
       runtime.stderr(`qauth: ${error.message}\n`);
       return error.exitCode;
     }
-    runtime.stderr(`qauth: ${printable((error as Error)?.message ?? String(error))}\n`);
+    runtime.stderr(
+      `qauth: ${printable((error as Error)?.message ?? String(error))}\n`
+    );
     return EXIT.error;
   }
 }
@@ -94,7 +104,9 @@ export async function runCli(
   }
   const group = groups.find((candidate) => candidate.name === groupName);
   if (group === undefined) {
-    runtime.stderr(`qauth: no command group ${printable(groupName)}.\n\n${cliUsage(groups)}\n`);
+    runtime.stderr(
+      `qauth: no command group ${printable(groupName)}.\n\n${cliUsage(groups)}\n`
+    );
     return EXIT.usage;
   }
   if (commandName === undefined) {
@@ -105,7 +117,9 @@ export async function runCli(
     runtime.stdout(`${groupUsage(group)}\n`);
     return EXIT.ok;
   }
-  const command = group.commands.find((candidate) => candidate.name === commandName);
+  const command = group.commands.find(
+    (candidate) => candidate.name === commandName
+  );
   if (command === undefined) {
     runtime.stderr(
       `qauth: no command ${printable(commandName)} in ${group.name}.\n\n${groupUsage(group)}\n`

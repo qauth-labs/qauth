@@ -104,7 +104,17 @@ nodes:
     type: text
     component: Text
     text: { key: BrandLogo.light }
-    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    in:
+      [
+        showing,
+        fileRefused,
+        uploading,
+        confirmingRemoval,
+        removing,
+        notMade,
+        saved,
+        removed,
+      ]
     source: apps/admin-console/src/components/logo-field.tsx:191
   picture:
     type: text
@@ -112,21 +122,55 @@ nodes:
     role: img
     name: { key: BrandLogo.altLight }
     when: "stored == 'some'"
-    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    in:
+      [
+        showing,
+        fileRefused,
+        uploading,
+        confirmingRemoval,
+        removing,
+        notMade,
+        saved,
+        removed,
+      ]
     source: apps/admin-console/src/components/logo-field.tsx:200
   details:
     type: text
     component: Text
-    text: { key: BrandLogo.details, params: { width: width, height: height, kibibytes: kibibytes } }
+    text:
+      {
+        key: BrandLogo.details,
+        params: { width: width, height: height, kibibytes: kibibytes },
+      }
     when: "stored == 'some'"
-    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    in:
+      [
+        showing,
+        fileRefused,
+        uploading,
+        confirmingRemoval,
+        removing,
+        notMade,
+        saved,
+        removed,
+      ]
     source: apps/admin-console/src/components/logo-field.tsx:211
   noneText:
     type: text
     component: Text
     text: { key: BrandLogo.none }
     when: "stored == 'none'"
-    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    in:
+      [
+        showing,
+        fileRefused,
+        uploading,
+        confirmingRemoval,
+        removing,
+        notMade,
+        saved,
+        removed,
+      ]
     source: apps/admin-console/src/components/logo-field.tsx:195
   # A native file field (`accept="image/png"`), described by the explanation and by the error under it.
   fileField:
@@ -136,7 +180,17 @@ nodes:
     name: { key: BrandLogo.uploadLight }
     text: { key: BrandLogo.uploadLight }
     emits: CHOOSE_FILE
-    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    in:
+      [
+        showing,
+        fileRefused,
+        uploading,
+        confirmingRemoval,
+        removing,
+        notMade,
+        saved,
+        removed,
+      ]
     disabledIn: [uploading, removing]
     source: apps/admin-console/src/components/logo-field.tsx:225
   removeButton:
@@ -148,7 +202,17 @@ nodes:
     text: { key: BrandLogo.removeLight }
     emits: REMOVE
     when: "stored == 'some'"
-    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    in:
+      [
+        showing,
+        fileRefused,
+        uploading,
+        confirmingRemoval,
+        removing,
+        notMade,
+        saved,
+        removed,
+      ]
     disabledIn: [uploading, removing]
     source: apps/admin-console/src/components/logo-field.tsx:237
   savingStatus:
@@ -181,7 +245,8 @@ nodes:
     component: Alert
     role: alert
     tone: danger
-    text: { oneOf: [BrandLogo.notPng, BrandLogo.tooLarge, BrandLogo.unreadable] }
+    text:
+      { oneOf: [BrandLogo.notPng, BrandLogo.tooLarge, BrandLogo.unreadable] }
     in: [fileRefused]
     source: apps/admin-console/src/components/logo-field.tsx:254
   # Why the change was not made: the admin API's reason for an image, a logo changed meanwhile, an image too large, a
@@ -209,7 +274,17 @@ nodes:
     type: text
     component: Text
     text: { key: BrandLogo.summary }
-    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    in:
+      [
+        showing,
+        fileRefused,
+        uploading,
+        confirmingRemoval,
+        removing,
+        notMade,
+        saved,
+        removed,
+      ]
     source: apps/admin-console/src/components/logo-field.tsx:258
   docsLink:
     type: action
@@ -218,7 +293,17 @@ nodes:
     name: { key: BrandLogo.docsLabel }
     text: { key: BrandLogo.docs }
     emits: NAVIGATE
-    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    in:
+      [
+        showing,
+        fileRefused,
+        uploading,
+        confirmingRemoval,
+        removing,
+        notMade,
+        saved,
+        removed,
+      ]
     source: apps/admin-console/src/components/logo-field.tsx:261
 
   # The confirmation.

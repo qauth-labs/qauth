@@ -131,7 +131,15 @@ actions:
     source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:165
     body:
       type: object
-      required: [userId, oauthClientId, tokenHash, familyCreatedAt, consentBasis, expiresAt]
+      required:
+        [
+          userId,
+          oauthClientId,
+          tokenHash,
+          familyCreatedAt,
+          consentBasis,
+          expiresAt,
+        ]
       properties:
         userId: { type: string, format: uuid }
         oauthClientId: { type: string, format: uuid }

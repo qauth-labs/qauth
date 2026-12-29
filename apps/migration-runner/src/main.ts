@@ -26,7 +26,9 @@ for (const [signal, code] of [
   ['SIGTERM', 143],
 ] as const) {
   process.on(signal, () => {
-    process.stderr.write(`${signal} received: stopping. A migration in progress rolls back.\n`);
+    process.stderr.write(
+      `${signal} received: stopping. A migration in progress rolls back.\n`
+    );
     process.exit(code);
   });
 }

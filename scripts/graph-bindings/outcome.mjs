@@ -40,16 +40,23 @@ export function outcomeOf(folder, since) {
   const file = join(folder, 'replay.json');
   let walks;
   try {
-    if (statSync(file).mtimeMs < since) return { ok: false, says: 'this run wrote no report' };
+    if (statSync(file).mtimeMs < since)
+      return { ok: false, says: 'this run wrote no report' };
     walks = walksOf(JSON.parse(readFileSync(file, 'utf8')));
   } catch (error) {
-    return { ok: false, says: `its report could not be read: ${error.message}` };
+    return {
+      ok: false,
+      says: `its report could not be read: ${error.message}`,
+    };
   }
   if (walks === undefined) return { ok: false, says: 'its report has no walk' };
   const { matched, notBound, failed } = walks;
-  if (failed.length > 0) return { ok: false, says: `did not match: ${failed.join('; ')}` };
+  if (failed.length > 0)
+    return { ok: false, says: `did not match: ${failed.join('; ')}` };
   if (matched === 0) return { ok: false, says: 'no walk was made' };
   const gap =
-    notBound === 0 ? '' : `; ends without a walk, for graphs-coverage to report: ${notBound}`;
+    notBound === 0
+      ? ''
+      : `; ends without a walk, for graphs-coverage to report: ${notBound}`;
   return { ok: true, says: `every walk made matched (${matched})${gap}` };
 }

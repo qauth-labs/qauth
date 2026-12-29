@@ -16,10 +16,16 @@ export function headingAnchor(text: string): string {
 }
 
 /** The headings of the experimental features page above its items, in order. */
-export const PAGE_HEADINGS = ['What experimental means', 'Becoming stable', 'Items'] as const;
+export const PAGE_HEADINGS = [
+  'What experimental means',
+  'Becoming stable',
+  'Items',
+] as const;
 
 /** The anchors of the page's own headings, which no item id may take. */
-export const RESERVED_ANCHORS: ReadonlySet<string> = new Set(PAGE_HEADINGS.map(headingAnchor));
+export const RESERVED_ANCHORS: ReadonlySet<string> = new Set(
+  PAGE_HEADINGS.map(headingAnchor)
+);
 
 /**
  * The heading anchors of a Markdown document. Fenced code is skipped, a link

@@ -56,10 +56,16 @@ function member(value: unknown, key: string): unknown {
 /** The location a City or Country record holds: `country.iso_code`, `subdivisions[0].names.en`. */
 export function locationOf(record: unknown): DeviceAddressContext['location'] {
   const iso = member(member(record, 'country'), 'iso_code');
-  const country = typeof iso === 'string' && /^[A-Z]{2}$/.test(iso) ? iso : undefined;
+  const country =
+    typeof iso === 'string' && /^[A-Z]{2}$/.test(iso) ? iso : undefined;
   const subdivisions = member(record, 'subdivisions');
-  const first = Array.isArray(subdivisions) ? (subdivisions[0] as unknown) : undefined;
-  const region = declaredText(member(member(first, 'names'), 'en'), REGION_MAX_LENGTH);
+  const first = Array.isArray(subdivisions)
+    ? (subdivisions[0] as unknown)
+    : undefined;
+  const region = declaredText(
+    member(member(first, 'names'), 'en'),
+    REGION_MAX_LENGTH
+  );
   if (country === undefined && region === undefined) return undefined;
   return {
     ...(country === undefined ? {} : { country }),
@@ -71,7 +77,10 @@ export function locationOf(record: unknown): DeviceAddressContext['location'] {
 export function networkOf(record: unknown): DeviceAddressContext['network'] {
   const number = member(record, 'autonomous_system_number');
   const asn =
-    typeof number === 'number' && Number.isInteger(number) && number >= 1 && number <= MAX_ASN
+    typeof number === 'number' &&
+    Number.isInteger(number) &&
+    number >= 1 &&
+    number <= MAX_ASN
       ? number
       : undefined;
   const name = declaredText(
@@ -79,7 +88,10 @@ export function networkOf(record: unknown): DeviceAddressContext['network'] {
     NETWORK_NAME_MAX_LENGTH
   );
   if (asn === undefined && name === undefined) return undefined;
-  return { ...(asn === undefined ? {} : { asn }), ...(name === undefined ? {} : { name }) };
+  return {
+    ...(asn === undefined ? {} : { asn }),
+    ...(name === undefined ? {} : { name }),
+  };
 }
 
 /** A locator over readers already open; a reader that fails a lookup answers nothing. */
@@ -91,7 +103,10 @@ export function deviceLocatorOf(
     try {
       return read();
     } catch (error) {
-      log?.warn({ err: error }, `the device ${what} lookup failed: it is shown as unknown`);
+      log?.warn(
+        { err: error },
+        `the device ${what} lookup failed: it is shown as unknown`
+      );
       return undefined;
     }
   };
@@ -101,11 +116,15 @@ export function deviceLocatorOf(
       const location =
         readers.location === undefined
           ? undefined
-          : safely('location', () => locationOf(readers.location?.lookup(address)));
+          : safely('location', () =>
+              locationOf(readers.location?.lookup(address))
+            );
       const network =
         readers.network === undefined
           ? undefined
-          : safely('network', () => networkOf(readers.network?.lookup(address)));
+          : safely('network', () =>
+              networkOf(readers.network?.lookup(address))
+            );
       return {
         ...(location === undefined ? {} : { location }),
         ...(network === undefined ? {} : { network }),

@@ -64,7 +64,9 @@ import {
  */
 
 /** What a deletion did. */
-export type AccountDeletionOutcome<Account extends DeletableAccount = DeletableAccount> =
+export type AccountDeletionOutcome<
+  Account extends DeletableAccount = DeletableAccount,
+> =
   /** The realm holds no account with that id: nothing changed. */
   | { readonly kind: 'absent' }
   | {
@@ -102,7 +104,8 @@ export interface AccountDeletionReader<Account extends DeletableAccount> {
 const USER_DELETION_READER: AccountDeletionReader<DeletableAccount> = {
   operation: USER_OPERATION_IDS.delete,
   read: readAccountDeletionState,
-  version: (state) => accountDeletionStateVersion(state as AccountDeletionState),
+  version: (state) =>
+    accountDeletionStateVersion(state as AccountDeletionState),
 };
 
 /** What {@link deleteAccountOfRealm} acts on and records. */
@@ -125,7 +128,9 @@ export interface AccountDeletionInput {
 export const DELETION_SESSION_REASON = 'admin';
 
 /** Delete the account, as the module comment says. */
-export async function deleteAccountOfRealm<Account extends DeletableAccount = DeletableAccount>(
+export async function deleteAccountOfRealm<
+  Account extends DeletableAccount = DeletableAccount,
+>(
   request: FastifyRequest,
   input: AccountDeletionInput,
   reader: AccountDeletionReader<Account> = USER_DELETION_READER as unknown as AccountDeletionReader<Account>
@@ -179,6 +184,11 @@ export async function deleteAccountOfRealm<Account extends DeletableAccount = De
       events
     );
   }
-  await emitUserEvent(request, 'urn:qauth:event:user.deleted:v1-rc.0', {}, events);
+  await emitUserEvent(
+    request,
+    'urn:qauth:event:user.deleted:v1-rc.0',
+    {},
+    events
+  );
   return { kind: 'deleted', userId, account, endedSessions, contactAddress };
 }

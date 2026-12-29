@@ -62,7 +62,8 @@ context:
   # The checks before the document run in a fixed order and each refuses on its own, so one variable says which of them
   # the client_id fails, if any.
   gate:
-    values: [open, notDocumentUrl, cimdOff, reservedId, hostDenied, hostNotTrusted]
+    values:
+      [open, notDocumentUrl, cimdOff, reservedId, hostDenied, hostNotTrusted]
     initial: any
     say:
       open: 'the client_id is a document URL, and the realm takes it'

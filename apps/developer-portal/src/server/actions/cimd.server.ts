@@ -1,6 +1,13 @@
-import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server';
+import {
+  getRequestHeader,
+  setResponseHeader,
+} from '@tanstack/react-start/server';
 
-import { authServerClient, type CimdValidation, type Result } from '../auth-server-client';
+import {
+  authServerClient,
+  type CimdValidation,
+  type Result,
+} from '../auth-server-client';
 import { UNAUTHENTICATED } from './clients';
 import { readAccessToken } from './session.server';
 
@@ -13,7 +20,8 @@ export const OPENED_FROM_ANOTHER_SITE: Result<never> = {
   ok: false,
   error: {
     code: 'OPENED_FROM_ANOTHER_SITE',
-    message: 'This page was opened from another site. Press Validate to check this URL.',
+    message:
+      'This page was opened from another site. Press Validate to check this URL.',
     status: 403,
   },
 };

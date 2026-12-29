@@ -10,7 +10,8 @@
 export const REALM = 'acme';
 
 /** The password of a person of the sample. */
-export const passwordOf = (username: string): string => `fixture-only-password-${username}`;
+export const passwordOf = (username: string): string =>
+  `fixture-only-password-${username}`;
 
 /**
  * How a password is hashed. Keycloak takes it from the realm's password policy
@@ -76,7 +77,11 @@ export const PEOPLE: readonly Person[] = [
     hashing: 'pbkdf2-sha512',
     realmRoles: ['manager'],
   },
-  { username: 'dana', id: '309c4f85-ad31-4ea0-af67-518eadc30404', hashing: 'pbkdf2' },
+  {
+    username: 'dana',
+    id: '309c4f85-ad31-4ea0-af67-518eadc30404',
+    hashing: 'pbkdf2',
+  },
   {
     username: 'tara',
     id: '41ad5096-be42-4fb1-b078-629fbed41505',
@@ -162,7 +167,11 @@ const WEB_APP = {
       name: 'groups',
       protocol: 'openid-connect',
       protocolMapper: 'oidc-group-membership-mapper',
-      config: { 'claim.name': 'groups', 'full.path': 'true', ...claimIn('id', 'access') },
+      config: {
+        'claim.name': 'groups',
+        'full.path': 'true',
+        ...claimIn('id', 'access'),
+      },
     },
     {
       name: 'tenant',
@@ -263,7 +272,9 @@ export const REALM_REPRESENTATION = {
         composites: { realm: ['staff'], client: { orders: ['approve'] } },
       },
     ],
-    client: { orders: [{ name: 'approve', description: 'Approves an order.' }] },
+    client: {
+      orders: [{ name: 'approve', description: 'Approves an order.' }],
+    },
   },
   groups: [
     {

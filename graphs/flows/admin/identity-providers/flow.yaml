@@ -232,7 +232,10 @@ states:
     title: Open a provider's page
     source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:223
     response:
-      body: { outcome: "opened: the provider's page loads (flows/admin/identity-provider)" }
+      body:
+        {
+          outcome: "opened: the provider's page loads (flows/admin/identity-provider)",
+        }
 
   formOpened:
     type: final

@@ -156,7 +156,10 @@ const postResponse = await request.post('/users').send({
 Realms are the only entity with fixture helpers in this library.
 
 ```typescript
-import { createRealmFixture, createRealmFixtures } from '@qauth-labs/shared-testing';
+import {
+  createRealmFixture,
+  createRealmFixtures,
+} from '@qauth-labs/shared-testing';
 
 // A single realm fixture — name defaults to `test-realm-<timestamp>`
 const realm = createRealmFixture({ name: 'my-realm' });
@@ -325,7 +328,11 @@ describe('OAuth clients repository (integration)', () => {
 
 ```typescript
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { buildTestApp, closeTestApp, createTestRequest } from '@qauth-labs/shared-testing';
+import {
+  buildTestApp,
+  closeTestApp,
+  createTestRequest,
+} from '@qauth-labs/shared-testing';
 import { createRealmFixture } from '@qauth-labs/shared-testing';
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 
@@ -344,7 +351,10 @@ describe('User API', () => {
 
   it('should create a user', async () => {
     // No user fixture helper ships — build the payload inline.
-    const userData = { realmId: createRealmFixture().name, email: 'test@example.com' };
+    const userData = {
+      realmId: createRealmFixture().name,
+      email: 'test@example.com',
+    };
 
     const response = await request.post('/users').send(userData);
 

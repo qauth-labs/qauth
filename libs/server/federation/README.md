@@ -71,10 +71,15 @@ This library defines that abstraction (see
 ## Usage
 
 ```typescript
-import { createProviderRegistry, type CredentialProvider } from '@qauth-labs/server-federation';
+import {
+  createProviderRegistry,
+  type CredentialProvider,
+} from '@qauth-labs/server-federation';
 
 // At auth-server bootstrap, seed the registry from the configured providers:
-const registry = createProviderRegistry([passwordProvider /*, walletProvider */]);
+const registry = createProviderRegistry([
+  passwordProvider /*, walletProvider */,
+]);
 
 // The auth engine resolves by type and delegates verification:
 const provider: CredentialProvider = registry.resolve('password');
@@ -100,20 +105,28 @@ import {
 } from '@qauth-labs/server-federation';
 
 // #233: correlate the response and parse it STRUCTURALLY.
-const presentations = parseVpToken(rawVpToken, state.dcqlQuery, profile.credentialFormats);
+const presentations = parseVpToken(
+  rawVpToken,
+  state.dcqlQuery,
+  profile.credentialFormats
+);
 
 // #234: validate it CRYPTOGRAPHICALLY.
-const credentials = await validatePresentations(presentations, state.dcqlQuery, {
-  clientId, // the KB-JWT `aud` must equal this
-  nonce: state.nonce, // the KB-JWT `nonce` must equal this
-  signatureAlgorithms: ['ES256'], // caller-pinned allowlist (HAIP §7)
-  permittedFormats: profile.credentialFormats,
-  resolveIssuerKey: createStaticIssuerKeyResolver(configuredIssuerKeys),
-  // #297: the revocation gate. The process-wide checker, plus the profile's
-  // posture copied verbatim — see "Credential revocation" below.
-  credentialStatus: statusChecker,
-  requireCredentialStatus: profile.requireCredentialStatus,
-});
+const credentials = await validatePresentations(
+  presentations,
+  state.dcqlQuery,
+  {
+    clientId, // the KB-JWT `aud` must equal this
+    nonce: state.nonce, // the KB-JWT `nonce` must equal this
+    signatureAlgorithms: ['ES256'], // caller-pinned allowlist (HAIP §7)
+    permittedFormats: profile.credentialFormats,
+    resolveIssuerKey: createStaticIssuerKeyResolver(configuredIssuerKeys),
+    // #297: the revocation gate. The process-wide checker, plus the profile's
+    // posture copied verbatim — see "Credential revocation" below.
+    credentialStatus: statusChecker,
+    requireCredentialStatus: profile.requireCredentialStatus,
+  }
+);
 ```
 
 Validation proves the issuer signature, every selective-disclosure digest, the
@@ -166,7 +179,9 @@ const statusChecker = createCredentialStatusChecker({
   // appear in the chain (HAIP §6.1.1).
   trustAnchors: createStatusListTrustAnchors([operatorAnchorPem]),
   // SSRF boundary: the status list URI comes off an unverified credential.
-  uriAllowlist: createStatusListUriAllowlist(['https://issuer.example/statuslists']),
+  uriAllowlist: createStatusListUriAllowlist([
+    'https://issuer.example/statuslists',
+  ]),
   breaker: createStatusEndpointBreaker(),
   // The ONLY place the fine-grained reason surfaces. Server-side log only: the
   // event carries the status list URI and index, which the wallet chose.

@@ -11,12 +11,19 @@ import {
   NotFoundError,
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { rfc3339 } from '../../api-conventions/time';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { authMethodPluginStateMismatch } from '../../helpers/auth-method-plugins';
 import { PluginKeyConflictError } from '../../helpers/plugin-key-errors';
 import {
@@ -90,7 +97,8 @@ const importBody = z
 const activateBody = z
   .strictObject({
     kid: keyIdSchema.meta({
-      description: "The plugin's next key, which signs its client assertions from now on.",
+      description:
+        "The plugin's next key, which signs its client assertions from now on.",
     }),
   })
   .meta({ id: 'AdminPluginKeyActivationRequest' });
@@ -100,7 +108,8 @@ const importedKeySchema = z
   .object({
     kid: z.string(),
     algorithm: z.enum(['RS256', 'ES256', 'EdDSA']).meta({
-      description: "The key's JWS algorithm: the one the plugin's configuration asks for.",
+      description:
+        "The key's JWS algorithm: the one the plugin's configuration asks for.",
     }),
     status: z.enum(['active', 'next']).meta({
       description:
@@ -112,15 +121,21 @@ const importedKeySchema = z
 /** A switch, as the admin API answers it. */
 const activationSchema = z
   .object({
-    activatedKid: z.string().meta({ description: 'The key that signs from now on.' }),
+    activatedKid: z
+      .string()
+      .meta({ description: 'The key that signs from now on.' }),
     retiredKid: z.string().nullable().meta({
-      description: 'The key that stopped signing, or null when the plugin had no active key.',
+      description:
+        'The key that stopped signing, or null when the plugin had no active key.',
     }),
     activatedAt: z.iso.datetime(),
   })
   .meta({ id: 'AdminPluginKeyActivation' });
 
-type PluginKeyOperations = Record<keyof typeof PLUGIN_KEY_OPERATION_IDS, AdminOperation>;
+type PluginKeyOperations = Record<
+  keyof typeof PLUGIN_KEY_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The key operations in the pipeline's registry, or `undefined` when it holds
@@ -129,19 +144,26 @@ type PluginKeyOperations = Record<keyof typeof PLUGIN_KEY_OPERATION_IDS, AdminOp
  *
  * @throws {Error} when it holds one and not the other
  */
-function pluginKeyOperations(fastify: FastifyInstance): PluginKeyOperations | undefined {
+function pluginKeyOperations(
+  fastify: FastifyInstance
+): PluginKeyOperations | undefined {
   const { registry } = fastify.adminApi;
   const imported = registry.get(PLUGIN_KEY_OPERATION_IDS.import);
   const activate = registry.get(PLUGIN_KEY_OPERATION_IDS.activate);
   if (imported === undefined && activate === undefined) return undefined;
   if (imported === undefined || activate === undefined) {
-    throw new Error('The operation registry defines some plugin key operations and not others');
+    throw new Error(
+      'The operation registry defines some plugin key operations and not others'
+    );
   }
   return { import: imported, activate };
 }
 
 /** The signer's key custody on this process, or 503 when it holds no KEK. */
-function keyCustody(request: FastifyRequest, operationId: string): UpstreamClientKeys {
+function keyCustody(
+  request: FastifyRequest,
+  operationId: string
+): UpstreamClientKeys {
   const keys = request.server.upstreamClientKeys;
   if (keys === null || keys === undefined) {
     throw new TemporarilyUnavailableError(60, {
@@ -192,7 +214,9 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
   const operations = pluginKeyOperations(fastify);
   if (operations === undefined) return;
-  const params = installedPluginParams(fastify.authMethodPluginDescriptions.installed);
+  const params = installedPluginParams(
+    fastify.authMethodPluginDescriptions.installed
+  );
   const common = {
     'x-qauth-stability': 'experimental' as const,
     // A DPoP-bound admin token (#520).
@@ -205,7 +229,8 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
       config: {
         operation: operations.import.id,
         // A sealed key opens only for the plugin's installed package and type.
-        sealScope: (values) => pluginSealScope(fastify.authMethodPluginDescriptions, values),
+        sealScope: (values) =>
+          pluginSealScope(fastify.authMethodPluginDescriptions, values),
       },
       schema: {
         ...operationSchemaExtensions(operations.import),
@@ -233,13 +258,20 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
         plugin.id,
         tx
       );
-      if (row === undefined || authMethodPluginStateMismatch(plugin, row) !== null) {
+      if (
+        row === undefined ||
+        authMethodPluginStateMismatch(plugin, row) !== null
+      ) {
         throw new PluginKeyConflictError(
           'The realm has no configuration of the installed plugin: configure it, then import the key its configuration asks for'
         );
       }
       const algorithm = row.assertionAlgorithm;
-      if (algorithm !== 'RS256' && algorithm !== 'ES256' && algorithm !== 'EdDSA') {
+      if (
+        algorithm !== 'RS256' &&
+        algorithm !== 'ES256' &&
+        algorithm !== 'EdDSA'
+      ) {
         throw new PluginKeyConflictError(
           "The realm's configuration of the plugin names no client assertion: its provider config authenticates with a client secret, so it signs with no key"
         );
@@ -264,7 +296,9 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
       } catch (error) {
         keyRefusal(error);
       }
-      afterAdminCommit(request, () => keys.refreshSigner({ realmId, providerId: plugin.type }));
+      afterAdminCommit(request, () =>
+        keys.refreshSigner({ realmId, providerId: plugin.type })
+      );
 
       recordAdminChange(request, {
         change: {
@@ -293,7 +327,8 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
       schema: {
         ...operationSchemaExtensions(operations.activate),
         ...common,
-        summary: "Switch an AuthMethod plugin's client assertions to its next key",
+        summary:
+          "Switch an AuthMethod plugin's client assertions to its next key",
         description:
           "Makes the plugin's next key the one the signer signs its client assertions with in the realm, and retires the key that signed until then. The switch runs once approved, with no pre-publication window, since the provider already holds the key's public half: the signer of the process that ran it signs with the new key from its next client assertion, and the signer of any other process within a minute. Refused with 409 when the kid names no next key of the plugin.",
         'x-qauth-errors': [400, 401, 403, 404, 409],
@@ -317,7 +352,9 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
       } catch (error) {
         keyRefusal(error);
       }
-      afterAdminCommit(request, () => keys.refreshSigner({ realmId, providerId: plugin.type }));
+      afterAdminCommit(request, () =>
+        keys.refreshSigner({ realmId, providerId: plugin.type })
+      );
 
       recordAdminChange(request, {
         change: {
@@ -326,7 +363,11 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
             activeKid: activated.retiredKid,
             nextKid: activated.activatedKid,
           },
-          after: { plugin: plugin.id, activeKid: activated.activatedKid, nextKid: null },
+          after: {
+            plugin: plugin.id,
+            activeKid: activated.activatedKid,
+            nextKid: null,
+          },
         },
         annotations: {},
       });

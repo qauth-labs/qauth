@@ -1,12 +1,15 @@
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../server/actions/token-inspector', () => ({ inspectTokenFn: vi.fn() }));
+vi.mock('../../server/actions/token-inspector', () => ({
+  inspectTokenFn: vi.fn(),
+}));
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     useRouter: vi.fn(() => ({ navigate })),
@@ -19,7 +22,8 @@ const { given } = vi.hoisted(() => ({
 }));
 
 vi.mock('@qauth-labs/ui/interactive', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@qauth-labs/ui/interactive')>();
+  const actual =
+    await importOriginal<typeof import('@qauth-labs/ui/interactive')>();
   return {
     ...actual,
     TokenInspector: (props: Record<string, unknown>) => {
@@ -38,14 +42,18 @@ import type { TokenInspectorAnswer } from '@qauth-labs/ui/interactive';
 import { inspectTokenFn } from '../../server/actions/token-inspector';
 import { Route } from './token-inspector';
 
-const PageComponent = Route.options.component as NonNullable<typeof Route.options.component>;
+const PageComponent = Route.options.component as NonNullable<
+  typeof Route.options.component
+>;
 
 const TOKEN = 'eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
 
 /** The page's `inspect`, as the inspector calls it. */
 function inspectOf(): (token: string) => Promise<TokenInspectorAnswer> {
   renderToString(<PageComponent />);
-  return given.props?.['inspect'] as (token: string) => Promise<TokenInspectorAnswer>;
+  return given.props?.['inspect'] as (
+    token: string
+  ) => Promise<TokenInspectorAnswer>;
 }
 
 describe('the token inspector page (#607)', () => {

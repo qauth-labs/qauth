@@ -971,7 +971,9 @@ when its registration asks for it (#1177).
   "resources": [
     {
       "resource": "https://api.partner.example",
-      "scopes": [{ "scope": "partner:call", "text": { "en": "Call the partner API" } }],
+      "scopes": [
+        { "scope": "partner:call", "text": { "en": "Call the partner API" } }
+      ],
       "clients": ["reports-workload"],
       "access_token_signing_alg": "RS256"
     }

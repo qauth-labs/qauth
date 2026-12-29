@@ -22,7 +22,9 @@ export type ServiceAccountRoleRefusal =
   | 'no_client_credentials_grant'
   | 'admin_service_account';
 
-const SERVICE_ACCOUNT_ROLE_REFUSALS: Readonly<Record<ServiceAccountRoleRefusal, string>> = {
+const SERVICE_ACCOUNT_ROLE_REFUSALS: Readonly<
+  Record<ServiceAccountRoleRefusal, string>
+> = {
   metadata_document:
     'The client is described by its Client ID Metadata Document, whose host decides its keys and grant types: it is given no service-account role',
   no_client_credentials_grant:

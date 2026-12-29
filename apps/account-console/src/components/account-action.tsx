@@ -46,14 +46,17 @@ import type { ActionResult } from '../server/account-actions';
 export const ACTIONS_URL = '/actions/account';
 
 /** How the browser posts to the action route: `fetch` by default. */
-export type ActionPost = (body: Record<string, unknown>) => Promise<ActionResult>;
+export type ActionPost = (
+  body: Record<string, unknown>
+) => Promise<ActionResult>;
 
 /** What the page reads when the console did not answer with an action's result. */
-export const UNREACHABLE: Extract<ActionResult, { kind: 'refused' }> = Object.freeze({
-  kind: 'refused',
-  status: 502,
-  code: 'account_console_unreachable',
-});
+export const UNREACHABLE: Extract<ActionResult, { kind: 'refused' }> =
+  Object.freeze({
+    kind: 'refused',
+    status: 502,
+    code: 'account_console_unreachable',
+  });
 
 /**
  * Post `body` to the action route from the console's own page. An answer that
@@ -66,20 +69,32 @@ export const postAction: ActionPost = async (body) => {
     response = await fetch(ACTIONS_URL, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
       body: JSON.stringify(body),
     });
   } catch {
     return UNREACHABLE;
   }
   if (response.status === 401) return { kind: 'signedOut' };
-  const unreadable = { ...UNREACHABLE, status: response.ok ? 502 : response.status };
-  if (!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) {
+  const unreadable = {
+    ...UNREACHABLE,
+    status: response.ok ? 502 : response.status,
+  };
+  if (
+    !/^application\/json(?:\s*;|$)/i.test(
+      response.headers.get('content-type') ?? ''
+    )
+  ) {
     return unreadable;
   }
   try {
     const result = (await response.json()) as ActionResult | null;
-    return typeof result === 'object' && result !== null && 'kind' in result ? result : unreadable;
+    return typeof result === 'object' && result !== null && 'kind' in result
+      ? result
+      : unreadable;
   } catch {
     return unreadable;
   }
@@ -125,7 +140,10 @@ export type ActionState =
  */
 export function useAccountAction(
   csrf: string,
-  options: { readonly post?: ActionPost; readonly navigate?: (url: string) => void } = {}
+  options: {
+    readonly post?: ActionPost;
+    readonly navigate?: (url: string) => void;
+  } = {}
 ): {
   readonly state: ActionState;
   readonly run: (name: string, input?: unknown) => Promise<ActionResult>;
@@ -133,7 +151,8 @@ export function useAccountAction(
   const [state, setState] = useState<ActionState>({ kind: 'idle' });
   const running = useRef(false);
   const post = options.post ?? postAction;
-  const navigate = options.navigate ?? ((url: string) => window.location.assign(url));
+  const navigate =
+    options.navigate ?? ((url: string) => window.location.assign(url));
   const run = useCallback(
     async (name: string, input?: unknown) => {
       if (running.current) return { kind: 'closed' } as const;
@@ -178,7 +197,8 @@ const UNDECIDED_CODES: ReadonlySet<string> = new Set([
 export function isUndecided(result: ActionResult): boolean {
   return (
     result.kind === 'refused' &&
-    (UNDECIDED_CODES.has(result.code) || (result.status >= 500 && result.code === 'unknown'))
+    (UNDECIDED_CODES.has(result.code) ||
+      (result.status >= 500 && result.code === 'unknown'))
   );
 }
 
@@ -320,13 +340,15 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
     case 'link':
       return (
         <Alert variant="info">
-          {t('account.action.linking')} <a href={result.url}>{t('account.action.renewing-link')}</a>
+          {t('account.action.linking')}{' '}
+          <a href={result.url}>{t('account.action.renewing-link')}</a>
         </Alert>
       );
     case 'ended':
       return (
         <Alert variant="success">
-          {t('account.deletion.done')} <a href={result.url}>{t('account.action.renewing-link')}</a>
+          {t('account.deletion.done')}{' '}
+          <a href={result.url}>{t('account.action.renewing-link')}</a>
         </Alert>
       );
     case 'closed':
@@ -347,9 +369,13 @@ export function ActionOutcome({ result }: { readonly result: ActionResult }) {
       return <Alert variant="warning">{t('account.action.signed-out')}</Alert>;
     case 'refused':
       return isUndecided(result) ? (
-        <Alert variant="warning">{t('account.action.undecided', { errorCode: result.code })}</Alert>
+        <Alert variant="warning">
+          {t('account.action.undecided', { errorCode: result.code })}
+        </Alert>
       ) : (
-        <Alert variant="error">{t('account.action.refused', { errorCode: result.code })}</Alert>
+        <Alert variant="error">
+          {t('account.action.refused', { errorCode: result.code })}
+        </Alert>
       );
   }
 }
@@ -373,11 +399,16 @@ const ResumedContext = createContext<Resumed>({
 });
 
 /** Whether `claims` give `result` to a page: a refusal of a claimed action, or any answer of one claimed whole. */
-function claimedBy(claims: readonly Claim[], result: ActionResult | undefined): boolean {
+function claimedBy(
+  claims: readonly Claim[],
+  result: ActionResult | undefined
+): boolean {
   if (result?.kind !== 'refused' && result?.kind !== 'done') return false;
   const { name } = result;
   if (name === undefined) return false;
-  return claims.some((claim) => claim.name === name && (claim.every || result.kind === 'refused'));
+  return claims.some(
+    (claim) => claim.name === name && (claim.every || result.kind === 'refused')
+  );
 }
 
 /**
@@ -390,7 +421,9 @@ export function useResumedRefusal(
 ): Extract<ActionResult, { kind: 'refused' }> | undefined {
   const { result, claim } = useContext(ResumedContext);
   useEffect(() => claim({ name, every: false }), [claim, name]);
-  return result?.kind === 'refused' && result.name === name ? result : undefined;
+  return result?.kind === 'refused' && result.name === name
+    ? result
+    : undefined;
 }
 
 /**
@@ -403,14 +436,19 @@ export function useResumedResult(
 ): Extract<ActionResult, { kind: 'done' | 'refused' }> | undefined {
   const { result, claim } = useContext(ResumedContext);
   useEffect(() => claim({ name, every: true }), [claim, name]);
-  return (result?.kind === 'refused' || result?.kind === 'done') && result.name === name
+  return (result?.kind === 'refused' || result?.kind === 'done') &&
+    result.name === name
     ? result
     : undefined;
 }
 
 /** What the shell posts of a kept action: its resume, the person's word on it, or their no. */
 type ResumeBody =
-  | { readonly action: 'resume'; readonly id: string; readonly confirmed?: true }
+  | {
+      readonly action: 'resume';
+      readonly id: string;
+      readonly confirmed?: true;
+    }
   | { readonly action: 'cancel'; readonly id: string };
 
 /**
@@ -462,7 +500,8 @@ export function ResumedAction({
       post({ csrf, returnTo: currentPath(), ...body })
         .then((answered) => {
           setState({ kind: 'finished', result: answered });
-          if (leavesThePage(answered) && answered.kind !== 'signInAgain') navigate(answered.url);
+          if (leavesThePage(answered) && answered.kind !== 'signInAgain')
+            navigate(answered.url);
         })
         .catch(() => setState({ kind: 'finished', result: UNREACHABLE }));
     },
@@ -498,14 +537,18 @@ export function ResumedAction({
           ) : state.result.kind === 'confirm' ? (
             <ConfirmAction
               asked={state.result}
-              onConfirm={() => send({ action: 'resume', id: confirmId, confirmed: true })}
+              onConfirm={() =>
+                send({ action: 'resume', id: confirmId, confirmed: true })
+              }
               onCancel={() => send({ action: 'cancel', id: confirmId })}
             />
           ) : state.result.kind === 'closed' && afterRenewal ? (
             // The change ran before the renewed sign-in: a result gone by then
             // (past its ten minutes, or kept by another instance) is no change
             // "not made", which would have the person make it again.
-            <Alert variant="warning">{t('account.action.closed-after-renewal')}</Alert>
+            <Alert variant="warning">
+              {t('account.action.closed-after-renewal')}
+            </Alert>
           ) : (
             <ActionOutcome result={state.result} />
           )}

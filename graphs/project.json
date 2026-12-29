@@ -91,7 +91,11 @@
     "domain-drift": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": ["{projectRoot}/domain/**/*", "^default", "{workspaceRoot}/pnpm-lock.yaml"],
+      "inputs": [
+        "{projectRoot}/domain/**/*",
+        "^default",
+        "{workspaceRoot}/pnpm-lock.yaml"
+      ],
       "outputs": [],
       "options": {
         "command": "delurio extract graphs --check",

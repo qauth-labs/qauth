@@ -89,9 +89,14 @@ export interface AccountProfileView {
 /** The rules a form shows beside the field and checks before it sends: the validators, flattened. */
 function rulesOf(
   field: ProfileField
-): Pick<AccountProfileFieldView, 'minLength' | 'format' | 'min' | 'max' | 'options'> {
+): Pick<
+  AccountProfileFieldView,
+  'minLength' | 'format' | 'min' | 'max' | 'options'
+> {
   if (field.type === 'choice') {
-    return { options: optionsOf(field).map(({ value, label }) => ({ value, label })) };
+    return {
+      options: optionsOf(field).map(({ value, label }) => ({ value, label })),
+    };
   }
   let rules: ReturnType<typeof rulesOf> = {};
   for (const validator of field.validators) {
@@ -138,7 +143,9 @@ export function profileFieldView(
 interface ProfileState {
   readonly fields: readonly ProfileField[];
   readonly rows: Awaited<
-    ReturnType<FastifyInstance['repositories']['userAttributes']['listForAccount']>
+    ReturnType<
+      FastifyInstance['repositories']['userAttributes']['listForAccount']
+    >
   >;
   readonly view: AccountProfileFieldView[];
 }
@@ -153,8 +160,18 @@ async function readFields(
   const rows =
     fields.length === 0
       ? []
-      : await server.repositories.userAttributes.listForAccount(realmId, userId, tx);
-  const values = await personalValuesOf(server, { realmId, userId }, fields, rows, tx);
+      : await server.repositories.userAttributes.listForAccount(
+          realmId,
+          userId,
+          tx
+        );
+  const values = await personalValuesOf(
+    server,
+    { realmId, userId },
+    fields,
+    rows,
+    tx
+  );
   const view: AccountProfileFieldView[] = [];
   for (const field of fields) {
     // Asked only where a verified row is there: few accounts hold one. Never
@@ -164,10 +181,17 @@ async function readFields(
     const verified =
       field.name !== DISPLAY_NAME_FIELD &&
       rows.some((row) => row.key === field.name && row.verified)
-        ? await trustedAttributeOf(server, { id: userId, realmId }, field.name, tx)
+        ? await trustedAttributeOf(
+            server,
+            { id: userId, realmId },
+            field.name,
+            tx
+          )
         : undefined;
     // Own members only: a field may be named `constructor`.
-    const value = Object.hasOwn(values, field.name) ? (values[field.name] ?? null) : null;
+    const value = Object.hasOwn(values, field.name)
+      ? (values[field.name] ?? null)
+      : null;
     view.push(profileFieldView(field, value, verified));
   }
   return { fields, rows, view };
@@ -183,8 +207,17 @@ export async function readAccountProfile(
   return { fields: view, groups: await groupsOf(server, owner, tx) };
 }
 
-function groupsOf(server: ProfileServer, { realmId, userId }: ProfileOwner, tx?: Transaction) {
-  return server.repositories.groups.listOfAccount(realmId, userId, PROFILE_MAX_GROUPS, tx);
+function groupsOf(
+  server: ProfileServer,
+  { realmId, userId }: ProfileOwner,
+  tx?: Transaction
+) {
+  return server.repositories.groups.listOfAccount(
+    realmId,
+    userId,
+    PROFILE_MAX_GROUPS,
+    tx
+  );
 }
 
 /**
@@ -192,7 +225,9 @@ function groupsOf(server: ProfileServer, { realmId, userId }: ProfileOwner, tx?:
  * out: a change never touches them, and an admin who adds the person to one
  * would otherwise make the edit in front of them stale.
  */
-export function profileEntityTag(profile: Pick<AccountProfileView, 'fields'>): string {
+export function profileEntityTag(
+  profile: Pick<AccountProfileView, 'fields'>
+): string {
   return entityTagOf(profile.fields);
 }
 
@@ -223,23 +258,34 @@ export async function updateAccountProfile(
   owner: ProfileOwner,
   input: {
     readonly change: Readonly<Record<string, string | null>>;
-    readonly precondition: (current: Pick<AccountProfileView, 'fields'>) => boolean;
+    readonly precondition: (
+      current: Pick<AccountProfileView, 'fields'>
+    ) => boolean;
   }
 ): Promise<ProfileUpdateResult> {
   const { realmId, userId } = owner;
   return server.db.transaction(async (tx): Promise<ProfileUpdateResult> => {
-    if (!(await server.repositories.userCredentials.lockUser(realmId, userId, tx))) {
+    if (
+      !(await server.repositories.userCredentials.lockUser(realmId, userId, tx))
+    ) {
       return { kind: 'gone' };
     }
     const { fields, rows, view } = await readFields(server, owner, tx);
-    if (!input.precondition({ fields: view })) return { kind: 'precondition_failed' };
+    if (!input.precondition({ fields: view }))
+      return { kind: 'precondition_failed' };
 
     // A verified field is nobody's to edit here, whoever the schema names.
-    const verified = new Set(view.filter((field) => field.verified).map((field) => field.name));
+    const verified = new Set(
+      view.filter((field) => field.verified).map((field) => field.name)
+    );
     const editable = fields.map((field) =>
       verified.has(field.name) ? { ...field, editor: 'admin' as const } : field
     );
-    const { values, errors } = validateProfileChange(editable, input.change, 'user');
+    const { values, errors } = validateProfileChange(
+      editable,
+      input.change,
+      'user'
+    );
     if (errors.length > 0) throw profileChangeRefusal(errors, 'fields');
 
     const changed = await writeProfileValues(server, {
@@ -268,6 +314,9 @@ export async function updateAccountProfile(
         }
       );
     }
-    return { kind: 'updated', profile: await readAccountProfile(server, owner, tx) };
+    return {
+      kind: 'updated',
+      profile: await readAccountProfile(server, owner, tx),
+    };
   });
 }

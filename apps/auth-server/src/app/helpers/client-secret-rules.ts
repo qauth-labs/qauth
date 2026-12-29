@@ -13,7 +13,10 @@ import { BadRequestError } from '@qauth-labs/shared-errors';
  * authentication (`acceptsClientSecret`) and migration 0102 read them. A
  * stored client always names its method.
  */
-const SECRET_METHODS: ReadonlySet<string> = new Set(['client_secret_basic', 'client_secret_post']);
+const SECRET_METHODS: ReadonlySet<string> = new Set([
+  'client_secret_basic',
+  'client_secret_post',
+]);
 
 /** The most secrets a client holds at once. */
 export const CLIENT_SECRETS_MAX = 2;
@@ -23,7 +26,9 @@ export const CLIENT_SECRETS_MAX = 2;
  * `private_key_jwt`): a secret added to it would be a credential nothing
  * accepts. 400.
  */
-export function assertTakesSecret(client: { readonly tokenEndpointAuthMethod: string }): void {
+export function assertTakesSecret(client: {
+  readonly tokenEndpointAuthMethod: string;
+}): void {
   if (!SECRET_METHODS.has(client.tokenEndpointAuthMethod)) {
     throw new BadRequestError(
       `The client does not authenticate with a secret (token_endpoint_auth_method is "${client.tokenEndpointAuthMethod}")`
@@ -40,7 +45,9 @@ export class ClientSecretLimitError extends Error {
   readonly code = 'CONFLICT';
 
   constructor() {
-    super('The client holds two secrets already: retire one before you add another');
+    super(
+      'The client holds two secrets already: retire one before you add another'
+    );
     this.name = 'ClientSecretLimitError';
   }
 }
@@ -55,7 +62,9 @@ export class LastClientSecretError extends Error {
   readonly code = 'CONFLICT';
 
   constructor() {
-    super("The secret is the client's only one: add another before you retire it");
+    super(
+      "The secret is the client's only one: add another before you retire it"
+    );
     this.name = 'LastClientSecretError';
   }
 }

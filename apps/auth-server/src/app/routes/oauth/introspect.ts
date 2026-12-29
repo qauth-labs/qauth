@@ -16,8 +16,15 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
-import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES, REDIS_KEYS } from '../../constants';
-import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
+import {
+  MIN_RESPONSE_TIME_MS,
+  OAUTH_FORM_BODY_LIMIT_BYTES,
+  REDIS_KEYS,
+} from '../../constants';
+import {
+  accessTokenIssuedAt,
+  accountCredentialRefusal,
+} from '../../helpers/account-validity';
 import { withoutClientAuthenticationReason } from '../../helpers/client-auth';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { tokenClientRefusal } from '../../helpers/client-validity';
@@ -88,7 +95,8 @@ import {
  * (client_credentials client slugs, future service-account identifiers)
  * are never looked up as users.
  */
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Returns true if the introspecting client is authoritative for the token's
@@ -105,7 +113,9 @@ function isClientAuthoritativeForAudience(
   payloadAud: string | string[] | undefined,
   clientAudience: string[] | null
 ): boolean {
-  const authoritative = (clientAudience ?? []).filter((audience) => !isReservedAudience(audience));
+  const authoritative = (clientAudience ?? []).filter(
+    (audience) => !isReservedAudience(audience)
+  );
   if (
     !payloadAud ||
     (Array.isArray(payloadAud) && payloadAud.length === 0) ||
@@ -157,7 +167,10 @@ async function introspectionRecord(
 }
 
 /** Refuse with 429, telling the caller when its count resets. */
-function tooManyRequests(reply: FastifyReply, count: { ttlInSeconds: number }): never {
+function tooManyRequests(
+  reply: FastifyReply,
+  count: { ttlInSeconds: number }
+): never {
   reply.header('retry-after', String(count.ttlInSeconds));
   throw new TooManyRequestsError();
 }
@@ -256,7 +269,10 @@ export default async function (fastify: FastifyInstance) {
   const settled = new WeakSet<FastifyRequest>();
 
   /** Refuse (429) a request from an address past its count of refusals. */
-  async function refuseSpentAddress(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  async function refuseSpentAddress(
+    request: FastifyRequest,
+    reply: FastifyReply
+  ): Promise<void> {
     if (refusalsByAddress === undefined) return;
     const count = await refusalsByAddress(request, { increment: false });
     if (!count.isAllowed && count.remaining === 0) {
@@ -269,7 +285,10 @@ export default async function (fastify: FastifyInstance) {
    * Before the body is read: refuse an address past its count of refusals or
    * of requests over a budget, or with too many bodies still arriving.
    */
-  async function admitBody(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  async function admitBody(
+    request: FastifyRequest,
+    reply: FastifyReply
+  ): Promise<void> {
     await refuseSpentAddress(request, reply);
     if (overBudgetByAddress !== undefined) {
       const count = await overBudgetByAddress(request, { increment: false });
@@ -289,7 +308,10 @@ export default async function (fastify: FastifyInstance) {
     try {
       await refusalsByAddress(request);
     } catch (err) {
-      request.log.error({ err }, 'Could not count a refused introspection request');
+      request.log.error(
+        { err },
+        'Could not count a refused introspection request'
+      );
     }
   }
 
@@ -305,7 +327,10 @@ export default async function (fastify: FastifyInstance) {
    * its budget the 429 answers whoever names the client; only a request that
    * authenticates spends the budget.
    */
-  async function authenticateCaller(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  async function authenticateCaller(
+    request: FastifyRequest,
+    reply: FastifyReply
+  ): Promise<void> {
     const startTime = Date.now();
     const body = request.body as IntrospectRequest;
     const realm = requestRealm(request);
@@ -335,10 +360,13 @@ export default async function (fastify: FastifyInstance) {
           });
           if (callsByClient === undefined) return;
           const count = await callsByClient(request, { increment: false });
-          if (!count.isAllowed && count.remaining === 0) tooManyRequests(reply, count);
-          if (selfRegisteredByAddress === undefined || !countsByAddress(found)) return;
+          if (!count.isAllowed && count.remaining === 0)
+            tooManyRequests(reply, count);
+          if (selfRegisteredByAddress === undefined || !countsByAddress(found))
+            return;
           const shared = await selfRegisteredByAddress(request);
-          if (!shared.isAllowed && shared.isExceeded) tooManyRequests(reply, shared);
+          if (!shared.isAllowed && shared.isExceeded)
+            tooManyRequests(reply, shared);
         },
       });
     } catch (err) {
@@ -364,11 +392,23 @@ export default async function (fastify: FastifyInstance) {
         failureData(err, 'client_authentication_failed'),
         { realmId: realm.id, actor: 'client' }
       );
-      await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
-      if (refusals !== undefined && !refusals.isAllowed && refusals.isExceeded) {
+      await ensureMinimumResponseTime(
+        startTime,
+        MIN_RESPONSE_TIME_MS.INTROSPECT
+      );
+      if (
+        refusals !== undefined &&
+        !refusals.isAllowed &&
+        refusals.isExceeded
+      ) {
         tooManyRequests(reply, refusals);
       }
-      throw withoutClientAuthenticationReason(fastify.log, request, '/oauth/introspect', err);
+      throw withoutClientAuthenticationReason(
+        fastify.log,
+        request,
+        '/oauth/introspect',
+        err
+      );
     }
 
     if (callsByClient !== undefined) {
@@ -435,7 +475,11 @@ export default async function (fastify: FastifyInstance) {
         const realm = requestRealm(request);
         realmId = realm.id;
         // The caller is the authenticated resource server or client.
-        const caller = { realmId: realm.id, clientId: client.clientId, actor: 'client' } as const;
+        const caller = {
+          realmId: realm.id,
+          clientId: client.clientId,
+          actor: 'client',
+        } as const;
 
         let payload;
         try {
@@ -446,25 +490,40 @@ export default async function (fastify: FastifyInstance) {
           // ML-DSA-65 half must verify too (#1187): a token signed with
           // Ed25519 alone, or whose stored signature is missing or does not
           // verify, is inactive.
-          payload = await fastify.jwtUtils.verifyOwnAccessToken(tokenRealm(realm), token);
+          payload = await fastify.jwtUtils.verifyOwnAccessToken(
+            tokenRealm(realm),
+            token
+          );
         } catch (error) {
           // A signature store that cannot be read fails closed (#1187): the
           // token's post-quantum half is unchecked, so it is not active.
           const storeOutage = error instanceof PqcSignatureUnavailableError;
-          if (storeOutage || error instanceof JWTExpiredError || error instanceof JWTInvalidError) {
+          if (
+            storeOutage ||
+            error instanceof JWTExpiredError ||
+            error instanceof JWTInvalidError
+          ) {
             await emitUserEvent(
               request,
               'urn:qauth:event:token.introspection_failed:v1-rc.0',
               storeOutage
-                ? { error: 'invalid_token', reason: 'pqc_signature_unavailable' }
+                ? {
+                    error: 'invalid_token',
+                    reason: 'pqc_signature_unavailable',
+                  }
                 : failureData(
                     error,
-                    error instanceof JWTExpiredError ? 'token_expired' : 'token_invalid'
+                    error instanceof JWTExpiredError
+                      ? 'token_expired'
+                      : 'token_invalid'
                   ),
               caller
             );
 
-            await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+            await ensureMinimumResponseTime(
+              startTime,
+              MIN_RESPONSE_TIME_MS.INTROSPECT
+            );
 
             return reply.send({
               active: false as const,
@@ -485,7 +544,10 @@ export default async function (fastify: FastifyInstance) {
             caller
           );
 
-          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+          await ensureMinimumResponseTime(
+            startTime,
+            MIN_RESPONSE_TIME_MS.INTROSPECT
+          );
 
           return reply.send({
             active: false as const,
@@ -494,7 +556,10 @@ export default async function (fastify: FastifyInstance) {
 
         // Authorize the introspection: same-client OR audience-authoritative.
         const sameClient = payload.clientId === client.clientId;
-        const audAuthoritative = isClientAuthoritativeForAudience(payload.aud, client.audience);
+        const audAuthoritative = isClientAuthoritativeForAudience(
+          payload.aud,
+          client.audience
+        );
         if (!sameClient && !audAuthoritative) {
           await emitUserEvent(
             request,
@@ -503,7 +568,10 @@ export default async function (fastify: FastifyInstance) {
             caller
           );
 
-          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+          await ensureMinimumResponseTime(
+            startTime,
+            MIN_RESPONSE_TIME_MS.INTROSPECT
+          );
 
           return reply.send({
             active: false as const,
@@ -516,7 +584,8 @@ export default async function (fastify: FastifyInstance) {
         // couple this to qauth's current emission convention, gate on the
         // `users.id` schema invariant itself: only a UUID-shaped `sub` is
         // looked up as a user.
-        const subIsUuid = payload.sub !== undefined && UUID_REGEX.test(payload.sub);
+        const subIsUuid =
+          payload.sub !== undefined && UUID_REGEX.test(payload.sub);
 
         // A user's token is active only while the user exists and is enabled:
         // disabling an account must end the access it already holds at every
@@ -530,7 +599,10 @@ export default async function (fastify: FastifyInstance) {
         if (hasUserSubject) {
           // Looked up in the request's realm (#489): another realm's user is
           // `subject_unknown` here, as a random id is.
-          const user = await fastify.repositories.users.findById(realm.id, payload.sub as string);
+          const user = await fastify.repositories.users.findById(
+            realm.id,
+            payload.sub as string
+          );
           const refusal = user
             ? accountCredentialRefusal(user, accessTokenIssuedAt(payload))
             : 'subject_unknown';
@@ -544,7 +616,10 @@ export default async function (fastify: FastifyInstance) {
               { ...caller, userId: user ? user.id : null }
             );
 
-            await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+            await ensureMinimumResponseTime(
+              startTime,
+              MIN_RESPONSE_TIME_MS.INTROSPECT
+            );
 
             return reply.send({
               active: false as const,
@@ -567,10 +642,16 @@ export default async function (fastify: FastifyInstance) {
             request,
             'urn:qauth:event:token.introspection_failed:v1-rc.0',
             { error: 'invalid_token', reason: clientRefusal },
-            { ...caller, userId: hasUserSubject ? (payload.sub as string) : null }
+            {
+              ...caller,
+              userId: hasUserSubject ? (payload.sub as string) : null,
+            }
           );
 
-          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+          await ensureMinimumResponseTime(
+            startTime,
+            MIN_RESPONSE_TIME_MS.INTROSPECT
+          );
 
           return reply.send({
             active: false as const,
@@ -599,12 +680,14 @@ export default async function (fastify: FastifyInstance) {
             // An introspection whose event was not written leaves no marker,
             // so the next one records it.
             if (introspection.marker !== undefined) {
-              await fastify.redis.del(introspection.marker).catch((delError: unknown) => {
-                fastify.log.warn(
-                  { err: delError },
-                  'introspection marker could not be taken back; repeats of this token by this client go unrecorded until it expires'
-                );
-              });
+              await fastify.redis
+                .del(introspection.marker)
+                .catch((delError: unknown) => {
+                  fastify.log.warn(
+                    { err: delError },
+                    'introspection marker could not be taken back; repeats of this token by this client go unrecorded until it expires'
+                  );
+                });
             }
             throw error;
           }
@@ -621,12 +704,18 @@ export default async function (fastify: FastifyInstance) {
         // still gets its signature, for as long as it lives.
         const pqc = await getPqcSignature(fastify, token, payload.jti);
 
-        await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+        await ensureMinimumResponseTime(
+          startTime,
+          MIN_RESPONSE_TIME_MS.INTROSPECT
+        );
 
         return reply.send({
           active: true as const,
           ...(pqc
-            ? { [PQC_SIGNATURE_MEMBER]: pqc.pqcSignature, [PQC_HEADER_ALG_MEMBER]: pqc.pqcAlg }
+            ? {
+                [PQC_SIGNATURE_MEMBER]: pqc.pqcSignature,
+                [PQC_HEADER_ALG_MEMBER]: pqc.pqcAlg,
+              }
             : {}),
           // The hash-based signature of a token whose set has an SLH-DSA key
           // (ADR-022, the 2026-12-05 amendment; #1248), under the same rule.
@@ -658,7 +747,10 @@ export default async function (fastify: FastifyInstance) {
           { realmId, clientId: callerClientId, actor: 'client' }
         );
 
-        await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+        await ensureMinimumResponseTime(
+          startTime,
+          MIN_RESPONSE_TIME_MS.INTROSPECT
+        );
 
         throw error;
       }

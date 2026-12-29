@@ -28,19 +28,25 @@ function resolveMainPath(): string {
     if (parent === dir) break;
     dir = parent;
   }
-  throw new Error('Could not locate apps/auth-server/src/main.ts from cwd ' + process.cwd());
+  throw new Error(
+    'Could not locate apps/auth-server/src/main.ts from cwd ' + process.cwd()
+  );
 }
 
 const mainSource = readFileSync(resolveMainPath(), 'utf8');
 
 /** Strip line and block comments so the assertions read code, not the comments about it. */
-const mainCode = mainSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const mainCode = mainSource
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/^\s*\/\/.*$/gm, '');
 
 describe('main.ts security invariants', () => {
   it('installs a global Zod validator compiler so ajv (and thus fast-uri) never validates a request', () => {
     // fast-uri host confusion (CVE-2026-13676, CVE-2026-16221) reaches the tree via ajv.
     // Fastify only loads ajv when a route has no non-ajv validator compiler.
-    expect(mainCode).toMatch(/server\.setValidatorCompiler\(\s*validatorCompiler\s*\)/);
+    expect(mainCode).toMatch(
+      /server\.setValidatorCompiler\(\s*validatorCompiler\s*\)/
+    );
   });
 
   it('serves HTTP/1.1, keeping the find-my-way HTTP/2 DoS (CVE-2026-47219) unreachable', () => {
@@ -53,7 +59,9 @@ describe('main.ts security invariants', () => {
   it('bounds how long an unfinished request is held (REQUEST_TIMEOUT_MS)', () => {
     // Fastify's default of 0 holds a request whose body never finishes, with
     // everything buffered so far, for ever.
-    expect(mainCode).toMatch(/\.\.\.requestDeadlineOptions\(\s*env\.REQUEST_TIMEOUT_MS\s*\)/);
+    expect(mainCode).toMatch(
+      /\.\.\.requestDeadlineOptions\(\s*env\.REQUEST_TIMEOUT_MS\s*\)/
+    );
   });
 
   it('answers an unknown route on the ROOT instance before its body is read', () => {
@@ -113,7 +121,9 @@ describe('main.ts boot warnings', () => {
     // Swagger UI's static files are root routes: a missing one reaches the
     // root not-found handler, and a failure the root error handler. Fastify's
     // defaults answer its `{ message, error, statusCode }` envelope.
-    expect(mainCode).toMatch(/server\.setNotFoundHandler\(\s*answerRouteNotFound\s*\)/);
+    expect(mainCode).toMatch(
+      /server\.setNotFoundHandler\(\s*answerRouteNotFound\s*\)/
+    );
     expect(mainCode).toMatch(/await server\.register\(\s*errorHandler\s*\)/);
     // Registered before the root's own routes, so they answer through it.
     expect(mainCode.indexOf('server.register(errorHandler)')).toBeLessThan(

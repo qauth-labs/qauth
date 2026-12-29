@@ -126,7 +126,13 @@ failures:
     store: [unavailable]
   bindingPasskey:
     from: passkeys
-    ended: [authentication_stale, account_disabled, subject_mismatch, account_unclaimed]
+    ended:
+      [
+        authentication_stale,
+        account_disabled,
+        subject_mismatch,
+        account_unclaimed,
+      ]
     store: [unavailable]
   clearingSetupMfa: { from: requiredActions, store: [unavailable] }
   clearingSetupPasskey: { from: requiredActions, store: [unavailable] }
@@ -333,7 +339,12 @@ states:
       was read. A fresh sign-in starts again, and the action is still owed.
     response:
       kind: refused
-      body: { reason: transaction_ended, transaction: null, cause: authentication_stale }
+      body:
+        {
+          reason: transaction_ended,
+          transaction: null,
+          cause: authentication_stale,
+        }
 
   answerRefused:
     type: final

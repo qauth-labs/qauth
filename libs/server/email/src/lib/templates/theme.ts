@@ -40,7 +40,9 @@ export const MAIL_COLORS = Object.freeze({
 });
 
 /** The CSS variable of each {@link MAIL_COLORS} entry, for the test that checks them. */
-export const MAIL_COLOR_TOKENS: Readonly<Record<keyof typeof MAIL_COLORS, string>> = Object.freeze({
+export const MAIL_COLOR_TOKENS: Readonly<
+  Record<keyof typeof MAIL_COLORS, string>
+> = Object.freeze({
   muted: '--muted',
   card: '--card',
   foreground: '--foreground',

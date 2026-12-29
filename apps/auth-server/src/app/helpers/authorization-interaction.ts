@@ -4,7 +4,10 @@ import {
   interactionStepView,
   type UpstreamProviderEntry,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  ceremonyPagePath,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { MINT_TRANSACTION } from '../constants';
@@ -13,7 +16,10 @@ import { accountPoliciesOf } from './account-policies';
 import { accountCredentialRefusal } from './account-validity';
 import { asksForSetUp, asksForWalletLink } from './authorization-actions';
 import { mintAuthorizationCode } from './authorization-code';
-import { authorizationErrorLocation, type AuthorizationErrorParams } from './authorization-error';
+import {
+  authorizationErrorLocation,
+  type AuthorizationErrorParams,
+} from './authorization-error';
 import {
   type AuthorizationOutcome,
   type AuthorizationTarget,
@@ -152,12 +158,18 @@ export function identifierStep(
     ...(options.register === true ? [REGISTER_STEP] : []),
     ...(options.signIn === true ? [SIGN_IN_STEP] : []),
   ];
-  const step: InteractionStep = { name: IDENTIFIER_STEP, params: {}, alternatives: markers };
+  const step: InteractionStep = {
+    name: IDENTIFIER_STEP,
+    params: {},
+    alternatives: markers,
+  };
   if (providers.length === 0) return step;
   const offered: InteractionStep = {
     ...step,
     alternatives: [UPSTREAM_STEP, ...markers],
-    alternativeParams: { [UPSTREAM_STEP]: { providers: providers.map((entry) => ({ ...entry })) } },
+    alternativeParams: {
+      [UPSTREAM_STEP]: { providers: providers.map((entry) => ({ ...entry })) },
+    },
   };
   try {
     interactionStepView(offered);
@@ -174,7 +186,9 @@ export function identifierStep(
  * nothing otherwise. A prefill only: the person answers the identifier step
  * as always, with the hint or with another identifier.
  */
-export function identifierPrefill(loginHint: string | undefined): InteractionPersonalData {
+export function identifierPrefill(
+  loginHint: string | undefined
+): InteractionPersonalData {
   if (loginHint === undefined) return {};
   const personal = { login_hint: loginHint };
   try {
@@ -202,14 +216,18 @@ async function carriedSessionPrefill(
   fastify: FastifyInstance,
   session: BrowserSession
 ): Promise<InteractionPersonalData> {
-  const side = await readSessionSideRecord(fastify, session).catch((error: unknown) => {
-    fastify.log.warn(
-      { err: error, realmId: session.realmId },
-      'the carried session could not be read; the sign-in asked for again pre-fills nothing'
-    );
-    return null;
-  });
-  return side?.identifier === undefined ? {} : identifierPrefill(side.identifier);
+  const side = await readSessionSideRecord(fastify, session).catch(
+    (error: unknown) => {
+      fastify.log.warn(
+        { err: error, realmId: session.realmId },
+        'the carried session could not be read; the sign-in asked for again pre-fills nothing'
+      );
+      return null;
+    }
+  );
+  return side?.identifier === undefined
+    ? {}
+    : identifierPrefill(side.identifier);
 }
 
 /**
@@ -271,7 +289,9 @@ export function registrationInteractionStart(
   return {
     step: identifierStep([], { signIn: true }),
     personal: identifierPrefill(query.login_hint),
-    ...(session === null ? {} : { carriedSession: { userId: session.userId, sid: session.sid } }),
+    ...(session === null
+      ? {}
+      : { carriedSession: { userId: session.userId, sid: session.sid } }),
   };
 }
 
@@ -297,7 +317,9 @@ export function withoutCreatePrompt(query: AuthorizeQuery): AuthorizeQuery {
  * prompt. A next interaction of it (a consent, a sign-in `max_age` or a
  * dangerous scope asks for again) is not the chooser's.
  */
-export function withoutSelectAccountPrompt(query: AuthorizeQuery): AuthorizeQuery {
+export function withoutSelectAccountPrompt(
+  query: AuthorizeQuery
+): AuthorizeQuery {
   if (query.prompt !== 'select_account') return query;
   const held = { ...query };
   delete held.prompt;
@@ -324,7 +346,9 @@ export interface ConsentStepSubject {
    */
   readonly resourceScope?: (
     scope: string
-  ) => { readonly text: string | undefined; readonly sensitive: boolean } | undefined;
+  ) =>
+    | { readonly text: string | undefined; readonly sensitive: boolean }
+    | undefined;
   /**
    * The realm's scope catalog's text and sensitivity for a scope it holds
    * (#702), the text in the interaction's locale, English when it has none
@@ -334,11 +358,14 @@ export interface ConsentStepSubject {
    */
   readonly catalogScope?: (
     scope: string
-  ) => { readonly text: string | undefined; readonly sensitive: boolean } | undefined;
+  ) =>
+    | { readonly text: string | undefined; readonly sensitive: boolean }
+    | undefined;
 }
 
 /** The catalog every realm starts with: the system scopes, with QAuth's texts in English. */
-const shippedCatalogScope = (scope: string) => catalogScopeDisplay(scope, SYSTEM_SCOPE_CATALOG, []);
+const shippedCatalogScope = (scope: string) =>
+  catalogScopeDisplay(scope, SYSTEM_SCOPE_CATALOG, []);
 
 /**
  * The consent step for `scopes` at `resources` (#629), or the error the
@@ -378,7 +405,8 @@ export function consentStep(
     params: {
       scopes: scopes.map((scope) => {
         const shown =
-          subject.resourceScope?.(scope) ?? (subject.catalogScope ?? shippedCatalogScope)(scope);
+          subject.resourceScope?.(scope) ??
+          (subject.catalogScope ?? shippedCatalogScope)(scope);
         const text = shown?.text;
         return {
           scope,
@@ -388,10 +416,15 @@ export function consentStep(
         };
       }),
       resources: [...where.resources],
-      ...(where.audience === undefined ? {} : { audience: [...where.audience] }),
+      ...(where.audience === undefined
+        ? {}
+        : { audience: [...where.audience] }),
       ...(subject.agent
         ? {
-            agent: subject.ssoMaxLifespan === null ? {} : { max_lifespan: subject.ssoMaxLifespan },
+            agent:
+              subject.ssoMaxLifespan === null
+                ? {}
+                : { max_lifespan: subject.ssoMaxLifespan },
           }
         : {}),
       remember_default: true,
@@ -407,7 +440,10 @@ export function consentStep(
     }
   };
   if (!shows(step({ resources: [] }))) return 'invalid_scope';
-  const full = step({ resources, ...(audience === undefined ? {} : { audience }) });
+  const full = step({
+    resources,
+    ...(audience === undefined ? {} : { audience }),
+  });
   return shows(full) ? full : 'invalid_target';
 }
 
@@ -466,7 +502,9 @@ export async function authorizationInteractionStart(
   target: Pick<AuthorizationTarget, 'realm' | 'iss' | 'client'>,
   session: AuthorizationSubject | null,
   options: { readonly linking?: boolean } = {}
-): Promise<AuthorizationInteractionStart | { readonly error: AuthorizationErrorParams }> {
+): Promise<
+  AuthorizationInteractionStart | { readonly error: AuthorizationErrorParams }
+> {
   // A registered user has no session to carry in.
   const carried =
     session === null || isRegisteredSubject(session)
@@ -483,7 +521,11 @@ export async function authorizationInteractionStart(
       query.login_hint === undefined &&
       session !== null &&
       !isRegisteredSubject(session) &&
-      asksForSignInAgain({ request: query, carried: true, linking: options.linking === true });
+      asksForSignInAgain({
+        request: query,
+        carried: true,
+        linking: options.linking === true,
+      });
     // The switch to a registration (#1079), under the gate the engine reads
     // again on every round; never on a sign-in to link an upstream account,
     // nor on one of a request that asks for a set-up (#1108).
@@ -519,7 +561,11 @@ export async function authorizationInteractionStart(
   // A registered protected resource's own words for its scopes (#1087), and
   // the realm's scope catalog's for every other scope it holds (#702), in the
   // request's `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1).
-  const registered = await registeredResourcesOf(fastify, target.realm.id, outcome);
+  const registered = await registeredResourcesOf(
+    fastify,
+    target.realm.id,
+    outcome
+  );
   const catalog = await scopeCatalogOf(fastify, target.realm.id);
   const locales = uiLocalesOf(query.ui_locales);
   const step = consentStep(outcome.scopes, outcome.resources, {
@@ -535,7 +581,13 @@ export async function authorizationInteractionStart(
     agent: isAgentClient(client),
     ssoMaxLifespan: target.realm.ssoMaxLifespan,
     resourceScope: (scope) =>
-      resourceScopeDisplay(scope, client, outcome.resources, registered, locales),
+      resourceScopeDisplay(
+        scope,
+        client,
+        outcome.resources,
+        registered,
+        locales
+      ),
     catalogScope: (scope) => catalogScopeDisplay(scope, catalog, locales),
   });
   if (typeof step === 'string') {
@@ -625,13 +677,23 @@ async function transactionSubject(
 ): Promise<AuthorizationSubject | null> {
   if (transaction.userId === undefined) return null;
   if (transaction.registered === true) {
-    const user = await fastify.repositories.users.findById(realmId, transaction.userId);
+    const user = await fastify.repositories.users.findById(
+      realmId,
+      transaction.userId
+    );
     // An account disabled since it was registered gets nothing; the request
     // goes on at a sign-in, which refuses it.
-    if (user === undefined || accountCredentialRefusal(user, Date.now()) !== null) return null;
+    if (
+      user === undefined ||
+      accountCredentialRefusal(user, Date.now()) !== null
+    )
+      return null;
     // A reset since the interaction finished ended whatever it finished: a
     // consent still pending is no longer decided for the account.
-    const epoch = await fastify.repositories.userSessionEpochs.find(realmId, transaction.userId);
+    const epoch = await fastify.repositories.userSessionEpochs.find(
+      realmId,
+      transaction.userId
+    );
     if ((epoch?.epoch ?? 0) > (transaction.sessionEpoch ?? 0)) return null;
     // A new account's epoch is 0; a reset advanced the account's past it
     // (#642). Which one names the code's logout-only session (#1144).
@@ -639,11 +701,17 @@ async function transactionSubject(
       registered: true,
       realmId,
       userId: transaction.userId,
-      finishedBy: (transaction.sessionEpoch ?? 0) > 0 ? 'reset' : 'registration',
+      finishedBy:
+        (transaction.sessionEpoch ?? 0) > 0 ? 'reset' : 'registration',
     };
   }
   if (transaction.sid === undefined) return null;
-  return liveBrowserSession(fastify, realmId, transaction.sid, transaction.userId);
+  return liveBrowserSession(
+    fastify,
+    realmId,
+    transaction.sid,
+    transaction.userId
+  );
 }
 
 /**
@@ -678,7 +746,9 @@ export async function finishAuthorization(
   // one whose account was chosen (#657).
   const finished: FinishedAuthorization = {
     ...finishedInteraction,
-    request: withoutSelectAccountPrompt(withoutCreatePrompt(finishedInteraction.request)),
+    request: withoutSelectAccountPrompt(
+      withoutCreatePrompt(finishedInteraction.request)
+    ),
   };
   const query = finished.request;
   const checked = await checkAuthorizationRequest(fastify, request, query);
@@ -692,15 +762,41 @@ export async function finishAuthorization(
     );
   }
   const { target } = checked;
-  const session = await transactionSubject(fastify, target.realm.id, finished.transaction);
-  if (session !== null && query.hinted_sub !== undefined && query.hinted_sub !== session.userId) {
+  const session = await transactionSubject(
+    fastify,
+    target.realm.id,
+    finished.transaction
+  );
+  if (
+    session !== null &&
+    query.hinted_sub !== undefined &&
+    query.hinted_sub !== session.userId
+  ) {
     return hintedAccountMismatch(fastify, request, target, query, session);
   }
-  if (asksForWalletLink(query) && session !== null && !isRegisteredSubject(session)) {
+  if (
+    asksForWalletLink(query) &&
+    session !== null &&
+    !isRegisteredSubject(session)
+  ) {
     return continueAtWalletLink(request, reply, finished, target, session);
   }
-  const outcome = await decideAuthorization(fastify, request, target, query, session);
-  return continueAuthorization(fastify, request, reply, finished, target, session, outcome);
+  const outcome = await decideAuthorization(
+    fastify,
+    request,
+    target,
+    query,
+    session
+  );
+  return continueAuthorization(
+    fastify,
+    request,
+    reply,
+    finished,
+    target,
+    session,
+    outcome
+  );
 }
 
 /**
@@ -727,12 +823,19 @@ async function hintedAccountMismatch(
       actor: 'user',
     }
   );
-  return authorizationErrorLocation(fastify, request, target.client, query.redirect_uri, {
-    error: 'login_required',
-    error_description: 'another account than the one the id_token_hint names signed in',
-    state: query.state ?? undefined,
-    iss: target.iss,
-  });
+  return authorizationErrorLocation(
+    fastify,
+    request,
+    target.client,
+    query.redirect_uri,
+    {
+      error: 'login_required',
+      error_description:
+        'another account than the one the id_token_hint names signed in',
+      state: query.state ?? undefined,
+      iss: target.iss,
+    }
+  );
 }
 
 /**
@@ -753,18 +856,26 @@ async function continueAtWalletLink(
   session: BrowserSession
 ): Promise<string> {
   const offered =
-    (await resolveWalletLoginCapabilityIn(request.server, target.realm)) !== undefined;
-  const next = await continueInteraction(request, reply, finished.continuation, {
-    request: finished.request,
-    step: offered ? walletLinkStep() : walletResultStep('link', 'unavailable'),
-    transaction: {
-      userId: session.userId,
-      sid: session.sid,
-      authTime: session.authTime,
-      amr: [],
-    },
-    carriedSession: { userId: session.userId, sid: session.sid },
-  });
+    (await resolveWalletLoginCapabilityIn(request.server, target.realm)) !==
+    undefined;
+  const next = await continueInteraction(
+    request,
+    reply,
+    finished.continuation,
+    {
+      request: finished.request,
+      step: offered
+        ? walletLinkStep()
+        : walletResultStep('link', 'unavailable'),
+      transaction: {
+        userId: session.userId,
+        sid: session.sid,
+        authTime: session.authTime,
+        amr: [],
+      },
+      carriedSession: { userId: session.userId, sid: session.sid },
+    }
+  );
   return buildRealmUrl(target.realm, ceremonyPagePath(next.id));
 }
 
@@ -798,11 +909,18 @@ async function continueAuthorization(
       );
     case 'sign_in':
     case 'consent': {
-      const start = await authorizationInteractionStart(fastify, outcome, query, target, session);
+      const start = await authorizationInteractionStart(
+        fastify,
+        outcome,
+        query,
+        target,
+        session
+      );
       if ('error' in start) {
         // `authorizationInteractionStart` answers an error only for a consent,
         // which is always for a session.
-        if (session !== null) await recordUnshowableConsent(request, target, session, start.error);
+        if (session !== null)
+          await recordUnshowableConsent(request, target, session, start.error);
         return authorizationErrorLocation(
           fastify,
           request,
@@ -811,10 +929,15 @@ async function continueAuthorization(
           start.error
         );
       }
-      const next = await continueInteraction(request, reply, finished.continuation, {
-        request: query,
-        ...start,
-      });
+      const next = await continueInteraction(
+        request,
+        reply,
+        finished.continuation,
+        {
+          request: query,
+          ...start,
+        }
+      );
       return buildRealmUrl(target.realm, ceremonyPagePath(next.id));
     }
   }
@@ -854,7 +977,9 @@ function shownAsAgent(step: InteractionStep): boolean {
 function sameSet(a: readonly string[], b: readonly string[]): boolean {
   const left = new Set(a);
   const right = new Set(b);
-  return left.size === right.size && [...right].every((value) => left.has(value));
+  return (
+    left.size === right.size && [...right].every((value) => left.has(value))
+  );
 }
 
 /**
@@ -900,7 +1025,9 @@ export async function finishConsent(
   // one whose account was chosen (#657).
   const finished = {
     ...finishedConsent,
-    request: withoutSelectAccountPrompt(withoutCreatePrompt(finishedConsent.request)),
+    request: withoutSelectAccountPrompt(
+      withoutCreatePrompt(finishedConsent.request)
+    ),
   };
   const query = finished.request;
   const { transaction, step, answer } = finished;
@@ -916,7 +1043,10 @@ export async function finishConsent(
   const userEvent: UserEventOptions = {
     realmId: realm.id,
     userId,
-    clientId: (checked.kind === 'checked' ? checked.target.client : checked.client).clientId,
+    clientId: (checked.kind === 'checked'
+      ? checked.target.client
+      : checked.client
+    ).clientId,
     actor: 'user',
   };
 
@@ -938,7 +1068,8 @@ export async function finishConsent(
       iss,
     });
   }
-  if (checked.kind === 'refused') return buildRedirectUrl(query.redirect_uri, checked.params);
+  if (checked.kind === 'refused')
+    return buildRedirectUrl(query.redirect_uri, checked.params);
   const { target } = checked;
   const { client, policy } = target;
 
@@ -947,9 +1078,17 @@ export async function finishConsent(
   // just registered (#640) consents for the account, with no session.
   const session = await transactionSubject(fastify, realm.id, transaction);
   if (session === null) {
-    return continueAuthorization(fastify, request, reply, finished, target, null, {
-      kind: 'sign_in',
-    });
+    return continueAuthorization(
+      fastify,
+      request,
+      reply,
+      finished,
+      target,
+      null,
+      {
+        kind: 'sign_in',
+      }
+    );
   }
 
   /** Refuse the grant: `consent.denied` and the error at the client's `redirect_uri`. */
@@ -1001,11 +1140,29 @@ export async function finishConsent(
   // sees the step the client needs now.
   if (shownAsAgent(step) !== isAgentClient(client)) {
     request.log.warn(
-      { realmId: realm.id, clientId: client.clientId, shownAsAgent: shownAsAgent(step) },
+      {
+        realmId: realm.id,
+        clientId: client.clientId,
+        shownAsAgent: shownAsAgent(step),
+      },
       'the client changed whether it is an agent since its consent step; deciding the request again'
     );
-    const outcome = await decideAuthorization(fastify, request, target, query, session);
-    return continueAuthorization(fastify, request, reply, finished, target, session, outcome);
+    const outcome = await decideAuthorization(
+      fastify,
+      request,
+      target,
+      query,
+      session
+    );
+    return continueAuthorization(
+      fastify,
+      request,
+      reply,
+      finished,
+      target,
+      session,
+      outcome
+    );
   }
 
   // Scope-presentation integrity (#150): the grant is the scope set the step
@@ -1016,9 +1173,20 @@ export async function finishConsent(
   // operator who closed the resource to the client, gets no code for it. So
   // does one whose realm's scope catalog closed a scope to the client (#702).
   const scopes = shownScopes(step);
-  const registered = await registeredResourcesOf(fastify, realm.id, { resources, scopes });
-  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
-  if (!sameSet(grantRequestedScopes(scopes.join(' '), ceiling, resources, registered), scopes)) {
+  const registered = await registeredResourcesOf(fastify, realm.id, {
+    resources,
+    scopes,
+  });
+  const ceiling = withCatalogCeiling(
+    client,
+    await scopeCatalogOf(fastify, realm.id)
+  );
+  if (
+    !sameSet(
+      grantRequestedScopes(scopes.join(' '), ceiling, resources, registered),
+      scopes
+    )
+  ) {
     return refuse(
       'invalid_scope',
       'consent_scope_mismatch',
@@ -1073,15 +1241,25 @@ export async function finishConsent(
         reason: forcedLogin
           ? 'native_profile_login_required'
           : (unmet ?? 'fresh_authentication_required'),
-        ...(stepUp.dangerous.length > 0 ? { dangerousScopes: stepUp.dangerous } : {}),
+        ...(stepUp.dangerous.length > 0
+          ? { dangerousScopes: stepUp.dangerous }
+          : {}),
         ...(prompt === null ? {} : { prompt }),
         ...(query.max_age === undefined ? {} : { maxAge: query.max_age }),
       },
       userEvent
     );
-    return continueAuthorization(fastify, request, reply, finished, target, session, {
-      kind: 'sign_in',
-    });
+    return continueAuthorization(
+      fastify,
+      request,
+      reply,
+      finished,
+      target,
+      session,
+      {
+        kind: 'sign_in',
+      }
+    );
   }
 
   // The code, the session's record of this client (#549), the remembered
@@ -1143,9 +1321,13 @@ export async function finishConsent(
       // before any dangerous scope: reaching here without one is a bug, and
       // the transaction rolls back.
       if (isRegisteredSubject(session)) {
-        throw new Error('a dangerous scope granted to a registration without a sign-in');
+        throw new Error(
+          'a dangerous scope granted to a registration without a sign-in'
+        );
       }
-      const scopeMode = isAgentClient(client) ? highestAgentModeInScopes(scopes) : null;
+      const scopeMode = isAgentClient(client)
+        ? highestAgentModeInScopes(scopes)
+        : null;
       await emitUserEvent(
         request,
         'urn:qauth:event:step_up.elevated:v1-rc.0',
@@ -1180,11 +1362,23 @@ export async function finishConsent(
       { error: 'login_required', reason: 'session_ended_during_authorization' },
       userEvent
     );
-    return continueAuthorization(fastify, request, reply, finished, target, null, {
-      kind: 'sign_in',
-    });
+    return continueAuthorization(
+      fastify,
+      request,
+      reply,
+      finished,
+      target,
+      null,
+      {
+        kind: 'sign_in',
+      }
+    );
   }
-  return buildRedirectUrl(query.redirect_uri, { code: minted.code, state, iss: target.iss });
+  return buildRedirectUrl(query.redirect_uri, {
+    code: minted.code,
+    state,
+    iss: target.iss,
+  });
 }
 
 /**

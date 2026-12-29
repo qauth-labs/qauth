@@ -17,7 +17,10 @@ import {
   PORTAL_WIZARD_LINKS,
 } from '../../components/add-app';
 import { clientErrorMessage } from '../../components/client-error';
-import { ClientForm, type ClientFormValues } from '../../components/client-form';
+import {
+  ClientForm,
+  type ClientFormValues,
+} from '../../components/client-form';
 import { createClientFn } from '../../server/actions/clients';
 import { portalIssuerFn } from '../../server/actions/portal-issuer';
 import type { ClientWithSecret } from '../../server/auth-server-client';
@@ -55,7 +58,11 @@ function NewClientPage() {
           ← Back to clients
         </Link>
       </div>
-      {search.form === 'advanced' ? <AdvancedForm /> : <Wizard search={search} />}
+      {search.form === 'advanced' ? (
+        <AdvancedForm />
+      ) : (
+        <Wizard search={search} />
+      )}
     </main>
   );
 }
@@ -75,7 +82,9 @@ function Wizard({ search }: { search: NewClientSearch }) {
 
   return (
     <>
-      <h1 className="text-foreground mb-6 text-3xl leading-tight">Add an app</h1>
+      <h1 className="text-foreground mb-6 text-3xl leading-tight">
+        Add an app
+      </h1>
       <AddAppWizard
         host={PORTAL_HOST}
         create={create}
@@ -125,7 +134,10 @@ function AdvancedForm() {
     const id = created?.id;
     setCreated(null);
     if (id) {
-      await router.navigate({ to: '/clients/$clientId', params: { clientId: id } });
+      await router.navigate({
+        to: '/clients/$clientId',
+        params: { clientId: id },
+      });
     } else {
       await router.navigate({ to: '/clients' });
     }

@@ -30,12 +30,17 @@ import { federationPlugin } from './federation-plugin';
 
 // A careless callback: it hands back a result for anything. The host's own
 // checks are what these tests are about.
-const callbackHandle = vi.fn(async (request: { transaction: unknown; query: unknown }) => ({
-  kind: 'result' as const,
-  result: { query: request.query },
-}));
+const callbackHandle = vi.fn(
+  async (request: { transaction: unknown; query: unknown }) => ({
+    kind: 'result' as const,
+    result: { query: request.query },
+  })
+);
 
-function method(type = 'oidc_corp', routes?: readonly AuthMethodRoute[]): AuthMethod {
+function method(
+  type = 'oidc_corp',
+  routes?: readonly AuthMethodRoute[]
+): AuthMethod {
   return {
     contract: AUTH_METHOD_CONTRACT,
     type,
@@ -52,17 +57,26 @@ function method(type = 'oidc_corp', routes?: readonly AuthMethodRoute[]): AuthMe
       transaction: {},
       binding: BINDING,
     }),
-    verify: async () => Promise.reject(new Error('not a result of this method')),
+    verify: async () =>
+      Promise.reject(new Error('not a result of this method')),
     extractAttributes: () => [],
     routes: routes ?? [
-      { kind: 'callback', method: 'GET', path: '/callback', handle: callbackHandle },
+      {
+        kind: 'callback',
+        method: 'GET',
+        path: '/callback',
+        handle: callbackHandle,
+      },
       {
         kind: 'bounce',
         method: 'POST',
         path: '/callback',
         handle: async (request) => ({
           to: '/callback',
-          query: { code: String(request.form['code']), state: String(request.form['state']) },
+          query: {
+            code: String(request.form['code']),
+            state: String(request.form['state']),
+          },
         }),
       },
     ],
@@ -84,7 +98,9 @@ function host(): AuthMethodRouteHost & {
     contextFor: vi.fn(async () => ({}) as never),
     peekTransaction: vi.fn(async () => pending()),
     takeTransaction: vi.fn(async () => pending()),
-    complete: vi.fn(async (_method, outcome, _request, reply) => reply.send({ handed: outcome })),
+    complete: vi.fn(async (_method, outcome, _request, reply) =>
+      reply.send({ handed: outcome })
+    ),
   };
 }
 
@@ -105,16 +121,22 @@ describe('AuthMethod routes', () => {
     app.addContentTypeParser(
       'application/x-www-form-urlencoded',
       { parseAs: 'string' },
-      (_request, body, done) => done(null, Object.fromEntries(new URLSearchParams(String(body))))
+      (_request, body, done) =>
+        done(null, Object.fromEntries(new URLSearchParams(String(body))))
     );
     app.addHook('onRoute', (route) => {
-      urls.push(`${String(route.method)} ${route.url} ${JSON.stringify(route.config)}`);
+      urls.push(
+        `${String(route.method)} ${route.url} ${JSON.stringify(route.config)}`
+      );
     });
     await app.register(federationPlugin, {
       providers: createConfiguredProviders({
         walletFederationEnabled: false,
         verifierProfileId: undefined,
-        cryptoCapabilities: { signingAlgs: ['EdDSA'], responseEncryption: false },
+        cryptoCapabilities: {
+          signingAlgs: ['EdDSA'],
+          responseEncryption: false,
+        },
         authMethods: methods,
       }),
     });
@@ -133,10 +155,9 @@ describe('AuthMethod routes', () => {
     ]);
     // The password provider sits beside them in the registry, with no route.
     expect(booted.app.providerRegistry.resolve('password')).toBeDefined();
-    expect(booted.app.providerRegistry.authMethods().map((m) => m.type)).toEqual([
-      'oidc_corp',
-      'oidc_other',
-    ]);
+    expect(
+      booted.app.providerRegistry.authMethods().map((m) => m.type)
+    ).toEqual(['oidc_corp', 'oidc_other']);
   });
 
   it('mounts nothing when no method is registered', async () => {
@@ -146,7 +167,12 @@ describe('AuthMethod routes', () => {
 
   it('refuses at mount a method whose route would leave its prefix, even one that skipped the registry', () => {
     const fastify = Fastify({ logger: false });
-    for (const path of ['/../../oauth/token', '/%2e%2e/oauth/token', '/:param', 'callback']) {
+    for (const path of [
+      '/../../oauth/token',
+      '/%2e%2e/oauth/token',
+      '/:param',
+      'callback',
+    ]) {
       const escaping = method('oidc_corp', [
         { kind: 'callback', method: 'GET', path, handle: callbackHandle },
       ]);
@@ -158,7 +184,12 @@ describe('AuthMethod routes', () => {
 
   it('fails the boot when a registered method breaks the contract', async () => {
     const broken = method('oidc_corp', [
-      { kind: 'callback', method: 'GET', path: '/../admin', handle: callbackHandle },
+      {
+        kind: 'callback',
+        method: 'GET',
+        path: '/../admin',
+        handle: callbackHandle,
+      },
     ]);
     await expect(boot([broken])).rejects.toThrow(AuthMethodContractError);
   });
@@ -168,7 +199,11 @@ describe('AuthMethod routes', () => {
     // provider itself, while wallet federation is off.
     const impostor = {
       type: 'wallet',
-      verify: async () => ({ externalSub: 'anyone', assuranceLevel: 'high', rawClaims: {} }),
+      verify: async () => ({
+        externalSub: 'anyone',
+        assuranceLevel: 'high',
+        rawClaims: {},
+      }),
       extractAttributes: () => [],
     };
     await expect(boot([impostor as unknown as AuthMethod])).rejects.toThrow(
@@ -178,16 +213,19 @@ describe('AuthMethod routes', () => {
       createConfiguredProviders({
         walletFederationEnabled: false,
         verifierProfileId: undefined,
-        cryptoCapabilities: { signingAlgs: ['EdDSA'], responseEncryption: false },
+        cryptoCapabilities: {
+          signingAlgs: ['EdDSA'],
+          responseEncryption: false,
+        },
         authMethods: [impostor as unknown as AuthMethod],
       })
     ).toThrow(/type wallet is reserved/);
   });
 
   it('fails the boot when a method takes the type of another', async () => {
-    await expect(boot([method('oidc_corp'), method('oidc_corp')])).rejects.toThrow(
-      /already registered/
-    );
+    await expect(
+      boot([method('oidc_corp'), method('oidc_corp')])
+    ).rejects.toThrow(/already registered/);
   });
 
   it('hands the callback the query and the taken transaction, and the engine its outcome', async () => {
@@ -197,7 +235,10 @@ describe('AuthMethod routes', () => {
     const response = await booted.app.inject({
       method: 'GET',
       url: `/upstream/oidc_corp/callback?code=c1&state=${BINDING}&scope=a&scope=b`,
-      headers: { cookie: '__Host-qauth_flow=secret-flow', authorization: 'Bearer token' },
+      headers: {
+        cookie: '__Host-qauth_flow=secret-flow',
+        authorization: 'Bearer token',
+      },
     });
 
     expect(response.statusCode).toBe(200);
@@ -205,7 +246,12 @@ describe('AuthMethod routes', () => {
     const [request] = callbackHandle.mock.calls[0] ?? [];
     assert.isDefined(request);
     // The method sees parameters only: no header, no cookie.
-    expect(Object.keys(request).sort()).toEqual(['form', 'method', 'query', 'transaction']);
+    expect(Object.keys(request).sort()).toEqual([
+      'form',
+      'method',
+      'query',
+      'transaction',
+    ]);
     expect(request).toEqual({
       method: 'GET',
       query: { code: 'c1', state: BINDING, scope: ['a', 'b'] },
@@ -230,7 +276,9 @@ describe('AuthMethod routes', () => {
       url: `/upstream/oidc_corp/callback?code=attacker&state=${BINDING}`,
     });
 
-    expect(response.json()).toEqual({ handed: { kind: 'failed', reason: 'transaction_mismatch' } });
+    expect(response.json()).toEqual({
+      handed: { kind: 'failed', reason: 'transaction_mismatch' },
+    });
     expect(routeHost.takeTransaction).not.toHaveBeenCalled();
     expect(callbackHandle).not.toHaveBeenCalled();
     expect(routeHost.contextFor).not.toHaveBeenCalled();
@@ -266,7 +314,13 @@ describe('AuthMethod routes', () => {
   it('reads the binding from the parameter the callback route names', async () => {
     const handle = vi.fn(async () => ({ kind: 'declined' as const }));
     const routes: AuthMethodRoute[] = [
-      { kind: 'callback', method: 'GET', path: '/callback', bindingParameter: 'rs', handle },
+      {
+        kind: 'callback',
+        method: 'GET',
+        path: '/callback',
+        bindingParameter: 'rs',
+        handle,
+      },
     ];
     const routeHost = host();
     const booted = await boot([method('oidc_corp', routes)], routeHost);
@@ -274,9 +328,14 @@ describe('AuthMethod routes', () => {
       method: 'GET',
       url: `/upstream/oidc_corp/callback?state=${BINDING}`,
     });
-    expect(refused.json()).toEqual({ handed: { kind: 'failed', reason: 'transaction_mismatch' } });
+    expect(refused.json()).toEqual({
+      handed: { kind: 'failed', reason: 'transaction_mismatch' },
+    });
     expect(handle).not.toHaveBeenCalled();
-    await booted.app.inject({ method: 'GET', url: `/upstream/oidc_corp/callback?rs=${BINDING}` });
+    await booted.app.inject({
+      method: 'GET',
+      url: `/upstream/oidc_corp/callback?rs=${BINDING}`,
+    });
     expect(handle).toHaveBeenCalledTimes(1);
   });
 
@@ -296,23 +355,35 @@ describe('AuthMethod routes', () => {
       method: 'GET',
       url: `/upstream/oidc_corp/callback?code=attacker&state=${BINDING}`,
     });
-    expect(response.json()).toEqual({ handed: { kind: 'failed', reason: 'transaction_mismatch' } });
+    expect(response.json()).toEqual({
+      handed: { kind: 'failed', reason: 'transaction_mismatch' },
+    });
     expect(callbackHandle).not.toHaveBeenCalled();
   });
 
   it('refuses at mount a method under a reserved type, even one that skipped the registry', () => {
     const fastify = Fastify({ logger: false });
     for (const type of ['wallet', 'password', 'self_reported']) {
-      expect(() => mountAuthMethodRoutes(fastify, { ...method(), type }, host())).toThrow(
-        AuthMethodContractError
-      );
+      expect(() =>
+        mountAuthMethodRoutes(fastify, { ...method(), type }, host())
+      ).toThrow(AuthMethodContractError);
     }
   });
 
   it('hands a POST callback only a urlencoded form, and reads its binding there', async () => {
     const routes: AuthMethodRoute[] = [
-      { kind: 'callback', method: 'GET', path: '/callback', handle: callbackHandle },
-      { kind: 'callback', method: 'POST', path: '/post', handle: callbackHandle },
+      {
+        kind: 'callback',
+        method: 'GET',
+        path: '/callback',
+        handle: callbackHandle,
+      },
+      {
+        kind: 'callback',
+        method: 'POST',
+        path: '/post',
+        handle: callbackHandle,
+      },
     ];
     const booted = await boot([method('oidc_corp', routes)]);
     // A JSON body is never read: its state is no binding.
@@ -322,7 +393,9 @@ describe('AuthMethod routes', () => {
       headers: { 'content-type': 'application/json' },
       payload: { code: 'c1', state: BINDING },
     });
-    expect(json.json()).toEqual({ handed: { kind: 'failed', reason: 'transaction_mismatch' } });
+    expect(json.json()).toEqual({
+      handed: { kind: 'failed', reason: 'transaction_mismatch' },
+    });
     // Nor is the query of a POST.
     await booted.app.inject({
       method: 'POST',
@@ -337,7 +410,9 @@ describe('AuthMethod routes', () => {
       payload: `code=c3&state=${BINDING}`,
     });
     expect(
-      callbackHandle.mock.calls.map(([request]) => (request as unknown as { form: unknown }).form)
+      callbackHandle.mock.calls.map(
+        ([request]) => (request as unknown as { form: unknown }).form
+      )
     ).toEqual([{ code: 'c3', state: BINDING }]);
   });
 
@@ -367,7 +442,9 @@ describe('AuthMethod routes', () => {
     });
 
     expect(response.statusCode).toBe(303);
-    expect(response.headers['location']).toBe('/upstream/oidc_corp/callback?code=c1&state=s1');
+    expect(response.headers['location']).toBe(
+      '/upstream/oidc_corp/callback?code=c1&state=s1'
+    );
     expect(response.headers['cache-control']).toBe('no-store');
     expect(routeHost.takeTransaction).not.toHaveBeenCalled();
     expect(routeHost.complete).not.toHaveBeenCalled();
@@ -383,29 +460,58 @@ describe('AuthMethod routes', () => {
     ['its own GET bounce route', { to: '/loop', query: {} }],
     ['a query that is not strings', { to: '/callback', query: { code: 1 } }],
     ['a query that is a list', { to: '/callback', query: ['ab'] }],
-    ['a query that is a class instance', { to: '/callback', query: new URL('https://x.example') }],
+    [
+      'a query that is a class instance',
+      { to: '/callback', query: new URL('https://x.example') },
+    ],
     ['nothing', undefined],
-  ])('never bounces to %s, and hands the fault to the engine', async (_label, bounce) => {
-    const routes: AuthMethodRoute[] = [
-      { kind: 'callback', method: 'GET', path: '/callback', handle: callbackHandle },
-      { kind: 'bounce', method: 'POST', path: '/start', handle: async () => bounce as never },
-      { kind: 'bounce', method: 'GET', path: '/loop', handle: async () => bounce as never },
-    ];
-    const routeHost = host();
-    const booted = await boot([method('oidc_corp', routes)], routeHost);
-    const response = await booted.app.inject({ method: 'POST', url: '/upstream/oidc_corp/start' });
-    expect(response.headers['location']).toBeUndefined();
-    expect(routeHost.complete).toHaveBeenCalledTimes(1);
-    const [, outcome] = routeHost.complete.mock.calls[0] ?? [];
-    expect(outcome).toBeInstanceOf(AuthMethodFaultError);
-    expect((outcome as AuthMethodFaultError).methodType).toBe('oidc_corp');
-    expect(routeHost.takeTransaction).not.toHaveBeenCalled();
-  });
+  ])(
+    'never bounces to %s, and hands the fault to the engine',
+    async (_label, bounce) => {
+      const routes: AuthMethodRoute[] = [
+        {
+          kind: 'callback',
+          method: 'GET',
+          path: '/callback',
+          handle: callbackHandle,
+        },
+        {
+          kind: 'bounce',
+          method: 'POST',
+          path: '/start',
+          handle: async () => bounce as never,
+        },
+        {
+          kind: 'bounce',
+          method: 'GET',
+          path: '/loop',
+          handle: async () => bounce as never,
+        },
+      ];
+      const routeHost = host();
+      const booted = await boot([method('oidc_corp', routes)], routeHost);
+      const response = await booted.app.inject({
+        method: 'POST',
+        url: '/upstream/oidc_corp/start',
+      });
+      expect(response.headers['location']).toBeUndefined();
+      expect(routeHost.complete).toHaveBeenCalledTimes(1);
+      const [, outcome] = routeHost.complete.mock.calls[0] ?? [];
+      expect(outcome).toBeInstanceOf(AuthMethodFaultError);
+      expect((outcome as AuthMethodFaultError).methodType).toBe('oidc_corp');
+      expect(routeHost.takeTransaction).not.toHaveBeenCalled();
+    }
+  );
 
   it('hands a bounce route that throws to the engine as a fault with its cause', async () => {
     const thrown = new Error('bounce broke');
     const routes: AuthMethodRoute[] = [
-      { kind: 'callback', method: 'GET', path: '/callback', handle: callbackHandle },
+      {
+        kind: 'callback',
+        method: 'GET',
+        path: '/callback',
+        handle: callbackHandle,
+      },
       {
         kind: 'bounce',
         method: 'POST',
@@ -451,7 +557,9 @@ describe('AuthMethod routes', () => {
     expect(routeHost.takeTransaction).toHaveBeenCalledTimes(1);
     const [, outcome] = routeHost.complete.mock.calls[0] ?? [];
     expect(outcome).toBeInstanceOf(AuthMethodFaultError);
-    expect((outcome as Error).message).toBe('AuthMethod oidc_corp: the callback route threw');
+    expect((outcome as Error).message).toBe(
+      'AuthMethod oidc_corp: the callback route threw'
+    );
     expect((outcome as Error).cause).toBe(thrown);
     // The engine ends the step with that fault, as with any other fault.
     await expect(completeUpstreamStep(corp, outcome)).rejects.toBe(outcome);
@@ -459,7 +567,9 @@ describe('AuthMethod routes', () => {
 
   it('hands a context that could not be built to the engine as a fault, and never runs the method', async () => {
     const routeHost = host();
-    const refused = new AuthMethodConfigError('oidc_corp', ['clientSecret: too_small']);
+    const refused = new AuthMethodConfigError('oidc_corp', [
+      'clientSecret: too_small',
+    ]);
     routeHost.contextFor = vi.fn(async () => Promise.reject(refused));
     const booted = await boot([method()], routeHost);
     const response = await booted.app.inject({
@@ -503,7 +613,10 @@ describe('AuthMethod routes', () => {
       cryptoCapabilities: { signingAlgs: ['EdDSA'], responseEncryption: false },
       authMethods: [corp],
     });
-    expect(providers.map((provider) => provider.type)).toEqual(['password', 'oidc_corp']);
+    expect(providers.map((provider) => provider.type)).toEqual([
+      'password',
+      'oidc_corp',
+    ]);
     expect(providers[1]).toBe(corp);
     expect(createPasswordProvider().type).toBe(providers[0]?.type);
   });
@@ -532,12 +645,16 @@ describe('the routes of an AuthMethod family (#639)', () => {
     app.addContentTypeParser(
       'application/x-www-form-urlencoded',
       { parseAs: 'string' },
-      (_request, body, done) => done(null, Object.fromEntries(new URLSearchParams(String(body))))
+      (_request, body, done) =>
+        done(null, Object.fromEntries(new URLSearchParams(String(body))))
     );
     app.addHook('onRoute', (route) => {
-      urls.push(`${String(route.method)} ${route.url} ${JSON.stringify(route.config)}`);
+      urls.push(
+        `${String(route.method)} ${route.url} ${JSON.stringify(route.config)}`
+      );
     });
-    for (const fixedMethod of fixed) mountAuthMethodRoutes(app, fixedMethod, routeHost);
+    for (const fixedMethod of fixed)
+      mountAuthMethodRoutes(app, fixedMethod, routeHost);
     mountAuthMethodFamilyRoutes(
       app,
       {
@@ -546,7 +663,8 @@ describe('the routes of an AuthMethod family (#639)', () => {
           resolved.push(type);
           return Object.hasOwn(members, type) ? members[type] : undefined;
         },
-        notFound: async (_request, reply) => reply.code(404).send({ notFound: true }),
+        notFound: async (_request, reply) =>
+          reply.code(404).send({ notFound: true }),
       },
       routeHost,
       { config }
@@ -591,13 +709,24 @@ describe('the routes of an AuthMethod family (#639)', () => {
     expect(booted.resolved).toEqual(['oidc_corp']);
     expect(ownHandle).toHaveBeenCalledTimes(1);
     expect(callbackHandle).not.toHaveBeenCalled();
-    expect(routeHost.peekTransaction).toHaveBeenCalledWith(member, expect.anything(), BINDING);
-    expect(routeHost.takeTransaction).toHaveBeenCalledWith(member, expect.anything(), BINDING);
+    expect(routeHost.peekTransaction).toHaveBeenCalledWith(
+      member,
+      expect.anything(),
+      BINDING
+    );
+    expect(routeHost.takeTransaction).toHaveBeenCalledWith(
+      member,
+      expect.anything(),
+      BINDING
+    );
   });
 
   it('answers a type the realm has not, or no AuthMethod type, as a path no route serves', async () => {
     const routeHost = host();
-    const booted = await bootFamily({ oidc_corp: method('oidc_corp') }, routeHost);
+    const booted = await bootFamily(
+      { oidc_corp: method('oidc_corp') },
+      routeHost
+    );
 
     for (const type of ['oidc_other', 'Not-A-Type']) {
       const response = await booted.app.inject({
@@ -617,7 +746,12 @@ describe('the routes of an AuthMethod family (#639)', () => {
       {
         oidc_corp: method('oidc_other'),
         oidc_bare: method('oidc_bare', [
-          { kind: 'callback', method: 'POST', path: '/callback', handle: callbackHandle },
+          {
+            kind: 'callback',
+            method: 'POST',
+            path: '/callback',
+            handle: callbackHandle,
+          },
         ]),
       },
       routeHost
@@ -632,7 +766,9 @@ describe('the routes of an AuthMethod family (#639)', () => {
     }
     expect(routeHost.complete).toHaveBeenCalledTimes(2);
     const outcomes = routeHost.complete.mock.calls.map((call) => call[1]);
-    expect(outcomes.every((outcome) => outcome instanceof AuthMethodFaultError)).toBe(true);
+    expect(
+      outcomes.every((outcome) => outcome instanceof AuthMethodFaultError)
+    ).toBe(true);
     expect(routeHost.peekTransaction).not.toHaveBeenCalled();
     expect(callbackHandle).not.toHaveBeenCalled();
   });

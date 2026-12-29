@@ -6,7 +6,10 @@ import {
 } from '@qauth-labs/server-step-grammar';
 import { vi } from 'vitest';
 
-import { createSignInEngine, type SignInEngineDependencies } from '../lib/engine';
+import {
+  createSignInEngine,
+  type SignInEngineDependencies,
+} from '../lib/engine';
 import type { LimitsHook } from '../lib/hooks';
 import type { Clock } from '../lib/ports';
 import type { RoundAnswer, RoundContext, RoundResult } from '../lib/round';
@@ -23,7 +26,10 @@ import {
   signInPolicy,
 } from './fakes';
 import { createMemoryLadder, memoryLadderSubject } from './memory-ladder';
-import { createMemoryRecoveryCodes, type MemoryRecoveryCodes } from './memory-recovery-codes';
+import {
+  createMemoryRecoveryCodes,
+  type MemoryRecoveryCodes,
+} from './memory-recovery-codes';
 
 /**
  * TEST SUPPORT — an account that lost its second factor, on an engine over memory (#649): what the tests
@@ -46,7 +52,9 @@ export const FIPA_SERVES: readonly StepName[] = FIPA_STEP_NAMES;
  * ladder's soft threshold asks for one, and a transport that does not serve
  * it meets the ladder's waits alone (ADR-017 Decision 7).
  */
-export const NO_CHALLENGE: readonly StepName[] = STEP_NAMES.filter((step) => step !== 'captcha');
+export const NO_CHALLENGE: readonly StepName[] = STEP_NAMES.filter(
+  (step) => step !== 'captcha'
+);
 
 export function manualClock(start = T0): Clock & { advance(ms: number): void } {
   let now = start;
@@ -63,7 +71,10 @@ export function manualClock(start = T0): Clock & { advance(ms: number): void } {
 
 /** A passkey-bound account with a password: no passkey step is registered, so only a code goes on. */
 export const passkeyAccount = (overrides: Partial<FakeAccount> = {}) =>
-  passwordAccount(USER, PASSWORD, { others: [{ type: 'passkey', disabled: false }], ...overrides });
+  passwordAccount(USER, PASSWORD, {
+    others: [{ type: 'passkey', disabled: false }],
+    ...overrides,
+  });
 
 /** An account with a password and TOTP. */
 export const totpAccount = (disabled = false) =>
@@ -79,8 +90,12 @@ export function fakeTotp() {
     step: 'totp',
     role: 'second_factor',
     factor: 'totp',
-    usableBy: (account: { factors: readonly { type: string; disabled: boolean }[] }) =>
-      account.factors.some((factor) => factor.type === 'totp' && !factor.disabled),
+    usableBy: (account: {
+      factors: readonly { type: string; disabled: boolean }[];
+    }) =>
+      account.factors.some(
+        (factor) => factor.type === 'totp' && !factor.disabled
+      ),
     params: () => ({ digits: 6 }),
     verify,
   } as unknown as AnyStepHandler;
@@ -119,7 +134,9 @@ export function build(
   return { engine, directory, policy, ladder, codes, clock };
 }
 
-export type Ctx = RoundContext & { readonly records: ReturnType<typeof recordingAudit>['records'] };
+export type Ctx = RoundContext & {
+  readonly records: ReturnType<typeof recordingAudit>['records'];
+};
 
 export function context(overrides: Partial<RoundContext> = {}): Ctx {
   const audit = recordingAudit();
@@ -132,36 +149,61 @@ export function context(overrides: Partial<RoundContext> = {}): Ctx {
   };
 }
 
-export function answer(step: StepName, fields: Record<string, unknown>): RoundAnswer {
+export function answer(
+  step: StepName,
+  fields: Record<string, unknown>
+): RoundAnswer {
   return { step: STEP_URNS[step], fields };
 }
 
-export const codeAnswer = (code: string) => answer('recovery_code', { recovery_code: code });
+export const codeAnswer = (code: string) =>
+  answer('recovery_code', { recovery_code: code });
 
 /** The transaction a result keeps; fails the test when it keeps none. */
 export function kept(result: RoundResult): SignInTransaction {
-  if (result.transaction === null) throw new Error(`${result.kind} kept no transaction`);
+  if (result.transaction === null)
+    throw new Error(`${result.kind} kept no transaction`);
   return result.transaction;
 }
 
 /** Round 0 with the login_hint, then the password. */
-export async function signIn(built: Built, ctx: RoundContext = context()): Promise<RoundResult> {
-  const first = await built.engine.advance(null, null, { ...ctx, loginHint: IDENTIFIER });
-  return built.engine.advance(kept(first), answer('password', { password: PASSWORD }), ctx);
+export async function signIn(
+  built: Built,
+  ctx: RoundContext = context()
+): Promise<RoundResult> {
+  const first = await built.engine.advance(null, null, {
+    ...ctx,
+    loginHint: IDENTIFIER,
+  });
+  return built.engine.advance(
+    kept(first),
+    answer('password', { password: PASSWORD }),
+    ctx
+  );
 }
 
 /** A set the person saved: issued and confirmed. */
 export async function issued(built: Built): Promise<readonly string[]> {
-  const { codes, setId } = await built.codes.replace({ realmId: REALM, userId: USER });
+  const { codes, setId } = await built.codes.replace({
+    realmId: REALM,
+    userId: USER,
+  });
   await built.codes.confirm({ realmId: REALM, userId: USER, setId });
   return codes;
 }
 
 export const recoveryCounter = (built: Built) =>
-  built.ladder.counter(REALM, memoryLadderSubject({ userId: USER }), 'recovery_code');
+  built.ladder.counter(
+    REALM,
+    memoryLadderSubject({ userId: USER }),
+    'recovery_code'
+  );
 
 /** An account with TOTP whose policy asks for it, and no set yet. */
-export function enrolled(serves: readonly StepName[] = STEP_NAMES, limits?: LimitsHook) {
+export function enrolled(
+  serves: readonly StepName[] = STEP_NAMES,
+  limits?: LimitsHook
+) {
   const totp = fakeTotp();
   const built = build(totpAccount(), {
     steps: [totp.handler],
@@ -174,7 +216,14 @@ export function enrolled(serves: readonly StepName[] = STEP_NAMES, limits?: Limi
   return { built, ctx };
 }
 
-export async function provedTotp(built: Built, ctx: RoundContext): Promise<RoundResult> {
+export async function provedTotp(
+  built: Built,
+  ctx: RoundContext
+): Promise<RoundResult> {
   const offered = await signIn(built, ctx);
-  return built.engine.advance(kept(offered), answer('totp', { otp: '123456' }), ctx);
+  return built.engine.advance(
+    kept(offered),
+    answer('totp', { otp: '123456' }),
+    ctx
+  );
 }

@@ -9,8 +9,19 @@
       "inputs": [
         "default",
         "^default",
-        { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
-        { "externalDependencies": ["vitest", "oxfmt", "ajv", "ajv-formats", "@delurio/cli"] },
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
+        {
+          "externalDependencies": [
+            "vitest",
+            "oxfmt",
+            "ajv",
+            "ajv-formats",
+            "@delurio/cli"
+          ]
+        },
         { "env": "CI" },
         { "dependentTasksOutputFiles": "**/*.js", "transitive": true },
         "{workspaceRoot}/.oxfmtrc.json",

@@ -1,6 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { isSecurityEffect, type SecurityEffect } from '@qauth-labs/shared-validation';
+import {
+  isSecurityEffect,
+  type SecurityEffect,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 /**
@@ -68,7 +71,11 @@ export function directionKind(direction: Direction): string {
  *   a write.
  * - `any-change`: every change is a security operation, in either direction.
  */
-export const SECURITY_WHEN = Object.freeze(['never', 'loosening', 'any-change'] as const);
+export const SECURITY_WHEN = Object.freeze([
+  'never',
+  'loosening',
+  'any-change',
+] as const);
 
 export type SecurityWhen = (typeof SECURITY_WHEN)[number];
 
@@ -182,7 +189,10 @@ const ENV_KEY_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 /** An absolute link into the docs site. */
 const DOCS_LINK_PATTERN = /^https:\/\/docs\.qauth\.dev\/[^\s]*$/;
 
-const SET_DIRECTIONS: ReadonlySet<string> = new Set(['subset-is-stricter', 'superset-is-stricter']);
+const SET_DIRECTIONS: ReadonlySet<string> = new Set([
+  'subset-is-stricter',
+  'superset-is-stricter',
+]);
 
 /** Whether `direction` treats the value as a set of entries. */
 export function isSetDirection(direction: Direction): boolean {
@@ -191,7 +201,10 @@ export function isSetDirection(direction: Direction): boolean {
 
 function checkDirection(direction: unknown): void {
   if (typeof direction === 'string') {
-    if (direction === 'ordered' || !(DIRECTION_KINDS as readonly string[]).includes(direction)) {
+    if (
+      direction === 'ordered' ||
+      !(DIRECTION_KINDS as readonly string[]).includes(direction)
+    ) {
       throw new PolicyDefinitionError(
         `direction "${direction}" is not one of ${DIRECTION_KINDS.filter((kind) => kind !== 'ordered').join(', ')}, or ordered([...])`
       );
@@ -226,13 +239,17 @@ function checkValueFitsDirection(direction: Direction, value: unknown): void {
     // loosening (`compareDirection` fails closed on it).
     ((kind === 'lower-is-stricter' || kind === 'higher-is-stricter') &&
       (typeof value === 'number' || value === null)) ||
-    ((kind === 'true-is-stricter' || kind === 'false-is-stricter') && typeof value === 'boolean') ||
-    (kind === 'ordered' && (direction as OrderedDirection).order.includes(value as string)) ||
+    ((kind === 'true-is-stricter' || kind === 'false-is-stricter') &&
+      typeof value === 'boolean') ||
+    (kind === 'ordered' &&
+      (direction as OrderedDirection).order.includes(value as string)) ||
     (SET_DIRECTIONS.has(kind) &&
       Array.isArray(value) &&
       value.every((entry) => typeof entry === 'string'));
   if (!fits) {
-    throw new PolicyDefinitionError(`the default does not fit the direction ${kind}`);
+    throw new PolicyDefinitionError(
+      `the default does not fit the direction ${kind}`
+    );
   }
 }
 
@@ -255,7 +272,8 @@ export function isOneSentence(text: unknown): text is string {
 
 /** Whether `value` is plain JSON, as a stored policy document holds it. */
 function isJsonValue(value: unknown): boolean {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (value === null || typeof value === 'string' || typeof value === 'boolean')
+    return true;
   if (typeof value === 'number') return Number.isFinite(value);
   if (Array.isArray(value)) return value.every(isJsonValue);
   if (typeof value !== 'object') return false;
@@ -318,7 +336,8 @@ export function policyField<S extends z.ZodType, Secret extends boolean>(
     schema,
     seedEnv,
     default: deepFreeze(structuredClone(defaultValue)),
-    direction: typeof direction === 'string' ? direction : ordered(direction.order),
+    direction:
+      typeof direction === 'string' ? direction : ordered(direction.order),
     securityWhen,
     effects: Object.freeze([...effects]),
     secret,
@@ -334,7 +353,9 @@ export function policyField<S extends z.ZodType, Secret extends boolean>(
  *
  * @throws PolicyDefinitionError when it breaks one
  */
-export function assertPolicyField(value: unknown): asserts value is PolicyField {
+export function assertPolicyField(
+  value: unknown
+): asserts value is PolicyField {
   copyPolicyField(value);
 }
 
@@ -352,7 +373,10 @@ export function copyPolicyField(value: unknown): PolicyField {
     throw new PolicyDefinitionError('not a field made by policyField');
   }
   // Each member is read once, so the copy is the value that was checked.
-  const { schema, ...annotations } = value as unknown as Record<string, unknown>;
+  const { schema, ...annotations } = value as unknown as Record<
+    string,
+    unknown
+  >;
   return policyField(schema as z.ZodType, annotations as never);
 }
 
@@ -388,8 +412,13 @@ function checkDefinition(schema: z.ZodType, annotations: unknown): void {
     doc,
   } = annotations as PolicyFieldAnnotations<unknown>;
 
-  if (seedEnv !== null && (typeof seedEnv !== 'string' || !ENV_KEY_PATTERN.test(seedEnv))) {
-    throw new PolicyDefinitionError('seedEnv is an environment variable name, or null');
+  if (
+    seedEnv !== null &&
+    (typeof seedEnv !== 'string' || !ENV_KEY_PATTERN.test(seedEnv))
+  ) {
+    throw new PolicyDefinitionError(
+      'seedEnv is an environment variable name, or null'
+    );
   }
   checkDirection(direction);
   if (!(SECURITY_WHEN as readonly string[]).includes(securityWhen)) {
@@ -407,7 +436,9 @@ function checkDefinition(schema: z.ZodType, annotations: unknown): void {
     );
   }
   if (securityWhen === 'never' && effects.length > 0) {
-    throw new PolicyDefinitionError('a field that is never a security operation has no effects');
+    throw new PolicyDefinitionError(
+      'a field that is never a security operation has no effects'
+    );
   }
   if (securityWhen !== 'never' && effects.length === 0) {
     throw new PolicyDefinitionError(
@@ -439,9 +470,15 @@ function checkDefinition(schema: z.ZodType, annotations: unknown): void {
   // the output form (the representation) of a field that is not secret. A
   // type with none, such as a transform or a Date, is refused here rather
   // than when a view is exported.
-  for (const io of secret ? (['input'] as const) : (['input', 'output'] as const)) {
+  for (const io of secret
+    ? (['input'] as const)
+    : (['input', 'output'] as const)) {
     try {
-      z.toJSONSchema(schema, { target: 'draft-2020-12', unrepresentable: 'throw', io });
+      z.toJSONSchema(schema, {
+        target: 'draft-2020-12',
+        unrepresentable: 'throw',
+        io,
+      });
     } catch (error) {
       throw new PolicyDefinitionError(
         `the type has no JSON Schema (${io}): ${error instanceof Error ? error.message : 'not representable'}`
@@ -450,7 +487,11 @@ function checkDefinition(schema: z.ZodType, annotations: unknown): void {
   }
 
   if (secret) {
-    if (direction !== 'opaque' || securityWhen !== 'any-change' || defaultValue !== null) {
+    if (
+      direction !== 'opaque' ||
+      securityWhen !== 'any-change' ||
+      defaultValue !== null
+    ) {
       throw new PolicyDefinitionError(
         'a secret field is opaque, any-change and has no default (null)'
       );
@@ -464,11 +505,15 @@ function checkDefinition(schema: z.ZodType, annotations: unknown): void {
       );
     }
     if (!isJsonValue(defaultValue)) {
-      throw new PolicyDefinitionError('the default is plain JSON, as the policy document is');
+      throw new PolicyDefinitionError(
+        'the default is plain JSON, as the policy document is'
+      );
     }
     const parsed = schema.safeParse(defaultValue);
     if (!parsed.success || !isDeepStrictEqual(parsed.data, defaultValue)) {
-      throw new PolicyDefinitionError('the default must be a value of the type, unchanged by it');
+      throw new PolicyDefinitionError(
+        'the default must be a value of the type, unchanged by it'
+      );
     }
     checkValueFitsDirection(direction, defaultValue);
     if (typeof direction !== 'string') {
@@ -490,7 +535,9 @@ function checkDefinition(schema: z.ZodType, annotations: unknown): void {
       }
       for (const value of values) {
         if (!direction.order.includes(value as string)) {
-          throw new PolicyDefinitionError(`the order leaves out the value "${String(value)}"`);
+          throw new PolicyDefinitionError(
+            `the order leaves out the value "${String(value)}"`
+          );
         }
       }
     }

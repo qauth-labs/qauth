@@ -1,4 +1,7 @@
-import type { Interaction, StepName } from '@qauth-labs/shared-interaction-client';
+import type {
+  Interaction,
+  StepName,
+} from '@qauth-labs/shared-interaction-client';
 
 import { IDENTIFIER_STEP, offers, SIGN_IN_STEP } from '../sign-in/steps';
 
@@ -9,10 +12,13 @@ import { IDENTIFIER_STEP, offers, SIGN_IN_STEP } from '../sign-in/steps';
  * new-password screens serve the reset and the forced password update too
  * (#645), and the bot challenge a sign-in as well as a registration (#643).
  */
-export const EMAIL_CODE_STEP = 'urn:qauth:ia:email_code:v1-rc.0' satisfies StepName;
-export const NEW_PASSWORD_STEP = 'urn:qauth:ia:new_password:v1-rc.0' satisfies StepName;
+export const EMAIL_CODE_STEP =
+  'urn:qauth:ia:email_code:v1-rc.0' satisfies StepName;
+export const NEW_PASSWORD_STEP =
+  'urn:qauth:ia:new_password:v1-rc.0' satisfies StepName;
 export const CAPTCHA_STEP = 'urn:qauth:ia:captcha:v1-rc.0' satisfies StepName;
-export const WEBAUTHN_CREATE_STEP = 'urn:qauth:ia:webauthn_create:v1-rc.0' satisfies StepName;
+export const WEBAUTHN_CREATE_STEP =
+  'urn:qauth:ia:webauthn_create:v1-rc.0' satisfies StepName;
 
 /**
  * Whether the read is a registration's passkey-first offer (#655): the
@@ -45,7 +51,8 @@ export function isRegistrationStep(
 ): boolean {
   const code = interaction.params[EMAIL_CODE_STEP];
   return (
-    (interaction.step === IDENTIFIER_STEP && offers(interaction.alternatives, SIGN_IN_STEP)) ||
+    (interaction.step === IDENTIFIER_STEP &&
+      offers(interaction.alternatives, SIGN_IN_STEP)) ||
     isPasskeyFirstRegistration(interaction) ||
     (interaction.step === EMAIL_CODE_STEP &&
       code?.purpose === 'verify_account' &&

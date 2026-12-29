@@ -28,12 +28,16 @@ describe('credentialStatusRejection (#297)', () => {
     // The moment these two differ, "this credential is revoked" becomes
     // distinguishable from "this issuer is not trusted", and the
     // non-enumeration property #236 built is gone at this seam.
-    expect(CREDENTIAL_STATUS_REJECTION_MESSAGE).toBe(ISSUER_TRUST_REJECTION_MESSAGE);
+    expect(CREDENTIAL_STATUS_REJECTION_MESSAGE).toBe(
+      ISSUER_TRUST_REJECTION_MESSAGE
+    );
   });
 
   it('produces an InvalidCredentialsError for every reason', () => {
     for (const reason of ALL_REASONS) {
-      expect(credentialStatusRejection(reason)).toBeInstanceOf(InvalidCredentialsError);
+      expect(credentialStatusRejection(reason)).toBeInstanceOf(
+        InvalidCredentialsError
+      );
     }
   });
 
@@ -71,7 +75,14 @@ describe('credentialStatusRejection (#297)', () => {
 
   it('says nothing about revocation, issuers, or status lists', () => {
     const message = CREDENTIAL_STATUS_REJECTION_MESSAGE.toLowerCase();
-    for (const word of ['revok', 'suspend', 'status', 'issuer', 'list', 'expired']) {
+    for (const word of [
+      'revok',
+      'suspend',
+      'status',
+      'issuer',
+      'list',
+      'expired',
+    ]) {
       expect(message).not.toContain(word);
     }
   });

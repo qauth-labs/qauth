@@ -74,13 +74,20 @@ export function Dialog({
           aria-describedby={isAlert ? bodyId : undefined}
           className="rounded-surface border-border bg-card text-card-foreground flex max-h-full w-full flex-col gap-4 overflow-y-auto border p-6 outline-none"
         >
-          <AriaHeading slot="title" className="font-display text-foreground text-2xl leading-tight">
+          <AriaHeading
+            slot="title"
+            className="font-display text-foreground text-2xl leading-tight"
+          >
             {title}
           </AriaHeading>
           <div id={bodyId} className="text-body flex flex-col gap-3 text-sm">
             {children}
           </div>
-          {footer ? <div className="flex flex-wrap justify-end gap-3 pt-2">{footer}</div> : null}
+          {footer ? (
+            <div className="flex flex-wrap justify-end gap-3 pt-2">
+              {footer}
+            </div>
+          ) : null}
         </AriaDialog>
       </Modal>
     </ModalOverlay>

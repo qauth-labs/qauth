@@ -28,7 +28,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const keyAuth = (overrides: Partial<Extract<AdminAuth, { method: 'private_key_jwt' }>> = {}) =>
+const keyAuth = (
+  overrides: Partial<Extract<AdminAuth, { method: 'private_key_jwt' }>> = {}
+) =>
   ({
     method: 'private_key_jwt',
     issuer: ISSUER,
@@ -44,7 +46,8 @@ const clientWith = (auth: AdminAuth) =>
 const listRealms = (client: ReturnType<typeof clientWith>) =>
   client.realms.list({ path: { realmId: OPERATOR_REALM_ID } });
 
-const tokenCalls = () => server.calls.filter((call) => call.url === TOKEN_ENDPOINT);
+const tokenCalls = () =>
+  server.calls.filter((call) => call.url === TOKEN_ENDPOINT);
 
 describe('private_key_jwt', () => {
   it('gets a DPoP-bound admin token with a client assertion and a proof', async () => {
@@ -56,23 +59,34 @@ describe('private_key_jwt', () => {
     expect(Object.fromEntries(form)).toMatchObject({
       grant_type: 'client_credentials',
       client_id: CLIENT_ID,
-      client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+      client_assertion_type:
+        'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
       scope: 'qauth:admin:read',
       resource: ADMIN_AUDIENCE,
     });
     expect(form.has('client_secret')).toBe(false);
 
     const assertion = form.get('client_assertion') as string;
-    const { payload, protectedHeader } = await jwtVerify(assertion, server.clientPublicKey, {
-      audience: ISSUER,
-    });
+    const { payload, protectedHeader } = await jwtVerify(
+      assertion,
+      server.clientPublicKey,
+      {
+        audience: ISSUER,
+      }
+    );
     expect(protectedHeader).toEqual({
       alg: 'ES256',
       typ: 'client-authentication+jwt',
       kid: 'svc-ci-import-key-1',
     });
-    expect(payload).toMatchObject({ iss: CLIENT_ID, sub: CLIENT_ID, aud: ISSUER });
-    expect((payload.exp as number) - (payload.iat as number)).toBeLessThanOrEqual(60);
+    expect(payload).toMatchObject({
+      iss: CLIENT_ID,
+      sub: CLIENT_ID,
+      aud: ISSUER,
+    });
+    expect(
+      (payload.exp as number) - (payload.iat as number)
+    ).toBeLessThanOrEqual(60);
     expect(payload.jti).toMatch(/^[0-9a-f-]{36}$/);
 
     // The token request's proof: no `ath`, the token endpoint's URL.
@@ -85,7 +99,11 @@ describe('private_key_jwt', () => {
 
   it('keeps the token while it is fresh, and shares one request between concurrent calls', async () => {
     const client = clientWith(keyAuth());
-    await Promise.all([listRealms(client), listRealms(client), listRealms(client)]);
+    await Promise.all([
+      listRealms(client),
+      listRealms(client),
+      listRealms(client),
+    ]);
     await listRealms(client);
     expect(tokenCalls()).toHaveLength(1);
   });
@@ -102,7 +120,10 @@ describe('private_key_jwt', () => {
     await listRealms(client);
     expect(tokenCalls()).toHaveLength(2);
     const [first, second] = tokenCalls().map(
-      (call) => decodeJwt(new URLSearchParams(call.body).get('client_assertion') as string).jti
+      (call) =>
+        decodeJwt(
+          new URLSearchParams(call.body).get('client_assertion') as string
+        ).jti
     );
     expect(first).not.toBe(second);
   });
@@ -115,7 +136,9 @@ describe('private_key_jwt', () => {
       'token-endpoint-nonce-1'
     );
     const jtiOf = (call: typeof refused) =>
-      decodeJwt(new URLSearchParams(call?.body).get('client_assertion') as string).jti;
+      decodeJwt(
+        new URLSearchParams(call?.body).get('client_assertion') as string
+      ).jti;
     expect(jtiOf(refused)).not.toBe(jtiOf(accepted));
     expect(tokenCalls()).toHaveLength(2);
   });
@@ -127,12 +150,20 @@ describe('private_key_jwt', () => {
       clientWith(keyAuth({ privateKey: other.clientPrivateJwk }))
     ).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(AdminTokenError);
-    expect(error).toMatchObject({ code: 'token_refused', status: 401, error: 'invalid_client' });
-    const assertion = new URLSearchParams(tokenCalls()[0]?.body).get('client_assertion') as string;
+    expect(error).toMatchObject({
+      code: 'token_refused',
+      status: 401,
+      error: 'invalid_client',
+    });
+    const assertion = new URLSearchParams(tokenCalls()[0]?.body).get(
+      'client_assertion'
+    ) as string;
     expect((error as AdminTokenError).errorDescription).toBe(
       'client authentication failed for [redacted]'
     );
-    expect(JSON.stringify(error) + String(error) + (error as Error).stack).not.toContain(assertion);
+    expect(
+      JSON.stringify(error) + String(error) + (error as Error).stack
+    ).not.toContain(assertion);
   });
 
   it('refuses a token that is not DPoP-bound', async () => {
@@ -141,20 +172,28 @@ describe('private_key_jwt', () => {
       name: 'AdminTokenError',
       code: 'invalid_token_response',
     });
-    expect(server.calls.some((call) => call.url.startsWith(ADMIN_URL))).toBe(false);
+    expect(server.calls.some((call) => call.url.startsWith(ADMIN_URL))).toBe(
+      false
+    );
   });
 
   it('refuses a discovery document that names another issuer or an http token endpoint', async () => {
     server.override = (call) =>
       call.url.endsWith('/openid-configuration')
-        ? Response.json({ issuer: 'https://evil.example.com', token_endpoint: TOKEN_ENDPOINT })
+        ? Response.json({
+            issuer: 'https://evil.example.com',
+            token_endpoint: TOKEN_ENDPOINT,
+          })
         : undefined;
     await expect(listRealms(clientWith(keyAuth()))).rejects.toMatchObject({
       code: 'discovery_failed',
     });
     server.override = (call) =>
       call.url.endsWith('/openid-configuration')
-        ? Response.json({ issuer: ISSUER, token_endpoint: 'http://auth.example.com/oauth/token' })
+        ? Response.json({
+            issuer: ISSUER,
+            token_endpoint: 'http://auth.example.com/oauth/token',
+          })
         : undefined;
     await expect(listRealms(clientWith(keyAuth()))).rejects.toMatchObject({
       code: 'discovery_failed',
@@ -165,7 +204,10 @@ describe('private_key_jwt', () => {
   it('never follows a redirect of the discovery document', async () => {
     server.override = (call) =>
       call.url.endsWith('/openid-configuration')
-        ? new Response(null, { status: 302, headers: { location: 'https://evil.example.com/' } })
+        ? new Response(null, {
+            status: 302,
+            headers: { location: 'https://evil.example.com/' },
+          })
         : undefined;
     await expect(listRealms(clientWith(keyAuth()))).rejects.toMatchObject({
       code: 'discovery_failed',
@@ -180,13 +222,17 @@ describe('private_key_jwt', () => {
     }
     const { kty, crv, x, y, alg } = server.clientPrivateJwk;
     const publicJwk = { kty, crv, x, y, alg };
-    expect(() => clientWith(keyAuth({ privateKey: publicJwk }))).toThrow(AdminConfigurationError);
+    expect(() => clientWith(keyAuth({ privateKey: publicJwk }))).toThrow(
+      AdminConfigurationError
+    );
     expect(server.calls).toHaveLength(0);
   });
 });
 
 describe('workload_token', () => {
-  const workloadAuth = (workloadToken: string | (() => string | Promise<string>)) =>
+  const workloadAuth = (
+    workloadToken: string | (() => string | Promise<string>)
+  ) =>
     ({
       method: 'workload_token',
       issuer: ISSUER,
@@ -204,7 +250,9 @@ describe('workload_token', () => {
       resource: ADMIN_AUDIENCE,
       scope: 'qauth:admin:read qauth:admin:security',
     });
-    expect(decodeProtectedHeader(request?.headers.get('dpop') as string).typ).toBe('dpop+jwt');
+    expect(
+      decodeProtectedHeader(request?.headers.get('dpop') as string).typ
+    ).toBe('dpop+jwt');
   });
 
   it('exchanges a workload token given as a string once, and says so when the admin token is due', async () => {
@@ -216,7 +264,9 @@ describe('workload_token', () => {
     vi.setSystemTime(Date.now() + 45_000);
     await listRealms(client);
     vi.setSystemTime(Date.now() + 20_000);
-    await expect(listRealms(client)).rejects.toMatchObject({ code: 'workload_token_spent' });
+    await expect(listRealms(client)).rejects.toMatchObject({
+      code: 'workload_token_spent',
+    });
     expect(tokenCalls()).toHaveLength(1);
   });
 
@@ -224,8 +274,12 @@ describe('workload_token', () => {
     server.tokenNonce = 'token-endpoint-nonce-1';
     await listRealms(clientWith(workloadAuth(WORKLOAD_TOKEN)));
     const [refused, accepted] = tokenCalls();
-    expect(new URLSearchParams(refused?.body).get('subject_token')).toBe(WORKLOAD_TOKEN);
-    expect(new URLSearchParams(accepted?.body).get('subject_token')).toBe(WORKLOAD_TOKEN);
+    expect(new URLSearchParams(refused?.body).get('subject_token')).toBe(
+      WORKLOAD_TOKEN
+    );
+    expect(new URLSearchParams(accepted?.body).get('subject_token')).toBe(
+      WORKLOAD_TOKEN
+    );
     expect(decodeJwt(accepted?.headers.get('dpop') as string)['nonce']).toBe(
       'token-endpoint-nonce-1'
     );
@@ -239,8 +293,14 @@ describe('workload_token', () => {
       return new Response('', { status: 503 });
     };
     const client = clientWith(workloadAuth(WORKLOAD_TOKEN));
-    await expect(listRealms(client)).rejects.toMatchObject({ code: 'token_refused', status: 503 });
-    await expect(listRealms(client)).resolves.toMatchObject({ kind: 'done', status: 200 });
+    await expect(listRealms(client)).rejects.toMatchObject({
+      code: 'token_refused',
+      status: 503,
+    });
+    await expect(listRealms(client)).resolves.toMatchObject({
+      kind: 'done',
+      status: 200,
+    });
     expect(tokenCalls()).toHaveLength(2);
   });
 
@@ -271,7 +331,9 @@ describe('workload_token', () => {
     let asked = 0;
     const source = () => {
       asked += 1;
-      return asked === 1 ? new Promise<string>(() => undefined) : WORKLOAD_TOKEN;
+      return asked === 1
+        ? new Promise<string>(() => undefined)
+        : WORKLOAD_TOKEN;
     };
     const client = createAdminClient({
       baseUrl: ADMIN_URL,
@@ -283,7 +345,10 @@ describe('workload_token', () => {
       name: 'AdminTokenError',
       code: 'workload_token_timeout',
     });
-    await expect(listRealms(client)).resolves.toMatchObject({ kind: 'done', status: 200 });
+    await expect(listRealms(client)).resolves.toMatchObject({
+      kind: 'done',
+      status: 200,
+    });
     expect(asked).toBe(2);
   });
 
@@ -301,7 +366,10 @@ describe('workload_token', () => {
     vi.setSystemTime(Date.now() + 5_000);
     // The second exchange of the same workload token is refused; the description echoes it.
     const error = await listRealms(client).catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ code: 'token_refused', error: 'invalid_grant' });
+    expect(error).toMatchObject({
+      code: 'token_refused',
+      error: 'invalid_grant',
+    });
     expect(JSON.stringify(error) + String(error)).not.toContain(WORKLOAD_TOKEN);
   });
 });
@@ -310,7 +378,12 @@ describe('access_token (#677)', () => {
   /** A token the fake server issued, bound to `key`, as a session would hold one. */
   async function heldToken(key: DpopKey): Promise<string> {
     await listRealms(
-      createAdminClient({ baseUrl: ADMIN_URL, auth: keyAuth(), fetch: server.fetch, dpopKey: key })
+      createAdminClient({
+        baseUrl: ADMIN_URL,
+        auth: keyAuth(),
+        fetch: server.fetch,
+        dpopKey: key,
+      })
     );
     const token = server.issued.at(-1);
     if (token === undefined) throw new Error('no token issued');
@@ -357,18 +430,22 @@ describe('access_token (#677)', () => {
     server.calls.length = 0;
     // Only the first token runs out: the second is issued after.
     server.override = (call) => {
-      if (call.headers.get('authorization') !== `DPoP ${first}`) return undefined;
+      if (call.headers.get('authorization') !== `DPoP ${first}`)
+        return undefined;
       return new Response(
-        JSON.stringify({ code: 'access_token_expired', title: 'expired', status: 401 }),
+        JSON.stringify({
+          code: 'access_token_expired',
+          title: 'expired',
+          status: 401,
+        }),
         { status: 401, headers: { 'content-type': 'application/problem+json' } }
       );
     };
     await listRealms(client);
     expect(calls).toBe(2);
-    expect(server.calls.map((call) => call.headers.get('authorization'))).toEqual([
-      `DPoP ${first}`,
-      `DPoP ${second}`,
-    ]);
+    expect(
+      server.calls.map((call) => call.headers.get('authorization'))
+    ).toEqual([`DPoP ${first}`, `DPoP ${second}`]);
   });
 
   it('needs the key its token is bound to: the client makes none of its own', () => {
@@ -398,7 +475,9 @@ describe('access_token (#677)', () => {
       fetch: server.fetch,
     });
     server.calls.length = 0;
-    await expect(listRealms(client)).rejects.toMatchObject({ code: 'access_token_missing' });
+    await expect(listRealms(client)).rejects.toMatchObject({
+      code: 'access_token_missing',
+    });
     expect(server.calls).toEqual([]);
   });
 
@@ -406,22 +485,27 @@ describe('access_token (#677)', () => {
     const key = await generateDpopKey('ES256');
     const client = createAdminClient({
       baseUrl: ADMIN_URL,
-      auth: { method: 'access_token', accessToken: () => new Promise<string>(() => undefined) },
+      auth: {
+        method: 'access_token',
+        accessToken: () => new Promise<string>(() => undefined),
+      },
       dpopKey: key,
       fetch: server.fetch,
       timeoutMs: 20,
     });
     await expect(listRealms(client)).rejects.toBeInstanceOf(AdminTokenError);
-    await expect(listRealms(client)).rejects.toMatchObject({ code: 'access_token_timeout' });
+    await expect(listRealms(client)).rejects.toMatchObject({
+      code: 'access_token_timeout',
+    });
   });
 });
 
 describe('the configuration', () => {
   it('needs least-privilege scopes of the admin API', () => {
     for (const scopes of [[], ['openid'], undefined]) {
-      expect(() => clientWith({ ...keyAuth(), scopes: scopes as never })).toThrow(
-        expect.objectContaining({ code: 'invalid_config' })
-      );
+      expect(() =>
+        clientWith({ ...keyAuth(), scopes: scopes as never })
+      ).toThrow(expect.objectContaining({ code: 'invalid_config' }));
     }
   });
 
@@ -433,25 +517,31 @@ describe('the configuration', () => {
         fetch: server.fetch,
       })
     ).toThrow(expect.objectContaining({ code: 'insecure_url' }));
-    expect(() => clientWith(keyAuth({ issuer: 'http://auth.example.com' }))).toThrow(
-      expect.objectContaining({ code: 'insecure_url' })
-    );
     expect(() =>
-      createAdminClient({ baseUrl: 'http://127.0.0.1:4100', auth: keyAuth(), fetch: server.fetch })
+      clientWith(keyAuth({ issuer: 'http://auth.example.com' }))
+    ).toThrow(expect.objectContaining({ code: 'insecure_url' }));
+    expect(() =>
+      createAdminClient({
+        baseUrl: 'http://127.0.0.1:4100',
+        auth: keyAuth(),
+        fetch: server.fetch,
+      })
     ).not.toThrow();
     for (const baseUrl of [
       'https://admin.example.com/?x=1',
       'https://user:pw@admin.example.com',
       '',
     ]) {
-      expect(() => createAdminClient({ baseUrl, auth: keyAuth(), fetch: server.fetch })).toThrow(
-        AdminConfigurationError
-      );
+      expect(() =>
+        createAdminClient({ baseUrl, auth: keyAuth(), fetch: server.fetch })
+      ).toThrow(AdminConfigurationError);
     }
   });
 
   it('refuses an unknown method and an empty workload token', () => {
-    expect(() => clientWith({ method: 'client_secret' } as never)).toThrow(AdminConfigurationError);
+    expect(() => clientWith({ method: 'client_secret' } as never)).toThrow(
+      AdminConfigurationError
+    );
     expect(() =>
       clientWith({
         method: 'workload_token',

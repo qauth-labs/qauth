@@ -20,11 +20,17 @@ import serverEntry from 'virtual:tanstack-start-server-entry';
 import { QAUTH_COOKIE_PREFIX } from './contract';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
-const assets = staticMiddleware({ dir: publicDir, maxAge: 31_536_000, immutable: true });
+const assets = staticMiddleware({
+  dir: publicDir,
+  maxAge: 31_536_000,
+  immutable: true,
+});
 
 function carriesQauthCookie(request: Request): boolean {
   const header = request.headers.get('cookie') ?? '';
-  return header.split(';').some((pair) => pair.trim().startsWith(QAUTH_COOKIE_PREFIX));
+  return header
+    .split(';')
+    .some((pair) => pair.trim().startsWith(QAUTH_COOKIE_PREFIX));
 }
 
 serve({
@@ -35,8 +41,12 @@ serve({
   middleware: [
     (request, next) => {
       if (carriesQauthCookie(request)) {
-        console.error('[ceremony-spike] refused a request carrying a QAuth cookie');
-        return new Response('A QAuth cookie reached the ceremony app.', { status: 400 });
+        console.error(
+          '[ceremony-spike] refused a request carrying a QAuth cookie'
+        );
+        return new Response('A QAuth cookie reached the ceremony app.', {
+          status: 400,
+        });
       }
       return next();
     },
@@ -44,7 +54,10 @@ serve({
       const url = new URL(request.url);
       if (!url.pathname.startsWith('/ui/assets/')) return next();
       // srvx/static resolves the path against `dir`: strip the `/ui` base.
-      const stripped = new URL(url.pathname.slice('/ui'.length) + url.search, url);
+      const stripped = new URL(
+        url.pathname.slice('/ui'.length) + url.search,
+        url
+      );
       return assets(new Request(stripped, request), next);
     },
   ],

@@ -38,5 +38,7 @@ export interface BackchannelLogoutClientsRepository {
   /** The ids of the realms with an enabled, unsuspended client that has a `backchannel_logout_uri`. */
   listRealms(): Promise<string[]>;
   /** One client, whatever its state, or `undefined` when it does not exist. */
-  findForDelivery(id: string): Promise<BackchannelLogoutClientForDelivery | undefined>;
+  findForDelivery(
+    id: string
+  ): Promise<BackchannelLogoutClientForDelivery | undefined>;
 }

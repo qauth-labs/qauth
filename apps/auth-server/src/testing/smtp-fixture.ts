@@ -37,7 +37,10 @@ export interface SmtpFixture {
   readonly logins: SmtpLogin[];
   readonly messages: SmtpMessage[];
   /** Resolve once `count` messages arrived, or reject after `timeoutMs`. */
-  waitForMessages(count: number, timeoutMs?: number): Promise<readonly SmtpMessage[]>;
+  waitForMessages(
+    count: number,
+    timeoutMs?: number
+  ): Promise<readonly SmtpMessage[]>;
   close(): Promise<void>;
 }
 
@@ -54,7 +57,9 @@ function addressOf(argument: string): string {
 }
 
 /** Start a fixture on a free loopback port. */
-export async function startSmtpFixture(options: SmtpFixtureOptions = {}): Promise<SmtpFixture> {
+export async function startSmtpFixture(
+  options: SmtpFixtureOptions = {}
+): Promise<SmtpFixture> {
   const logins: SmtpLogin[] = [];
   const messages: SmtpMessage[] = [];
   const sockets = new Set<Socket>();
@@ -79,7 +84,8 @@ export async function startSmtpFixture(options: SmtpFixtureOptions = {}): Promis
       const [, name = '', password = ''] = Buffer.from(encoded.trim(), 'base64')
         .toString('utf8')
         .split('\u0000');
-      const accepted = options.password === undefined || password === options.password;
+      const accepted =
+        options.password === undefined || password === options.password;
       logins.push({ user: name, password, accepted });
       if (accepted) {
         user = name;
@@ -118,13 +124,16 @@ export async function startSmtpFixture(options: SmtpFixtureOptions = {}): Promis
       const argument = rest.join(' ');
       switch (verb.toUpperCase()) {
         case 'EHLO':
-          socket.write('250-fixture.local\r\n250-AUTH PLAIN\r\n250 8BITMIME\r\n');
+          socket.write(
+            '250-fixture.local\r\n250-AUTH PLAIN\r\n250 8BITMIME\r\n'
+          );
           return;
         case 'HELO':
           return reply('250 fixture.local');
         case 'AUTH': {
           const [mechanism = '', initial] = argument.split(' ');
-          if (mechanism.toUpperCase() !== 'PLAIN') return reply('504 5.5.4 Unrecognized mechanism');
+          if (mechanism.toUpperCase() !== 'PLAIN')
+            return reply('504 5.5.4 Unrecognized mechanism');
           if (initial === undefined) {
             awaitingPlain = true;
             return reply('334 ');
@@ -170,7 +179,8 @@ export async function startSmtpFixture(options: SmtpFixtureOptions = {}): Promis
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('no fixture port');
+  if (address === null || typeof address === 'string')
+    throw new Error('no fixture port');
 
   return {
     host: '127.0.0.1',
@@ -182,7 +192,11 @@ export async function startSmtpFixture(options: SmtpFixtureOptions = {}): Promis
         if (messages.length >= count) return resolve([...messages]);
         const timer = setTimeout(() => {
           waiters.delete(check);
-          reject(new Error(`the SMTP fixture got ${messages.length} of ${count} messages`));
+          reject(
+            new Error(
+              `the SMTP fixture got ${messages.length} of ${count} messages`
+            )
+          );
         }, timeoutMs);
         const check = () => {
           if (messages.length < count) return;

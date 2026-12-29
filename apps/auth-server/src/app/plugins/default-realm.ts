@@ -1,10 +1,14 @@
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 import fp from 'fastify-plugin';
 
-import { bootDefaultRealm, type DefaultRealmBootSettings } from '../helpers/default-realm-boot';
+import {
+  bootDefaultRealm,
+  type DefaultRealmBootSettings,
+} from '../helpers/default-realm-boot';
 
 /** Options for {@link defaultRealmPlugin}: the settings the boot step reads. */
-export interface DefaultRealmPluginOptions extends FastifyPluginOptions, DefaultRealmBootSettings {}
+export interface DefaultRealmPluginOptions
+  extends FastifyPluginOptions, DefaultRealmBootSettings {}
 
 export const DEFAULT_REALM_PLUGIN_NAME = '@qauth-labs/default-realm';
 
@@ -35,7 +39,9 @@ export const defaultRealmPlugin = fp<DefaultRealmPluginOptions>(
       jwtIssuer: options.jwtIssuer,
       endpointHosts: options.endpointHosts,
       ...(options.passkeys === undefined ? {} : { passkeys: options.passkeys }),
-      ...(options.seedKeysSet === undefined ? {} : { seedKeysSet: options.seedKeysSet }),
+      ...(options.seedKeysSet === undefined
+        ? {}
+        : { seedKeysSet: options.seedKeysSet }),
       ...(options.environmentSeeds === undefined
         ? {}
         : { environmentSeeds: options.environmentSeeds }),

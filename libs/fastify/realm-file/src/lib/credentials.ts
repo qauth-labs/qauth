@@ -74,7 +74,11 @@ interface Visit {
 
 function pathOf(visit: Visit): (string | number)[] {
   const path: (string | number)[] = [];
-  for (let at: Visit | undefined = visit; at?.key !== undefined; at = at.parent) {
+  for (
+    let at: Visit | undefined = visit;
+    at?.key !== undefined;
+    at = at.parent
+  ) {
     path.unshift(at.key);
   }
   return path;

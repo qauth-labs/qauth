@@ -30,7 +30,11 @@ const smtp = (host: string, secure = 'false') => ({
 
 function run(
   realms: RealmSetup[],
-  switches: { allowPlaintext?: boolean; allowedHosts?: string[]; warnUndelivered?: boolean } = {}
+  switches: {
+    allowPlaintext?: boolean;
+    allowedHosts?: string[];
+    warnUndelivered?: boolean;
+  } = {}
 ) {
   const error = vi.fn();
   const warn = vi.fn();
@@ -38,26 +42,35 @@ function run(
     {
       realms: {
         listPolicyRecords: vi.fn(async () =>
-          realms.map((realm) => ({ realmId: realm.id, realmName: realm.name }) as never)
+          realms.map(
+            (realm) => ({ realmId: realm.id, realmName: realm.name }) as never
+          )
         ),
       },
       policies: {
         get: vi.fn(async (realmId: string) => {
           const realm = realms.find((candidate) => candidate.id === realmId);
           if (realm?.name === 'broken') {
-            throw new PolicyValidationError('The stored realm policies are not valid', [
-              { path: 'mail.smtp.port', message: 'is not a port' },
-            ]);
+            throw new PolicyValidationError(
+              'The stored realm policies are not valid',
+              [{ path: 'mail.smtp.port', message: 'is not a port' }]
+            );
           }
-          if (realm?.name === 'unreadable') throw new TypeError('connection lost');
+          if (realm?.name === 'unreadable')
+            throw new TypeError('connection lost');
           return realm === undefined
             ? undefined
-            : ({ policies: defaultsFromEnv(realm.env) } as unknown as RealmPolicySnapshot);
+            : ({
+                policies: defaultsFromEnv(realm.env),
+              } as unknown as RealmPolicySnapshot);
         }),
       },
       log: { error, warn },
     },
-    { allowPlaintext: switches.allowPlaintext ?? false, allowedHosts: switches.allowedHosts ?? [] },
+    {
+      allowPlaintext: switches.allowPlaintext ?? false,
+      allowedHosts: switches.allowedHosts ?? [],
+    },
     { warnUndelivered: switches.warnUndelivered ?? false }
   );
   return { done, error, warn };
@@ -114,18 +127,28 @@ describe('logRefusedMailTransports (review of #937)', () => {
         refusedSmtpHostError('acme', '10.0.0.25', false, false),
       ],
       [
-        { realm: 'meta', realmId: 'r3', policy: 'mail.smtp.host', host: '169.254.169.254' },
+        {
+          realm: 'meta',
+          realmId: 'r3',
+          policy: 'mail.smtp.host',
+          host: '169.254.169.254',
+        },
         refusedSmtpHostError('meta', '169.254.169.254', true, false),
       ],
     ]);
-    expect(error.mock.calls[0]?.[1]).toContain('needs localhost in SMTP_ALLOWED_HOSTS');
+    expect(error.mock.calls[0]?.[1]).toContain(
+      'needs localhost in SMTP_ALLOWED_HOSTS'
+    );
     expect(error.mock.calls[0]?.[1]).toContain('SMTP_ALLOW_PLAINTEXT=true');
   });
 
   it('names a listed relay that starts in the clear while STARTTLS is required, and nothing once both keys are set', async () => {
-    const listed = run([{ id: 'r1', name: 'master', env: smtp('LocalHost.') }], {
-      allowedHosts: ['localhost'],
-    });
+    const listed = run(
+      [{ id: 'r1', name: 'master', env: smtp('LocalHost.') }],
+      {
+        allowedHosts: ['localhost'],
+      }
+    );
     await listed.done;
     expect(listed.error.mock.calls).toEqual([
       [
@@ -175,6 +198,9 @@ describe('logRefusedMailTransports (review of #937)', () => {
       { realm: 'unreadable', realmId: 'r0', error: 'TypeError' },
       'could not read the stored mail policies of the realm "unreadable" at boot; its SMTP check was skipped',
     ]);
-    expect(error.mock.calls.map(([fields]) => fields.realm)).toEqual(['unreadable', 'last']);
+    expect(error.mock.calls.map(([fields]) => fields.realm)).toEqual([
+      'unreadable',
+      'last',
+    ]);
   });
 });

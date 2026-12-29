@@ -45,9 +45,9 @@ async function headersOfAnAnswer() {
 
 describe('the security headers of the admin console (#695)', () => {
   it('is what the plugin sets (regenerate with `pnpm nx test auth-server -- -u`)', async () => {
-    await expect(securityHeadersMetadataText(await headersOfAnAnswer())).toMatchFileSnapshot(
-      join(REPO_ROOT, SECURITY_HEADERS_METADATA_PATH)
-    );
+    await expect(
+      securityHeadersMetadataText(await headersOfAnAnswer())
+    ).toMatchFileSnapshot(join(REPO_ROOT, SECURITY_HEADERS_METADATA_PATH));
   });
 
   it('lists the headers the plugin promises, without the transport’s own', async () => {
@@ -69,7 +69,8 @@ describe('the security headers of the admin console (#695)', () => {
 
   it('replaces each nonce, which is new on every answer, and names the keys that change HSTS', () => {
     const { headers } = securityHeadersMetadata({
-      'Content-Security-Policy': "script-src 'self' 'nonce-abc+/=='; style-src 'nonce-x_y-z'",
+      'Content-Security-Policy':
+        "script-src 'self' 'nonce-abc+/=='; style-src 'nonce-x_y-z'",
       'Strict-Transport-Security': 'max-age=1',
       'Content-Type': 'text/html',
     });

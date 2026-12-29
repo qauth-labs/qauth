@@ -10,7 +10,10 @@ import { env } from '../../config/env';
 import { listEnabledExperimental } from '../../config/experimental-features';
 import { JWKS_CACHE_CONTROL } from '../constants';
 import { accountPoliciesOf } from '../helpers/account-policies';
-import { cimdPolicyOf, dynamicRegistrationEnabledOf } from '../helpers/cimd-policy';
+import {
+  cimdPolicyOf,
+  dynamicRegistrationEnabledOf,
+} from '../helpers/cimd-policy';
 import {
   buildAuthorizationServerMetadata,
   buildOpenIdConfiguration,
@@ -79,7 +82,9 @@ export default async function (fastify: FastifyInstance) {
    * switches, the same for every realm: `ID_JAG_ENABLED`, `DPOP_ENABLED`,
    * `HYBRID_SIGNING_ENABLED` and the experimental items.
    */
-  const buildInput = async (realm: RealmRow): Promise<DiscoveryMetadataInput> => ({
+  const buildInput = async (
+    realm: RealmRow
+  ): Promise<DiscoveryMetadataInput> => ({
     // ADR-019 Decision 1 (#490): the realm's issuer, from its row.
     issuer: realmIssuer(realm),
     // ADR-020 §3 (#702): the realm's scope catalog, but the agent modes and
@@ -109,7 +114,9 @@ export default async function (fastify: FastifyInstance) {
       await fastify.jwtUtils.getIdTokenSigningAlgValuesSupported(realm),
     // RFC 9449 §5.1 (#480): the DPoP proof algorithms, only while DPOP_ENABLED
     // is on (`fastify.dpop` is null otherwise).
-    ...(fastify.dpop ? { dpopSigningAlgValuesSupported: fastify.dpop.algorithms } : {}),
+    ...(fastify.dpop
+      ? { dpopSigningAlgValuesSupported: fastify.dpop.algorithms }
+      : {}),
     // OpenID Connect Back-Channel Logout 1.0 §2.1 (#624): every session
     // revocation queues the logout tokens, and the delivery role always
     // carries the route that sends them.
@@ -123,15 +130,20 @@ export default async function (fastify: FastifyInstance) {
     // the version before the first token carries it.
     ...(env.HYBRID_SIGNING_ENABLED
       ? {
-          hashBasedKeyPublished: (await fastify.jwtUtils.getJwks(realm)).keys.some(
-            (key) => typeof key['alg'] === 'string' && isSlhDsaAlgorithm(key['alg'])
+          hashBasedKeyPublished: (
+            await fastify.jwtUtils.getJwks(realm)
+          ).keys.some(
+            (key) =>
+              typeof key['alg'] === 'string' && isSlhDsaAlgorithm(key['alg'])
           ),
         }
       : {}),
     // OpenID Connect Prompt Create 1.0 §4.2 (#640): `create` is listed only
     // while the realm offers sign-up (its `accounts.allowSignUp`), read off the
     // resolver's row as the CIMD policy is.
-    registrationOffered: realmOffersRegistration(accountPoliciesOf(fastify, realm)),
+    registrationOffered: realmOffersRegistration(
+      accountPoliciesOf(fastify, realm)
+    ),
     experimentalItems,
   });
 
@@ -150,7 +162,9 @@ export default async function (fastify: FastifyInstance) {
       // Built before the cache header is set, so a failure (a stored policy
       // the schema refuses, #534, or the realm's keys) answers an error no
       // cache keeps for an hour.
-      const document = buildAuthorizationServerMetadata(await buildInput(requestRealm(request)));
+      const document = buildAuthorizationServerMetadata(
+        await buildInput(requestRealm(request))
+      );
       reply
         .header('Cache-Control', DISCOVERY_CACHE_CONTROL)
         .header('Content-Type', 'application/json; charset=utf-8');
@@ -171,7 +185,9 @@ export default async function (fastify: FastifyInstance) {
     },
     async (request, reply) => {
       // As above: the cache header only on a document that was built.
-      const document = buildOpenIdConfiguration(await buildInput(requestRealm(request)));
+      const document = buildOpenIdConfiguration(
+        await buildInput(requestRealm(request))
+      );
       reply
         .header('Cache-Control', DISCOVERY_CACHE_CONTROL)
         .header('Content-Type', 'application/json; charset=utf-8');
@@ -246,10 +262,16 @@ export default async function (fastify: FastifyInstance) {
         // the SSF JWKS, whose event keys sign them.
         const realm = requestRealm(request);
         const issuer = realmIssuer(realm);
-        if (!env.HYBRID_SIGNING_ENABLED) return reply.send(buildTransmitterMetadata(issuer));
-        const eventKeys = await fastify.signer.getJwks('api', realm.id, 'event_signing');
+        if (!env.HYBRID_SIGNING_ENABLED)
+          return reply.send(buildTransmitterMetadata(issuer));
+        const eventKeys = await fastify.signer.getJwks(
+          'api',
+          realm.id,
+          'event_signing'
+        );
         const hashBasedKeyPublished = eventKeys.keys.some(
-          (key) => typeof key['alg'] === 'string' && isSlhDsaAlgorithm(key['alg'])
+          (key) =>
+            typeof key['alg'] === 'string' && isSlhDsaAlgorithm(key['alg'])
         );
         return reply.send(
           buildTransmitterMetadata(issuer, {

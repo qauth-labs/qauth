@@ -8,10 +8,22 @@ import {
   type FixtureNetwork,
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { decodeProtectedHeader } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -51,23 +63,29 @@ import type { KeyRetirementOutcome } from './helpers/key-retirement';
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 /** The harness realm's issuer (`JWT_ISSUER` of `baseEnvironment`). */
 const ISSUER = 'https://auth.example.com';
@@ -99,7 +117,9 @@ interface ResourceGuardInstance {
 }
 
 interface ResourceGuardModule {
-  readonly ResourceGuard: new (config: Record<string, unknown>) => ResourceGuardInstance;
+  readonly ResourceGuard: new (
+    config: Record<string, unknown>
+  ) => ResourceGuardInstance;
 }
 
 /** The guard's package, by its entry point (`exports["."]` of its package.json). */
@@ -111,7 +131,10 @@ async function loadResourceGuard(): Promise<ResourceGuardModule> {
 }
 
 /** The reason of the guard's refusal, or `undefined` when it accepted the token. */
-async function refusalReason(guard: ResourceGuardInstance, token: string): Promise<unknown> {
+async function refusalReason(
+  guard: ResourceGuardInstance,
+  token: string
+): Promise<unknown> {
   try {
     await guard.authenticate(`Bearer ${token}`);
     return undefined;
@@ -169,7 +192,9 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
    * no test here sets one. A failed push is retried within seconds, as in
    * the SSF suites, rather than after the default 30.
    */
-  function variables(extra: Record<string, string> = {}): Record<string, string> {
+  function variables(
+    extra: Record<string, string> = {}
+  ): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     const environment: Record<string, string> = {
       ...baseEnvironment(infra, jwt),
@@ -182,7 +207,9 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
     return environment;
   }
 
-  async function boot(environment: Record<string, string> = variables()): Promise<FastifyInstance> {
+  async function boot(
+    environment: Record<string, string> = variables()
+  ): Promise<FastifyInstance> {
     const server = await bootAuthServer(environment);
     booted.push(server);
     return server.app;
@@ -216,7 +243,12 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
       audience: [RESOURCE],
       enabled: true,
     });
-    return clientCredentialsToken(app, MACHINE_ID, MACHINE_SECRET, 'notes:read');
+    return clientCredentialsToken(
+      app,
+      MACHINE_ID,
+      MACHINE_SECRET,
+      'notes:read'
+    );
   }
 
   async function clientCredentialsToken(
@@ -248,7 +280,8 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
     const fetches = new Map<string, number>();
     const fetch = async (input: string | URL) => {
       const url = new URL(String(input));
-      if (url.origin !== ISSUER) throw new Error(`the guard fetched ${url.href}`);
+      if (url.origin !== ISSUER)
+        throw new Error(`the guard fetched ${url.href}`);
       fetches.set(url.pathname, (fetches.get(url.pathname) ?? 0) + 1);
       const response = await app.inject({ method: 'GET', url: url.pathname });
       return {
@@ -266,7 +299,10 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
    * copy of the denylist told the retired kids once the transaction commits.
    * The same wiring as the emergency retirement suite.
    */
-  async function retireOnNode(app: FastifyInstance, kid: string): Promise<KeyRetirementOutcome> {
+  async function retireOnNode(
+    app: FastifyInstance,
+    kid: string
+  ): Promise<KeyRetirementOutcome> {
     const { retireKeyNow } = await import('./helpers/key-retirement');
     const { invalidateKeyDenylist } = await import('./helpers/key-denylist');
     const { hostKeyRetirementApproval } = await import('./helpers/keys-retire');
@@ -290,7 +326,11 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
             retired
           ),
       },
-      { realmId: await realmId(app), kid, approval: hostKeyRetirementApproval(OPERATOR) }
+      {
+        realmId: await realmId(app),
+        kid,
+        approval: hostKeyRetirementApproval(OPERATOR),
+      }
     );
   }
 
@@ -321,7 +361,12 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
     expect(await refusalReason(guard, token)).toBe('no matching signing key');
     expect(fetches.get('/.well-known/jwks.json')).toBe(2);
     // The replacement key signs, and the guard verifies its tokens.
-    const fresh = await clientCredentialsToken(app, MACHINE_ID, MACHINE_SECRET, 'notes:read');
+    const fresh = await clientCredentialsToken(
+      app,
+      MACHINE_ID,
+      MACHINE_SECRET,
+      'notes:read'
+    );
     expect(decodeProtectedHeader(fresh)['kid']).toBe(replacement?.kid);
     expect(await refusalReason(guard, fresh)).toBeUndefined();
   }, 180_000);
@@ -329,9 +374,10 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
   it('refuses a token of the retired key at once when the transmitter pushes the retirement event', async () => {
     const app = await boot(variables({ SSF_TRANSMITTER_ENABLED: 'true' }));
     const realm = await realmId(app);
-    await app.dbPool.query('UPDATE realms SET ssf_transmitter_enabled = true WHERE id = $1', [
-      realm,
-    ]);
+    await app.dbPool.query(
+      'UPDATE realms SET ssf_transmitter_enabled = true WHERE id = $1',
+      [realm]
+    );
     // The resolver caches realm rows; a test must not wait out its cache.
     app.realmHostCache.clear();
 
@@ -372,7 +418,10 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
       },
     });
     expect(created.statusCode, created.body).toBe(201);
-    const stream = created.json<{ stream_id: string; events_delivered: string[] }>();
+    const stream = created.json<{
+      stream_id: string;
+      events_delivered: string[];
+    }>();
     expect(stream.events_delivered).toEqual([KEY_RETIRED]);
     // The delivery role takes the realm's first stream at its next cycle,
     // within a second, and sends it what is committed from then on: wait for
@@ -383,7 +432,10 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
           `SELECT 1 FROM event_delivery_positions WHERE realm_id = $1 AND destination_kind = 'ssf'`,
           [realm]
         );
-        expect(rows, 'the delivery role has not taken the stream yet').toHaveLength(1);
+        expect(
+          rows,
+          'the delivery role has not taken the stream yet'
+        ).toHaveLength(1);
       },
       { timeout: DELIVERY_BOUND_MS, interval: 100 }
     );
@@ -395,7 +447,10 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
       resource: RESOURCE,
       authorizationServer: ISSUER,
       requiredScopes: ['notes:read'],
-      securityEvents: { audience: receiverId, authorizationHeader: RECEIVER_SECRET },
+      securityEvents: {
+        audience: receiverId,
+        authorizationHeader: RECEIVER_SECRET,
+      },
       fetch,
     });
     const answers: number[] = [];
@@ -410,9 +465,13 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
           answers.push(answer.statusCode);
           res.writeHead(
             answer.statusCode,
-            answer.body === undefined ? {} : { 'content-type': 'application/json' }
+            answer.body === undefined
+              ? {}
+              : { 'content-type': 'application/json' }
           );
-          res.end(answer.body === undefined ? undefined : JSON.stringify(answer.body));
+          res.end(
+            answer.body === undefined ? undefined : JSON.stringify(answer.body)
+          );
         })
         .catch(() => {
           res.writeHead(500);
@@ -434,15 +493,24 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
          WHERE destination_kind = 'ssf' AND destination_id = $1`,
         [stream.stream_id]
       );
-      return JSON.stringify({ answers, pushes: endpoint.requests.length, deliveries: rows });
+      return JSON.stringify({
+        answers,
+        pushes: endpoint.requests.length,
+        deliveries: rows,
+      });
     };
-    await vi.waitFor(async () => expect(guard.isKidDenied(kid), await delivery()).toBe(true), {
-      timeout: DELIVERY_BOUND_MS,
-      interval: 100,
-    });
+    await vi.waitFor(
+      async () => expect(guard.isKidDenied(kid), await delivery()).toBe(true),
+      {
+        timeout: DELIVERY_BOUND_MS,
+        interval: 100,
+      }
+    );
     expect(answers, await delivery()).toEqual([202]);
     expect(endpoint.requests).toHaveLength(1);
-    expect(endpoint.requests[0]?.headers['content-type']).toBe('application/secevent+jwt');
+    expect(endpoint.requests[0]?.headers['content-type']).toBe(
+      'application/secevent+jwt'
+    );
 
     // Refused at once: the token JWKS is still the one cached before the
     // retirement, which lists the key, and the guard fetched it no more.

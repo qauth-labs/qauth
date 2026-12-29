@@ -1,5 +1,9 @@
 /// <reference types="vite/client" />
-import { I18nProvider, SOURCE_LOCALE, textDirection } from '@qauth-labs/ui/i18n';
+import {
+  I18nProvider,
+  SOURCE_LOCALE,
+  textDirection,
+} from '@qauth-labs/ui/i18n';
 import { createRootRoute, HeadContent, Scripts } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 import type { ReactNode } from 'react';
@@ -27,7 +31,9 @@ export const Route = createRootRoute({
         // A child route names its own page; the root alone matched nothing.
         {
           title:
-            matches.length > 1 ? translator.t('admin.name') : errorTitle(translator, 'not-found'),
+            matches.length > 1
+              ? translator.t('admin.name')
+              : errorTitle(translator, 'not-found'),
         },
       ],
       links: [{ rel: 'stylesheet', href: STYLESHEET_URL }],
@@ -63,12 +69,18 @@ function RootDocument({ children }: { children: ReactNode }) {
 
 /** The locale of the request that rendered the page, which the root loaded. */
 function useLocale(): string {
-  return Route.useMatch({ select: (match) => match.loaderData?.locale }) ?? SOURCE_LOCALE;
+  return (
+    Route.useMatch({ select: (match) => match.loaderData?.locale }) ??
+    SOURCE_LOCALE
+  );
 }
 
 /** The trace id of the request that rendered the page, which the root loaded. */
 function useTraceId(): string {
-  return Route.useMatch({ select: (match) => match.loaderData?.traceId }) ?? 'unknown';
+  return (
+    Route.useMatch({ select: (match) => match.loaderData?.traceId }) ??
+    'unknown'
+  );
 }
 
 /** The not-found page, for a path no route matches: the router's default too. */

@@ -47,7 +47,8 @@ export const CLIENT_ASSERTION_ALGORITHMS: readonly string[] = [
 export const CLIENT_ASSERTION_TYP = 'client-authentication+jwt';
 
 /** The `client_assertion_type` of a JWT assertion. */
-export const CLIENT_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+export const CLIENT_ASSERTION_TYPE =
+  'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 
 /** A client assertion's life, in seconds (ADR-017 Decision 13). */
 export const CLIENT_ASSERTION_LIFETIME_SECONDS = 60;
@@ -72,7 +73,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 /** Whether `key` is a WebCrypto key rather than a JWK. */
 function isCryptoKey(key: JWK | CryptoKey): key is CryptoKey {
-  return isObject(key) && 'algorithm' in key && 'type' in key && 'usages' in key;
+  return (
+    isObject(key) && 'algorithm' in key && 'type' in key && 'usages' in key
+  );
 }
 
 /** The signer of `private_key_jwt` assertions, its key checked once. */
@@ -82,27 +85,41 @@ function assertionAuthenticator(
 ): ClientAuthenticator {
   const { privateKey } = authentication;
   if (!isObject(privateKey)) {
-    throw new ConfigurationError('invalid_config', 'private_key_jwt needs a privateKey');
+    throw new ConfigurationError(
+      'invalid_config',
+      'private_key_jwt needs a privateKey'
+    );
   }
   const jwk = isCryptoKey(privateKey) ? undefined : privateKey;
   const algorithm = authentication.algorithm ?? jwk?.alg;
-  if (algorithm === undefined || !CLIENT_ASSERTION_ALGORITHMS.includes(algorithm)) {
+  if (
+    algorithm === undefined ||
+    !CLIENT_ASSERTION_ALGORITHMS.includes(algorithm)
+  ) {
     throw new ConfigurationError(
       'unsupported_alg',
       `private_key_jwt signs with one of ${CLIENT_ASSERTION_ALGORITHMS.join(', ')}; never none or an HMAC algorithm`
     );
   }
   if (jwk !== undefined && typeof jwk.d !== 'string') {
-    throw new ConfigurationError('invalid_config', 'the private_key_jwt key has no private part');
+    throw new ConfigurationError(
+      'invalid_config',
+      'the private_key_jwt key has no private part'
+    );
   }
   if (isCryptoKey(privateKey) && privateKey.type !== 'private') {
-    throw new ConfigurationError('invalid_config', 'the private_key_jwt key is not a private key');
+    throw new ConfigurationError(
+      'invalid_config',
+      'the private_key_jwt key is not a private key'
+    );
   }
   const keyId = authentication.keyId ?? jwk?.kid;
   let signingKey: Promise<CryptoKey | Uint8Array> | undefined;
   const key = () => {
     signingKey ??=
-      jwk === undefined ? Promise.resolve(privateKey as CryptoKey) : importJWK(jwk, algorithm);
+      jwk === undefined
+        ? Promise.resolve(privateKey as CryptoKey)
+        : importJWK(jwk, algorithm);
     return signingKey;
   };
 
@@ -111,7 +128,10 @@ function assertionAuthenticator(
       const now = Math.floor(Date.now() / 1000);
       // A fresh, unpredictable jti for each assertion: the server burns it,
       // so an assertion cannot be replayed within its minute.
-      const assertion = await new SignJWT({ ...claims, jti: crypto.randomUUID() })
+      const assertion = await new SignJWT({
+        ...claims,
+        jti: crypto.randomUUID(),
+      })
         .setProtectedHeader({
           alg: algorithm,
           typ: CLIENT_ASSERTION_TYP,
@@ -138,7 +158,10 @@ export function clientAuthenticator(
   authentication: ClientAuthentication
 ): ClientAuthenticator {
   if (!isObject(authentication)) {
-    throw new ConfigurationError('invalid_config', 'clientAuthentication is required');
+    throw new ConfigurationError(
+      'invalid_config',
+      'clientAuthentication is required'
+    );
   }
   switch (authentication.method) {
     case 'client_secret_basic':

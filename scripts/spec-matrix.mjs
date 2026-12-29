@@ -50,7 +50,13 @@
  *     --vitest-report dist/wire-report.json
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -202,9 +208,13 @@ function parseArgs(argv) {
     throw new InputError('--vitest-report is required');
   }
   // The same report twice would count every assertion twice.
-  const duplicate = opts.vitestReports.find((path, i) => opts.vitestReports.indexOf(path) !== i);
+  const duplicate = opts.vitestReports.find(
+    (path, i) => opts.vitestReports.indexOf(path) !== i
+  );
   if (duplicate) {
-    throw new InputError(`--vitest-report ${repoPath(duplicate)} is given more than once`);
+    throw new InputError(
+      `--vitest-report ${repoPath(duplicate)} is given more than once`
+    );
   }
   return opts;
 }
@@ -224,7 +234,9 @@ function readJson(path, what) {
   try {
     return { raw, data: JSON.parse(raw) };
   } catch (err) {
-    throw new InputError(`${what} at ${path} is not valid JSON: ${err.message}`);
+    throw new InputError(
+      `${what} at ${path} is not valid JSON: ${err.message}`
+    );
   }
 }
 
@@ -240,13 +252,18 @@ function loadRegistry(conformanceDir) {
     if (!spec || typeof spec.id !== 'string' || spec.id === '') {
       throw new InputError(`${path}: every spec needs a non-empty string "id"`);
     }
-    if (seen.has(spec.id)) throw new InputError(`${path}: duplicate spec id "${spec.id}"`);
+    if (seen.has(spec.id))
+      throw new InputError(`${path}: duplicate spec id "${spec.id}"`);
     seen.add(spec.id);
     if (!Array.isArray(spec.aliases) || spec.aliases.length === 0) {
-      throw new InputError(`${path}: spec "${spec.id}" needs a non-empty "aliases" array`);
+      throw new InputError(
+        `${path}: spec "${spec.id}" needs a non-empty "aliases" array`
+      );
     }
     if (typeof spec.sealed !== 'boolean') {
-      throw new InputError(`${path}: spec "${spec.id}" needs a boolean "sealed"`);
+      throw new InputError(
+        `${path}: spec "${spec.id}" needs a boolean "sealed"`
+      );
     }
     specs.push({
       id: spec.id,
@@ -264,12 +281,23 @@ function loadRegistry(conformanceDir) {
 function loadRequirements(conformanceDir, specs) {
   for (const spec of specs) {
     const path = join(conformanceDir, 'requirements', `${spec.id}.json`);
-    const { raw, data } = readJson(path, `the requirement rows for "${spec.id}"`);
-    if (!data || typeof data !== 'object' || !Array.isArray(data.requirements)) {
-      throw new InputError(`${path} must be an object with a "requirements" array`);
+    const { raw, data } = readJson(
+      path,
+      `the requirement rows for "${spec.id}"`
+    );
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !Array.isArray(data.requirements)
+    ) {
+      throw new InputError(
+        `${path} must be an object with a "requirements" array`
+      );
     }
     if (data.specId !== spec.id) {
-      throw new InputError(`${path}: "specId" is "${data.specId}", expected "${spec.id}"`);
+      throw new InputError(
+        `${path}: "specId" is "${data.specId}", expected "${spec.id}"`
+      );
     }
     spec.file = repoPath(path);
     spec.rawLines = raw.split('\n');
@@ -295,7 +323,9 @@ function loadReport(path) {
     throw new InputError(`${path}: expected a JSON object at the top level`);
   }
   if (!Array.isArray(data.testResults)) {
-    throw new InputError(`${path}: expected a "testResults" array — the reporter shape changed`);
+    throw new InputError(
+      `${path}: expected a "testResults" array — the reporter shape changed`
+    );
   }
   const assertions = [];
   for (const suite of data.testResults) {
@@ -390,7 +420,9 @@ function extractCitations(fullName, matcher) {
 
 /** A test citing §2.4 proves a row declared at §2.4 or at §2 — never at §2.4.1. */
 function citationProves(citedSection, rowSection) {
-  return citedSection === rowSection || citedSection.startsWith(`${rowSection}.`);
+  return (
+    citedSection === rowSection || citedSection.startsWith(`${rowSection}.`)
+  );
 }
 
 /**
@@ -454,7 +486,9 @@ function resolveReference(reference) {
       .filter((line) => /^#{1,6}\s+/.test(line))
       .map((line) => slugify(line.replace(/^#{1,6}\s+/, '')))
   );
-  return slugs.has(anchor) ? null : `"${path}" has no heading anchored at "#${anchor}"`;
+  return slugs.has(anchor)
+    ? null
+    : `"${path}" has no heading anchored at "#${anchor}"`;
 }
 
 const ISSUE_REF = /^#\d+$/;
@@ -471,14 +505,20 @@ function validateRow(spec, row, index) {
   const line = typeof row?.id === 'string' ? findRowLine(spec, row.id) : 1;
   const fail = (message) =>
     findings.push(
-      new Finding({ file: spec.file, line, title: `${spec.id} ${where}`, message: message })
+      new Finding({
+        file: spec.file,
+        line,
+        title: `${spec.id} ${where}`,
+        message: message,
+      })
     );
 
   if (!row || typeof row !== 'object' || Array.isArray(row)) {
     fail('a requirement must be a JSON object');
     return findings;
   }
-  if (typeof row.id !== 'string' || row.id === '') fail('missing a non-empty string "id"');
+  if (typeof row.id !== 'string' || row.id === '')
+    fail('missing a non-empty string "id"');
   if (typeof row.section !== 'string' || !SECTION_SHAPE.test(row.section)) {
     fail('"section" must be dotted decimals with no "§", e.g. "3.1.2.1"');
   }
@@ -500,12 +540,16 @@ function validateRow(spec, row, index) {
       );
     }
     if (typeof row.evidenceMatch !== 'string' || row.evidenceMatch === '') {
-      fail('"evidenceMatch" must be a non-empty regular-expression source string');
+      fail(
+        '"evidenceMatch" must be a non-empty regular-expression source string'
+      );
     } else {
       try {
         compileEvidenceMatch(row);
       } catch (err) {
-        fail(`"evidenceMatch" is not a valid regular expression: ${err.message}`);
+        fail(
+          `"evidenceMatch" is not a valid regular expression: ${err.message}`
+        );
       }
     }
   }
@@ -521,27 +565,43 @@ function validateRow(spec, row, index) {
 
   if (row.status === 'waived') {
     if (typeof row.reason !== 'string' || row.reason.trim() === '') {
-      fail('a "waived" row must carry a "reason" — what applies and why we do not satisfy it');
+      fail(
+        'a "waived" row must carry a "reason" — what applies and why we do not satisfy it'
+      );
     }
     if (typeof row.decision !== 'string' || row.decision === '') {
-      fail('a "waived" row must carry a "decision" — an issue reference or a path in the repo');
+      fail(
+        'a "waived" row must carry a "decision" — an issue reference or a path in the repo'
+      );
     } else if (!ISSUE_REF.test(row.decision) && !ISSUE_URL.test(row.decision)) {
       const problem = resolveReference(row.decision);
       if (problem)
-        fail(`"decision" is neither an issue reference nor a resolvable path: ${problem}`);
+        fail(
+          `"decision" is neither an issue reference nor a resolvable path: ${problem}`
+        );
     }
     if (
       typeof row.revisit !== 'string' ||
       (row.revisit !== 'never' && !ISO_DATE.test(row.revisit))
     ) {
-      fail('a "waived" row must carry a "revisit" — an ISO date (YYYY-MM-DD) or "never"');
-    } else if (row.revisit !== 'never' && Number.isNaN(Date.parse(row.revisit))) {
+      fail(
+        'a "waived" row must carry a "revisit" — an ISO date (YYYY-MM-DD) or "never"'
+      );
+    } else if (
+      row.revisit !== 'never' &&
+      Number.isNaN(Date.parse(row.revisit))
+    ) {
       fail(`"revisit" is not a real date: ${row.revisit}`);
     }
   }
 
-  if (row.status === 'n/a' && (typeof row.reason !== 'string' || row.reason.trim() === '')) {
-    fail('an "n/a" row must carry a "reason" — why the requirement never applied');
+  if (
+    row.status === 'n/a' &&
+    (typeof row.reason !== 'string' || row.reason.trim() === '')
+  ) {
+    fail(
+      'an "n/a" row must carry a "reason" — why the requirement never applied'
+    );
   }
 
   return findings;
@@ -559,7 +619,8 @@ function buildMatrix(specs, assertions, matcher) {
   // run so no document has to hand-copy the figure and watch it go stale.
   const citing = { assertions: 0, files: new Set() };
   for (const assertion of assertions) {
-    const fullName = typeof assertion.fullName === 'string' ? assertion.fullName : '';
+    const fullName =
+      typeof assertion.fullName === 'string' ? assertion.fullName : '';
     if (fullName === '') continue;
     const extracted = extractCitations(fullName, matcher);
     if (extracted.length > 0) {
@@ -570,7 +631,8 @@ function buildMatrix(specs, assertions, matcher) {
       citationsBySpec.get(citation.specId)?.push({
         section: citation.section,
         fullName,
-        status: typeof assertion.status === 'string' ? assertion.status : 'unknown',
+        status:
+          typeof assertion.status === 'string' ? assertion.status : 'unknown',
         file: assertion.suiteName ? repoPath(assertion.suiteName) : '',
         matched: false,
       });
@@ -613,7 +675,9 @@ function buildMatrix(specs, assertions, matcher) {
 
       if (row?.status === 'covered' && proving.length === 0) {
         const line = typeof row.id === 'string' ? findRowLine(spec, row.id) : 1;
-        const pinned = narrow ? ` and matches its evidenceMatch \`${row.evidenceMatch}\`` : '';
+        const pinned = narrow
+          ? ` and matches its evidenceMatch \`${row.evidenceMatch}\``
+          : '';
         const detail =
           skipped.length > 0
             ? `its only citing tests did not pass (${skipped
@@ -725,7 +789,11 @@ function tally(matrix) {
  * `applies`/`reason` are free prose, so neither is under this script's control.
  */
 function escapeCell(text) {
-  return String(text).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n+/g, ' ').trim();
+  return String(text)
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/\n+/g, ' ')
+    .trim();
 }
 
 /** `, N over the wire` when wire-suite tests are among a row's proof, else nothing. */
@@ -748,7 +816,9 @@ function renderMarkdown(matrix, meta) {
   out.push(`- Generated: ${meta.generatedAt}`);
   out.push(
     `- Vitest report${meta.reports.length === 1 ? '' : 's'}: ` +
-      meta.reports.map((r) => `\`${r.path}\` (${r.assertionCount} assertions)`).join(', ')
+      meta.reports
+        .map((r) => `\`${r.path}\` (${r.assertionCount} assertions)`)
+        .join(', ')
   );
   out.push(
     `- Joinable corpus: **${meta.citingAssertionCount}** of those assertions ` +
@@ -769,7 +839,9 @@ function renderMarkdown(matrix, meta) {
   out.push('## Proven by the suite');
   out.push('');
   for (const spec of matrix.specs) {
-    const rows = spec.rows.filter((row) => row.status === 'covered' || row.status === 'manual');
+    const rows = spec.rows.filter(
+      (row) => row.status === 'covered' || row.status === 'manual'
+    );
     out.push(`### ${spec.name}${spec.sealed ? '' : ' (unsealed)'}`);
     out.push('');
     if (spec.url) out.push(`<${spec.url}>`);
@@ -808,14 +880,18 @@ function renderMarkdown(matrix, meta) {
   out.push('');
 
   const waived = matrix.specs.flatMap((spec) =>
-    spec.rows.filter((row) => row.status === 'waived').map((row) => ({ spec, row }))
+    spec.rows
+      .filter((row) => row.status === 'waived')
+      .map((row) => ({ spec, row }))
   );
   out.push('### Waived');
   out.push('');
   if (waived.length === 0) {
     out.push('_Nothing waived._');
   } else {
-    out.push('| Spec | Section | Level | Requirement | Why not | Decision | Revisit |');
+    out.push(
+      '| Spec | Section | Level | Requirement | Why not | Decision | Revisit |'
+    );
     out.push('| --- | --- | --- | --- | --- | --- | --- |');
     for (const { spec, row } of waived) {
       out.push(
@@ -827,7 +903,9 @@ function renderMarkdown(matrix, meta) {
   out.push('');
 
   const notApplicable = matrix.specs.flatMap((spec) =>
-    spec.rows.filter((row) => row.status === 'n/a').map((row) => ({ spec, row }))
+    spec.rows
+      .filter((row) => row.status === 'n/a')
+      .map((row) => ({ spec, row }))
   );
   out.push('### Not applicable');
   out.push('');
@@ -876,9 +954,11 @@ function renderMarkdown(matrix, meta) {
 
 function emitAnnotations(findings) {
   for (const finding of findings) {
-    const props = [`file=${finding.file}`, `line=${finding.line}`, `title=${finding.title}`].join(
-      ','
-    );
+    const props = [
+      `file=${finding.file}`,
+      `line=${finding.line}`,
+      `title=${finding.title}`,
+    ].join(',');
     const message = finding.message.replace(/\r?\n/g, '%0A');
     process.stderr.write(`::error ${props}::${message}\n`);
   }
@@ -917,7 +997,11 @@ function main() {
   }
 
   const matcher = buildAnchorMatcher(specs);
-  const { specs: rendered, findings, citing } = buildMatrix(specs, assertions, matcher);
+  const {
+    specs: rendered,
+    findings,
+    citing,
+  } = buildMatrix(specs, assertions, matcher);
   const matrix = { specs: rendered };
 
   const meta = {
@@ -950,7 +1034,9 @@ function main() {
     try {
       appendFileSync(opts.summary, markdown);
     } catch (err) {
-      process.stderr.write(`spec-matrix: could not write the job summary: ${err.message}\n`);
+      process.stderr.write(
+        `spec-matrix: could not write the job summary: ${err.message}\n`
+      );
     }
   }
 
@@ -963,7 +1049,9 @@ function main() {
       `${meta.citingAssertionCount} of them citing a registered spec across ` +
       `${meta.citingFileCount} file(s)\n`
   );
-  process.stdout.write(`spec-matrix: wrote ${repoPath(opts.outDir)}/matrix.{md,json}\n`);
+  process.stdout.write(
+    `spec-matrix: wrote ${repoPath(opts.outDir)}/matrix.{md,json}\n`
+  );
 
   if (findings.length > 0) {
     emitAnnotations(findings);

@@ -30,10 +30,17 @@ describe('realmSecretCipher (#529)', () => {
       encrypt: vi.fn(async () => 'v1.kid.iv.body'),
       decrypt: vi.fn(async () => Buffer.from(PASSWORD, 'utf8')),
     };
-    const cipher = realmSecretCipher({ signer } as unknown as Pick<FastifyInstance, 'signer'>);
+    const cipher = realmSecretCipher({ signer } as unknown as Pick<
+      FastifyInstance,
+      'signer'
+    >);
 
     expect(
-      await cipher.encrypt({ realmId: REALM.id, plaintext: PASSWORD, context: 'realm_secrets:x' })
+      await cipher.encrypt({
+        realmId: REALM.id,
+        plaintext: PASSWORD,
+        context: 'realm_secrets:x',
+      })
     ).toBe('v1.kid.iv.body');
     expect(signer.encrypt).toHaveBeenCalledWith('local', {
       realmId: REALM.id,
@@ -41,7 +48,11 @@ describe('realmSecretCipher (#529)', () => {
       context: 'realm_secrets:x',
     });
     expect(
-      await cipher.decrypt({ realmId: REALM.id, ciphertext: 'v1.kid.iv.body', context: 'c' })
+      await cipher.decrypt({
+        realmId: REALM.id,
+        ciphertext: 'v1.kid.iv.body',
+        context: 'c',
+      })
     ).toBe(PASSWORD);
     expect(signer.decrypt).toHaveBeenCalledWith('api', {
       realmId: REALM.id,
@@ -83,16 +94,28 @@ describe('seedRealmSecrets (#529)', () => {
     const error = vi.fn();
     const seed = vi.fn(async (realmId: string) => {
       if (realmId === options.seedFails) throw new Error('no data-at-rest key');
-      return { seeded: [], recordedUnset: [], present: [], leftWithoutRow: [], ...report };
+      return {
+        seeded: [],
+        recordedUnset: [],
+        present: [],
+        leftWithoutRow: [],
+        ...report,
+      };
     });
     const isSet = vi.fn(async () => options.isSet ?? false);
     const get = vi.fn(async (realmId: string) => {
       const realm = realms.find((candidate) => candidate.id === realmId);
       if (realm === undefined) return undefined;
       if (realm.refused) {
-        throw new PolicyValidationError('The stored realm policies are not valid', [
-          { path: 'tokens.accessTokenLifespanSeconds', message: 'is too large' },
-        ]);
+        throw new PolicyValidationError(
+          'The stored realm policies are not valid',
+          [
+            {
+              path: 'tokens.accessTokenLifespanSeconds',
+              message: 'is too large',
+            },
+          ]
+        );
       }
       return {
         realmId,
@@ -104,7 +127,9 @@ describe('seedRealmSecrets (#529)', () => {
     const value: RealmSecretSeedDependencies = {
       realms: {
         listPolicyRecords: vi.fn(async () =>
-          realms.map((realm) => ({ realmId: realm.id, realmName: realm.name }) as never)
+          realms.map(
+            (realm) => ({ realmId: realm.id, realmName: realm.name }) as never
+          )
         ),
       },
       policies: { get },
@@ -114,7 +139,10 @@ describe('seedRealmSecrets (#529)', () => {
     return { deps: value, warn, info, error, seed, isSet, get };
   }
 
-  const settings = (seeds: Map<string, string>, environmentSmtp: SmtpServer = ENV_SMTP) => ({
+  const settings = (
+    seeds: Map<string, string>,
+    environmentSmtp: SmtpServer = ENV_SMTP
+  ) => ({
     realmName: 'master',
     seeds,
     seedKeys,
@@ -149,12 +177,17 @@ describe('seedRealmSecrets (#529)', () => {
       'realm secret seeded from the environment: the realm stores it encrypted from now on'
     );
     expect(warn).not.toHaveBeenCalled();
-    expect(JSON.stringify([info.mock.calls, warn.mock.calls])).not.toContain(PASSWORD);
+    expect(JSON.stringify([info.mock.calls, warn.mock.calls])).not.toContain(
+      PASSWORD
+    );
   });
 
   it('leaves a secret the stored transport needs without a row when the environment lacks it, so a later boot seeds it', async () => {
     const { deps: d, seed } = deps(
-      { recordedUnset: ['mail.resend.apiKey'], leftWithoutRow: ['mail.smtp.password'] },
+      {
+        recordedUnset: ['mail.resend.apiKey'],
+        leftWithoutRow: ['mail.smtp.password'],
+      },
       { realms: [{ id: REALM.id, name: 'master', env: SMTP_ENV }] }
     );
 
@@ -177,7 +210,10 @@ describe('seedRealmSecrets (#529)', () => {
     );
 
     // The environment now names another host than the one the fill stored.
-    await seedRealmSecrets(d, settings(seeds, { ...ENV_SMTP, host: 'smtp.new.example' }));
+    await seedRealmSecrets(
+      d,
+      settings(seeds, { ...ENV_SMTP, host: 'smtp.new.example' })
+    );
 
     expect(seed).toHaveBeenCalledWith(REALM.id, new Map(), {
       leaveWithoutRow: new Set(['mail.smtp.password']),
@@ -208,8 +244,17 @@ describe('seedRealmSecrets (#529)', () => {
           { id: REALM.id, name: 'master', env: SMTP_ENV },
           { id: OTHER.id, name: 'beta', env: SMTP_ENV },
           { id: 'mock-realm', name: 'gamma' },
-          { id: 'elsewhere', name: 'delta', env: { ...SMTP_ENV, SMTP_HOST: 'smtp.b.example' } },
-          { id: 'unfilled', name: 'epsilon', env: SMTP_ENV, hasPolicies: false },
+          {
+            id: 'elsewhere',
+            name: 'delta',
+            env: { ...SMTP_ENV, SMTP_HOST: 'smtp.b.example' },
+          },
+          {
+            id: 'unfilled',
+            name: 'epsilon',
+            env: SMTP_ENV,
+            hasPolicies: false,
+          },
         ],
         isSet: true,
       }
@@ -220,7 +265,11 @@ describe('seedRealmSecrets (#529)', () => {
     const everything = new Set(seedKeys.keys());
     expect(seed.mock.calls).toEqual([
       [REALM.id, seeds, { leaveWithoutRow: new Set(['mail.smtp.password']) }],
-      [OTHER.id, new Map([['mail.smtp.password', PASSWORD]]), { leaveWithoutRow: everything }],
+      [
+        OTHER.id,
+        new Map([['mail.smtp.password', PASSWORD]]),
+        { leaveWithoutRow: everything },
+      ],
       // mock needs nothing: nothing is stored, and no row records it unset.
       ['mock-realm', new Map(), { leaveWithoutRow: everything }],
       // Another server: the environment's password is not its.
@@ -248,11 +297,23 @@ describe('seedRealmSecrets (#529)', () => {
       }
     );
 
-    await seedRealmSecrets(d, settings(new Map([['mail.smtp.password', PASSWORD]])));
+    await seedRealmSecrets(
+      d,
+      settings(new Map([['mail.smtp.password', PASSWORD]]))
+    );
 
-    expect(seed.mock.calls.map(([realmId]) => realmId)).toEqual([REALM.id, OTHER.id, 'last']);
-    expect(warn.mock.calls.map(([fields]) => fields.realm)).toEqual(['refused', 'beta']);
-    expect(warn.mock.calls[0]?.[0]).toMatchObject({ paths: ['tokens.accessTokenLifespanSeconds'] });
+    expect(seed.mock.calls.map(([realmId]) => realmId)).toEqual([
+      REALM.id,
+      OTHER.id,
+      'last',
+    ]);
+    expect(warn.mock.calls.map(([fields]) => fields.realm)).toEqual([
+      'refused',
+      'beta',
+    ]);
+    expect(warn.mock.calls[0]?.[0]).toMatchObject({
+      paths: ['tokens.accessTokenLifespanSeconds'],
+    });
     expect(warn.mock.calls[1]).toEqual([
       { realm: 'beta', realmId: OTHER.id, error: 'Error' },
       realmSecretSeedFailedWarning('beta'),
@@ -262,7 +323,10 @@ describe('seedRealmSecrets (#529)', () => {
   it('stops the boot when the default realm cannot be seeded', async () => {
     const { deps: d } = deps(
       {},
-      { realms: [{ id: REALM.id, name: 'master', env: SMTP_ENV }], seedFails: REALM.id }
+      {
+        realms: [{ id: REALM.id, name: 'master', env: SMTP_ENV }],
+        seedFails: REALM.id,
+      }
     );
     await expect(
       seedRealmSecrets(d, settings(new Map([['mail.smtp.password', PASSWORD]])))
@@ -271,15 +335,30 @@ describe('seedRealmSecrets (#529)', () => {
 
   it('warns once for a secret seed key the environment still sets after the first seed', async () => {
     const seeds = new Map([['mail.smtp.password', PASSWORD]]);
-    const { deps: d, warn, info } = deps({ present: ['mail.smtp.password', 'mail.resend.apiKey'] });
+    const {
+      deps: d,
+      warn,
+      info,
+    } = deps({ present: ['mail.smtp.password', 'mail.resend.apiKey'] });
 
-    await seedRealmSecrets(d, settings(seeds, { host: null, port: null, user: null }));
+    await seedRealmSecrets(
+      d,
+      settings(seeds, { host: null, port: null, user: null })
+    );
 
     // RESEND_API_KEY is not set, so only SMTP_PASSWORD is named.
     expect(warn.mock.calls).toEqual([
       [
-        { variable: 'SMTP_PASSWORD', realm: 'master', policy: 'mail.smtp.password' },
-        secretSeedKeyIgnoredWarning('SMTP_PASSWORD', 'master', 'mail.smtp.password'),
+        {
+          variable: 'SMTP_PASSWORD',
+          realm: 'master',
+          policy: 'mail.smtp.password',
+        },
+        secretSeedKeyIgnoredWarning(
+          'SMTP_PASSWORD',
+          'master',
+          'mail.smtp.password'
+        ),
       ],
     ]);
     expect(info).not.toHaveBeenCalled();
@@ -288,7 +367,10 @@ describe('seedRealmSecrets (#529)', () => {
 
   it('warns for each thing the stored transport lacks, which no longer stops the boot', async () => {
     const run = async (env: Record<string, string>, isSet: boolean) => {
-      const d = deps({}, { realms: [{ id: REALM.id, name: 'master', env }], isSet });
+      const d = deps(
+        {},
+        { realms: [{ id: REALM.id, name: 'master', env }], isSet }
+      );
       await seedRealmSecrets(d.deps, settings(new Map()));
       return d;
     };
@@ -301,7 +383,10 @@ describe('seedRealmSecrets (#529)', () => {
 
     // smtp with everything but its password.
     const noPassword = await run({ ...whole, EMAIL_PROVIDER: 'smtp' }, false);
-    expect(noPassword.isSet).toHaveBeenCalledWith(REALM.id, 'mail.smtp.password');
+    expect(noPassword.isSet).toHaveBeenCalledWith(
+      REALM.id,
+      'mail.smtp.password'
+    );
     expect(noPassword.warn.mock.calls).toEqual([
       [
         { realm: 'master', realmId: REALM.id, policy: 'mail.smtp.password' },
@@ -325,9 +410,16 @@ describe('seedRealmSecrets (#529)', () => {
     ]);
 
     // A whole transport, and mock, say nothing.
-    expect((await run({ ...whole, EMAIL_PROVIDER: 'smtp' }, true)).warn).not.toHaveBeenCalled();
     expect(
-      (await run({ EMAIL_PROVIDER: 'resend', EMAIL_FROM_ADDRESS: 'a@example.com' }, true)).warn
+      (await run({ ...whole, EMAIL_PROVIDER: 'smtp' }, true)).warn
+    ).not.toHaveBeenCalled();
+    expect(
+      (
+        await run(
+          { EMAIL_PROVIDER: 'resend', EMAIL_FROM_ADDRESS: 'a@example.com' },
+          true
+        )
+      ).warn
     ).not.toHaveBeenCalled();
     expect((await run({}, false)).warn).not.toHaveBeenCalled();
   });
@@ -375,7 +467,11 @@ describe('realmMailSource (#529)', () => {
   }
 
   it("reads a realm's transport and sender anew, and its secret from the secret store", async () => {
-    const { source: mail, get, getForUse } = source({ version: 7, hasPolicies: true });
+    const {
+      source: mail,
+      get,
+      getForUse,
+    } = source({ version: 7, hasPolicies: true });
 
     const read = await mail.read(REALM.id);
 
@@ -385,24 +481,37 @@ describe('realmMailSource (#529)', () => {
       provider: 'smtp',
       fromAddress: 'no-reply@example.com',
       fromName: 'Example',
-      smtp: { host: 'smtp.example.com', port: 2525, secure: false, user: 'mailer' },
+      smtp: {
+        host: 'smtp.example.com',
+        port: 2525,
+        secure: false,
+        user: 'mailer',
+      },
     });
     expect(await read?.secretOf('mail.smtp.password')).toBe(PASSWORD);
     expect(getForUse).toHaveBeenCalledWith(REALM.id, 'mail.smtp.password');
   });
 
   it('gives a realm with no policies yet the environment secret, as before', async () => {
-    const { source: mail, getForUse } = source({ version: 0, hasPolicies: false });
+    const { source: mail, getForUse } = source({
+      version: 0,
+      hasPolicies: false,
+    });
 
     const read = await mail.read(REALM.id);
 
-    expect(await read?.secretOf('mail.smtp.password')).toBe('from-the-environment');
+    expect(await read?.secretOf('mail.smtp.password')).toBe(
+      'from-the-environment'
+    );
     expect(await read?.secretOf('mail.resend.apiKey')).toBeUndefined();
     expect(getForUse).not.toHaveBeenCalled();
   });
 
   it('reads what the realm says of its mail: its brand, its notices and its console (#693)', async () => {
-    const { source: plain, findLogo } = source({ version: 7, hasPolicies: true });
+    const { source: plain, findLogo } = source({
+      version: 7,
+      hasPolicies: true,
+    });
     const defaults = await plain.read(REALM.id);
     expect(defaults).toMatchObject({
       brand: { name: null, footer: null, colors: null },
@@ -423,10 +532,16 @@ describe('realmMailSource (#529)', () => {
           colors: { light: colors, dark: null },
           // The mail is English: the Turkish strings are the pages', and the
           // key's case is the operator's own.
-          strings: { tr: { name: 'Örnek' }, EN: { name: 'Example Notes', footer: 'Example Ltd' } },
+          strings: {
+            tr: { name: 'Örnek' },
+            EN: { name: 'Example Notes', footer: 'Example Ltd' },
+          },
         },
         notices: { newDevice: false, recoveryCodesFailed: true },
-        accounts: { ...SMTP_POLICIES.accounts, consoleUrl: 'https://account.example.com' },
+        accounts: {
+          ...SMTP_POLICIES.accounts,
+          consoleUrl: 'https://account.example.com',
+        },
       },
     });
     branded.findLogo.mockResolvedValue({
@@ -441,7 +556,11 @@ describe('realmMailSource (#529)', () => {
       notices: { newDevice: false, recoveryCodesFailed: true },
       accountConsole: true,
     });
-    expect(await read?.logo()).toEqual({ png: Buffer.from('png'), width: 320, height: 80 });
+    expect(await read?.logo()).toEqual({
+      png: Buffer.from('png'),
+      width: 320,
+      height: 80,
+    });
   });
 
   it('reads nothing for an unknown realm', async () => {

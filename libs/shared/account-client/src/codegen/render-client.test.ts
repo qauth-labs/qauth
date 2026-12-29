@@ -27,7 +27,11 @@ describe('the generated account API client', () => {
     const generated = execFileSync(
       process.execPath,
       [OXFMT, `--stdin-filepath=${join(REPO_ROOT, CLIENT_PATH)}`],
-      { cwd: REPO_ROOT, input: renderClient(document, DOCUMENT_PATH), encoding: 'utf8' }
+      {
+        cwd: REPO_ROOT,
+        input: renderClient(document, DOCUMENT_PATH),
+        encoding: 'utf8',
+      }
     );
     expect(
       read(CLIENT_PATH),
@@ -42,7 +46,9 @@ describe('the generated account API client', () => {
     };
     const client = read(CLIENT_PATH);
     for (const name of Object.keys(document.components.schemas)) {
-      expect(client, name).toMatch(new RegExp(`export (?:interface|type) ${name}\\b`));
+      expect(client, name).toMatch(
+        new RegExp(`export (?:interface|type) ${name}\\b`)
+      );
     }
     for (const item of Object.values(document.paths)) {
       for (const operation of Object.values(item)) {
@@ -55,21 +61,34 @@ describe('the generated account API client', () => {
 describe('the generator', () => {
   it('names a method after its operationId, without the family', () => {
     expect(methodName('account.profile.get')).toBe('profileGet');
-    expect(methodName('account.totp.enrollment.confirm')).toBe('totpEnrollmentConfirm');
-    expect(() => methodName('developer.clients.list')).toThrow(/not an account operation/);
+    expect(methodName('account.totp.enrollment.confirm')).toBe(
+      'totpEnrollmentConfirm'
+    );
+    expect(() => methodName('developer.clients.list')).toThrow(
+      /not an account operation/
+    );
   });
 
   it('types the constructs the contract uses', () => {
-    expect(typeOf({ $ref: '#/components/schemas/Passkey' }, 'x')).toBe('Passkey');
+    expect(typeOf({ $ref: '#/components/schemas/Passkey' }, 'x')).toBe(
+      'Passkey'
+    );
     expect(typeOf({ type: 'string', const: 'SHA1' }, 'x')).toBe("'SHA1'");
     expect(typeOf({ type: 'string', enum: ['a', 'b'] }, 'x')).toBe("'a' | 'b'");
-    expect(typeOf({ type: 'string', 'x-extensible-enum': ['a', 'b'] }, 'x')).toBe(
-      "'a' | 'b' | (string & {})"
-    );
-    expect(typeOf({ type: ['string', 'null'], maxLength: 3 }, 'x')).toBe('string | null');
-    expect(typeOf({ type: 'array', items: { type: 'string' } }, 'x')).toBe('string[]');
     expect(
-      typeOf({ type: 'string', format: 'password', writeOnly: true, maxLength: 256 }, 'x')
+      typeOf({ type: 'string', 'x-extensible-enum': ['a', 'b'] }, 'x')
+    ).toBe("'a' | 'b' | (string & {})");
+    expect(typeOf({ type: ['string', 'null'], maxLength: 3 }, 'x')).toBe(
+      'string | null'
+    );
+    expect(typeOf({ type: 'array', items: { type: 'string' } }, 'x')).toBe(
+      'string[]'
+    );
+    expect(
+      typeOf(
+        { type: 'string', format: 'password', writeOnly: true, maxLength: 256 },
+        'x'
+      )
     ).toBe('string');
     expect(
       typeOf(
@@ -89,9 +108,15 @@ describe('the generator', () => {
     expect(() => typeOf({ type: 'string', maxLenght: 3 }, 'x')).toThrow(
       /does not know the keyword/
     );
-    expect(() => typeOf({ type: ['string', 'integer'] }, 'x')).toThrow(/list of types/);
-    expect(() => typeOf({ oneOf: [] }, 'x')).toThrow(/does not know the keyword oneOf/);
-    expect(() => typeOf({ $ref: 'other.json#/x' }, 'x')).toThrow(/unsupported reference/);
+    expect(() => typeOf({ type: ['string', 'integer'] }, 'x')).toThrow(
+      /list of types/
+    );
+    expect(() => typeOf({ oneOf: [] }, 'x')).toThrow(
+      /does not know the keyword oneOf/
+    );
+    expect(() => typeOf({ $ref: 'other.json#/x' }, 'x')).toThrow(
+      /unsupported reference/
+    );
     expect(() => typeOf({}, 'x')).toThrow(/cannot type/);
   });
 });

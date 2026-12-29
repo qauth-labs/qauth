@@ -43,14 +43,20 @@ const CONTROL_BODY_BYTES = 16 * 1024;
 
 const outcomeSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('ok') }),
-  z.strictObject({ mode: z.literal('fail'), code: z.string().default(SERVER_ERROR) }),
+  z.strictObject({
+    mode: z.literal('fail'),
+    code: z.string().default(SERVER_ERROR),
+  }),
 ]);
 const modeSchema = z.discriminatedUnion('mode', [
   ...outcomeSchema.options,
   z.strictObject({ mode: z.literal('hold') }),
 ]);
 const setSchema = z.strictObject({ action: z.string(), to: modeSchema });
-const releaseSchema = z.strictObject({ action: z.string().optional(), as: outcomeSchema });
+const releaseSchema = z.strictObject({
+  action: z.string().optional(),
+  as: outcomeSchema,
+});
 
 export type Outcome = z.infer<typeof outcomeSchema>;
 export type Mode = z.infer<typeof modeSchema>;
@@ -103,18 +109,30 @@ function matches(template: string, path: string): boolean {
   const wanted = template.split('/');
   return (
     segments.length === wanted.length &&
-    wanted.every((want, at) => (want.startsWith('{') ? segments[at] !== '' : segments[at] === want))
+    wanted.every((want, at) =>
+      want.startsWith('{') ? segments[at] !== '' : segments[at] === want
+    )
   );
 }
 
-function sendJson(response: ServerResponse, status: number, body: unknown, type: string): void {
+function sendJson(
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  type: string
+): void {
   response
     .writeHead(status, { 'content-type': type, 'cache-control': 'no-store' })
     .end(JSON.stringify(body));
 }
 
 /** An error as QAuth answers one (RFC 9457, docs.qauth.dev/reference/problem-types). */
-function sendProblem(response: ServerResponse, status: number, code: string, detail?: string) {
+function sendProblem(
+  response: ServerResponse,
+  status: number,
+  code: string,
+  detail?: string
+) {
   const problem = {
     type: `https://docs.qauth.dev/reference/problem-types/#${code.replaceAll('_', '-')}`,
     title: STATUS_CODES[status],
@@ -126,7 +144,11 @@ function sendProblem(response: ServerResponse, status: number, code: string, det
   sendJson(response, status, problem, 'application/problem+json');
 }
 
-function answer(response: ServerResponse, operation: Operation, outcome: Outcome): void {
+function answer(
+  response: ServerResponse,
+  operation: Operation,
+  outcome: Outcome
+): void {
   if (outcome.mode === 'fail') {
     const refusal = operation.refusals.get(outcome.code);
     if (refusal === undefined) sendProblem(response, 500, 'internal_error');
@@ -135,22 +157,37 @@ function answer(response: ServerResponse, operation: Operation, outcome: Outcome
     const detail = `the domain has no example of what ${operation.id} returns`;
     sendProblem(response, 501, 'not_implemented', detail);
   } else if (operation.success.body === undefined) {
-    response.writeHead(operation.success.status, { 'cache-control': 'no-store' }).end();
+    response
+      .writeHead(operation.success.status, { 'cache-control': 'no-store' })
+      .end();
   } else {
-    sendJson(response, operation.success.status, operation.success.body, 'application/json');
+    sendJson(
+      response,
+      operation.success.status,
+      operation.success.body,
+      'application/json'
+    );
   }
 }
 
-function forward(request: IncomingMessage, response: ServerResponse, upstream: URL): void {
+function forward(
+  request: IncomingMessage,
+  response: ServerResponse,
+  upstream: URL
+): void {
   const { method, url: path, headers } = request;
   const { hostname: host, port } = upstream;
-  const sent = httpRequest({ host, port, method, path, headers }, (answered) => {
-    response.writeHead(answered.statusCode ?? 502, answered.headers);
-    answered.pipe(response);
-  });
+  const sent = httpRequest(
+    { host, port, method, path, headers },
+    (answered) => {
+      response.writeHead(answered.statusCode ?? 502, answered.headers);
+      answered.pipe(response);
+    }
+  );
   sent.on('error', () => {
     if (response.headersSent) response.destroy();
-    else sendProblem(response, 502, 'bad_gateway', 'the upstream did not answer');
+    else
+      sendProblem(response, 502, 'bad_gateway', 'the upstream did not answer');
   });
   request.pipe(sent);
 }
@@ -164,19 +201,24 @@ async function jsonOf(request: IncomingMessage): Promise<unknown> {
   let size = 0;
   for await (const chunk of request as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > CONTROL_BODY_BYTES) throw new ControlError(413, 'the body is over 16 KiB');
+    if (size > CONTROL_BODY_BYTES)
+      throw new ControlError(413, 'the body is over 16 KiB');
     chunks.push(chunk);
   }
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch (cause) {
-    throw new ControlError(400, `the body is not JSON: ${(cause as Error).message}`);
+    throw new ControlError(
+      400,
+      `the body is not JSON: ${(cause as Error).message}`
+    );
   }
 }
 
 function parsed<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
-  if (!result.success) throw new ControlError(400, z.prettifyError(result.error));
+  if (!result.success)
+    throw new ControlError(400, z.prettifyError(result.error));
   return result.data;
 }
 
@@ -185,19 +227,27 @@ interface Held {
   readonly response: ServerResponse;
 }
 
-export async function startEffectStub(options: EffectStubOptions): Promise<EffectStub> {
+export async function startEffectStub(
+  options: EffectStubOptions
+): Promise<EffectStub> {
   const operations = new Map<string, Operation>();
-  for (const operation of options.domains.flatMap((domain) => domain.operations)) {
-    if (operations.has(operation.id)) throw new Error(`two domains have ${operation.id}`);
+  for (const operation of options.domains.flatMap(
+    (domain) => domain.operations
+  )) {
+    if (operations.has(operation.id))
+      throw new Error(`two domains have ${operation.id}`);
     operations.set(operation.id, operation);
   }
   // A path written out goes before one with a parameter: /consents/count before /consents/{id}.
   const routes = [...operations.values()].sort(
     (a, b) => a.path.split('{').length - b.path.split('{').length
   );
-  const upstream = options.upstream === undefined ? undefined : new URL(options.upstream);
+  const upstream =
+    options.upstream === undefined ? undefined : new URL(options.upstream);
   if (upstream !== undefined && upstream.protocol !== 'http:') {
-    throw new Error(`the upstream must be an http address: ${options.upstream}`);
+    throw new Error(
+      `the upstream must be an http address: ${options.upstream}`
+    );
   }
 
   const modes = new Map<string, Mode>();
@@ -208,7 +258,10 @@ export async function startEffectStub(options: EffectStubOptions): Promise<Effec
     const operation = operations.get(action);
     if (operation === undefined) {
       const known = [...operations.keys()].join(', ') || 'none';
-      throw new ControlError(404, `no action with a route is named ${action}; there are: ${known}`);
+      throw new ControlError(
+        404,
+        `no action with a route is named ${action}; there are: ${known}`
+      );
     }
     return operation;
   };
@@ -223,7 +276,9 @@ export async function startEffectStub(options: EffectStubOptions): Promise<Effec
     }
   };
   const heldOf = (action?: string) =>
-    [...held].filter(({ operation }) => action === undefined || operation.id === action);
+    [...held].filter(
+      ({ operation }) => action === undefined || operation.id === action
+    );
 
   function set(action: string, mode: Mode): void {
     const operation = operationOf(action);
@@ -238,12 +293,17 @@ export async function startEffectStub(options: EffectStubOptions): Promise<Effec
 
   async function release(as: Outcome, action?: string): Promise<void> {
     if (action !== undefined) operationOf(action);
-    const signal = AbortSignal.timeout(options.releaseWaitMs ?? RELEASE_WAIT_MS);
+    const signal = AbortSignal.timeout(
+      options.releaseWaitMs ?? RELEASE_WAIT_MS
+    );
     while (heldOf(action).length === 0) {
       try {
         await once(arrivals, 'held', { signal });
       } catch {
-        throw new ControlError(409, `no request ${action ? `of ${action} ` : ''}is held`);
+        throw new ControlError(
+          409,
+          `no request ${action ? `of ${action} ` : ''}is held`
+        );
       }
     }
     const requests = heldOf(action);
@@ -254,7 +314,11 @@ export async function startEffectStub(options: EffectStubOptions): Promise<Effec
     }
   }
 
-  async function control(request: IncomingMessage, response: ServerResponse, command: string) {
+  async function control(
+    request: IncomingMessage,
+    response: ServerResponse,
+    command: string
+  ) {
     try {
       if (request.method === 'POST' && command === 'set') {
         const { action, to } = parsed(setSchema, await jsonOf(request));
@@ -275,7 +339,9 @@ export async function startEffectStub(options: EffectStubOptions): Promise<Effec
   const server = createServer((request, response) => {
     const path = (request.url ?? '/').split('?', 1)[0] ?? '/';
     if (path.startsWith(CONTROL_PREFIX)) {
-      control(request, response, path.slice(CONTROL_PREFIX.length)).catch(() => response.destroy());
+      control(request, response, path.slice(CONTROL_PREFIX.length)).catch(() =>
+        response.destroy()
+      );
       return;
     }
     const operation = routes.find(
@@ -283,7 +349,13 @@ export async function startEffectStub(options: EffectStubOptions): Promise<Effec
     );
     if (operation === undefined) {
       if (upstream !== undefined) forward(request, response, upstream);
-      else sendProblem(response, 404, 'not_found', `no action answers ${request.method} ${path}`);
+      else
+        sendProblem(
+          response,
+          404,
+          'not_found',
+          `no action answers ${request.method} ${path}`
+        );
       return;
     }
     request.resume();
@@ -302,7 +374,10 @@ export async function startEffectStub(options: EffectStubOptions): Promise<Effec
   await once(server, 'listening');
   return {
     origin: `http://${HOST}:${(server.address() as AddressInfo).port}`,
-    examples: Object.assign({}, ...options.domains.map((domain) => domain.examples)),
+    examples: Object.assign(
+      {},
+      ...options.domains.map((domain) => domain.examples)
+    ),
     set,
     release,
     close: async () => {

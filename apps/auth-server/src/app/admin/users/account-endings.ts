@@ -47,7 +47,11 @@ async function endCodesAndFamilies(
 ): Promise<void> {
   const server = request.server;
   await server.repositories.authorizationCodes.invalidateForUser(userId, tx);
-  await server.repositories.refreshTokens.revokeAllForUser(userId, REMOVAL_REVOKE_REASON, tx);
+  await server.repositories.refreshTokens.revokeAllForUser(
+    userId,
+    REMOVAL_REVOKE_REASON,
+    tx
+  );
 }
 
 /** End the account's live sessions, one event each. */
@@ -108,7 +112,11 @@ export async function cutSignIns(
       }
       if (ends === undefined) return;
       const late = await server.db.transaction(async (tx) => {
-        const sids = await endSessions(request, { realmId, userId, tx }, ends.actor);
+        const sids = await endSessions(
+          request,
+          { realmId, userId, tx },
+          ends.actor
+        );
         await endCodesAndFamilies(request, { userId, tx });
         return sids;
       });
@@ -117,9 +125,12 @@ export async function cutSignIns(
         server.redis,
         sids.map((sid) => ({ realmId, sid }))
       );
-      await Promise.all(sids.map((sid) => deleteSessionSideRecord(server, realmId, sid)));
+      await Promise.all(
+        sids.map((sid) => deleteSessionSideRecord(server, realmId, sid))
+      );
       if (cutoff !== undefined) throw cutoff;
-      if (failed > 0) throw new Error(`${String(failed)} tombstones were not written`);
+      if (failed > 0)
+        throw new Error(`${String(failed)} tombstones were not written`);
     }, 'the sign-ins in progress of a changed account were not ended');
   });
 }

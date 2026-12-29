@@ -32,7 +32,10 @@ import { codesShown } from './steps';
  * - Neither the codes nor anything of them is ever in a URL: the page's
  *   address is the interaction's, and the download's names no code.
  */
-export function RecoveryCodesScreen({ interactionId, interaction }: ScreenProps) {
+export function RecoveryCodesScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t } = useTranslator();
   const shown = codesShown(interaction);
   return (

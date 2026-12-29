@@ -163,7 +163,14 @@ nodes:
     role: status
     tone: success
     text:
-      { oneOf: [LinkedSignIns.linked, LinkedSignIns.wallet.linked, LinkedSignIns.wallet.replaced] }
+      {
+        oneOf:
+          [
+            LinkedSignIns.linked,
+            LinkedSignIns.wallet.linked,
+            LinkedSignIns.wallet.replaced,
+          ],
+      }
     in: [linkAdded]
     source: apps/account-console/src/components/linked-sign-ins.tsx:183
   noneLinkedStatus:
@@ -889,7 +896,11 @@ nodes:
     component: Alert
     role: alert
     tone: danger
-    text: { oneOf: [LinkedSignIns.providerUnavailable, LinkedSignIns.wallet.unavailable] }
+    text:
+      {
+        oneOf:
+          [LinkedSignIns.providerUnavailable, LinkedSignIns.wallet.unavailable],
+      }
     in: [linkUnavailable]
     source: apps/account-console/src/components/linked-sign-ins.tsx:156
   alreadyLinkedStatus:
@@ -955,7 +966,8 @@ nodes:
   removeWhich:
     type: text
     component: Text
-    text: { key: LinkedSignIns.removeDialog.which, params: { account: account } }
+    text:
+      { key: LinkedSignIns.removeDialog.which, params: { account: account } }
     in:
       - confirmingRemoval
       - removingLink
@@ -968,7 +980,14 @@ nodes:
   removeBody:
     type: text
     component: Text
-    text: { oneOf: [LinkedSignIns.removeDialog.body, LinkedSignIns.wallet.removeDialog.body] }
+    text:
+      {
+        oneOf:
+          [
+            LinkedSignIns.removeDialog.body,
+            LinkedSignIns.wallet.removeDialog.body,
+          ],
+      }
     in:
       - confirmingRemoval
       - removingLink
@@ -1020,7 +1039,14 @@ nodes:
     component: Alert
     role: alert
     tone: danger
-    text: { oneOf: [LinkedSignIns.lastCredential, LinkedSignIns.lastCredentialNoPasskeys] }
+    text:
+      {
+        oneOf:
+          [
+            LinkedSignIns.lastCredential,
+            LinkedSignIns.lastCredentialNoPasskeys,
+          ],
+      }
     in: [lastCredentialRefused]
     source: apps/account-console/src/components/linked-sign-ins.tsx:147
   dialogSignedOutAlert:

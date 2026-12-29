@@ -25,11 +25,15 @@ describe('the group lists', () => {
   });
 
   it('rank the hybrid group first in the downgrade, in a tuple of its own', () => {
-    expect(INTERNAL_TLS_GROUPS_WITH_X25519_DOWNGRADE).toBe('X25519MLKEM768/X25519');
+    expect(INTERNAL_TLS_GROUPS_WITH_X25519_DOWNGRADE).toBe(
+      'X25519MLKEM768/X25519'
+    );
   });
 
   it('prefer the hybrid group with a classical fallback elsewhere, sending both key shares', () => {
-    expect(PREFERRED_TLS_GROUPS).toBe('*X25519MLKEM768:*X25519:P-256:P-384:P-521');
+    expect(PREFERRED_TLS_GROUPS).toBe(
+      '*X25519MLKEM768:*X25519:P-256:P-384:P-521'
+    );
   });
 
   it('each parse in the OpenSSL this Node.js links', () => {
@@ -42,18 +46,28 @@ describe('the group lists', () => {
 describe('negotiatedTlsGroup', () => {
   it('reads the hybrid group of a TLS 1.3 client socket', () => {
     expect(
-      negotiatedTlsGroup(socketWith({ type: 'TLSGroup', name: 'X25519MLKEM768', size: undefined }))
+      negotiatedTlsGroup(
+        socketWith({
+          type: 'TLSGroup',
+          name: 'X25519MLKEM768',
+          size: undefined,
+        })
+      )
     ).toBe('X25519MLKEM768');
   });
 
   it('reads a classical ECDH group', () => {
-    expect(negotiatedTlsGroup(socketWith({ type: 'ECDH', name: 'X25519', size: 253 }))).toBe(
-      'X25519'
-    );
+    expect(
+      negotiatedTlsGroup(
+        socketWith({ type: 'ECDH', name: 'X25519', size: 253 })
+      )
+    ).toBe('X25519');
   });
 
   it('names a TLS 1.2 finite-field Diffie-Hellman exchange by its size', () => {
-    expect(negotiatedTlsGroup(socketWith({ type: 'DH', size: 2048 }))).toBe('DH-2048');
+    expect(negotiatedTlsGroup(socketWith({ type: 'DH', size: 2048 }))).toBe(
+      'DH-2048'
+    );
     expect(negotiatedTlsGroup(socketWith({ type: 'DH' }))).toBe('DH');
     expect(isPostQuantumTlsGroup('DH-2048')).toBe(false);
   });
@@ -103,7 +117,8 @@ describe('describeTlsKeyExchange', () => {
   it('informs of a hybrid key exchange', () => {
     expect(describeTlsKeyExchange('PostgreSQL', 'X25519MLKEM768')).toEqual({
       level: 'info',
-      message: 'PostgreSQL: TLS key exchange X25519MLKEM768, hybrid post-quantum',
+      message:
+        'PostgreSQL: TLS key exchange X25519MLKEM768, hybrid post-quantum',
     });
   });
 
@@ -141,10 +156,15 @@ describe('createTlsKeyExchangeRecorder', () => {
 
   it('warns of a TLS 1.2 finite-field Diffie-Hellman exchange', () => {
     const log = { info: vi.fn(), warn: vi.fn() };
-    createTlsKeyExchangeRecorder('PostgreSQL', log)(socketWith({ type: 'DH', size: 2048 }));
+    createTlsKeyExchangeRecorder(
+      'PostgreSQL',
+      log
+    )(socketWith({ type: 'DH', size: 2048 }));
     expect(log.info).not.toHaveBeenCalled();
     expect(log.warn).toHaveBeenCalledWith(
-      expect.stringMatching(/^PostgreSQL: TLS key exchange DH-2048, classical only/)
+      expect.stringMatching(
+        /^PostgreSQL: TLS key exchange DH-2048, classical only/
+      )
     );
   });
 
@@ -185,8 +205,12 @@ describe('the boot check', () => {
   });
 
   it('refuses an OpenSSL without ML-KEM', () => {
-    const problem = tlsKeyExchangeProblem(stack('3.5.8', (groups) => groups.includes('MLKEM')));
-    expect(problem).toMatch(/refuses the TLS group list X25519MLKEM768: it lacks X25519MLKEM768/);
+    const problem = tlsKeyExchangeProblem(
+      stack('3.5.8', (groups) => groups.includes('MLKEM'))
+    );
+    expect(problem).toMatch(
+      /refuses the TLS group list X25519MLKEM768: it lacks X25519MLKEM768/
+    );
   });
 
   it('refuses a version it cannot read', () => {

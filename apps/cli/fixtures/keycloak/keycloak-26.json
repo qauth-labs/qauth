@@ -36,7 +36,14 @@
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
         "nodeReRegistrationTimeout": -1,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -80,7 +87,14 @@
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
         "nodeReRegistrationTimeout": -1,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -122,7 +136,14 @@
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
         "nodeReRegistrationTimeout": -1,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -162,7 +183,14 @@
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
         "nodeReRegistrationTimeout": -1,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -202,7 +230,14 @@
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
         "nodeReRegistrationTimeout": -1,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -244,7 +279,14 @@
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
         "nodeReRegistrationTimeout": -1,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -286,7 +328,14 @@
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
         "nodeReRegistrationTimeout": -1,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -327,7 +376,14 @@
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
         "nodeReRegistrationTimeout": -1,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -793,7 +849,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -836,7 +899,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -877,7 +947,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -916,7 +993,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -955,7 +1039,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -996,7 +1087,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -1037,7 +1135,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -1085,7 +1190,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -1361,7 +1473,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -1402,7 +1521,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -1441,7 +1567,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -1483,7 +1616,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -1522,7 +1662,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -1564,7 +1711,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -1613,7 +1767,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -1655,7 +1816,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -1694,7 +1862,14 @@
         },
         "authenticationFlowBindingOverrides": {},
         "fullScopeAllowed": true,
-        "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+        "defaultClientScopes": [
+          "web-origins",
+          "acr",
+          "roles",
+          "profile",
+          "email",
+          "basic"
+        ],
         "optionalClientScopes": [
           "address",
           "phone",
@@ -2841,7 +3016,14 @@
       },
       "authenticationFlowBindingOverrides": {},
       "fullScopeAllowed": true,
-      "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "roles",
+        "profile",
+        "email",
+        "basic"
+      ],
       "optionalClientScopes": [
         "address",
         "phone",

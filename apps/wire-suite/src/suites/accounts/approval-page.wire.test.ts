@@ -21,9 +21,12 @@ const HTML_CONTENT_TYPE = /^text\/html\b/i;
 
 /** Open an approval link with real ids, as a browser with no session would. */
 function openLink(realmId: string, approvalId: string): Promise<Response> {
-  return fetch(serverPath(wireConfig().baseUrl, `/approvals/${realmId}/${approvalId}`), {
-    redirect: 'manual',
-  });
+  return fetch(
+    serverPath(wireConfig().baseUrl, `/approvals/${realmId}/${approvalId}`),
+    {
+      redirect: 'manual',
+    }
+  );
 }
 
 /** Assert the one page a browser with no session gets, and return its body. */
@@ -45,9 +48,15 @@ describe('[GET /approvals/{realmId}/{approvalId}] ADR-019 Decision 7 — a link 
   });
 
   it('answers a malformed id, an unknown one and the path template alike', async () => {
-    const unknown = await expectSignInPage(await openLink(randomUUID(), randomUUID()));
-    const malformed = await expectSignInPage(await openLink('not-a-realm', 'not-an-approval'));
-    const template = await expectSignInPage(await call('GET /approvals/{realmId}/{approvalId}'));
+    const unknown = await expectSignInPage(
+      await openLink(randomUUID(), randomUUID())
+    );
+    const malformed = await expectSignInPage(
+      await openLink('not-a-realm', 'not-an-approval')
+    );
+    const template = await expectSignInPage(
+      await call('GET /approvals/{realmId}/{approvalId}')
+    );
     expect(malformed).toBe(unknown);
     expect(template).toBe(unknown);
     expect(unknown).not.toContain('not-an-approval');
@@ -63,7 +72,9 @@ describe('[GET /approvals/status] ADR-019 Decision 7 — the page an approval en
     );
     const body = await response.text();
     expect(response.status, body.slice(0, 500)).toBe(200);
-    expect(response.headers.get('content-type') ?? '').toMatch(HTML_CONTENT_TYPE);
+    expect(response.headers.get('content-type') ?? '').toMatch(
+      HTML_CONTENT_TYPE
+    );
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('set-cookie')).toBeNull();
     return body;
@@ -73,7 +84,9 @@ describe('[GET /approvals/status] ADR-019 Decision 7 — the page an approval en
     expect(await statusPage('approved')).toContain('Your approval is recorded');
     expect(await statusPage('denied')).toContain('The request is declined');
     expect(await statusPage('cancelled')).toContain('Nothing was decided');
-    expect(await statusPage('refused')).toContain('This approval link cannot be used');
+    expect(await statusPage('refused')).toContain(
+      'This approval link cannot be used'
+    );
   });
 
   it('reads a value that is not an ending, or none, as refused', async () => {

@@ -53,8 +53,16 @@ function provisionedResolver(): KeyStorageAssuranceResolver {
 }
 
 /** Validate a presentation under a context, through the real entry point. */
-async function validate(presentation: string, context: PresentationValidationContext) {
-  return validateSdJwtVcPresentation(presentation, 'pid', TEST_CREDENTIAL_QUERY, context);
+async function validate(
+  presentation: string,
+  context: PresentationValidationContext
+) {
+  return validateSdJwtVcPresentation(
+    presentation,
+    'pid',
+    TEST_CREDENTIAL_QUERY,
+    context
+  );
 }
 
 /** The reason a presentation was refused, narrowed properly. */
@@ -82,18 +90,24 @@ describe('#308 at the #234 seam — oid4vp-1.0-base is unaffected', () => {
       fixtureValidationContext(issued, NONCE)
     );
 
-    expect(validated.assurance.keyStorageAssurance).toEqual({ assurance: 'none' });
+    expect(validated.assurance.keyStorageAssurance).toEqual({
+      assurance: 'none',
+    });
   });
 
   it('validates a clean presentation under the base profile’s own gate', async () => {
     const issued = await issueSdJwtVc();
     const context = fixtureValidationContext(issued, NONCE, {
-      keyStorageAssurance: keyStorageAssuranceGateFor(VERIFIER_PROFILES['oid4vp-1.0-base']),
+      keyStorageAssurance: keyStorageAssuranceGateFor(
+        VERIFIER_PROFILES['oid4vp-1.0-base']
+      ),
     });
 
     const validated = await validate(await present(issued), context);
 
-    expect(validated.assurance.keyStorageAssurance).toEqual({ assurance: 'none' });
+    expect(validated.assurance.keyStorageAssurance).toEqual({
+      assurance: 'none',
+    });
   });
 
   it('does not let a conveyed attestation raise assurance under the base profile', async () => {
@@ -120,13 +134,17 @@ describe('#308 at the #234 seam — oid4vp-1.0-base is unaffected', () => {
       })
     );
 
-    expect(validated.assurance.keyStorageAssurance).toEqual({ assurance: 'none' });
+    expect(validated.assurance.keyStorageAssurance).toEqual({
+      assurance: 'none',
+    });
   });
 });
 
 describe('#308 at the #234 seam — haip-1.0 requires assurance', () => {
   /** The `haip-1.0` gate, with this deployment's registries wired in. */
-  function haipGate(resolver: KeyStorageAssuranceResolver = provisionedResolver()) {
+  function haipGate(
+    resolver: KeyStorageAssuranceResolver = provisionedResolver()
+  ) {
     return keyStorageAssuranceGateFor(VERIFIER_PROFILES['haip-1.0'], resolver);
   }
 
@@ -134,7 +152,9 @@ describe('#308 at the #234 seam — haip-1.0 requires assurance', () => {
     const issued = await issueSdJwtVc();
     const validated = await validate(
       await present(issued),
-      fixtureValidationContext(issued, NONCE, { keyStorageAssurance: haipGate() })
+      fixtureValidationContext(issued, NONCE, {
+        keyStorageAssurance: haipGate(),
+      })
     );
 
     expect(validated.assurance.keyStorageAssurance).toEqual({
@@ -157,7 +177,9 @@ describe('#308 at the #234 seam — haip-1.0 requires assurance', () => {
 
     const validated = await validate(
       await present(issued),
-      fixtureValidationContext(issued, NONCE, { keyStorageAssurance: haipGate() })
+      fixtureValidationContext(issued, NONCE, {
+        keyStorageAssurance: haipGate(),
+      })
     );
 
     expect(validated.assurance.keyStorageAssurance).toEqual({
@@ -171,13 +193,17 @@ describe('#308 at the #234 seam — haip-1.0 requires assurance', () => {
     // An otherwise flawless credential — real issuer signature, real disclosure
     // digests, real holder binding — from an issuer nobody recorded as
     // attesting. Fail-closed: never leniently accepted because it parses.
-    const issued = await issueSdJwtVc({ issuer: 'https://unknown.issuer.example' });
+    const issued = await issueSdJwtVc({
+      issuer: 'https://unknown.issuer.example',
+    });
 
     expect(
       await rejectionReasonOf(
         validate(
           await present(issued),
-          fixtureValidationContext(issued, NONCE, { keyStorageAssurance: haipGate() })
+          fixtureValidationContext(issued, NONCE, {
+            keyStorageAssurance: haipGate(),
+          })
         )
       )
     ).toBe('key-storage-assurance-unestablished');
@@ -191,7 +217,9 @@ describe('#308 at the #234 seam — haip-1.0 requires assurance', () => {
         validate(
           await present(issued),
           fixtureValidationContext(issued, NONCE, {
-            keyStorageAssurance: keyStorageAssuranceGateFor(VERIFIER_PROFILES['haip-1.0']),
+            keyStorageAssurance: keyStorageAssuranceGateFor(
+              VERIFIER_PROFILES['haip-1.0']
+            ),
           })
         )
       )
@@ -207,7 +235,10 @@ describe('#308 at the #234 seam — haip-1.0 requires assurance', () => {
       keyStorage: ['iso_18045_high'],
     });
     const issued = await issueSdJwtVc({
-      cnf: { jwk: (await issueSdJwtVc()).holderKeys.jwk, key_attestation: attestation },
+      cnf: {
+        jwk: (await issueSdJwtVc()).holderKeys.jwk,
+        key_attestation: attestation,
+      },
     });
     const presentation = await presentSdJwtVc(issued, {
       nonce: NONCE,
@@ -222,7 +253,9 @@ describe('#308 at the #234 seam — haip-1.0 requires assurance', () => {
       await rejectionReasonOf(
         validate(
           presentation,
-          fixtureValidationContext(issued, NONCE, { keyStorageAssurance: haipGate() })
+          fixtureValidationContext(issued, NONCE, {
+            keyStorageAssurance: haipGate(),
+          })
         )
       )
     ).toBe('holder-binding-invalid');
@@ -243,7 +276,9 @@ describe('#308 at the #234 seam — haip-1.0 requires assurance', () => {
       await rejectionReasonOf(
         validate(
           await present(issued),
-          fixtureValidationContext(issued, NONCE, { keyStorageAssurance: haipGate() })
+          fixtureValidationContext(issued, NONCE, {
+            keyStorageAssurance: haipGate(),
+          })
         )
       )
     ).toBe('key-storage-assurance-unestablished');
@@ -254,7 +289,9 @@ describe('#308 at the #234 seam — haip-1.0 requires assurance', () => {
     // expired credential and a credential with no key-storage assurance are
     // indistinguishable to a client.
     const issued = await issueSdJwtVc();
-    const expired = await issueSdJwtVc({ exp: Math.floor(Date.now() / 1000) - 7200 });
+    const expired = await issueSdJwtVc({
+      exp: Math.floor(Date.now() / 1000) - 7200,
+    });
 
     const messages = new Set<string>();
 
@@ -262,7 +299,9 @@ describe('#308 at the #234 seam — haip-1.0 requires assurance', () => {
       [
         issued,
         fixtureValidationContext(issued, NONCE, {
-          keyStorageAssurance: keyStorageAssuranceGateFor(VERIFIER_PROFILES['haip-1.0']),
+          keyStorageAssurance: keyStorageAssuranceGateFor(
+            VERIFIER_PROFILES['haip-1.0']
+          ),
         }),
       ],
       [expired, fixtureValidationContext(expired, NONCE)],
@@ -297,7 +336,9 @@ describe('#308 at the #234 seam — haip-1.0 requires assurance', () => {
       await rejectionReasonOf(
         validate(
           await present(issued),
-          fixtureValidationContext(issued, NONCE, { keyStorageAssurance: haipGate(broken) })
+          fixtureValidationContext(issued, NONCE, {
+            keyStorageAssurance: haipGate(broken),
+          })
         )
       )
     ).toBe('key-storage-assurance-unestablished');
@@ -310,7 +351,9 @@ describe('#308 feeds #237 without deciding for it', () => {
     // that cannot establish the required key storage never becomes a
     // `ValidatedCredential` at all, so there is nothing for #237 to raise to a
     // `high` assurance level.
-    const issued = await issueSdJwtVc({ issuer: 'https://unknown.issuer.example' });
+    const issued = await issueSdJwtVc({
+      issuer: 'https://unknown.issuer.example',
+    });
 
     await expect(
       validate(
@@ -336,7 +379,10 @@ describe('#308 feeds #237 without deciding for it', () => {
     );
 
     expect(
-      keyStorageAssuranceMeets(validated.assurance.keyStorageAssurance, 'iso_18045_basic')
+      keyStorageAssuranceMeets(
+        validated.assurance.keyStorageAssurance,
+        'iso_18045_basic'
+      )
     ).toBe(false);
   });
 
@@ -353,7 +399,10 @@ describe('#308 feeds #237 without deciding for it', () => {
     );
 
     expect(
-      keyStorageAssuranceMeets(validated.assurance.keyStorageAssurance, 'iso_18045_high')
+      keyStorageAssuranceMeets(
+        validated.assurance.keyStorageAssurance,
+        'iso_18045_high'
+      )
     ).toBe(true);
   });
 });

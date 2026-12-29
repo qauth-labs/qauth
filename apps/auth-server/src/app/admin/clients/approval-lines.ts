@@ -99,17 +99,25 @@ const LIST_FIELDS: ReadonlySet<ClientFieldName> = new Set<ClientFieldName>([
   'responseTypes',
 ]);
 
-const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const listOf = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : [];
 
 /** The keys of a key set, or none. */
 const keysOf = (value: unknown): unknown[] =>
-  typeof value === 'object' && value !== null && Array.isArray((value as { keys?: unknown }).keys)
+  typeof value === 'object' &&
+  value !== null &&
+  Array.isArray((value as { keys?: unknown }).keys)
     ? (value as { keys: unknown[] }).keys
     : [];
 
 /** The entries of `after` not in `before`, by value. */
-const missingFrom = (from: readonly unknown[], entries: readonly unknown[]): unknown[] =>
-  entries.filter((entry) => !from.some((other) => isDeepStrictEqual(entry, other)));
+const missingFrom = (
+  from: readonly unknown[],
+  entries: readonly unknown[]
+): unknown[] =>
+  entries.filter(
+    (entry) => !from.some((other) => isDeepStrictEqual(entry, other))
+  );
 
 /** Collect `fields`, refusing each value that would not be shown in full. */
 class LineCollector {
@@ -117,7 +125,9 @@ class LineCollector {
   readonly problems: ClientFieldProblem[] = [];
 
   add(name: ClientFieldName, field: RenderedField): void {
-    const cut = [field.value, field.before].some((text) => text !== undefined && !fitsLine(text));
+    const cut = [field.value, field.before].some(
+      (text) => text !== undefined && !fitsLine(text)
+    );
     if (cut) {
       this.problems.push({
         pointer: `/${name}`,
@@ -141,7 +151,11 @@ class LineCollector {
 }
 
 /** A list or key set that is set where it was null, or the reverse. */
-function presenceLine(name: ClientFieldName, before: unknown, after: unknown): RenderedField {
+function presenceLine(
+  name: ClientFieldName,
+  before: unknown,
+  after: unknown
+): RenderedField {
   const state = (value: unknown) =>
     value === null
       ? 'null'
@@ -166,7 +180,10 @@ export function clientChangeLines(
   for (const name of reviewedClientFields(state, client)) {
     const before = state[name];
     const after = client[name];
-    if (name === 'dpopBoundAccessTokens' && declinesDpopDefault(state, client)) {
+    if (
+      name === 'dpopBoundAccessTokens' &&
+      declinesDpopDefault(state, client)
+    ) {
       lines.add(name, {
         label: name,
         before: shownValue(before),
@@ -177,16 +194,24 @@ export function clientChangeLines(
     if (LIST_FIELDS.has(name) || name === 'jwks') {
       const entries = name === 'jwks' ? keysOf : listOf;
       const label = name === 'jwks' ? 'jwks key' : name;
-      if (before === null || after === null) lines.add(name, presenceLine(name, before, after));
+      if (before === null || after === null)
+        lines.add(name, presenceLine(name, before, after));
       for (const entry of missingFrom(entries(after), entries(before))) {
-        lines.add(name, { label: `${label} removed`, value: shownValue(entry) });
+        lines.add(name, {
+          label: `${label} removed`,
+          value: shownValue(entry),
+        });
       }
       for (const entry of missingFrom(entries(before), entries(after))) {
         lines.add(name, { label: `${label} added`, value: shownValue(entry) });
       }
       continue;
     }
-    lines.add(name, { label: name, before: shownValue(before), value: shownValue(after) });
+    lines.add(name, {
+      label: name,
+      before: shownValue(before),
+      value: shownValue(after),
+    });
   }
   return lines.done(headerLines);
 }
@@ -196,8 +221,13 @@ export function clientChangeLines(
  * member the body names, in the order of the field table; a list one entry
  * per line, a key set one key per line.
  */
-export function clientCreateLines(body: unknown, headerLines: number): ClientChangeLines {
-  const named = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+export function clientCreateLines(
+  body: unknown,
+  headerLines: number
+): ClientChangeLines {
+  const named = (
+    typeof body === 'object' && body !== null ? body : {}
+  ) as Record<string, unknown>;
   const lines = new LineCollector();
   for (const name of Object.keys(CLIENT_FIELDS) as ClientFieldName[]) {
     if (!Object.hasOwn(named, name)) continue;
@@ -205,7 +235,10 @@ export function clientCreateLines(body: unknown, headerLines: number): ClientCha
     if ((LIST_FIELDS.has(name) || name === 'jwks') && value !== null) {
       const entries = name === 'jwks' ? keysOf(value) : listOf(value);
       for (const entry of entries) {
-        lines.add(name, { label: name === 'jwks' ? 'jwks key' : name, value: shownValue(entry) });
+        lines.add(name, {
+          label: name === 'jwks' ? 'jwks key' : name,
+          value: shownValue(entry),
+        });
       }
       continue;
     }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { convertRealm, mappedFieldsOf, realmLine } from '../../../testing/keycloak-realm';
+import {
+  convertRealm,
+  mappedFieldsOf,
+  realmLine,
+} from '../../../testing/keycloak-realm';
 import type { Conversion } from './convert';
 import type { ReportLine } from './report';
 
@@ -29,8 +33,15 @@ const corp = (members: Members = {}, config: Members = {}) => ({
 });
 
 /** Convert a realm whose one provider is `corp`, with `members` and `config`. */
-async function convertCorp(members: Members = {}, config: Members = {}, realm: Members = {}) {
-  const result = await convertRealm({ ...realm, identityProviders: [corp(members, config)] });
+async function convertCorp(
+  members: Members = {},
+  config: Members = {},
+  realm: Members = {}
+) {
+  const result = await convertRealm({
+    ...realm,
+    identityProviders: [corp(members, config)],
+  });
   const [entry] = result.file.identityProviders ?? [];
   const line = (name: string): ReportLine | undefined =>
     realmLine(result, `identityProviders["corp"]${name}`);
@@ -41,41 +52,58 @@ const aliasesOf = ({ file }: Conversion): string[] | undefined =>
   file.identityProviders?.map(({ alias }) => alias);
 
 describe('an OpenID Connect provider', () => {
-  it.each(['oidc', 'keycloak-oidc'])('of the type %s is an entry of the file', async (type) => {
-    const { entry, line } = await convertCorp({ providerId: type });
-    expect(entry).toEqual({
-      alias: 'corp',
-      display_name: 'Acme Corp',
-      enabled: true,
-      marks_verified: true,
-      issuer: 'https://login.corp.example',
-      client_id: 'acme-at-corp',
-      token_endpoint_auth_method: 'client_secret_basic',
-      scopes: ['openid'],
-    });
-    expect(line('')).toMatchObject({
-      status: 'changed',
-      value: type,
-      target: 'identityProviders["corp"]',
-    });
-  });
+  it.each(['oidc', 'keycloak-oidc'])(
+    'of the type %s is an entry of the file',
+    async (type) => {
+      const { entry, line } = await convertCorp({ providerId: type });
+      expect(entry).toEqual({
+        alias: 'corp',
+        display_name: 'Acme Corp',
+        enabled: true,
+        marks_verified: true,
+        issuer: 'https://login.corp.example',
+        client_id: 'acme-at-corp',
+        token_endpoint_auth_method: 'client_secret_basic',
+        scopes: ['openid'],
+      });
+      expect(line('')).toMatchObject({
+        status: 'changed',
+        value: type,
+        target: 'identityProviders["corp"]',
+      });
+    }
+  );
 
   it('has a line with the redirect URI to register, by its alias in QAuth', async () => {
-    const result = await convertRealm({ identityProviders: [corp({ alias: 'Acme-ID' })] });
+    const result = await convertRealm({
+      identityProviders: [corp({ alias: 'Acme-ID' })],
+    });
     expect(aliasesOf(result)).toEqual(['acme_id']);
-    expect(realmLine(result, 'identityProviders["Acme-ID"].redirectUri')).toMatchObject({
+    expect(
+      realmLine(result, 'identityProviders["Acme-ID"].redirectUri')
+    ).toMatchObject({
       status: 'needs-operator',
       value: 'https://<realm host>/upstream/oidc_acme_id/callback',
-      detail: expect.stringContaining('/realms/<realm>/broker/<alias>/endpoint'),
+      detail: expect.stringContaining(
+        '/realms/<realm>/broker/<alias>/endpoint'
+      ),
     });
-    expect(realmLine(result, 'identityProviders["Acme-ID"]')?.detail).toContain('has the one');
+    expect(realmLine(result, 'identityProviders["Acme-ID"]')?.detail).toContain(
+      'has the one'
+    );
   });
 
   it.each([
     ['an alias QAuth has no form of', [corp({ alias: 'şirket' })]],
     ['a type the export does not name', [{ alias: 'corp', config: CONFIG }]],
-    ['the alias of another one, in QAuth', [corp({ alias: 'a.b' }), corp({ alias: 'a-b' })]],
-    ['an alias that is a secret', [corp({ alias: 'corp' }, { clientSecret: 'corp' })]],
+    [
+      'the alias of another one, in QAuth',
+      [corp({ alias: 'a.b' }), corp({ alias: 'a-b' })],
+    ],
+    [
+      'an alias that is a secret',
+      [corp({ alias: 'corp' }, { clientSecret: 'corp' })],
+    ],
   ])('stays out with %s', async (_, identityProviders) => {
     const result = await convertRealm({ identityProviders });
     expect(result.file.identityProviders).toBeUndefined();
@@ -83,7 +111,8 @@ describe('an OpenID Connect provider', () => {
       /^identityProviders\[[^\]]+\]$/.test(element)
     );
     expect(about).toHaveLength(identityProviders.length);
-    for (const line of about) expect(line.status).toMatch(/^(needs-operator|unsupported)$/);
+    for (const line of about)
+      expect(line.status).toMatch(/^(needs-operator|unsupported)$/);
   });
 
   it('is one of at most 32', async () => {
@@ -99,8 +128,13 @@ describe('an OpenID Connect provider', () => {
   });
 
   it('has no line, or one that says so, when the realm has none', async () => {
-    expect(realmLine(await convertRealm({}), 'identityProviders')).toBeUndefined();
-    const none = await convertRealm({ identityProviders: [], identityProviderMappers: [] });
+    expect(
+      realmLine(await convertRealm({}), 'identityProviders')
+    ).toBeUndefined();
+    const none = await convertRealm({
+      identityProviders: [],
+      identityProviderMappers: [],
+    });
     expect(none.file.identityProviders).toBeUndefined();
     expect(realmLine(none, 'identityProviders')?.status).toBe('dropped');
     expect(realmLine(none, 'identityProviderMappers')?.status).toBe('dropped');
@@ -154,16 +188,31 @@ describe('where a provider is', () => {
     });
     expect(line('.config.clientSecret')?.status).toBe('needs-secret');
     expect(line('.redirectUri')).toBeUndefined();
-    expect(JSON.stringify(result.report)).not.toMatch(/pw-in-clear|fixture-only/);
+    expect(JSON.stringify(result.report)).not.toMatch(
+      /pw-in-clear|fixture-only/
+    );
   });
 
   it.each([
-    ['userInfoUrl', { userInfoUrl: 'https://login.corp.example/userinfo' }, true],
-    ['disableUserInfo', { userInfoUrl: 'https://x.example', disableUserInfo: 'true' }, undefined],
+    [
+      'userInfoUrl',
+      { userInfoUrl: 'https://login.corp.example/userinfo' },
+      true,
+    ],
+    [
+      'disableUserInfo',
+      { userInfoUrl: 'https://x.example', disableUserInfo: 'true' },
+      undefined,
+    ],
     ['neither', {}, undefined],
-  ])('is asked for userinfo when Keycloak does: %s', async (_, config, fetched) => {
-    expect((await convertCorp({}, config)).entry?.fetch_userinfo).toBe(fetched);
-  });
+  ])(
+    'is asked for userinfo when Keycloak does: %s',
+    async (_, config, fetched) => {
+      expect((await convertCorp({}, config)).entry?.fetch_userinfo).toBe(
+        fetched
+      );
+    }
+  );
 });
 
 describe('how QAuth signs in to a provider', () => {
@@ -207,18 +256,21 @@ describe('how QAuth signs in to a provider', () => {
     ['**********', 'The export masks it.'],
     ['${vault.corp}', 'It is in Keycloak’s vault.'],
     [undefined, 'The export holds none.'],
-  ])('needs the client secret, and never copies it: %s', async (clientSecret, place) => {
-    const { result, line } = await convertCorp({}, { clientSecret });
-    expect(line('.config.clientSecret')).toMatchObject({
-      status: 'needs-secret',
-      detail: expect.stringContaining(place),
-    });
-    expect(line('.config.clientSecret')?.value).toBeUndefined();
-    if (clientSecret !== undefined) {
-      expect(result.text).not.toContain(clientSecret);
-      expect(JSON.stringify(result.report)).not.toContain(clientSecret);
+  ])(
+    'needs the client secret, and never copies it: %s',
+    async (clientSecret, place) => {
+      const { result, line } = await convertCorp({}, { clientSecret });
+      expect(line('.config.clientSecret')).toMatchObject({
+        status: 'needs-secret',
+        detail: expect.stringContaining(place),
+      });
+      expect(line('.config.clientSecret')?.value).toBeUndefined();
+      if (clientSecret !== undefined) {
+        expect(result.text).not.toContain(clientSecret);
+        expect(JSON.stringify(result.report)).not.toContain(clientSecret);
+      }
     }
-  });
+  );
 
   it.each([undefined, 'x'.repeat(256), SECRET, 'ü'.repeat(120)])(
     'keeps a provider out when no file can hold its client id: %s',
@@ -235,11 +287,14 @@ describe('how QAuth signs in to a provider', () => {
     [' openid  email email ', ['openid', 'email'], 'mapped'],
     ['openid "email" groups', ['openid', 'groups'], 'needs-operator'],
     [`openid ${SECRET}`, ['openid'], 'needs-operator'],
-  ])('asks for the scopes Keycloak does: %s', async (defaultScope, scopes, status) => {
-    const { entry, line } = await convertCorp({}, { defaultScope });
-    expect(entry?.scopes).toEqual(scopes);
-    expect(line('.config.defaultScope')?.status).toBe(status);
-  });
+  ])(
+    'asks for the scopes Keycloak does: %s',
+    async (defaultScope, scopes, status) => {
+      const { entry, line } = await convertCorp({}, { defaultScope });
+      expect(entry?.scopes).toEqual(scopes);
+      expect(line('.config.defaultScope')?.status).toBe(status);
+    }
+  );
 
   it.each([
     [{ pkceEnabled: 'true', pkceMethod: 'S256' }, 'dropped', 'dropped'],
@@ -273,7 +328,10 @@ describe('the button of a provider', () => {
     const place = async (...orders: (string | undefined)[]) => {
       const { file } = await convertRealm({
         identityProviders: orders.map((guiOrder, index) =>
-          corp({ alias: `corp${index}` }, guiOrder === undefined ? {} : { guiOrder })
+          corp(
+            { alias: `corp${index}` },
+            guiOrder === undefined ? {} : { guiOrder }
+          )
         ),
       });
       return file.identityProviders?.map(({ order }) => order);
@@ -288,9 +346,12 @@ describe('the button of a provider', () => {
     [{}, { hideOnLoginPage: 'true' }, true],
     [{ hideOnLogin: false }, { hideOnLoginPage: 'false' }, undefined],
     [{}, {}, undefined],
-  ])('is hidden when Keycloak hides it: %o %o', async (members, config, hidden) => {
-    expect((await convertCorp(members, config)).entry?.hidden).toBe(hidden);
-  });
+  ])(
+    'is hidden when Keycloak hides it: %o %o',
+    async (members, config, hidden) => {
+      expect((await convertCorp(members, config)).entry?.hidden).toBe(hidden);
+    }
+  );
 });
 
 describe('who signs in with a provider', () => {
@@ -298,24 +359,58 @@ describe('who signs in with a provider', () => {
     [{ enabled: false }, {}, '.enabled', 'mapped'],
     // What keeps people out in Keycloak, and has no counterpart.
     [{ linkOnly: true }, {}, '.linkOnly', 'needs-operator'],
-    [{ firstBrokerLoginFlowAlias: 'own' }, {}, '.firstBrokerLoginFlowAlias', 'needs-operator'],
+    [
+      { firstBrokerLoginFlowAlias: 'own' },
+      {},
+      '.firstBrokerLoginFlowAlias',
+      'needs-operator',
+    ],
     [{ organizationId: 'o-1' }, {}, '.organizationId', 'needs-operator'],
-    [{ organizationLinks: [{ id: 'o-1' }] }, {}, '.organizationLinks', 'needs-operator'],
-    [{}, { 'kc.org.domain': 'acme.example' }, '.config.kc.org.domain', 'needs-operator'],
-    [{}, { hostedDomain: 'acme.example' }, '.config.hostedDomain', 'needs-operator'],
-    [{ postBrokerLoginFlowAlias: 'otp' }, {}, '.postBrokerLoginFlowAlias', 'needs-operator'],
+    [
+      { organizationLinks: [{ id: 'o-1' }] },
+      {},
+      '.organizationLinks',
+      'needs-operator',
+    ],
     [
       {},
-      { filteredByClaim: 'true', claimFilterName: 'hd', claimFilterValue: 'acme.example' },
+      { 'kc.org.domain': 'acme.example' },
+      '.config.kc.org.domain',
+      'needs-operator',
+    ],
+    [
+      {},
+      { hostedDomain: 'acme.example' },
+      '.config.hostedDomain',
+      'needs-operator',
+    ],
+    [
+      { postBrokerLoginFlowAlias: 'otp' },
+      {},
+      '.postBrokerLoginFlowAlias',
+      'needs-operator',
+    ],
+    [
+      {},
+      {
+        filteredByClaim: 'true',
+        claimFilterName: 'hd',
+        claimFilterValue: 'acme.example',
+      },
       '.config.filteredByClaim',
       'needs-operator',
     ],
-  ])('is nobody until the operator turns it on: %o %o', async (members, config, name, status) => {
-    const { entry, line } = await convertCorp(members, config);
-    expect(entry?.enabled).toBe(false);
-    expect(line(name)?.status).toBe(status);
-    expect(line('.enabled')?.status).toBe(name === '.enabled' ? 'mapped' : 'changed');
-  });
+  ])(
+    'is nobody until the operator turns it on: %o %o',
+    async (members, config, name, status) => {
+      const { entry, line } = await convertCorp(members, config);
+      expect(entry?.enabled).toBe(false);
+      expect(line(name)?.status).toBe(status);
+      expect(line('.enabled')?.status).toBe(
+        name === '.enabled' ? 'mapped' : 'changed'
+      );
+    }
+  );
 
   describe('depends on the flow of a first sign-in, which', () => {
     const FIRST = 'first broker login';
@@ -335,7 +430,10 @@ describe('who signs in with a provider', () => {
           builtIn,
           authenticationExecutions: [
             { authenticator: 'idp-create-user-if-unique', requirement: step },
-            { flowAlias: 'Handle Existing Account', requirement: 'ALTERNATIVE' },
+            {
+              flowAlias: 'Handle Existing Account',
+              requirement: 'ALTERNATIVE',
+            },
           ],
         },
       ],
@@ -358,7 +456,12 @@ describe('who signs in with a provider', () => {
         flows('ALTERNATIVE', 'REQUIRED', false),
         false,
       ],
-      ['is the realm’s, and of its own', {}, { firstBrokerLoginFlow: 'own' }, false],
+      [
+        'is the realm’s, and of its own',
+        {},
+        { firstBrokerLoginFlow: 'own' },
+        false,
+      ],
       [
         'is the provider’s, whatever the realm’s is',
         { firstBrokerLoginFlowAlias: FIRST },
@@ -384,17 +487,20 @@ describe('who signs in with a provider', () => {
       { clientAuthMethod: 'client_secret_jwt', filteredByClaim: 'true' },
       'config.filteredByClaim',
     ],
-  ])('is said of one that is not in the file too: %s', async (providerId, config, name) => {
-    const { entry, line } = await convertCorp(
-      { providerId, enabled: false, linkOnly: true, trustEmail: false },
-      config
-    );
-    expect(entry).toBeUndefined();
-    for (const of of ['enabled', 'trustEmail', 'linkOnly', name]) {
-      expect(line(`.${of}`)?.status, of).toBe('needs-operator');
+  ])(
+    'is said of one that is not in the file too: %s',
+    async (providerId, config, name) => {
+      const { entry, line } = await convertCorp(
+        { providerId, enabled: false, linkOnly: true, trustEmail: false },
+        config
+      );
+      expect(entry).toBeUndefined();
+      for (const of of ['enabled', 'trustEmail', 'linkOnly', name]) {
+        expect(line(`.${of}`)?.status, of).toBe('needs-operator');
+      }
+      expect(line('.linkOnly')?.detail).toContain('add it turned off');
     }
-    expect(line('.linkOnly')?.detail).toContain('add it turned off');
-  });
+  );
 
   it('is no matter for one that nobody can add: a SAML one', async () => {
     const { line } = await convertCorp({ providerId: 'saml', linkOnly: true });
@@ -402,7 +508,10 @@ describe('who signs in with a provider', () => {
   });
 
   it('is everybody when Google takes any domain', async () => {
-    const { line } = await convertCorp({ providerId: 'google' }, { hostedDomain: '*' });
+    const { line } = await convertCorp(
+      { providerId: 'google' },
+      { hostedDomain: '*' }
+    );
     expect(line('.config.hostedDomain')).toBeUndefined();
     expect(line('')?.detail).toContain('/upstream/oidc_<alias>/callback');
   });
@@ -413,7 +522,11 @@ describe('who signs in with a provider', () => {
       { filteredByClaim: 'false', claimFilterName: '' }
     );
     expect(entry?.enabled).toBe(true);
-    for (const name of ['.linkOnly', '.postBrokerLoginFlowAlias', '.config.filteredByClaim']) {
+    for (const name of [
+      '.linkOnly',
+      '.postBrokerLoginFlowAlias',
+      '.config.filteredByClaim',
+    ]) {
       expect(line(name)?.status).toBe('dropped');
     }
   });
@@ -422,11 +535,14 @@ describe('who signs in with a provider', () => {
     [true, true, 'changed'],
     [false, false, 'mapped'],
     [undefined, false, 'mapped'],
-  ])('counts as verified with trustEmail %s: %s', async (trustEmail, marked, status) => {
-    const { entry, line } = await convertCorp({ trustEmail });
-    expect(entry?.marks_verified).toBe(marked);
-    expect(line('.trustEmail')?.status).toBe(status);
-  });
+  ])(
+    'counts as verified with trustEmail %s: %s',
+    async (trustEmail, marked, status) => {
+      const { entry, line } = await convertCorp({ trustEmail });
+      expect(entry?.marks_verified).toBe(marked);
+      expect(line('.trustEmail')?.status).toBe(status);
+    }
+  );
 });
 
 describe('the other settings of a provider', () => {
@@ -439,20 +555,45 @@ describe('the other settings of a provider', () => {
       '.firstBrokerLoginFlowAlias',
       'dropped',
     ],
-    [{ firstBrokerLoginFlowAlias: null }, {}, '.firstBrokerLoginFlowAlias', 'dropped'],
+    [
+      { firstBrokerLoginFlowAlias: null },
+      {},
+      '.firstBrokerLoginFlowAlias',
+      'dropped',
+    ],
     [{}, { syncMode: 'IMPORT' }, '.config.syncMode', 'changed'],
     [{}, { validateSignature: 'true' }, '.config.validateSignature', 'dropped'],
-    [{}, { validateSignature: 'false' }, '.config.validateSignature', 'changed'],
+    [
+      {},
+      { validateSignature: 'false' },
+      '.config.validateSignature',
+      'changed',
+    ],
     [{}, {}, '.config.validateSignature', 'changed'],
-    [{}, { logoutUrl: 'https://x.example' }, '.config.logoutUrl', 'unsupported'],
+    [
+      {},
+      { logoutUrl: 'https://x.example' },
+      '.config.logoutUrl',
+      'unsupported',
+    ],
     [
       {},
       { jwtAuthorizationGrantEnabled: 'true' },
       '.config.jwtAuthorizationGrantEnabled',
       'unsupported',
     ],
-    [{}, { jwtAuthorizationGrantAny: '1' }, '.config.jwtAuthorizationGrantAny', 'dropped'],
-    [{}, { 'kc.org.broker.public': 'true' }, '.config.kc.org.broker.public', 'unsupported'],
+    [
+      {},
+      { jwtAuthorizationGrantAny: '1' },
+      '.config.jwtAuthorizationGrantAny',
+      'dropped',
+    ],
+    [
+      {},
+      { 'kc.org.broker.public': 'true' },
+      '.config.kc.org.broker.public',
+      'unsupported',
+    ],
   ])('go to the report: %o %o', async (members, config, name, status) => {
     const { entry, line } = await convertCorp(members, config);
     expect(entry).toBeDefined();
@@ -465,13 +606,19 @@ describe('the other settings of a provider', () => {
     ['oidc', { isAccessTokenJWT: 'true' }, 'needs-operator'],
     ['oidc', { isAccessTokenJWT: 'false' }, 'dropped'],
     ['oidc', {}, undefined],
-  ])('say that no mapper reads the access token of %s: %o', async (providerId, config, status) => {
-    const { line } = await convertCorp({ providerId }, config);
-    expect(line('.config.isAccessTokenJWT')?.status).toBe(status);
-  });
+  ])(
+    'say that no mapper reads the access token of %s: %o',
+    async (providerId, config, status) => {
+      const { line } = await convertCorp({ providerId }, config);
+      expect(line('.config.isAccessTokenJWT')?.status).toBe(status);
+    }
+  );
 
   it('are named, and never quoted, when the converter does not know them', async () => {
-    const { result, line } = await convertCorp({ own: 'value-one' }, { ownSetting: 'value-two' });
+    const { result, line } = await convertCorp(
+      { own: 'value-one' },
+      { ownSetting: 'value-two' }
+    );
     expect(line('.own')?.status).toBe('needs-operator');
     expect(line('.config.ownSetting')?.status).toBe('needs-operator');
     expect(JSON.stringify(result.report)).not.toMatch(/value-(one|two)/);
@@ -504,7 +651,9 @@ describe('the other settings of a provider', () => {
 
   it('have a rule each, set, blank or null', async () => {
     const unknown = async (value: unknown) => {
-      const given = Object.fromEntries(names(SETTINGS).map((name) => [name, value]));
+      const given = Object.fromEntries(
+        names(SETTINGS).map((name) => [name, value])
+      );
       const { entry, result } = await convertCorp(
         Object.fromEntries(
           names(MEMBERS)
@@ -518,7 +667,8 @@ describe('the other settings of a provider', () => {
         .filter(({ detail }) => detail.includes('does not know'))
         .map(({ element }) => element);
     };
-    for (const value of ['1', '', null]) expect(await unknown(value), `${value}`).toEqual([]);
+    for (const value of ['1', '', null])
+      expect(await unknown(value), `${value}`).toEqual([]);
   });
 });
 
@@ -546,23 +696,36 @@ describe('a provider of another type', () => {
     ['gitlab', 'https://gitlab.com'],
     ['github', undefined],
     ['facebook', undefined],
-  ])('says whether links to it need an entry in the file: %s', async (providerId, issuer) => {
-    const detail = (await convertCorp({ providerId })).line('')?.detail;
-    if (issuer === undefined) expect(detail).not.toContain('linked to it');
-    else expect(detail).toContain(`the issuer \`${issuer}\``);
-  });
+  ])(
+    'says whether links to it need an entry in the file: %s',
+    async (providerId, issuer) => {
+      const detail = (await convertCorp({ providerId })).line('')?.detail;
+      if (issuer === undefined) expect(detail).not.toContain('linked to it');
+      else expect(detail).toContain(`the issuer \`${issuer}\``);
+    }
+  );
 
-  it.each(['saml', 'facebook', 'gitlab', 'oauth2'])('is unsupported: %s', async (providerId) => {
-    const { entry, line } = await convertCorp({ providerId });
-    expect(entry).toBeUndefined();
-    expect(line('')).toMatchObject({ status: 'unsupported', value: providerId });
-    expect(line('.redirectUri')).toBeUndefined();
-  });
+  it.each(['saml', 'facebook', 'gitlab', 'oauth2'])(
+    'is unsupported: %s',
+    async (providerId) => {
+      const { entry, line } = await convertCorp({ providerId });
+      expect(entry).toBeUndefined();
+      expect(line('')).toMatchObject({
+        status: 'unsupported',
+        value: providerId,
+      });
+      expect(line('.redirectUri')).toBeUndefined();
+    }
+  );
 });
 
 describe('a mapper of a provider', () => {
   const ATTRIBUTE = 'oidc-user-attribute-idp-mapper';
-  const mapper = (type: string, config: Members = {}, members: Members = {}) => ({
+  const mapper = (
+    type: string,
+    config: Members = {},
+    members: Members = {}
+  ) => ({
     name: 'team',
     identityProviderAlias: 'corp',
     identityProviderMapper: type,
@@ -573,8 +736,15 @@ describe('a mapper of a provider', () => {
     mapper(ATTRIBUTE, { claim, 'user.attribute': attribute });
 
   /** Convert `identityProviderMappers` of a realm whose provider is `corp`. */
-  async function convertMappers(identityProviderMappers: readonly Members[], realm: Members = {}) {
-    const { result, entry } = await convertCorp({}, {}, { ...realm, identityProviderMappers });
+  async function convertMappers(
+    identityProviderMappers: readonly Members[],
+    realm: Members = {}
+  ) {
+    const { result, entry } = await convertCorp(
+      {},
+      {},
+      { ...realm, identityProviderMappers }
+    );
     return {
       result,
       mappers: entry?.mappers,
@@ -588,7 +758,10 @@ describe('a mapper of a provider', () => {
       copies('org.cost\\.center', 'cost_center'),
     ]);
     expect(mappers).toEqual([
-      { name: 'team', definition: { claim: ['org', 'cost.center'], attribute: 'costCenter' } },
+      {
+        name: 'team',
+        definition: { claim: ['org', 'cost.center'], attribute: 'costCenter' },
+      },
     ]);
     expect(fields).toEqual(['costCenter']);
     expect(line).toMatchObject({
@@ -599,25 +772,28 @@ describe('a mapper of a provider', () => {
   });
 
   it('writes the same field that a token mapper of a client reads', async () => {
-    const { mappers, fields } = await convertMappers([copies('dept', 'department')], {
-      clients: [
-        {
-          clientId: 'app',
-          redirectUris: ['https://app.example/cb'],
-          protocolMappers: [
-            {
-              name: 'department',
-              protocolMapper: 'oidc-usermodel-attribute-mapper',
-              config: {
-                'user.attribute': 'department',
-                'claim.name': 'department',
-                'id.token.claim': 'true',
+    const { mappers, fields } = await convertMappers(
+      [copies('dept', 'department')],
+      {
+        clients: [
+          {
+            clientId: 'app',
+            redirectUris: ['https://app.example/cb'],
+            protocolMappers: [
+              {
+                name: 'department',
+                protocolMapper: 'oidc-usermodel-attribute-mapper',
+                config: {
+                  'user.attribute': 'department',
+                  'claim.name': 'department',
+                  'id.token.claim': 'true',
+                },
               },
-            },
-          ],
-        },
-      ],
-    });
+            ],
+          },
+        ],
+      }
+    );
     expect(mappers?.[0]?.definition.attribute).toBe('department');
     expect(fields).toEqual(['department']);
   });
@@ -639,7 +815,9 @@ describe('a mapper of a provider', () => {
     ['team', 'tëam', 'needs-operator'],
     [SECRET, 'team', 'needs-operator'],
   ])('of %s to %s stays out: %s', async (claim, attribute, status) => {
-    const { result, mappers, line, fields } = await convertMappers([copies(claim, attribute)]);
+    const { result, mappers, line, fields } = await convertMappers([
+      copies(claim, attribute),
+    ]);
     expect(mappers).toBeUndefined();
     expect(fields).toEqual([]);
     expect(line?.status).toBe(status);
@@ -660,7 +838,11 @@ describe('a mapper of a provider', () => {
     ['own-mapper', 'needs-operator'],
   ])('of the type %s goes to the report: %s', async (type, status) => {
     const { mappers, line } = await convertMappers([
-      mapper(type, { role: 'admin', attribute: 'tier', 'attribute.value': 'gold-value' }),
+      mapper(type, {
+        role: 'admin',
+        attribute: 'tier',
+        'attribute.value': 'gold-value',
+      }),
     ]);
     expect(mappers).toBeUndefined();
     expect(line).toMatchObject({ status, value: type });
@@ -674,8 +856,13 @@ describe('a mapper of a provider', () => {
       }))
     );
     expect(mappers).toHaveLength(50);
-    expect(mappers?.slice(0, 2).map(({ name }) => name)).toEqual(['same name', 'same name (2)']);
-    expect(realmLine(result, 'identityProviderMappers["corp/m50"]')?.status).toBe('needs-operator');
+    expect(mappers?.slice(0, 2).map(({ name }) => name)).toEqual([
+      'same name',
+      'same name (2)',
+    ]);
+    expect(
+      realmLine(result, 'identityProviderMappers["corp/m50"]')?.status
+    ).toBe('needs-operator');
   });
 
   it('stays out with its provider, and goes to the plugin of one', async () => {
@@ -702,7 +889,9 @@ describe('a mapper of a provider', () => {
       { ...copies('team', 'team'), name: `of ${SECRET}` },
     ]);
     expect(mappers?.map(({ name }) => name)).toEqual(['mapper']);
-    expect(realmLine(result, 'identityProviderMappers[0]')?.status).toBe('changed');
+    expect(realmLine(result, 'identityProviderMappers[0]')?.status).toBe(
+      'changed'
+    );
     expect(result.text).not.toContain(SECRET);
   });
 });
@@ -724,25 +913,32 @@ describe('the links of the people (#1343)', () => {
     ['BROKER_USERNAME', 'dropped', 1],
     ['LOCAL', 'dropped', 1],
     [undefined, 'dropped', 1],
-  ])('stay behind when a mapper replaces the `sub`: %s', async (target, status, count) => {
-    const result = await convertRealm({
-      identityProviders: [corp()],
-      identityProviderMappers: [
-        {
-          name: 'number',
-          identityProviderAlias: 'corp',
-          identityProviderMapper: 'oidc-username-idp-mapper',
-          config: { template: '${CLAIM.employee_id}', target },
-        },
-      ],
-      users: linkedAt('corp'),
-    });
-    expect(result.users.flatMap(({ upstream_links }) => upstream_links ?? [])).toHaveLength(count);
-    expect(realmLine(result, 'identityProviderMappers["corp/number"]')?.status).toBe(status);
-    expect(realmLine(result, 'users.federatedIdentities["corp"]')?.status).toBe(
-      count === 0 ? 'needs-operator' : 'mapped'
-    );
-  });
+  ])(
+    'stay behind when a mapper replaces the `sub`: %s',
+    async (target, status, count) => {
+      const result = await convertRealm({
+        identityProviders: [corp()],
+        identityProviderMappers: [
+          {
+            name: 'number',
+            identityProviderAlias: 'corp',
+            identityProviderMapper: 'oidc-username-idp-mapper',
+            config: { template: '${CLAIM.employee_id}', target },
+          },
+        ],
+        users: linkedAt('corp'),
+      });
+      expect(
+        result.users.flatMap(({ upstream_links }) => upstream_links ?? [])
+      ).toHaveLength(count);
+      expect(
+        realmLine(result, 'identityProviderMappers["corp/number"]')?.status
+      ).toBe(status);
+      expect(
+        realmLine(result, 'users.federatedIdentities["corp"]')?.status
+      ).toBe(count === 0 ? 'needs-operator' : 'mapped');
+    }
+  );
 
   it('name the provider as its entry does, with the same issuer', async () => {
     const { users, file } = await convertRealm({

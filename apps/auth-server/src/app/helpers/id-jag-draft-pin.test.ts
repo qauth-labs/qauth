@@ -35,16 +35,24 @@ import { ID_JAG_DRAFT } from './id-jag';
 function resolveWorkspaceRoot(): string {
   let dir = process.cwd();
   for (let depth = 0; depth < 10; depth += 1) {
-    if (existsSync(join(dir, 'pnpm-workspace.yaml')) && existsSync(join(dir, 'nx.json')))
+    if (
+      existsSync(join(dir, 'pnpm-workspace.yaml')) &&
+      existsSync(join(dir, 'nx.json'))
+    )
       return dir;
     const parent = resolve(dir, '..');
     if (parent === dir) break;
     dir = parent;
   }
-  throw new Error(`Could not locate the workspace root walking up from ${process.cwd()}`);
+  throw new Error(
+    `Could not locate the workspace root walking up from ${process.cwd()}`
+  );
 }
 
-const PIN_LOG = readFileSync(join(resolveWorkspaceRoot(), 'docs', 'spec-pin-log.md'), 'utf8');
+const PIN_LOG = readFileSync(
+  join(resolveWorkspaceRoot(), 'docs', 'spec-pin-log.md'),
+  'utf8'
+);
 
 /**
  * The ID-JAG row of the pin table. Matched by the row's own first cell, not by "the first
@@ -58,7 +66,9 @@ function pinTableRow(): string | undefined {
 /** The ID-JAG row's cells, keyed by the pin table's own column names. */
 function pinTableCells(): Record<string, string> {
   const lines = PIN_LOG.split('\n');
-  const header = lines.find((line) => line.startsWith('| Spec ') && line.includes('Re-check by'));
+  const header = lines.find(
+    (line) => line.startsWith('| Spec ') && line.includes('Re-check by')
+  );
   const row = pinTableRow();
   if (!header || !row) return {};
 
@@ -68,7 +78,9 @@ function pinTableCells(): Record<string, string> {
       .slice(1, -1)
       .map((cell) => cell.trim());
   const values = cells(row);
-  return Object.fromEntries(cells(header).map((name, i) => [name, defined(values[i])]));
+  return Object.fromEntries(
+    cells(header).map((name, i) => [name, defined(values[i])])
+  );
 }
 
 describe('ID_JAG_DRAFT — the in-code pin ADR-011 requires', () => {
@@ -76,7 +88,9 @@ describe('ID_JAG_DRAFT — the in-code pin ADR-011 requires', () => {
     // `draft-ietf-oauth-identity-assertion-authz-grant` without a revision is
     // exactly the unfalsifiable citation ADR-011:26 used to carry ("currently
     // -04"). A pin that does not name a revision pins nothing.
-    expect(ID_JAG_DRAFT).toMatch(/^draft-ietf-oauth-identity-assertion-authz-grant-\d{2}$/);
+    expect(ID_JAG_DRAFT).toMatch(
+      /^draft-ietf-oauth-identity-assertion-authz-grant-\d{2}$/
+    );
   });
 
   it('agrees with the revision docs/spec-pin-log.md tracks', () => {
@@ -84,7 +98,9 @@ describe('ID_JAG_DRAFT — the in-code pin ADR-011 requires', () => {
     const row = pinTableRow();
 
     expect(row, 'no ID-JAG row in the pin log').toBeDefined();
-    expect(row, `pin log does not track ${revision}`).toContain(`\`${revision}\``);
+    expect(row, `pin log does not track ${revision}`).toContain(
+      `\`${revision}\``
+    );
   });
 
   it('is covered by a pin-log row carrying the draft expiry', () => {

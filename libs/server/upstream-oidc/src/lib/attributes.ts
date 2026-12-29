@@ -8,7 +8,11 @@ import {
 
 // A preset's attribute rules are the plugin SDK's shape (#671): the rule, its
 // test of a `*_verified` flag and the standard rules are declared there.
-export { UPSTREAM_STANDARD_ATTRIBUTES, type UpstreamClaimAttribute, upstreamClaimIsTrue };
+export {
+  UPSTREAM_STANDARD_ATTRIBUTES,
+  type UpstreamClaimAttribute,
+  upstreamClaimIsTrue,
+};
 
 /**
  * The attributes the client takes from a provider's claims: by default the
@@ -30,11 +34,19 @@ const MAX_VALUE_LENGTH = 8192;
 
 /** A control character an attribute value may not hold: C0 but tab and line breaks, and DEL. */
 // eslint-disable-next-line no-control-regex -- matching control characters is the point
-const VALUE_CONTROL_CHARACTER = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+const VALUE_CONTROL_CHARACTER =
+  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 /** The attributes of a verified identity, each under `source`, by the standard rules. */
-export function claimAttributes(source: string, identity: VerifiedIdentity): UserAttribute[] {
-  return upstreamClaimAttributes(source, identity.rawClaims, UPSTREAM_STANDARD_ATTRIBUTES);
+export function claimAttributes(
+  source: string,
+  identity: VerifiedIdentity
+): UserAttribute[] {
+  return upstreamClaimAttributes(
+    source,
+    identity.rawClaims,
+    UPSTREAM_STANDARD_ATTRIBUTES
+  );
 }
 
 /**
@@ -62,14 +74,18 @@ export function upstreamClaimAttributes(
     presetClaims.size === 0
       ? claims
       : Object.freeze(
-          Object.fromEntries(Object.entries(claims).filter(([name]) => !presetClaims.has(name)))
+          Object.fromEntries(
+            Object.entries(claims).filter(([name]) => !presetClaims.has(name))
+          )
         );
   const attributes: UserAttribute[] = [];
   const taken = new Set<string>();
   for (const rule of rules) {
     const key = rule.attribute ?? rule.claim;
     if (taken.has(key)) continue;
-    const value = Object.hasOwn(claims, rule.claim) ? claims[rule.claim] : undefined;
+    const value = Object.hasOwn(claims, rule.claim)
+      ? claims[rule.claim]
+      : undefined;
     if (!isAttributeValue(value)) continue;
     taken.add(key);
     attributes.push({
@@ -83,7 +99,10 @@ export function upstreamClaimAttributes(
 }
 
 /** Whether the rule says the provider vouches for the value; a rule that throws does not. */
-function vouched(rule: UpstreamClaimAttribute, claims: Readonly<Record<string, unknown>>): boolean {
+function vouched(
+  rule: UpstreamClaimAttribute,
+  claims: Readonly<Record<string, unknown>>
+): boolean {
   try {
     return rule.verified?.(claims) === true;
   } catch {
@@ -98,8 +117,8 @@ export function isAttributeValue(value: unknown): value is string {
     value.length > 0 &&
     value.length <= MAX_VALUE_LENGTH &&
     !VALUE_CONTROL_CHARACTER.test(value) &&
-    (String.prototype as unknown as { isWellFormed(this: string): boolean }).isWellFormed.call(
-      value
-    )
+    (
+      String.prototype as unknown as { isWellFormed(this: string): boolean }
+    ).isWellFormed.call(value)
   );
 }

@@ -2,7 +2,15 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -148,7 +156,10 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
   describe('the developer API (/api/clients)', () => {
     /** The developer portal's access token of a developer. */
     async function developerToken(): Promise<string> {
-      const userId = await registerPasswordAccount(app(), 'admin-scopes-dev@example.com');
+      const userId = await registerPasswordAccount(
+        app(),
+        'admin-scopes-dev@example.com'
+      );
       return developerPortalToken(app(), userId);
     }
 
@@ -158,7 +169,9 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
       scope: string
     ) {
       expect(response.statusCode).toBe(400);
-      expect(response.headers['content-type']).toMatch(/^application\/problem\+json(?:;|$)/);
+      expect(response.headers['content-type']).toMatch(
+        /^application\/problem\+json(?:;|$)/
+      );
       expect(response.json()).toMatchObject({
         status: 400,
         code: 'invalid_client_metadata',
@@ -245,7 +258,10 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
         return {
           status: 200,
           body: JSON.stringify(cimdDocument(scope)),
-          headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+          headers: {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+          },
         };
       });
     }
@@ -267,28 +283,32 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
       'qauth:admin:write',
       'profile qauth:admin:security',
       'QAUTH:admin:read',
-    ])('resolves when its scope is %j, and the client holds no scope from it', async (scope) => {
-      serveDocument(scope);
-      const response = await authorize();
-      // Resolved: the request goes on to sign-in, it is not refused in place.
-      expect(response.statusCode).toBe(302);
-      expect(egressGet).toHaveBeenCalledTimes(1);
-      expect(await cimdClientScopes()).toEqual([[]]);
-    });
+    ])(
+      'resolves when its scope is %j, and the client holds no scope from it',
+      async (scope) => {
+        serveDocument(scope);
+        const response = await authorize();
+        // Resolved: the request goes on to sign-in, it is not refused in place.
+        expect(response.statusCode).toBe(302);
+        expect(egressGet).toHaveBeenCalledTimes(1);
+        expect(await cimdClientScopes()).toEqual([[]]);
+      }
+    );
   });
 
   describe('discovery', () => {
-    it.each(['/.well-known/openid-configuration', '/.well-known/oauth-authorization-server'])(
-      '%s lists no scope in the qauth: namespace',
-      async (url) => {
-        const response = await app().inject({ method: 'GET', url });
-        expect(response.statusCode).toBe(200);
-        const scopes = response.json<{ scopes_supported: string[] }>().scopes_supported;
-        expect(scopes.length).toBeGreaterThan(0);
-        expect(scopes.filter(isReservedQauthScope)).toEqual([]);
-        for (const scope of ADMIN_SCOPE_LIST) expect(scopes).not.toContain(scope);
-      }
-    );
+    it.each([
+      '/.well-known/openid-configuration',
+      '/.well-known/oauth-authorization-server',
+    ])('%s lists no scope in the qauth: namespace', async (url) => {
+      const response = await app().inject({ method: 'GET', url });
+      expect(response.statusCode).toBe(200);
+      const scopes = response.json<{ scopes_supported: string[] }>()
+        .scopes_supported;
+      expect(scopes.length).toBeGreaterThan(0);
+      expect(scopes.filter(isReservedQauthScope)).toEqual([]);
+      for (const scope of ADMIN_SCOPE_LIST) expect(scopes).not.toContain(scope);
+    });
   });
 
   describe("the realm's dynamic registration allowlist", () => {
@@ -303,7 +323,8 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
     it('cannot hold a qauth: scope through the policy store or the repository', async () => {
       const realmId = await defaultRealmId();
       const current = await app().policyStore.get(realmId);
-      if (current === undefined) throw new Error('the default realm has no row');
+      if (current === undefined)
+        throw new Error('the default realm has no row');
       const scopes = ['openid', 'qauth:admin:read'];
 
       // The policy store, the allowlist's only writer since #516, and the
@@ -353,7 +374,8 @@ describe('the reserved qauth: scope namespace (real containers)', () => {
   // Last: a failed boot leaves its variable in `process.env`, and the harness
   // clears only its own prefixes, so it is removed here by hand.
   it('the boot refuses DEFAULT_DYNAMIC_REGISTRATION_SCOPES when it names a qauth: scope', async () => {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     try {
       await expect(
         bootAuthServer({

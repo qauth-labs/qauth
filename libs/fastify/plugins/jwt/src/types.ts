@@ -10,7 +10,11 @@ import type {
   IdTokenHint,
   JWTPayload,
 } from '@qauth-labs/server-jwt';
-import type { KidDenylistView, RealmJwks, Signer } from '@qauth-labs/server-keys';
+import type {
+  KidDenylistView,
+  RealmJwks,
+  Signer,
+} from '@qauth-labs/server-keys';
 import type { FastifyPluginOptions, FastifyRequest } from 'fastify';
 
 /**
@@ -137,7 +141,9 @@ export interface JwtPluginOptions extends FastifyPluginOptions {
    * fallback. Called only for a token whose Ed25519 signature, expiry and
    * issuer already verified, so an unsigned token never reaches the store.
    */
-  pqcSignatureLookup?: (keys: PqcSignatureLookupKeys) => Promise<StoredPqcSignature | undefined>;
+  pqcSignatureLookup?: (
+    keys: PqcSignatureLookupKeys
+  ) => Promise<StoredPqcSignature | undefined>;
   /**
    * Optional revocation denylist check (RFC 7009). When provided, the
    * `requireJwt` preHandler calls it AFTER a successful signature/issuer
@@ -160,7 +166,11 @@ export interface JwtPluginOptions extends FastifyPluginOptions {
    * before DPoP. A DPoP-bound token sent as a Bearer token is refused either
    * way (RFC 9449 §7.2).
    */
-  verifyDpopProof?: (request: FastifyRequest, token: string, claims: JWTPayload) => Promise<void>;
+  verifyDpopProof?: (
+    request: FastifyRequest,
+    token: string,
+    claims: JWTPayload
+  ) => Promise<void>;
   /**
    * The node's copy of the realms' `kid` denylist (emergency key retirement,
    * ADR-019 Decision 9, #551). When set, every verification in this plugin
@@ -226,7 +236,10 @@ export interface AccessTokenCheckPolicy {
    * token with no `iss` is refused before it is called. Absent: `iss` must
    * equal the realm's issuer.
    */
-  acceptIssuer?: (issuer: string, request: FastifyRequest) => boolean | Promise<boolean>;
+  acceptIssuer?: (
+    issuer: string,
+    request: FastifyRequest
+  ) => boolean | Promise<boolean>;
   /**
    * Require the RFC 9068 `typ: at+jwt` protected header whatever
    * {@link JwtPluginOptions.requireAccessTokenTyp} says. It can only tighten:
@@ -242,7 +255,11 @@ export interface AccessTokenCheckPolicy {
    * A token under the `Bearer` scheme is refused (`JWTInvalidError`), and the
    * `DPoP` scheme is read whether or not the plugin verifies DPoP proofs.
    */
-  requireDpop?: (request: FastifyRequest, token: string, claims: JWTPayload) => Promise<void>;
+  requireDpop?: (
+    request: FastifyRequest,
+    token: string,
+    claims: JWTPayload
+  ) => Promise<void>;
 }
 
 /**
@@ -257,7 +274,13 @@ export type Jwks = RealmJwks;
  * JWT payload structure and the RFC 8693 `act` (actor) claim shape.
  * Re-exported to avoid apps needing direct dependency on @qauth-labs/server-jwt
  */
-export type { AccessTokenCredential, ActClaim, ConfirmationClaim, HybridSignedToken, JWTPayload };
+export type {
+  AccessTokenCredential,
+  ActClaim,
+  ConfirmationClaim,
+  HybridSignedToken,
+  JWTPayload,
+};
 
 /**
  * The claims of a verified `id_token_hint` (OpenID Connect RP-Initiated
@@ -654,7 +677,10 @@ export interface JwtUtils {
    *
    * @throws JWTInvalidError on every refusal, never JWTExpiredError
    */
-  verifyIdTokenHint(realm: TokenRealm, token: string): Promise<VerifiedIdTokenHint>;
+  verifyIdTokenHint(
+    realm: TokenRealm,
+    token: string
+  ): Promise<VerifiedIdTokenHint>;
   /**
    * Extract JWT token from Authorization header
    * @param authHeader - Authorization header value (e.g., "Bearer <token>")
@@ -667,7 +693,9 @@ export interface JwtUtils {
    * §7.1). A `DPoP` header is no credential on a server that does not verify
    * DPoP proofs.
    */
-  extractCredentialFromHeader(authHeader: string | undefined): AccessTokenCredential | null;
+  extractCredentialFromHeader(
+    authHeader: string | undefined
+  ): AccessTokenCredential | null;
   /**
    * Decode a JWT token without verification
    * WARNING: This does NOT verify the signature. Only use for:
@@ -695,7 +723,9 @@ export interface JwtUtils {
    * parameter set the realm holds an active `ml_dsa_token_signing` key of and
    * the operator enabled (#1241), smallest first.
    */
-  getIdTokenSigningAlgValuesSupported(realm: Pick<TokenRealm, 'id'>): Promise<string[]>;
+  getIdTokenSigningAlgValuesSupported(
+    realm: Pick<TokenRealm, 'id'>
+  ): Promise<string[]>;
   /**
    * The algorithms `realm` signs an ID token with now (#1241): each one of
    * {@link IdTokenAlgorithm} it holds an active key of, an ML-DSA one only
@@ -703,7 +733,9 @@ export interface JwtUtils {
    * of them as `id_token_signed_response_alg`. Every one of them is also in
    * {@link getIdTokenSigningAlgValuesSupported}.
    */
-  getIdTokenSigningAlgorithms(realm: Pick<TokenRealm, 'id'>): Promise<IdTokenAlgorithm[]>;
+  getIdTokenSigningAlgorithms(
+    realm: Pick<TokenRealm, 'id'>
+  ): Promise<IdTokenAlgorithm[]>;
   /**
    * The realm's JWKS, ready to serve at `/.well-known/jwks.json` (RFC 7517):
    * its published `token_signing` keys, as the signer lists them.

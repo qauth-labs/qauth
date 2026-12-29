@@ -11,7 +11,11 @@ import {
   clientCheckContext,
   clientSettingsProblems,
 } from '../clients/operations';
-import { type AdminClient, adminClientOf, type OAuthClientRecord } from '../clients/representation';
+import {
+  type AdminClient,
+  adminClientOf,
+  type OAuthClientRecord,
+} from '../clients/representation';
 import {
   adminViewOf,
   IMPORT_CLIENT_FIELDS,
@@ -39,8 +43,13 @@ import type { ImportPlan } from './plan';
 
 /** A realm-file member by the admin representation's member it maps to. */
 const MEMBER_OF_ADMIN = new Map(
-  (Object.entries(IMPORT_CLIENT_FIELDS) as [ImportClientFieldName, ImportClientField][]).flatMap(
-    ([name, field]) => (field.admin === undefined ? [] : [[field.admin as string, name] as const])
+  (
+    Object.entries(IMPORT_CLIENT_FIELDS) as [
+      ImportClientFieldName,
+      ImportClientField,
+    ][]
+  ).flatMap(([name, field]) =>
+    field.admin === undefined ? [] : [[field.admin as string, name] as const]
   )
 );
 
@@ -49,7 +58,9 @@ export function adminMembersOf(paths: Iterable<string>): Set<string> {
   const names = new Set<string>();
   for (const path of paths) {
     const admin = (
-      IMPORT_CLIENT_FIELDS[path as ImportClientFieldName] as ImportClientField | undefined
+      IMPORT_CLIENT_FIELDS[path as ImportClientFieldName] as
+        | ImportClientField
+        | undefined
     )?.admin;
     if (admin !== undefined) names.add(admin);
   }
@@ -63,10 +74,15 @@ export function adminMembersOf(paths: Iterable<string>): Set<string> {
  * `clients.update` checks the stored client with its patch applied; an
  * import checks this.
  */
-export function changedClientView(client: StoredClient, row: OAuthClientRecord): AdminClient {
+export function changedClientView(
+  client: StoredClient,
+  row: OAuthClientRecord
+): AdminClient {
   const mapped = adminViewOf(client) as unknown as Record<string, unknown>;
   const view: Record<string, unknown> = { ...adminClientOf(row) };
-  for (const field of Object.values(IMPORT_CLIENT_FIELDS) as ImportClientField[]) {
+  for (const field of Object.values(
+    IMPORT_CLIENT_FIELDS
+  ) as ImportClientField[]) {
     if (field.admin !== undefined) view[field.admin] = mapped[field.admin];
   }
   return view as unknown as AdminClient;
@@ -86,7 +102,11 @@ export function changedClientProblems(
   context: ClientCheckContext
 ): ClientFieldProblem[] {
   return clientSettingsProblems(
-    { client: changedClientView(client, row), named: new Set(named), problems: [] },
+    {
+      client: changedClientView(client, row),
+      named: new Set(named),
+      problems: [],
+    },
     context
   );
 }
@@ -186,8 +206,11 @@ async function takenClientId(
   }
   if (
     UUID.test(clientId) &&
-    (await request.server.repositories.users.findById(realm.id, clientId.toLowerCase(), tx)) !==
-      undefined
+    (await request.server.repositories.users.findById(
+      realm.id,
+      clientId.toLowerCase(),
+      tx
+    )) !== undefined
   ) {
     return 'is the id of an account of the realm: give the client another client_id';
   }
@@ -232,19 +255,36 @@ export async function importedClientProblems(
         problems: [],
       };
       found = clientSettingsProblems(applied, context, true);
-      const taken = await takenClientId(request, realm, file, entry.client_id, tx);
+      const taken = await takenClientId(
+        request,
+        realm,
+        file,
+        entry.client_id,
+        tx
+      );
       if (taken !== undefined) {
-        problems.push({ pointer: `/file/clients/${index}/client_id`, message: taken });
+        problems.push({
+          pointer: `/file/clients/${index}/client_id`,
+          message: taken,
+        });
       }
     } else if (paths !== undefined) {
       const row = await clients.findByClientId(realm.id, entry.client_id, tx);
       if (row === undefined) continue;
-      found = changedClientProblems(storedClientOf(entry), row, adminMembersOf(paths), context);
+      found = changedClientProblems(
+        storedClientOf(entry),
+        row,
+        adminMembersOf(paths),
+        context
+      );
     } else {
       continue;
     }
     for (const problem of found) {
-      problems.push({ pointer: filePointerOf(problem.pointer, index), message: problem.message });
+      problems.push({
+        pointer: filePointerOf(problem.pointer, index),
+        message: problem.message,
+      });
     }
   }
   return problems;
@@ -256,18 +296,30 @@ export async function importedClientProblems(
  * challenge and the management API's allowlist (#656), which ADR-017
  * question 8 makes seed-only. The seed manifest sets them on the host.
  */
-export const UNWRITABLE_CLIENT_MEMBERS: readonly ImportClientFieldName[] = Object.freeze(
-  (Object.entries(IMPORT_CLIENT_FIELDS) as [ImportClientFieldName, ImportClientField][])
-    .filter(([, field]) => field.admin === undefined && field.operation === undefined)
-    .map(([name]) => name)
-);
+export const UNWRITABLE_CLIENT_MEMBERS: readonly ImportClientFieldName[] =
+  Object.freeze(
+    (
+      Object.entries(IMPORT_CLIENT_FIELDS) as [
+        ImportClientFieldName,
+        ImportClientField,
+      ][]
+    )
+      .filter(
+        ([, field]) =>
+          field.admin === undefined && field.operation === undefined
+      )
+      .map(([name]) => name)
+  );
 
 /** What a change of a member no admin operation writes is refused with. */
 export const unwritableMemberMessage = (member: string): string =>
   `no admin operation sets ${member} yet, so an import through the admin API does not either: the seed manifest sets it on the host`;
 
 /** The stored value of `member` of `entry` when the file leaves the member out. */
-function defaultOf(entry: RealmFileClient, member: ImportClientFieldName): unknown {
+function defaultOf(
+  entry: RealmFileClient,
+  member: ImportClientFieldName
+): unknown {
   const without: Record<string, unknown> = { ...entry };
   delete without[member];
   return (IMPORT_CLIENT_FIELDS[member] as ImportClientField).stored(
@@ -283,9 +335,14 @@ function defaultOf(entry: RealmFileClient, member: ImportClientFieldName): unkno
  * default. Each is a JSON Pointer into the request's body; empty when
  * nothing. A host tool that applies a plan (`applyPlan`) is not bound by it.
  */
-export function unwritableMemberProblems(file: RealmFile, plan: ImportPlan): UnprocessableField[] {
+export function unwritableMemberProblems(
+  file: RealmFile,
+  plan: ImportPlan
+): UnprocessableField[] {
   const entries = file.clients ?? [];
-  const indexOf = new Map(entries.map((entry, index) => [entry.client_id, index]));
+  const indexOf = new Map(
+    entries.map((entry, index) => [entry.client_id, index])
+  );
   const unwritable = new Set<string>(UNWRITABLE_CLIENT_MEMBERS);
   const problems: UnprocessableField[] = [];
   for (const change of plan.changes) {
@@ -302,7 +359,9 @@ export function unwritableMemberProblems(file: RealmFile, plan: ImportPlan): Unp
           ? UNWRITABLE_CLIENT_MEMBERS.filter(
               (member) =>
                 !isDeepStrictEqual(
-                  (IMPORT_CLIENT_FIELDS[member] as ImportClientField).stored(entry),
+                  (IMPORT_CLIENT_FIELDS[member] as ImportClientField).stored(
+                    entry
+                  ),
                   defaultOf(entry, member)
                 )
             )

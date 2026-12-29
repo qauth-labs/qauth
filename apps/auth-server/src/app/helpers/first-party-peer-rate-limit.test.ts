@@ -35,7 +35,9 @@ const LISTED = {
 
 describe('firstPartyBackendPeers (ADR-017 Decision 7, #646)', () => {
   it('gives no listed backend while the switch is off, whatever is listed', () => {
-    expect(firstPartyBackendPeers({ ...LISTED, FIRST_PARTY_LOGIN_ENABLED: false })).toBeUndefined();
+    expect(
+      firstPartyBackendPeers({ ...LISTED, FIRST_PARTY_LOGIN_ENABLED: false })
+    ).toBeUndefined();
   });
 
   it('gives no listed backend when no address is listed', () => {
@@ -61,10 +63,18 @@ describe('withFirstPartyBackendPeerCap', () => {
   // The acceptance criterion of #646: a listed peer gets its own cap, and an
   // unlisted peer keeps the route's.
   it('gives a listed backend its own bucket, cap and per-minute window', async () => {
-    const limit = withFirstPartyBackendPeerCap(ROUTE, firstPartyBackendPeers(LISTED));
-    const keyGenerator = limit.keyGenerator as (request: FastifyRequest) => string;
+    const limit = withFirstPartyBackendPeerCap(
+      ROUTE,
+      firstPartyBackendPeers(LISTED)
+    );
+    const keyGenerator = limit.keyGenerator as (
+      request: FastifyRequest
+    ) => string;
     const max = limit.max as (request: FastifyRequest, key: string) => number;
-    const timeWindow = limit.timeWindow as (request: FastifyRequest, key: string) => number;
+    const timeWindow = limit.timeWindow as (
+      request: FastifyRequest,
+      key: string
+    ) => number;
 
     for (const ip of ['198.51.100.7', '10.0.4.3', '::ffff:10.0.4.3']) {
       const request = requestFrom(ip);
@@ -77,10 +87,18 @@ describe('withFirstPartyBackendPeerCap', () => {
   });
 
   it('keeps the route key, cap and window for an address that is not listed', () => {
-    const limit = withFirstPartyBackendPeerCap(ROUTE, firstPartyBackendPeers(LISTED));
-    const keyGenerator = limit.keyGenerator as (request: FastifyRequest) => string;
+    const limit = withFirstPartyBackendPeerCap(
+      ROUTE,
+      firstPartyBackendPeers(LISTED)
+    );
+    const keyGenerator = limit.keyGenerator as (
+      request: FastifyRequest
+    ) => string;
     const max = limit.max as (request: FastifyRequest, key: string) => number;
-    const timeWindow = limit.timeWindow as (request: FastifyRequest, key: string) => number;
+    const timeWindow = limit.timeWindow as (
+      request: FastifyRequest,
+      key: string
+    ) => number;
 
     const request = requestFrom('203.0.113.9');
     const key = keyGenerator(request);
@@ -107,6 +125,8 @@ describe('withFirstPartyBackendPeerCap', () => {
     const b = firstPartyBackendPeerKey({ ip: '10.0.4.4', realm: { id: 'r1' } });
     const c = firstPartyBackendPeerKey({ ip: '10.0.4.3', realm: { id: 'r2' } });
     expect(new Set([a, b, c]).size).toBe(3);
-    expect(firstPartyBackendPeerKey({ ip: '::ffff:10.0.4.3', realm: { id: 'r1' } })).toBe(a);
+    expect(
+      firstPartyBackendPeerKey({ ip: '::ffff:10.0.4.3', realm: { id: 'r1' } })
+    ).toBe(a);
   });
 });

@@ -33,8 +33,13 @@ import { STEPS } from './steps';
  */
 
 const document = INTERACTION_OPENAPI as Record<string, unknown>;
-const schemas = (document['components'] as { schemas: Record<string, JsonSchema> }).schemas;
-const paths = document['paths'] as Record<string, Record<string, Record<string, unknown>>>;
+const schemas = (
+  document['components'] as { schemas: Record<string, JsonSchema> }
+).schemas;
+const paths = document['paths'] as Record<
+  string,
+  Record<string, Record<string, unknown>>
+>;
 
 /** Strings no response may carry: markup, a bidirectional override, controls, invisible format characters. */
 const FORBIDDEN_SAMPLES = [
@@ -69,7 +74,12 @@ interface StringNode {
 
 const SUBSCHEMA_LISTS = ['oneOf', 'anyOf', 'allOf', 'prefixItems'];
 /** `not` is left out: what it holds is a value a response never carries. */
-const SUBSCHEMAS = ['items', 'additionalProperties', 'propertyNames', 'contains'];
+const SUBSCHEMAS = [
+  'items',
+  'additionalProperties',
+  'propertyNames',
+  'contains',
+];
 
 /** Every string schema reachable from `schema`, references followed once each. */
 function collectStrings(
@@ -90,7 +100,8 @@ function collectStrings(
   const isString =
     schema['type'] === 'string' ||
     typeof schema['const'] === 'string' ||
-    (Array.isArray(schema['enum']) && schema['enum'].some((value) => typeof value === 'string'));
+    (Array.isArray(schema['enum']) &&
+      schema['enum'].some((value) => typeof value === 'string'));
   if (isString) out.push({ at, schema });
   for (const [name, inner] of Object.entries(
     (schema['properties'] ?? {}) as Record<string, JsonSchema>
@@ -112,8 +123,13 @@ function collectStrings(
 }
 
 /** The schemas of every response body of every operation. */
-function responseSchemas(): Array<{ at: string; schema: JsonSchema; mediaType: string }> {
-  const found: Array<{ at: string; schema: JsonSchema; mediaType: string }> = [];
+function responseSchemas(): Array<{
+  at: string;
+  schema: JsonSchema;
+  mediaType: string;
+}> {
+  const found: Array<{ at: string; schema: JsonSchema; mediaType: string }> =
+    [];
   for (const [path, item] of Object.entries(paths)) {
     for (const [method, operation] of Object.entries(item)) {
       const responses = operation['responses'] as Record<
@@ -121,7 +137,9 @@ function responseSchemas(): Array<{ at: string; schema: JsonSchema; mediaType: s
         { content?: Record<string, { schema: JsonSchema }> }
       >;
       for (const [status, response] of Object.entries(responses)) {
-        for (const [mediaType, media] of Object.entries(response.content ?? {})) {
+        for (const [mediaType, media] of Object.entries(
+          response.content ?? {}
+        )) {
           found.push({
             at: `${method.toUpperCase()} ${path} ${status}`,
             schema: media.schema,
@@ -138,7 +156,8 @@ function responseSchemas(): Array<{ at: string; schema: JsonSchema; mediaType: s
 function walkResponses(): { strings: StringNode[]; reached: Set<string> } {
   const strings: StringNode[] = [];
   const reached = new Set<string>();
-  for (const { at, schema } of responseSchemas()) collectStrings(schema, at, strings, reached);
+  for (const { at, schema } of responseSchemas())
+    collectStrings(schema, at, strings, reached);
   return { strings, reached };
 }
 
@@ -157,7 +176,10 @@ describe('the display rule (ADR-019 Decision 6)', () => {
 
   it('answers only JSON and problem documents, never HTML, but for the codes file of #650, the TOTP set-up’s QR code and key of #654 and the device details of #661', () => {
     for (const { at, mediaType, schema } of responseSchemas()) {
-      if (at === `GET ${INTERACTION_API_PREFIX}/{interactionId}/recovery-codes 200`) {
+      if (
+        at ===
+        `GET ${INTERACTION_API_PREFIX}/{interactionId}/recovery-codes 200`
+      ) {
         // The codes alone, one per line: typed data in a file a page without
         // JavaScript saves, bounded and patterned as every string here is.
         expect(mediaType, at).toBe('text/plain');
@@ -170,7 +192,10 @@ describe('the display rule (ADR-019 Decision 6)', () => {
         expect(schema['pattern'], at).toBe(TOTP_KEY_FILE_PATTERN);
         continue;
       }
-      if (at === `GET ${INTERACTION_API_PREFIX}/{interactionId}/device-details 200`) {
+      if (
+        at ===
+        `GET ${INTERACTION_API_PREFIX}/{interactionId}/device-details 200`
+      ) {
         // Three labelled display values: a page without JavaScript links to them.
         expect(mediaType, at).toBe('text/plain');
         expect(schema['pattern'], at).toBe(DEVICE_DETAILS_FILE_PATTERN);
@@ -183,7 +208,9 @@ describe('the display rule (ADR-019 Decision 6)', () => {
         expect(schema['pattern'], at).toBe(QR_CODE_IMAGE_PATTERN);
         continue;
       }
-      expect(['application/json', 'application/problem+json'], at).toContain(mediaType);
+      expect(['application/json', 'application/problem+json'], at).toContain(
+        mediaType
+      );
     }
     expect(JSON.stringify(document)).not.toMatch(/"text\/html"/);
   });
@@ -205,27 +232,44 @@ describe('the display rule (ADR-019 Decision 6)', () => {
         }
         continue;
       }
-      expect(schema['maxLength'], `${at} has a length cap`).toEqual(expect.any(Number));
-      expect(schema['maxLength'] as number, at).toBeLessThanOrEqual(MAX_LENGTH_CAP);
-      expect(schema['pattern'], `${at} has a pattern`).toEqual(expect.any(String));
+      expect(schema['maxLength'], `${at} has a length cap`).toEqual(
+        expect.any(Number)
+      );
+      expect(schema['maxLength'] as number, at).toBeLessThanOrEqual(
+        MAX_LENGTH_CAP
+      );
+      expect(schema['pattern'], `${at} has a pattern`).toEqual(
+        expect.any(String)
+      );
       const pattern = new RegExp(String(schema['pattern']), 'u');
       for (const sample of FORBIDDEN_SAMPLES) {
-        expect(pattern.test(sample), `${at} refuses ${JSON.stringify(sample)}`).toBe(false);
+        expect(
+          pattern.test(sample),
+          `${at} refuses ${JSON.stringify(sample)}`
+        ).toBe(false);
       }
     }
   });
 
   it('admits as the QR code an image of modules alone: no text, script, style or link (#654, #620)', () => {
     const pattern = new RegExp(QR_CODE_IMAGE_PATTERN, 'u');
-    const image = (path: string, label = 'QR code of an authenticator app key') =>
+    const image = (
+      path: string,
+      label = 'QR code of an authenticator app key'
+    ) =>
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" width="100%" height="100%" shape-rendering="crispEdges" role="img" aria-label="${label}"><rect width="29" height="29" fill="#ffffff"/><path d="${path}" fill="#111111"/></svg>`;
     expect(pattern.test(image('M4,4h1v1h-1zM5,4h1v1h-1z'))).toBe(true);
-    expect(pattern.test(image('M4,4h1v1h-1z', WALLET_QR_CODE_LABEL))).toBe(true);
+    expect(pattern.test(image('M4,4h1v1h-1z', WALLET_QR_CODE_LABEL))).toBe(
+      true
+    );
     for (const sample of [
       ...FORBIDDEN_SAMPLES.map((text) => image(text)),
       image('M4,4h1v1h-1z', 'JBSWY3DPEHPK3PXP'),
       image('M4,4h1v1h-1z"/><script>alert(1)</script><path d="'),
-      image('M4,4h1v1h-1z').replace('</svg>', '<text>JBSWY3DPEHPK3PXP</text></svg>'),
+      image('M4,4h1v1h-1z').replace(
+        '</svg>',
+        '<text>JBSWY3DPEHPK3PXP</text></svg>'
+      ),
       image('M4,4h1v1h-1z').replace('<svg ', '<svg onload="alert(1)" '),
       `${image('M4,4h1v1h-1z')}\n`,
     ]) {
@@ -235,7 +279,9 @@ describe('the display rule (ADR-019 Decision 6)', () => {
   });
 
   it('marks every display value with its source and the one display pattern', () => {
-    const display = responseStrings().filter(({ schema }) => 'x-qauth-display' in schema);
+    const display = responseStrings().filter(
+      ({ schema }) => 'x-qauth-display' in schema
+    );
     expect(display.length).toBeGreaterThan(10);
     for (const { at, schema } of display) {
       expect(DISPLAY_SOURCES, at).toContain(schema['x-qauth-display']);
@@ -309,7 +355,8 @@ describe('the display rule (ADR-019 Decision 6)', () => {
     const declared = responseStrings()
       .filter(
         ({ schema }) =>
-          schema['x-qauth-display'] === 'declared' || schema['x-qauth-declared'] === true
+          schema['x-qauth-display'] === 'declared' ||
+          schema['x-qauth-declared'] === true
       )
       .map(({ at }) => at);
     expect(declared.sort()).toEqual(
@@ -332,7 +379,10 @@ describe('the display rule (ADR-019 Decision 6)', () => {
     const strings: StringNode[] = [];
     const reached = new Set<string>();
     const read = paths['/interaction/v1-rc.0/{interactionId}']?.['get'] as {
-      responses: Record<string, { content: Record<string, { schema: JsonSchema }> }>;
+      responses: Record<
+        string,
+        { content: Record<string, { schema: JsonSchema }> }
+      >;
     };
     collectStrings(
       read.responses['200']?.content['application/json']?.schema ?? {},
@@ -340,19 +390,33 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       strings,
       reached
     );
-    collectStrings({ $ref: '#/components/schemas/NextStepResult' }, 'next', strings, reached);
+    collectStrings(
+      { $ref: '#/components/schemas/NextStepResult' },
+      'next',
+      strings,
+      reached
+    );
     expect(reached.has('Interaction')).toBe(true);
     expect(reached.has('StepParams')).toBe(true);
     for (const name of reached) {
       expect(name, `${name} is personal data`).not.toMatch(/PersonalData$/);
     }
     expect(
-      strings.filter(({ schema }) => schema['x-qauth-display'] === 'account').map(({ at }) => at)
+      strings
+        .filter(({ schema }) => schema['x-qauth-display'] === 'account')
+        .map(({ at }) => at)
     ).toEqual([]);
     // And the walk is not vacuous: from the personal read it does reach them.
     const personal: StringNode[] = [];
-    collectStrings({ $ref: '#/components/schemas/PersonalData' }, 'personal', personal, new Set());
-    expect(personal.some(({ schema }) => schema['x-qauth-display'] === 'account')).toBe(true);
+    collectStrings(
+      { $ref: '#/components/schemas/PersonalData' },
+      'personal',
+      personal,
+      new Set()
+    );
+    expect(
+      personal.some(({ schema }) => schema['x-qauth-display'] === 'account')
+    ).toBe(true);
   });
 
   it('gives every schema a response reaches a type, and closes every object but the allowed open ones', () => {
@@ -369,14 +433,18 @@ describe('the display rule (ADR-019 Decision 6)', () => {
         visit(schemas[name] ?? {}, name);
         return;
       }
-      if (!typed.some((keyword) => keyword in schema)) problems.push(`${at} has no type`);
+      if (!typed.some((keyword) => keyword in schema))
+        problems.push(`${at} has no type`);
       if (schema['type'] === 'object') {
         objects++;
         const additional = schema['additionalProperties'];
         const closed =
           additional === false ||
-          (typeof additional === 'object' && additional !== null && 'propertyNames' in schema);
-        if (!closed && !OPEN_OBJECTS.includes(at)) problems.push(`${at} is not closed`);
+          (typeof additional === 'object' &&
+            additional !== null &&
+            'propertyNames' in schema);
+        if (!closed && !OPEN_OBJECTS.includes(at))
+          problems.push(`${at} is not closed`);
       }
       for (const [name, inner] of Object.entries(
         (schema['properties'] ?? {}) as Record<string, JsonSchema>
@@ -392,7 +460,8 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       }
       for (const key of ['items', 'additionalProperties']) {
         const inner = schema[key];
-        if (typeof inner === 'object' && inner !== null) visit(inner as JsonSchema, `${at}.${key}`);
+        if (typeof inner === 'object' && inner !== null)
+          visit(inner as JsonSchema, `${at}.${key}`);
       }
     };
     for (const { at, schema } of responseSchemas()) visit(schema, at);
@@ -406,8 +475,18 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       const file = stepJsonSchema(step);
       const defs = file['$defs'] as Record<string, JsonSchema>;
       const out: StringNode[] = [];
-      collectStrings(defs['params'] as JsonSchema, `${step.name}.params`, out, new Set());
-      collectStrings(defs['personal'] as JsonSchema, `${step.name}.personal`, out, new Set());
+      collectStrings(
+        defs['params'] as JsonSchema,
+        `${step.name}.params`,
+        out,
+        new Set()
+      );
+      collectStrings(
+        defs['personal'] as JsonSchema,
+        `${step.name}.personal`,
+        out,
+        new Set()
+      );
       for (const { at, schema } of out) {
         if ('const' in schema || 'enum' in schema) continue;
         expect(schema['maxLength'], at).toEqual(expect.any(Number));

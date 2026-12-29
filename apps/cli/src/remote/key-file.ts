@@ -29,7 +29,10 @@ export interface ServiceAccountKey extends SigningKey {
 
 /** The algorithms each key type signs with, and the one it signs with when `alg` is unset. */
 const ALGORITHMS_OF: Readonly<
-  Record<string, { readonly default: SigningAlgorithm; readonly allowed: readonly string[] }>
+  Record<
+    string,
+    { readonly default: SigningAlgorithm; readonly allowed: readonly string[] }
+  >
 > = Object.freeze({
   'EC P-256': { default: 'ES256', allowed: ['ES256'] },
   'EC P-384': { default: 'ES384', allowed: ['ES384'] },
@@ -62,8 +65,14 @@ function jwkOf(document: unknown, path: string): Record<string, unknown> {
 }
 
 /** The algorithm `jwk` signs with, from its `alg` or its type. */
-function algorithmOf(jwk: Record<string, unknown>, path: string): SigningAlgorithm {
-  const type = jwk['kty'] === 'RSA' ? 'RSA' : `${String(jwk['kty'])} ${String(jwk['crv'])}`;
+function algorithmOf(
+  jwk: Record<string, unknown>,
+  path: string
+): SigningAlgorithm {
+  const type =
+    jwk['kty'] === 'RSA'
+      ? 'RSA'
+      : `${String(jwk['kty'])} ${String(jwk['crv'])}`;
   const algorithms = ALGORITHMS_OF[type];
   if (algorithms === undefined) {
     throw new CliError(
@@ -79,7 +88,10 @@ function algorithmOf(jwk: Record<string, unknown>, path: string): SigningAlgorit
   }
   // RFC 9864's fully specified name for EdDSA over Ed25519 signs the same way.
   const named = alg === 'Ed25519' ? 'EdDSA' : alg;
-  return SIGNING_ALGORITHMS.find((candidate) => candidate === named) ?? algorithms.default;
+  return (
+    SIGNING_ALGORITHMS.find((candidate) => candidate === named) ??
+    algorithms.default
+  );
 }
 
 /**
@@ -103,7 +115,10 @@ export async function readServiceAccountKey(
   }
   try {
     // A key readable by every user of the machine is a key they can use.
-    if (process.platform !== 'win32' && ((await stat(path)).mode & 0o077) !== 0) {
+    if (
+      process.platform !== 'win32' &&
+      ((await stat(path)).mode & 0o077) !== 0
+    ) {
       warn(
         `Warning: the key file ${path} can be read by other users of this machine; restrict it to its owner (chmod 600).`
       );
@@ -116,7 +131,9 @@ export async function readServiceAccountKey(
   try {
     document = JSON.parse(text);
   } catch {
-    throw new CliError(`The key file ${path} is not JSON: it holds a JSON Web Key.`);
+    throw new CliError(
+      `The key file ${path} is not JSON: it holds a JSON Web Key.`
+    );
   }
   const jwk = jwkOf(document, path);
   if (jwk['d'] === undefined) {

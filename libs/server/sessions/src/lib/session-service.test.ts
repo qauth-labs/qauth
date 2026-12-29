@@ -69,8 +69,16 @@ function serviceWith(
   });
 }
 
-function signIn(overrides: Partial<CreateSessionInput> = {}): CreateSessionInput {
-  return { realmId: REALM_A, userId: USER, authTime: clock.now(), amr: ['pwd'], ...overrides };
+function signIn(
+  overrides: Partial<CreateSessionInput> = {}
+): CreateSessionInput {
+  return {
+    realmId: REALM_A,
+    userId: USER,
+    authTime: clock.now(),
+    amr: ['pwd'],
+    ...overrides,
+  };
 }
 
 beforeEach(() => {
@@ -91,7 +99,11 @@ describe('create', () => {
 
     expect(first.sid).not.toBe(second.sid);
     expect(store.calls.inserts).toBe(2);
-    expect(store.row(first.sid)).toMatchObject({ realmId: REALM_A, userId: USER, amr: ['pwd'] });
+    expect(store.row(first.sid)).toMatchObject({
+      realmId: REALM_A,
+      userId: USER,
+      amr: ['pwd'],
+    });
     expect(store.row(second.sid)).toBeDefined();
   });
 
@@ -116,7 +128,11 @@ describe('create', () => {
 
   it('stores the sign-in request’s columns and nothing else', async () => {
     const input = {
-      ...signIn({ assuranceLevel: 'high', ipAddress: '203.0.113.7', userAgent: 'Agent/1.0' }),
+      ...signIn({
+        assuranceLevel: 'high',
+        ipAddress: '203.0.113.7',
+        userAgent: 'Agent/1.0',
+      }),
       // Volatile per-flow values a caller might still carry: never stored.
       csrfToken: 'csrf',
       consentScopes: { client: ['openid'] },
@@ -150,15 +166,23 @@ describe('create', () => {
       userAgent: 'Agent/1.0',
     });
     // The cache holds neither the address nor the user agent.
-    expect(cache.entry(REALM_A, session.sid)?.record).not.toHaveProperty('ipAddress');
-    expect(cache.entry(REALM_A, session.sid)?.record).not.toHaveProperty('userAgent');
+    expect(cache.entry(REALM_A, session.sid)?.record).not.toHaveProperty(
+      'ipAddress'
+    );
+    expect(cache.entry(REALM_A, session.sid)?.record).not.toHaveProperty(
+      'userAgent'
+    );
   });
 
   it('stores the new credentials a sign-in bound or proved, which the cache does not hold (#1064)', async () => {
-    const session = await serviceWith().create(signIn({ newCredentialIds: ['credential-1'] }));
+    const session = await serviceWith().create(
+      signIn({ newCredentialIds: ['credential-1'] })
+    );
 
     expect(store.row(session.sid)?.newCredentialIds).toEqual(['credential-1']);
-    expect(cache.entry(REALM_A, session.sid)?.record).not.toHaveProperty('newCredentialIds');
+    expect(cache.entry(REALM_A, session.sid)?.record).not.toHaveProperty(
+      'newCredentialIds'
+    );
     // A sign-in that names none leaves the column to its default.
     const plain = await serviceWith().create(signIn({ newCredentialIds: [] }));
     expect(store.row(plain.sid)).not.toHaveProperty('newCredentialIds');
@@ -170,10 +194,16 @@ describe('create', () => {
 
     expect(session.upstream).toBe('oidc_corp');
     expect(store.row(session.sid)?.upstream).toBe('oidc_corp');
-    expect(cache.entry(REALM_A, session.sid)?.record.upstream).toBe('oidc_corp');
-    expect((await service.get({ realmId: REALM_A, sid: session.sid }))?.upstream).toBe('oidc_corp');
+    expect(cache.entry(REALM_A, session.sid)?.record.upstream).toBe(
+      'oidc_corp'
+    );
+    expect(
+      (await service.get({ realmId: REALM_A, sid: session.sid }))?.upstream
+    ).toBe('oidc_corp');
     cache.clear();
-    expect((await service.get({ realmId: REALM_A, sid: session.sid }))?.upstream).toBe('oidc_corp');
+    expect(
+      (await service.get({ realmId: REALM_A, sid: session.sid }))?.upstream
+    ).toBe('oidc_corp');
     // Every other sign-in names none.
     const plain = await service.create(signIn());
     expect(plain.upstream).toBeNull();
@@ -182,21 +212,32 @@ describe('create', () => {
 
   it.each([
     ['says so', { upstream: 'oidc_corp', amr: [], silentSignIn: true }, true],
-    ['says not', { upstream: 'oidc_corp', amr: [], silentSignIn: false }, undefined],
-    ['does not say, with a provider and no method', { upstream: 'oidc_corp', amr: [] }, true],
+    [
+      'says not',
+      { upstream: 'oidc_corp', amr: [], silentSignIn: false },
+      undefined,
+    ],
+    [
+      'does not say, with a provider and no method',
+      { upstream: 'oidc_corp', amr: [] },
+      true,
+    ],
     [
       'does not say, with a provider and a method',
       { upstream: 'oidc_corp', amr: ['otp'] },
       undefined,
     ],
     ['names no provider', { amr: [] }, undefined],
-  ])('hands out whether the sign-in was silent: a row that %s', async (_name, input, silent) => {
-    const service = serviceWith();
-    const session = await service.create(signIn(input));
-    expect(session.silentSignIn).toBe(silent);
-    const read = await service.get({ realmId: REALM_A, sid: session.sid });
-    expect(read?.silentSignIn).toBe(silent);
-  });
+  ])(
+    'hands out whether the sign-in was silent: a row that %s',
+    async (_name, input, silent) => {
+      const service = serviceWith();
+      const session = await service.create(signIn(input));
+      expect(session.silentSignIn).toBe(silent);
+      const read = await service.get({ realmId: REALM_A, sid: session.sid });
+      expect(read?.silentSignIn).toBe(silent);
+    }
+  );
 
   it('ends a session of a realm with no lifetimes SESSION_COOKIE_TTL after creation, with no idle limit', async () => {
     const createdAt = clock.now();
@@ -204,11 +245,16 @@ describe('create', () => {
 
     expect(session.expiresAt).toBe(createdAt + COOKIE_TTL_SECONDS * SECOND);
     expect(session.idleExpiresAt).toBeNull();
-    expect(store.row(session.sid)?.expiresAt).toBe(createdAt + COOKIE_TTL_SECONDS * SECOND);
+    expect(store.row(session.sid)?.expiresAt).toBe(
+      createdAt + COOKIE_TTL_SECONDS * SECOND
+    );
   });
 
   it('takes the absolute end from the realm’s sso_max_lifespan', async () => {
-    store.putRealm(REALM_A, { maxLifespanSeconds: 3600, idleTimeoutSeconds: 600 });
+    store.putRealm(REALM_A, {
+      maxLifespanSeconds: 3600,
+      idleTimeoutSeconds: 600,
+    });
     const createdAt = clock.now();
 
     const session = await serviceWith().create(signIn());
@@ -218,7 +264,10 @@ describe('create', () => {
   });
 
   it('counts a session from the issue time its sign-in took before reading the account (#748)', async () => {
-    store.putRealm(REALM_A, { maxLifespanSeconds: 3600, idleTimeoutSeconds: 600 });
+    store.putRealm(REALM_A, {
+      maxLifespanSeconds: 3600,
+      idleTimeoutSeconds: 600,
+    });
     const issuedAt = clock.now() - 2 * SECOND;
 
     const session = await serviceWith().create(signIn({ issuedAt }));
@@ -226,13 +275,18 @@ describe('create', () => {
     expect(session.createdAt).toBe(issuedAt);
     expect(session.lastSeenAt).toBe(issuedAt);
     expect(session.expiresAt).toBe(issuedAt + 3600 * SECOND);
-    expect(store.row(session.sid)).toMatchObject({ createdAt: issuedAt, lastSeenAt: issuedAt });
+    expect(store.row(session.sid)).toMatchObject({
+      createdAt: issuedAt,
+      lastSeenAt: issuedAt,
+    });
   });
 
   it('never counts a session from an issue time ahead of its clock', async () => {
     const now = clock.now();
 
-    const session = await serviceWith().create(signIn({ issuedAt: now + MINUTE }));
+    const session = await serviceWith().create(
+      signIn({ issuedAt: now + MINUTE })
+    );
 
     expect(session.createdAt).toBe(now);
     expect(store.row(session.sid)?.createdAt).toBe(now);
@@ -240,15 +294,17 @@ describe('create', () => {
 
   it('refuses a realm with no row', async () => {
     await expect(
-      serviceWith().create(signIn({ realmId: '0199a000-0000-7000-8000-0000000000ff' }))
+      serviceWith().create(
+        signIn({ realmId: '0199a000-0000-7000-8000-0000000000ff' })
+      )
     ).rejects.toBeInstanceOf(UnknownSessionRealmError);
     expect(store.calls.inserts).toBe(0);
   });
 
   it('refuses a malformed realm id before Postgres sees it', async () => {
-    await expect(serviceWith().create(signIn({ realmId: 'default' }))).rejects.toBeInstanceOf(
-      UnknownSessionRealmError
-    );
+    await expect(
+      serviceWith().create(signIn({ realmId: 'default' }))
+    ).rejects.toBeInstanceOf(UnknownSessionRealmError);
     expect(store.calls.realmReads).toBe(0);
   });
 
@@ -278,9 +334,17 @@ describe('get', () => {
 
     const session = await service.get({ realmId: REALM_A, sid });
 
-    expect(session).toMatchObject({ sid, realmId: REALM_A, userId: USER, amr: ['pwd'] });
+    expect(session).toMatchObject({
+      sid,
+      realmId: REALM_A,
+      userId: USER,
+      amr: ['pwd'],
+    });
     expect(store.calls.reads).toBe(1);
-    expect(cache.entry(REALM_A, sid)?.record).toMatchObject({ id: sid, userId: USER });
+    expect(cache.entry(REALM_A, sid)?.record).toMatchObject({
+      id: sid,
+      userId: USER,
+    });
     expect(counted.counts).toMatchObject({ 'cache:miss': 1, 'store:ok': 1 });
 
     // The next read is served by the cache.
@@ -300,7 +364,10 @@ describe('get', () => {
   });
 
   it('never fills the cache past the session’s end', async () => {
-    store.putRealm(REALM_A, { maxLifespanSeconds: 90, idleTimeoutSeconds: 600 });
+    store.putRealm(REALM_A, {
+      maxLifespanSeconds: 90,
+      idleTimeoutSeconds: 600,
+    });
     const service = serviceWith();
     const { sid } = await service.create(signIn());
     clock.advance(70 * SECOND);
@@ -343,7 +410,10 @@ describe('get', () => {
     const { sid } = await service.create(signIn());
     const entry = cache.entry(REALM_A, sid);
     if (entry === undefined) throw new Error('no entry');
-    await cache.write({ ...entry, freshUntil: clock.now() + 2 * MINUTE }, 2 * MINUTE);
+    await cache.write(
+      { ...entry, freshUntil: clock.now() + 2 * MINUTE },
+      2 * MINUTE
+    );
 
     expect(await service.get({ realmId: REALM_A, sid })).toMatchObject({ sid });
     expect(counted.counts).toMatchObject({ 'cache:miss': 1, 'store:ok': 1 });
@@ -356,13 +426,20 @@ describe('get', () => {
     cache.clear();
     store.down = true;
 
-    expect(await service.get({ realmId: REALM_A, sid, touch: false })).toBeNull();
+    expect(
+      await service.get({ realmId: REALM_A, sid, touch: false })
+    ).toBeNull();
     await expect(
-      service.get({ realmId: REALM_A, sid, touch: false, throwOnStoreError: true })
+      service.get({
+        realmId: REALM_A,
+        sid,
+        touch: false,
+        throwOnStoreError: true,
+      })
     ).rejects.toThrow('store down');
-    await expect(service.get({ realmId: REALM_A, sid, throwOnStoreError: true })).rejects.toThrow(
-      'store down'
-    );
+    await expect(
+      service.get({ realmId: REALM_A, sid, throwOnStoreError: true })
+    ).rejects.toThrow('store down');
   });
 
   it('answers absent for a revoked session', async () => {
@@ -379,14 +456,22 @@ describe('get', () => {
     const service = serviceWith();
 
     expect(
-      await service.get({ realmId: REALM_A, sid: '0199a000-0000-7000-8000-000000000999' })
+      await service.get({
+        realmId: REALM_A,
+        sid: '0199a000-0000-7000-8000-000000000999',
+      })
     ).toBeNull();
     expect(store.calls.reads).toBe(1);
 
-    expect(await service.get({ realmId: REALM_A, sid: 'not-a-uuid' })).toBeNull();
-    expect(await service.get({ realmId: 'x', sid: '0199a000-0000-7000-8000-000000000999' })).toBe(
-      null
-    );
+    expect(
+      await service.get({ realmId: REALM_A, sid: 'not-a-uuid' })
+    ).toBeNull();
+    expect(
+      await service.get({
+        realmId: 'x',
+        sid: '0199a000-0000-7000-8000-000000000999',
+      })
+    ).toBe(null);
     expect(store.calls.reads).toBe(1);
     expect(cache.calls.reads).toBe(1);
   });
@@ -396,7 +481,10 @@ describe('get', () => {
     const { sid } = await service.create(signIn());
 
     expect(
-      await service.get({ realmId: REALM_A.toUpperCase(), sid: sid.toUpperCase() })
+      await service.get({
+        realmId: REALM_A.toUpperCase(),
+        sid: sid.toUpperCase(),
+      })
     ).toMatchObject({ sid });
   });
 
@@ -636,7 +724,9 @@ describe('the last-seen write throttle', () => {
     const { sid } = await service.create(signIn());
     clock.advance(MINUTE);
 
-    expect(await service.get({ realmId: REALM_A, sid, touch: false })).not.toBeNull();
+    expect(
+      await service.get({ realmId: REALM_A, sid, touch: false })
+    ).not.toBeNull();
     expect(store.calls.touchAttempts).toBe(0);
   });
 
@@ -646,9 +736,13 @@ describe('the last-seen write throttle', () => {
     const { sid } = await service.create(signIn());
 
     clock.advance(600 * SECOND - 1);
-    expect(await service.get({ realmId: REALM_A, sid, touch: false })).not.toBeNull();
+    expect(
+      await service.get({ realmId: REALM_A, sid, touch: false })
+    ).not.toBeNull();
     clock.advance(2);
-    expect(await service.get({ realmId: REALM_A, sid, touch: false })).toBeNull();
+    expect(
+      await service.get({ realmId: REALM_A, sid, touch: false })
+    ).toBeNull();
   });
 
   it('asks Postgres, without writing, when a read that is no use finds the entry idle', async () => {
@@ -682,7 +776,9 @@ describe('the last-seen write throttle', () => {
     expect(store.calls.touchAttempts).toBe(1);
     expect(store.calls.touchWrites).toBe(0);
     expect(counted.counts['lastSeen:skipped']).toBe(1);
-    expect(cache.entry(REALM_A, sid)?.record.lastSeenAt).toBe(clock.now() - SECOND);
+    expect(cache.entry(REALM_A, sid)?.record.lastSeenAt).toBe(
+      clock.now() - SECOND
+    );
   });
 
   it('finds a revocation when the write is skipped', async () => {
@@ -755,7 +851,10 @@ describe('with the cache down', () => {
         reason: 'sign_out',
         actor: USER_ACTOR,
       })
-    ).toMatchObject({ outcome: 'ended', session: { id: sid, revokedReason: 'sign_out' } });
+    ).toMatchObject({
+      outcome: 'ended',
+      session: { id: sid, revokedReason: 'sign_out' },
+    });
     expect(await service.get({ realmId: REALM_A, sid })).toBeNull();
     expect(warn).toHaveBeenCalledWith(
       expect.anything(),
@@ -880,7 +979,13 @@ describe('with Postgres down', () => {
     store.down = true;
 
     await expect(
-      service.revoke({ realmId: REALM_A, userId: USER, sid, reason: 'sign_out', actor: USER_ACTOR })
+      service.revoke({
+        realmId: REALM_A,
+        userId: USER,
+        sid,
+        reason: 'sign_out',
+        actor: USER_ACTOR,
+      })
     ).rejects.toThrow('store down');
     expect(cache.calls.tombstones).toBe(0);
   });
@@ -990,7 +1095,10 @@ describe('revoke', () => {
         reason: 'reset',
         actor: USER_ACTOR,
       })
-    ).toMatchObject({ outcome: 'already_ended', session: { id: sid, revokedReason: 'admin' } });
+    ).toMatchObject({
+      outcome: 'already_ended',
+      session: { id: sid, revokedReason: 'admin' },
+    });
     expect(store.row(sid)?.revokedReason).toBe('admin');
   });
 
@@ -1029,9 +1137,9 @@ describe('logout-only sessions (#1144)', () => {
     expect(await fresh.get({ realmId: REALM_A, sid: created.sid })).toBeNull();
 
     const listed = await fresh.listForUser({ realmId: REALM_A, userId: USER });
-    expect(listed.items.map((item) => [item.sid, item.kind, item.state])).toEqual([
-      [created.sid, 'registration', 'live'],
-    ]);
+    expect(
+      listed.items.map((item) => [item.sid, item.kind, item.state])
+    ).toEqual([[created.sid, 'registration', 'live']]);
 
     const ended = await fresh.revoke({
       realmId: REALM_A,
@@ -1053,9 +1161,17 @@ describe('logout-only sessions (#1144)', () => {
     // Long past the idle limit, which nothing can reset for it.
     clock.advance(60 * MINUTE);
     expect(await service.endLapsed()).toEqual({ ended: 0 });
-    const listed = await service.listForUser({ realmId: REALM_A, userId: USER });
-    expect(listed.items.map((item) => [item.state, item.idleExpiresAt])).toEqual([['live', null]]);
-    const live = await service.listLiveForUser({ realmId: REALM_A, userId: USER });
+    const listed = await service.listForUser({
+      realmId: REALM_A,
+      userId: USER,
+    });
+    expect(
+      listed.items.map((item) => [item.state, item.idleExpiresAt])
+    ).toEqual([['live', null]]);
+    const live = await service.listLiveForUser({
+      realmId: REALM_A,
+      userId: USER,
+    });
     expect(live.items.map((item) => item.sid)).toEqual([created.sid]);
 
     // Its absolute end, the cookie lifetime here, still ends it.
@@ -1078,8 +1194,13 @@ describe('logout-only sessions (#1144)', () => {
     const service = serviceWith();
     const created = await service.create(signIn());
 
-    const listed = await service.listForUser({ realmId: REALM_A, userId: USER });
+    const listed = await service.listForUser({
+      realmId: REALM_A,
+      userId: USER,
+    });
     expect(listed.items.map((item) => item.kind)).toEqual(['browser']);
-    expect(await service.get({ realmId: REALM_A, sid: created.sid })).not.toBeNull();
+    expect(
+      await service.get({ realmId: REALM_A, sid: created.sid })
+    ).not.toBeNull();
   });
 });

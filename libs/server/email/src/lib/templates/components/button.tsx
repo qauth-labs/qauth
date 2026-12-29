@@ -45,13 +45,18 @@ declare module 'react' {
 
 export const Button = React.forwardRef<HTMLAnchorElement, ButtonProps>(
   ({ children, style, target = '_blank', ...props }, ref) => {
-    const { paddingTop, paddingRight, paddingBottom, paddingLeft } = parsePadding(style ?? {});
+    const { paddingTop, paddingRight, paddingBottom, paddingLeft } =
+      parsePadding(style ?? {});
 
     const y = (paddingTop ?? 0) + (paddingBottom ?? 0);
     const textRaise = pxToPt(y);
 
-    const [plFontWidth, plSpaceCount] = computeFontWidthAndSpaceCount(paddingLeft ?? 0);
-    const [prFontWidth, prSpaceCount] = computeFontWidthAndSpaceCount(paddingRight ?? 0);
+    const [plFontWidth, plSpaceCount] = computeFontWidthAndSpaceCount(
+      paddingLeft ?? 0
+    );
+    const [prFontWidth, prSpaceCount] = computeFontWidthAndSpaceCount(
+      paddingRight ?? 0
+    );
 
     return (
       <a

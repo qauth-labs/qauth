@@ -6,7 +6,11 @@ import {
 } from '@qauth-labs/shared-claim-mappers';
 import type { FastifyInstance } from 'fastify';
 
-import { isInForce, type RegisteredResources, registeredResourcesOf } from './protected-resources';
+import {
+  isInForce,
+  type RegisteredResources,
+  registeredResourcesOf,
+} from './protected-resources';
 
 /**
  * THE AUDIENCES THE TOKEN MAPPERS ADD (ADR-020 fork E, issue #703), apart
@@ -45,7 +49,10 @@ export async function consentAudienceOf(
     return defaultAudience;
   }
   const added = await mappedAudiencesFor(server, request);
-  return [...defaultAudience, ...added.filter((indicator) => !defaultAudience.includes(indicator))];
+  return [
+    ...defaultAudience,
+    ...added.filter((indicator) => !defaultAudience.includes(indicator)),
+  ];
 }
 
 /**
@@ -76,9 +83,16 @@ export async function mappedAudiencesFor(
   const resources = await audienceResourcesOf(server, realmId, mappers);
   // An audience mapper reads nothing of the account.
   const output = applyTokenMappers(mappers, NO_SUBJECT, {
-    registeredResources: new Set(resources.map((resource) => resource.resource)),
+    registeredResources: new Set(
+      resources.map((resource) => resource.resource)
+    ),
   });
-  return fittingAudiences(output.audiences, resources, client.clientId, request.scopes);
+  return fittingAudiences(
+    output.audiences,
+    resources,
+    client.clientId,
+    request.scopes
+  );
 }
 
 /**
@@ -93,12 +107,17 @@ export async function audienceResourcesOf(
 ): Promise<RegisteredResources> {
   const resources = mappers.flatMap(({ definition }) => {
     if (typeof definition !== 'object' || definition === null) return [];
-    const { type, resource } = definition as { type?: unknown; resource?: unknown };
-    return type === 'audience' && typeof resource === 'string' ? [resource] : [];
+    const { type, resource } = definition as {
+      type?: unknown;
+      resource?: unknown;
+    };
+    return type === 'audience' && typeof resource === 'string'
+      ? [resource]
+      : [];
   });
-  return (await registeredResourcesOf(server, realmId, { resources, scopes: [] }, tx)).filter(
-    isInForce
-  );
+  return (
+    await registeredResourcesOf(server, realmId, { resources, scopes: [] }, tx)
+  ).filter(isInForce);
 }
 
 /** The subject of a claim step that runs audience mappers alone. */
@@ -128,7 +147,9 @@ export function fittingAudiences(
 ): string[] {
   const granted = new Set(scopes);
   return indicators.filter((indicator) => {
-    const resource = resources.find((candidate) => candidate.resource === indicator);
+    const resource = resources.find(
+      (candidate) => candidate.resource === indicator
+    );
     return (
       resource !== undefined &&
       (resource.anyClient || resource.clientIds.includes(clientId)) &&

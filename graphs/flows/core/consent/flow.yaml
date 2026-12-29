@@ -107,7 +107,13 @@ context:
   # the checks of the start run in a fixed order: the client display first, then what the step can carry
   startGate:
     values:
-      [shown, undescribableRedirect, unshowableScopes, unshowableResources, unshowableAudience]
+      [
+        shown,
+        undescribableRedirect,
+        unshowableScopes,
+        unshowableResources,
+        unshowableAudience,
+      ]
     initial: any
     say:
       shown: 'the client display describes the redirect URI, and the step can carry the scopes, resources and audience'
@@ -243,7 +249,10 @@ context:
   interactionOpen: { values: [false, true], initial: false }
   finished: { values: [false, true], initial: false }
   signInCause:
-    { values: [none, freshLogin, accountDisabled, passwordReset, sessionEnded], initial: none }
+    {
+      values: [none, freshLogin, accountDisabled, passwordReset, sessionEnded],
+      initial: none,
+    }
   # written in the open mint transaction, and whether it committed
   codeWritten: { values: [false, true], initial: false }
   grantWritten: { values: [false, true], initial: false }
@@ -289,7 +298,16 @@ effects:
   # the request decided again starts a new consent interaction, at the finish of this one, for whatever it then holds
   nextInteraction:
     set: { entry: finish, finished: false }
-    havoc: [startGate, clientKind, loopbackRedirect, newClient, answer, recheck, allowGate]
+    havoc:
+      [
+        startGate,
+        clientKind,
+        loopbackRedirect,
+        newClient,
+        answer,
+        recheck,
+        allowGate,
+      ]
   forFreshLogin: { set: { signInCause: freshLogin } }
   forDisabledAccount: { set: { signInCause: accountDisabled } }
   forPasswordReset: { set: { signInCause: passwordReset } }
@@ -301,7 +319,12 @@ effects:
   rollBack: { set: { codeWritten: false, grantWritten: false } }
 
 failures:
-  startingConsent: { from: interactionStore, tooLarge: [invalid_request], server: [server_error] }
+  startingConsent:
+    {
+      from: interactionStore,
+      tooLarge: [invalid_request],
+      server: [server_error],
+    }
   takingFinish:
     from: interactionStore
     expired: [interaction_expired]
@@ -315,7 +338,11 @@ failures:
   savingConsent: { from: Consent.grant, server: [5xx] }
   recordingGrant: { from: eventStore, server: [server_error] }
   continuingToSignIn:
-    { from: interactionStore, tooLarge: [invalid_request], server: [server_error] }
+    {
+      from: interactionStore,
+      tooLarge: [invalid_request],
+      server: [server_error],
+    }
 
 # The main story: /oauth/authorize starts a consent interaction for a signed-in browser, the ceremony page reads the
 # step and its personal data, the person allows with "Remember this decision" checked, and the client gets its code.

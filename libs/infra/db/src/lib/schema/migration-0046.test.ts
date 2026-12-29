@@ -43,9 +43,13 @@ describe('migration 0046 (realm policies)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0045', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0045_admin_approvals');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0045_admin_approvals'
+    );
   });
 
   it('adds three columns with defaults an earlier release can insert past, and writes no row', () => {
@@ -55,9 +59,13 @@ describe('migration 0046 (realm policies)', () => {
       'ALTER TABLE "realms" ADD COLUMN "policies_version" integer DEFAULT 0 NOT NULL;',
     ]);
     expect(
-      statements.filter((statement) => /^(UPDATE|INSERT|DELETE|DROP|TRUNCATE)\b/.test(statement))
+      statements.filter((statement) =>
+        /^(UPDATE|INSERT|DELETE|DROP|TRUNCATE)\b/.test(statement)
+      )
     ).toEqual([]);
-    expect(statements.filter((statement) => /\bDROP\b/.test(statement))).toEqual([]);
+    expect(
+      statements.filter((statement) => /\bDROP\b/.test(statement))
+    ).toEqual([]);
   });
 
   it('adds the four CHECKs', () => {
@@ -72,9 +80,13 @@ describe('migration 0046 (realm policies)', () => {
   it('raises the counter on a change of the document or a policy column, and never lets it move back', () => {
     expect(statements).toHaveLength(9);
     const fn = statements[7];
-    expect(fn).toMatch(/^CREATE FUNCTION "realms_policies_version"\(\) RETURNS trigger /);
+    expect(fn).toMatch(
+      /^CREATE FUNCTION "realms_policies_version"\(\) RETURNS trigger /
+    );
     expect(fn).toContain('SET search_path = pg_catalog, pg_temp');
-    expect(fn).toContain('IF NEW."policies_version" < OLD."policies_version" THEN');
+    expect(fn).toContain(
+      'IF NEW."policies_version" < OLD."policies_version" THEN'
+    );
     expect(fn).toContain("CONSTRAINT = 'realms_policies_version_forward_only'");
     expect(fn).toContain(
       'IF OLD."policies_version" > 0 AND NEW."policies_version" = OLD."policies_version" AND'
@@ -89,7 +101,9 @@ describe('migration 0046 (realm policies)', () => {
     ]) {
       expect(fn).toContain(`NEW."${column}" IS DISTINCT FROM OLD."${column}"`);
     }
-    expect(fn).toContain('NEW."policies_version" := OLD."policies_version" + 1;');
+    expect(fn).toContain(
+      'NEW."policies_version" := OLD."policies_version" + 1;'
+    );
     expect(statements[8]).toBe(
       'CREATE TRIGGER "realms_policies_version" BEFORE UPDATE OF "policies", "policy_schema_version", "policies_version", "access_token_lifespan", "refresh_token_lifespan", "dynamic_registration_allowed_scopes", "max_environment_laxity" ON "realms" FOR EACH ROW EXECUTE FUNCTION "realms_policies_version"();'
     );

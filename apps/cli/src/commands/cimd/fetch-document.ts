@@ -62,7 +62,9 @@ export interface FetchDependencies {
 
 /** A host name as `lookup` takes it: an IPv6 literal without its brackets. */
 function bareHost(url: URL): string {
-  return url.hostname.startsWith('[') ? url.hostname.slice(1, -1) : url.hostname;
+  return url.hostname.startsWith('[')
+    ? url.hostname.slice(1, -1)
+    : url.hostname;
 }
 
 /**
@@ -77,7 +79,9 @@ export async function fetchCimdDocument(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CIMD_FETCH_TIMEOUT_MS);
   const timedOut = new Promise<FetchAnswer>((resolve) => {
-    controller.signal.addEventListener('abort', () => resolve({ problem: { kind: 'timeout' } }));
+    controller.signal.addEventListener('abort', () =>
+      resolve({ problem: { kind: 'timeout' } })
+    );
   });
   try {
     const answer = await Promise.race([
@@ -116,13 +120,21 @@ async function fetchFromPublicAddress(
     return { problem: { kind: 'address' } };
   }
   if (signal.aborted) return { problem: { kind: 'timeout' } };
-  return dependencies.get(url, first, { maxBytes: CIMD_MAX_DOCUMENT_BYTES, signal });
+  return dependencies.get(url, first, {
+    maxBytes: CIMD_MAX_DOCUMENT_BYTES,
+    signal,
+  });
 }
 
 /** Every address of `hostname`, as the system resolver gives them. */
-async function resolveWithSystem(hostname: string): Promise<readonly ResolvedAddress[]> {
+async function resolveWithSystem(
+  hostname: string
+): Promise<readonly ResolvedAddress[]> {
   const entries = await lookup(hostname, { all: true, verbatim: true });
-  return entries.map((entry) => ({ address: entry.address, family: entry.family === 6 ? 6 : 4 }));
+  return entries.map((entry) => ({
+    address: entry.address,
+    family: entry.family === 6 ? 6 : 4,
+  }));
 }
 
 /**
@@ -133,7 +145,10 @@ async function resolveWithSystem(hostname: string): Promise<readonly ResolvedAdd
 function getFromAddress(
   url: URL,
   address: ResolvedAddress,
-  { maxBytes, signal }: { readonly maxBytes: number; readonly signal: AbortSignal }
+  {
+    maxBytes,
+    signal,
+  }: { readonly maxBytes: number; readonly signal: AbortSignal }
 ): Promise<FetchAnswer> {
   const pinned: LookupFunction = (_hostname, options, callback) => {
     if (options.all === true) {
@@ -155,7 +170,9 @@ function getFromAddress(
       },
       (response: IncomingMessage) => readAnswer(response, maxBytes, settle)
     );
-    sent.on('error', () => settle({ problem: { kind: signal.aborted ? 'timeout' : 'network' } }));
+    sent.on('error', () =>
+      settle({ problem: { kind: signal.aborted ? 'timeout' : 'network' } })
+    );
     sent.end();
   });
 }
@@ -194,9 +211,14 @@ function readAnswer(
     }
     chunks.push(chunk);
   });
-  response.on('end', () => settle({ status, body: Buffer.concat(chunks).toString('utf8') }));
+  response.on('end', () =>
+    settle({ status, body: Buffer.concat(chunks).toString('utf8') })
+  );
   response.on('error', () => settle({ problem: { kind: 'network' } }));
 }
 
 /** The fetch on this machine's resolver and network. */
-const NODE_FETCH: FetchDependencies = { resolve: resolveWithSystem, get: getFromAddress };
+const NODE_FETCH: FetchDependencies = {
+  resolve: resolveWithSystem,
+  get: getFromAddress,
+};

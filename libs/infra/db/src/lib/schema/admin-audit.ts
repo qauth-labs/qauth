@@ -1,8 +1,24 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, jsonb, pgTable, primaryKey, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  jsonb,
+  pgTable,
+  primaryKey,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
-import type { AdminAuditActChain, AdminAuditApproval, AdminAuditDiff } from '../admin-audit/types';
-import { adminActorKindEnum, adminAuditOutcomeEnum, adminOperationClassEnum } from './enums';
+import type {
+  AdminAuditActChain,
+  AdminAuditApproval,
+  AdminAuditDiff,
+} from '../admin-audit/types';
+import {
+  adminActorKindEnum,
+  adminAuditOutcomeEnum,
+  adminOperationClassEnum,
+} from './enums';
 import { bytea, EPOCH_MS_NOW } from './sql-helpers';
 
 /**
@@ -94,8 +110,14 @@ export const adminAuditLog = pgTable(
   (t) => [
     primaryKey({ name: 'admin_audit_log_pk', columns: [t.realmId, t.seq] }),
     check('admin_audit_log_seq_positive', sql`${t.seq} >= 1`),
-    check('admin_audit_log_prev_hash_sha256', sql`octet_length(${t.prevHash}) = 32`),
-    check('admin_audit_log_row_hash_sha256', sql`octet_length(${t.rowHash}) = 32`),
+    check(
+      'admin_audit_log_prev_hash_sha256',
+      sql`octet_length(${t.prevHash}) = 32`
+    ),
+    check(
+      'admin_audit_log_row_hash_sha256',
+      sql`octet_length(${t.rowHash}) = 32`
+    ),
     check(
       'admin_audit_log_first_row_genesis',
       sql`${t.seq} <> 1 or ${t.prevHash} = decode(repeat('00', 32), 'hex')`
@@ -109,17 +131,26 @@ export const adminAuditLog = pgTable(
       'admin_audit_log_actor_realm_matches_kind',
       sql`(${t.actorKind} in ('human_admin', 'service_account')) = (${t.actorRealmId} is not null)`
     ),
-    check('admin_audit_log_operation_id_not_empty', sql`${t.operationId} <> ''`),
+    check(
+      'admin_audit_log_operation_id_not_empty',
+      sql`${t.operationId} <> ''`
+    ),
     check(
       'admin_audit_log_act_chain_shape',
       sql`${t.actChain} is null or (jsonb_typeof(${t.actChain}) = 'object' and ${t.actChain} ? 'sub' and jsonb_typeof(${t.actChain} -> 'act') = 'object')`
     ),
-    check('admin_audit_log_effects_is_array', sql`jsonb_typeof(${t.effects}) = 'array'`),
+    check(
+      'admin_audit_log_effects_is_array',
+      sql`jsonb_typeof(${t.effects}) = 'array'`
+    ),
     check(
       'admin_audit_log_masked_diff_shape',
       sql`${t.maskedDiff} is null or (jsonb_typeof(${t.maskedDiff}) = 'object' and ${t.maskedDiff} ? 'before' and ${t.maskedDiff} ? 'after')`
     ),
-    check('admin_audit_log_approvals_is_array', sql`jsonb_typeof(${t.approvals}) = 'array'`),
+    check(
+      'admin_audit_log_approvals_is_array',
+      sql`jsonb_typeof(${t.approvals}) = 'array'`
+    ),
   ]
 );
 
@@ -142,11 +173,19 @@ export const adminAuditLogCheckpoints = pgTable(
     seq: bigint('seq', { mode: 'number' }).notNull(),
     /** `row_hash` of the last pruned row. */
     rowHash: bytea('row_hash').notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
-    primaryKey({ name: 'admin_audit_log_checkpoints_pk', columns: [t.realmId, t.seq] }),
+    primaryKey({
+      name: 'admin_audit_log_checkpoints_pk',
+      columns: [t.realmId, t.seq],
+    }),
     check('admin_audit_log_checkpoints_seq_positive', sql`${t.seq} >= 1`),
-    check('admin_audit_log_checkpoints_row_hash_sha256', sql`octet_length(${t.rowHash}) = 32`),
+    check(
+      'admin_audit_log_checkpoints_row_hash_sha256',
+      sql`octet_length(${t.rowHash}) = 32`
+    ),
   ]
 );

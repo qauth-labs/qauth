@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { generateFixtureKeys, TEST_ISSUER } from '../../testing/sd-jwt-vc.fixture';
+import {
+  generateFixtureKeys,
+  TEST_ISSUER,
+} from '../../testing/sd-jwt-vc.fixture';
 import { createStaticIssuerKeyResolver } from './issuer-key-resolution';
 
 describe('createStaticIssuerKeyResolver — configuration', () => {
@@ -8,14 +11,16 @@ describe('createStaticIssuerKeyResolver — configuration', () => {
     const keys = await generateFixtureKeys();
 
     expect(() =>
-      createStaticIssuerKeyResolver([{ issuer: 'http://issuer.example.com', jwks: [keys.jwk] }])
+      createStaticIssuerKeyResolver([
+        { issuer: 'http://issuer.example.com', jwks: [keys.jwk] },
+      ])
     ).toThrow(/not a usable issuer identity/);
   });
 
   it('refuses an issuer configured with no keys', () => {
-    expect(() => createStaticIssuerKeyResolver([{ issuer: TEST_ISSUER, jwks: [] }])).toThrow(
-      /is empty/
-    );
+    expect(() =>
+      createStaticIssuerKeyResolver([{ issuer: TEST_ISSUER, jwks: [] }])
+    ).toThrow(/is empty/);
   });
 
   it('refuses the same issuer configured twice', async () => {
@@ -33,7 +38,9 @@ describe('createStaticIssuerKeyResolver — configuration', () => {
 describe('createStaticIssuerKeyResolver — resolution', () => {
   it('resolves a configured issuer and reports how the key was obtained', async () => {
     const keys = await generateFixtureKeys();
-    const resolve = createStaticIssuerKeyResolver([{ issuer: TEST_ISSUER, jwks: [keys.jwk] }]);
+    const resolve = createStaticIssuerKeyResolver([
+      { issuer: TEST_ISSUER, jwks: [keys.jwk] },
+    ]);
 
     const resolved = await resolve({ issuer: TEST_ISSUER, algorithm: 'ES256' });
 
@@ -58,18 +65,27 @@ describe('createStaticIssuerKeyResolver — resolution', () => {
 
   it('resolves nothing for an unconfigured issuer', async () => {
     const keys = await generateFixtureKeys();
-    const resolve = createStaticIssuerKeyResolver([{ issuer: TEST_ISSUER, jwks: [keys.jwk] }]);
+    const resolve = createStaticIssuerKeyResolver([
+      { issuer: TEST_ISSUER, jwks: [keys.jwk] },
+    ]);
 
     await expect(
-      resolve({ issuer: 'https://other-issuer.example.net', algorithm: 'ES256' })
+      resolve({
+        issuer: 'https://other-issuer.example.net',
+        algorithm: 'ES256',
+      })
     ).resolves.toBeUndefined();
   });
 
   it('resolves nothing for an issuer identifier that does not canonicalize', async () => {
     const keys = await generateFixtureKeys();
-    const resolve = createStaticIssuerKeyResolver([{ issuer: TEST_ISSUER, jwks: [keys.jwk] }]);
+    const resolve = createStaticIssuerKeyResolver([
+      { issuer: TEST_ISSUER, jwks: [keys.jwk] },
+    ]);
 
-    await expect(resolve({ issuer: 'not a url', algorithm: 'ES256' })).resolves.toBeUndefined();
+    await expect(
+      resolve({ issuer: 'not a url', algorithm: 'ES256' })
+    ).resolves.toBeUndefined();
   });
 
   it('selects by kid', async () => {
@@ -79,19 +95,29 @@ describe('createStaticIssuerKeyResolver — resolution', () => {
       { issuer: TEST_ISSUER, jwks: [first.jwk, second.jwk] },
     ]);
 
-    const resolved = await resolve({ issuer: TEST_ISSUER, keyId: 'key-2', algorithm: 'ES256' });
+    const resolved = await resolve({
+      issuer: TEST_ISSUER,
+      keyId: 'key-2',
+      algorithm: 'ES256',
+    });
 
     expect(resolved).toBeDefined();
   });
 
   it('does NOT fall back to another key when the kid names none', async () => {
     const keys = await generateFixtureKeys('ES256', 'key-1');
-    const resolve = createStaticIssuerKeyResolver([{ issuer: TEST_ISSUER, jwks: [keys.jwk] }]);
+    const resolve = createStaticIssuerKeyResolver([
+      { issuer: TEST_ISSUER, jwks: [keys.jwk] },
+    ]);
 
     // A fallback would make `kid` a hint an attacker can drop to widen the set
     // of keys their credential is checked against.
     await expect(
-      resolve({ issuer: TEST_ISSUER, keyId: 'key-does-not-exist', algorithm: 'ES256' })
+      resolve({
+        issuer: TEST_ISSUER,
+        keyId: 'key-does-not-exist',
+        algorithm: 'ES256',
+      })
     ).resolves.toBeUndefined();
   });
 
@@ -102,17 +128,23 @@ describe('createStaticIssuerKeyResolver — resolution', () => {
       { issuer: TEST_ISSUER, jwks: [first.jwk, second.jwk] },
     ]);
 
-    await expect(resolve({ issuer: TEST_ISSUER, algorithm: 'ES256' })).resolves.toBeUndefined();
+    await expect(
+      resolve({ issuer: TEST_ISSUER, algorithm: 'ES256' })
+    ).resolves.toBeUndefined();
   });
 
   it('refuses a key that does not match the pinned algorithm', async () => {
     const keys = await generateFixtureKeys('EdDSA');
-    const resolve = createStaticIssuerKeyResolver([{ issuer: TEST_ISSUER, jwks: [keys.jwk] }]);
+    const resolve = createStaticIssuerKeyResolver([
+      { issuer: TEST_ISSUER, jwks: [keys.jwk] },
+    ]);
 
     // The caller's algorithm is policy; the JWK is untrusted input. A mismatch
     // resolves nothing rather than importing the key for a primitive its
     // publisher did not intend.
-    await expect(resolve({ issuer: TEST_ISSUER, algorithm: 'ES256' })).resolves.toBeUndefined();
+    await expect(
+      resolve({ issuer: TEST_ISSUER, algorithm: 'ES256' })
+    ).resolves.toBeUndefined();
   });
 
   it('refuses a JWK carrying private key material', async () => {
@@ -123,12 +155,16 @@ describe('createStaticIssuerKeyResolver — resolution', () => {
       },
     ]);
 
-    await expect(resolve({ issuer: TEST_ISSUER, algorithm: 'ES256' })).resolves.toBeUndefined();
+    await expect(
+      resolve({ issuer: TEST_ISSUER, algorithm: 'ES256' })
+    ).resolves.toBeUndefined();
   });
 
   it('never claims the x5c resolution it does not perform', async () => {
     const keys = await generateFixtureKeys();
-    const resolve = createStaticIssuerKeyResolver([{ issuer: TEST_ISSUER, jwks: [keys.jwk] }]);
+    const resolve = createStaticIssuerKeyResolver([
+      { issuer: TEST_ISSUER, jwks: [keys.jwk] },
+    ]);
 
     // A credential may carry an `x5c` chain; THIS backend resolves keys from
     // configured metadata and must say so, whatever the credential presents.

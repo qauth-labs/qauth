@@ -2,7 +2,15 @@ import { SIGN_IN_MIN_RESPONSE_TIME_MS } from '@qauth-labs/fastify-plugin-sign-in
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   type ClientAssertionClaims,
@@ -27,7 +35,11 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { REDIS_KEYS } from './constants';
-import { bindAuthSession, startAuthSession, takeAuthSession } from './helpers/auth-session';
+import {
+  bindAuthSession,
+  startAuthSession,
+  takeAuthSession,
+} from './helpers/auth-session';
 import { clientAddressKey } from './helpers/client-address';
 import { createServerDigests } from './helpers/password-attempts';
 
@@ -111,10 +123,13 @@ const LISTED_PEER = '203.0.113.10';
 const UNLISTED_PEER = '192.0.2.44';
 
 const EVENT = {
-  requestRejected: 'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
+  requestRejected:
+    'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
   clientRejected: 'urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0',
-  redirectedToWeb: 'urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0',
-  sessionRejected: 'urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0',
+  redirectedToWeb:
+    'urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0',
+  sessionRejected:
+    'urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0',
 } as const;
 
 interface EventRow {
@@ -180,7 +195,10 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm?.issuer) throw new Error('default realm missing');
     audience = realm.issuer;
-    const discovery = await app.inject({ method: 'GET', url: DISCOVERY_DOCUMENTS[0] });
+    const discovery = await app.inject({
+      method: 'GET',
+      url: DISCOVERY_DOCUMENTS[0],
+    });
     issuer = (discovery.json() as { issuer: string }).issuer;
 
     const base = {
@@ -261,19 +279,27 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
   function post(
     url: string,
     form: Record<string, string> | string,
-    options: { readonly headers?: Record<string, string>; readonly remoteAddress?: string } = {}
+    options: {
+      readonly headers?: Record<string, string>;
+      readonly remoteAddress?: string;
+    } = {}
   ): Promise<LightMyRequestResponse> {
     return server().inject({
       method: 'POST',
       url,
       headers: { ...FORM, ...options.headers },
-      payload: typeof form === 'string' ? form : new URLSearchParams(form).toString(),
-      ...(options.remoteAddress === undefined ? {} : { remoteAddress: options.remoteAddress }),
+      payload:
+        typeof form === 'string' ? form : new URLSearchParams(form).toString(),
+      ...(options.remoteAddress === undefined
+        ? {}
+        : { remoteAddress: options.remoteAddress }),
     });
   }
 
   /** The members that authenticate the native backend, its assertion naming the end user's address. */
-  function asNative(claims: ClientAssertionClaims = {}): Promise<Record<string, string>> {
+  function asNative(
+    claims: ClientAssertionClaims = {}
+  ): Promise<Record<string, string>> {
     return clientAssertionFields(nativeKey, NATIVE_ID, audience, {
       extra: { qauth_end_user_ip: ASSERTED_IP },
       ...claims,
@@ -298,7 +324,9 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       ...extra,
     };
     return Object.fromEntries(
-      Object.entries(form).filter((entry): entry is [string, string] => entry[1] !== null)
+      Object.entries(form).filter(
+        (entry): entry is [string, string] => entry[1] !== null
+      )
     );
   }
 
@@ -312,7 +340,11 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
   }
 
   /** An answer of the endpoint: its status, `error` and `iss`, and the wire of ADR-017 Decision 3. */
-  function expectAnswer(response: LightMyRequestResponse, status: number, error: string): void {
+  function expectAnswer(
+    response: LightMyRequestResponse,
+    status: number,
+    error: string
+  ): void {
     expect(response.statusCode, response.body).toBe(status);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.headers['set-cookie']).toBeUndefined();
@@ -343,7 +375,9 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       for (const url of DISCOVERY_DOCUMENTS) {
         const document = await server().inject({ method: 'GET', url });
         expect(document.statusCode).toBe(200);
-        expect(document.json()).not.toHaveProperty('authorization_challenge_endpoint');
+        expect(document.json()).not.toHaveProperty(
+          'authorization_challenge_endpoint'
+        );
         offDocuments.set(url, document.body);
       }
     });
@@ -368,7 +402,9 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       for (const url of DISCOVERY_DOCUMENTS) {
         const document = await server().inject({ method: 'GET', url });
         const parsed = document.json() as Record<string, unknown>;
-        expect(parsed['authorization_challenge_endpoint']).toBe(`${issuer}${ROUTE}`);
+        expect(parsed['authorization_challenge_endpoint']).toBe(
+          `${issuer}${ROUTE}`
+        );
         delete parsed['authorization_challenge_endpoint'];
         expect(JSON.stringify(parsed)).toBe(offDocuments.get(url));
       }
@@ -377,7 +413,10 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
     it('sends a native backend that lists no step on to the browser, with the end user address it asserted', async () => {
       const response = await post(ROUTE, await roundZero());
       expectAnswer(response, 403, 'redirect_to_web');
-      expect(response.json()).toEqual({ error: 'redirect_to_web', iss: issuer });
+      expect(response.json()).toEqual({
+        error: 'redirect_to_web',
+        iss: issuer,
+      });
 
       const [event, ...more] = await events(EVENT.redirectedToWeb);
       assert.isDefined(event);
@@ -478,22 +517,28 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         name: 'the issuer beside another aud',
         claims: () => ({ audience: [audience, 'https://other.example'] }),
       },
-      { name: 'a lifetime over 60 seconds', claims: () => ({ lifetimeSeconds: 61 }) },
-    ])('refuses an assertion with $name as invalid_client, audited', async (refused) => {
-      const response = await post(ROUTE, await asNative(refused.claims()));
-      expectAnswer(response, 401, 'invalid_client');
+      {
+        name: 'a lifetime over 60 seconds',
+        claims: () => ({ lifetimeSeconds: 61 }),
+      },
+    ])(
+      'refuses an assertion with $name as invalid_client, audited',
+      async (refused) => {
+        const response = await post(ROUTE, await asNative(refused.claims()));
+        expectAnswer(response, 401, 'invalid_client');
 
-      const [event, ...more] = await events(EVENT.requestRejected);
-      assert.isDefined(event);
-      expect(more).toEqual([]);
-      // The caller did not authenticate: no client is recorded.
-      expect(event.client_id).toBeNull();
-      expect(event.data).toMatchObject({
-        error: 'invalid_client',
-        reason: 'client_authentication_failed',
-        ipSource: 'peer',
-      });
-    });
+        const [event, ...more] = await events(EVENT.requestRejected);
+        assert.isDefined(event);
+        expect(more).toEqual([]);
+        // The caller did not authenticate: no client is recorded.
+        expect(event.client_id).toBeNull();
+        expect(event.data).toMatchObject({
+          error: 'invalid_client',
+          reason: 'client_authentication_failed',
+          ipSource: 'peer',
+        });
+      }
+    );
 
     it('refuses a replayed assertion: its jti is spent by the first request', async () => {
       const fields = await roundZero();
@@ -518,34 +563,51 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
     });
 
     it.each([
-      { header: 'Origin', value: 'https://notes.example.com', reason: 'browser_origin' },
-      { header: 'Sec-Fetch-Site', value: 'same-site', reason: 'browser_origin' },
-      { header: 'DPoP', value: 'eyJhbGciOiJFUzI1NiJ9.e30.c2ln', reason: 'unsupported_header' },
+      {
+        header: 'Origin',
+        value: 'https://notes.example.com',
+        reason: 'browser_origin',
+      },
+      {
+        header: 'Sec-Fetch-Site',
+        value: 'same-site',
+        reason: 'browser_origin',
+      },
+      {
+        header: 'DPoP',
+        value: 'eyJhbGciOiJFUzI1NiJ9.e30.c2ln',
+        reason: 'unsupported_header',
+      },
       {
         header: 'OAuth-Client-Attestation',
         value: 'eyJhbGciOiJFUzI1NiJ9.e30.c2ln',
         reason: 'unsupported_header',
       },
-    ])('refuses a request with $header as invalid_request, audited', async (refused) => {
-      const response = await post(ROUTE, await asNative(), {
-        headers: { [refused.header]: refused.value },
-      });
-      expectAnswer(response, 400, 'invalid_request');
+    ])(
+      'refuses a request with $header as invalid_request, audited',
+      async (refused) => {
+        const response = await post(ROUTE, await asNative(), {
+          headers: { [refused.header]: refused.value },
+        });
+        expectAnswer(response, 400, 'invalid_request');
 
-      const [event, ...more] = await events(EVENT.requestRejected);
-      assert.isDefined(event);
-      expect(more).toEqual([]);
-      expect(event.data).toEqual({
-        error: 'invalid_request',
-        reason: refused.reason,
-        ipSource: 'peer',
-        peerIp: '127.0.0.1',
-      });
-      expect(await events(EVENT.redirectedToWeb)).toEqual([]);
-    });
+        const [event, ...more] = await events(EVENT.requestRejected);
+        assert.isDefined(event);
+        expect(more).toEqual([]);
+        expect(event.data).toEqual({
+          error: 'invalid_request',
+          reason: refused.reason,
+          ipSource: 'peer',
+          peerIp: '127.0.0.1',
+        });
+        expect(await events(EVENT.redirectedToWeb)).toEqual([]);
+      }
+    );
 
     it('refuses a CIMD client before it authenticates, fetching no document', async () => {
-      const response = await post(ROUTE, { client_id: 'https://notes.example.com/client.json' });
+      const response = await post(ROUTE, {
+        client_id: 'https://notes.example.com/client.json',
+      });
       expectAnswer(response, 400, 'unauthorized_client');
 
       const [event, ...more] = await events(EVENT.clientRejected);
@@ -553,7 +615,11 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expect(more).toEqual([]);
       // Not authenticated: no client is named.
       expect(event.client_id).toBeNull();
-      expect(event.data).toMatchObject({ reason: 'cimd_client', profile: null, flow: 'login' });
+      expect(event.data).toMatchObject({
+        reason: 'cimd_client',
+        profile: null,
+        flow: 'login',
+      });
       // Nothing was materialised from a document.
       const { rows } = await server().dbPool.query(
         'SELECT 1 FROM oauth_clients WHERE client_id = $1',
@@ -579,11 +645,16 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       form.append('scope', 'email');
       const response = await post(ROUTE, form.toString());
       expectAnswer(response, 400, 'invalid_request');
-      expect((await events(EVENT.requestRejected))[0]?.data['reason']).toBe('repeated_parameter');
+      expect((await events(EVENT.requestRejected))[0]?.data['reason']).toBe(
+        'repeated_parameter'
+      );
     });
 
     it('refuses a parameter its schema refuses as invalid_request, audited', async () => {
-      const response = await post(ROUTE, { ...(await asNative()), prompt: 'x'.repeat(257) });
+      const response = await post(ROUTE, {
+        ...(await asNative()),
+        prompt: 'x'.repeat(257),
+      });
       expectAnswer(response, 400, 'invalid_request');
 
       const [event, ...more] = await events(EVENT.requestRejected);
@@ -601,7 +672,10 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
     });
 
     it('refuses a body over 16 KiB with 413, audited', async () => {
-      const response = await post(ROUTE, { ...(await asNative()), filler: 'x'.repeat(16 * 1024) });
+      const response = await post(ROUTE, {
+        ...(await asNative()),
+        filler: 'x'.repeat(16 * 1024),
+      });
       expectAnswer(response, 413, 'invalid_request');
 
       const [event, ...more] = await events(EVENT.requestRejected);
@@ -620,7 +694,8 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       const SECOND_ID = 'tasks-backend';
 
       beforeEach(async () => {
-        const realm = await server().repositories.realms.findByName(E2E_REALM_NAME);
+        const realm =
+          await server().repositories.realms.findByName(E2E_REALM_NAME);
         if (!realm) throw new Error('default realm missing');
         await server().repositories.oauthClients.create({
           realmId: realm.id,
@@ -647,7 +722,8 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
 
       /** The realm's id. */
       async function realmId(): Promise<string> {
-        const realm = await server().repositories.realms.findByName(E2E_REALM_NAME);
+        const realm =
+          await server().repositories.realms.findByName(E2E_REALM_NAME);
         if (!realm) throw new Error('default realm missing');
         return realm.id;
       }
@@ -664,7 +740,10 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
 
       /** Whether the transaction is live. */
       async function isLive(transactionId: string): Promise<boolean> {
-        const key = REDIS_KEYS.AUTH_SESSION_TRANSACTION(await realmId(), transactionId);
+        const key = REDIS_KEYS.AUTH_SESSION_TRANSACTION(
+          await realmId(),
+          transactionId
+        );
         return (await server().redis.get(key)) !== null;
       }
 
@@ -679,7 +758,10 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         });
 
         expectAnswer(response, 400, 'invalid_session');
-        expect(response.json()).toEqual({ error: 'invalid_session', iss: issuer });
+        expect(response.json()).toEqual({
+          error: 'invalid_session',
+          iss: issuer,
+        });
         const [event, ...more] = await events(EVENT.sessionRejected);
         assert.isDefined(event);
         expect(more).toEqual([]);
@@ -697,7 +779,10 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         // The owner's round takes the same handle. Started here without the
         // sign-in round 0 would have kept with it, the transaction cannot go
         // on: the endpoint ends it.
-        const own = await post(ROUTE, { ...(await asNative()), auth_session: owner.handle });
+        const own = await post(ROUTE, {
+          ...(await asNative()),
+          auth_session: owner.handle,
+        });
         expectAnswer(own, 400, 'invalid_session');
         expect(await isLive(owner.state.transactionId)).toBe(false);
       });
@@ -719,16 +804,24 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         const next = await bindAuthSession(server().redis, round.state);
         if (next === null) throw new Error('expected a next handle');
 
-        const replayed = await post(ROUTE, { ...(await asNative()), auth_session: owner.handle });
+        const replayed = await post(ROUTE, {
+          ...(await asNative()),
+          auth_session: owner.handle,
+        });
 
         expectAnswer(replayed, 400, 'invalid_session');
         expect(await isLive(owner.state.transactionId)).toBe(false);
         // The current handle went with the transaction: no replay alarm now.
-        const current = await post(ROUTE, { ...(await asNative()), auth_session: next });
+        const current = await post(ROUTE, {
+          ...(await asNative()),
+          auth_session: next,
+        });
         expectAnswer(current, 400, 'invalid_session');
         // One replay, then the end it left: the order of the rows is not read.
         expect(
-          (await events(EVENT.sessionRejected)).map((row) => row.data['reason']).sort()
+          (await events(EVENT.sessionRejected))
+            .map((row) => row.data['reason'])
+            .sort()
         ).toEqual(['ended', 'replay']);
         expect(await events(EVENT.redirectedToWeb)).toEqual([]);
       });
@@ -740,11 +833,14 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
           auth_session: 'u'.repeat(43),
         });
         expectAnswer(unknown, 400, 'invalid_session');
-        expect((await events(EVENT.sessionRejected)).map((row) => row.data['reason'])).toEqual([
-          'unknown',
-        ]);
+        expect(
+          (await events(EVENT.sessionRejected)).map((row) => row.data['reason'])
+        ).toEqual(['unknown']);
 
-        const malformed = await post(ROUTE, { ...(await asNative()), auth_session: 'short' });
+        const malformed = await post(ROUTE, {
+          ...(await asNative()),
+          auth_session: 'short',
+        });
         expectAnswer(malformed, 400, 'invalid_request');
       });
     });
@@ -752,13 +848,17 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
     describe('the rounds (#665, ADR-017 Decisions 3, 4 and 8)', () => {
       /** The realm's id. */
       async function realmId(): Promise<string> {
-        const realm = await server().repositories.realms.findByName(E2E_REALM_NAME);
+        const realm =
+          await server().repositories.realms.findByName(E2E_REALM_NAME);
         if (!realm) throw new Error('default realm missing');
         return realm.id;
       }
 
       /** A token request of the native backend with `form`. */
-      async function exchange(code: string, verifier: string): Promise<LightMyRequestResponse> {
+      async function exchange(
+        code: string,
+        verifier: string
+      ): Promise<LightMyRequestResponse> {
         return post('/oauth/token', {
           grant_type: 'authorization_code',
           code,
@@ -772,7 +872,11 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         handle: string,
         answer: Record<string, string>
       ): Promise<LightMyRequestResponse> {
-        return post(ROUTE, { ...(await asNative()), auth_session: handle, ...answer });
+        return post(ROUTE, {
+          ...(await asNative()),
+          auth_session: handle,
+          ...answer,
+        });
       }
 
       /**
@@ -822,9 +926,14 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         expect(Object.keys(body).sort()).toEqual(['authorization_code', 'iss']);
         expect(body['iss']).toBe(issuer);
 
-        const tokens = await exchange(String(body['authorization_code']), pkce.verifier);
+        const tokens = await exchange(
+          String(body['authorization_code']),
+          pkce.verifier
+        );
         expect(tokens.statusCode, tokens.body).toBe(200);
-        const access = decodeJwtClaims((tokens.json() as { access_token: string }).access_token);
+        const access = decodeJwtClaims(
+          (tokens.json() as { access_token: string }).access_token
+        );
         expect(access).toMatchObject({ sub: userId, amr: ['pwd'] });
       });
 
@@ -846,15 +955,24 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         expect(response.statusCode, response.body).toBe(200);
 
         const exchanged = await exchange(
-          String((response.json() as Record<string, unknown>)['authorization_code']),
+          String(
+            (response.json() as Record<string, unknown>)['authorization_code']
+          ),
           pkce.verifier
         );
         expect(exchanged.statusCode, exchanged.body).toBe(200);
-        const tokens = exchanged.json() as { id_token: string; refresh_token?: string };
+        const tokens = exchanged.json() as {
+          id_token: string;
+          refresh_token?: string;
+        };
         // The administrative consent's family (#958), on the session the mint wrote.
         expect(tokens.refresh_token).toEqual(expect.any(String));
         const id = decodeJwtClaims(tokens.id_token);
-        expect(id).toMatchObject({ sub: userId, amr: ['pwd'], sid: expect.any(String) });
+        expect(id).toMatchObject({
+          sub: userId,
+          amr: ['pwd'],
+          sid: expect.any(String),
+        });
         const sid = String(id['sid']);
 
         // A logout-only session of the sign-in: its methods and time, the end
@@ -882,7 +1000,9 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
             revoked_at: null,
           },
         ]);
-        expect(Math.floor(Number(sessionRows[0]?.auth_time) / 1000)).toBe(id['auth_time']);
+        expect(Math.floor(Number(sessionRows[0]?.auth_time) / 1000)).toBe(
+          id['auth_time']
+        );
         const { rows: served } = await server().dbPool.query(
           `SELECT c.client_id FROM session_clients s JOIN oauth_clients c ON c.id = s.oauth_client_id
             WHERE s.session_id = $1`,
@@ -904,7 +1024,10 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
           });
         const refreshed = await refresh(tokens.refresh_token as string);
         expect(refreshed.statusCode, refreshed.body).toBe(200);
-        const rotated = refreshed.json() as { access_token: string; refresh_token: string };
+        const rotated = refreshed.json() as {
+          access_token: string;
+          refresh_token: string;
+        };
         expect(decodeJwtClaims(rotated.access_token)).toMatchObject({
           sub: userId,
           amr: ['pwd'],
@@ -948,10 +1071,15 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         );
         expect(response.statusCode, response.body).toBe(200);
         const exchanged = await exchange(
-          String((response.json() as Record<string, unknown>)['authorization_code']),
+          String(
+            (response.json() as Record<string, unknown>)['authorization_code']
+          ),
           pkce.verifier
         );
-        const tokens = exchanged.json() as { id_token: string; refresh_token: string };
+        const tokens = exchanged.json() as {
+          id_token: string;
+          refresh_token: string;
+        };
         const sid = String(decodeJwtClaims(tokens.id_token)['sid']);
 
         const revoked = await post('/oauth/revoke', {
@@ -973,8 +1101,14 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
 
       it('answers the first 403 alike, in body and time, for an account, an unknown address and a disabled account', async () => {
         await registerPasswordAccount(server(), ACCOUNT_EMAIL);
-        const disabledId = await registerPasswordAccount(server(), DISABLED_EMAIL);
-        await server().dbPool.query('UPDATE users SET enabled = false WHERE id = $1', [disabledId]);
+        const disabledId = await registerPasswordAccount(
+          server(),
+          DISABLED_EMAIL
+        );
+        await server().dbPool.query(
+          'UPDATE users SET enabled = false WHERE id = $1',
+          [disabledId]
+        );
 
         /** Round 0 for `email`: its status, its body without the handle, and its time. */
         const first = async (email: string) => {
@@ -985,14 +1119,20 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
           const startedAt = performance.now();
           const response = await post(ROUTE, form);
           const elapsed = performance.now() - startedAt;
-          const { auth_session: handle, ...body } = response.json() as Record<string, unknown>;
+          const { auth_session: handle, ...body } = response.json() as Record<
+            string,
+            unknown
+          >;
           expect(handle).toMatch(/^[A-Za-z0-9_-]{43}$/);
           return { elapsed, status: response.statusCode, body };
         };
 
-        const { elapsed: accountElapsed, ...account } = await first(ACCOUNT_EMAIL);
-        const { elapsed: unknownElapsed, ...unknown } = await first(UNKNOWN_EMAIL);
-        const { elapsed: disabledElapsed, ...disabled } = await first(DISABLED_EMAIL);
+        const { elapsed: accountElapsed, ...account } =
+          await first(ACCOUNT_EMAIL);
+        const { elapsed: unknownElapsed, ...unknown } =
+          await first(UNKNOWN_EMAIL);
+        const { elapsed: disabledElapsed, ...disabled } =
+          await first(DISABLED_EMAIL);
 
         expect(account.status).toBe(403);
         expect(account.body).toMatchObject({
@@ -1004,8 +1144,14 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         expect(unknown).toEqual(account);
         expect(disabled).toEqual(account);
         // The engine's floor holds every answer, so none tells the addresses apart.
-        for (const elapsed of [accountElapsed, unknownElapsed, disabledElapsed]) {
-          expect(elapsed).toBeGreaterThanOrEqual(SIGN_IN_MIN_RESPONSE_TIME_MS - 5);
+        for (const elapsed of [
+          accountElapsed,
+          unknownElapsed,
+          disabledElapsed,
+        ]) {
+          expect(elapsed).toBeGreaterThanOrEqual(
+            SIGN_IN_MIN_RESPONSE_TIME_MS - 5
+          );
           expect(Math.abs(elapsed - accountElapsed)).toBeLessThan(250);
         }
       });
@@ -1052,7 +1198,9 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
           password: E2E_PASSWORD,
         });
         expect(right.statusCode, right.body).toBe(200);
-        const code = String((right.json() as Record<string, unknown>)['authorization_code']);
+        const code = String(
+          (right.json() as Record<string, unknown>)['authorization_code']
+        );
         expect((await exchange(code, pkce.verifier)).statusCode).toBe(200);
       });
 
@@ -1060,9 +1208,14 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         await registerPasswordAccount(server(), ACCOUNT_EMAIL);
         const first = await post(
           ROUTE,
-          await roundZero({ interaction_types_supported: LISTING, login_hint: ACCOUNT_EMAIL })
+          await roundZero({
+            interaction_types_supported: LISTING,
+            login_hint: ACCOUNT_EMAIL,
+          })
         );
-        const handle = String((first.json() as Record<string, unknown>)['auth_session']);
+        const handle = String(
+          (first.json() as Record<string, unknown>)['auth_session']
+        );
 
         const changed = await laterRound(handle, {
           scope: 'openid',
@@ -1070,9 +1223,9 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
           password: E2E_PASSWORD,
         });
         expectAnswer(changed, 400, 'invalid_request');
-        expect((await events(EVENT.requestRejected)).map((row) => row.data['reason'])).toEqual([
-          'frozen_parameter',
-        ]);
+        expect(
+          (await events(EVENT.requestRejected)).map((row) => row.data['reason'])
+        ).toEqual(['frozen_parameter']);
 
         const answered = await laterRound(handle, {
           qauth_interaction_type: PASSWORD,
@@ -1082,10 +1235,17 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       });
 
       it.each<{ name: string; extra: Record<string, string>; reason: string }>([
-        { name: 'no interaction_types_supported', extra: {}, reason: 'no_interaction_types' },
+        {
+          name: 'no interaction_types_supported',
+          extra: {},
+          reason: 'no_interaction_types',
+        },
         {
           name: 'a dangerous scope',
-          extra: { interaction_types_supported: LISTING, scope: `openid ${DANGEROUS_SCOPE}` },
+          extra: {
+            interaction_types_supported: LISTING,
+            scope: `openid ${DANGEROUS_SCOPE}`,
+          },
           reason: 'consent_required',
         },
         {
@@ -1106,10 +1266,13 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       ])('sends $name on to the browser', async (redirected) => {
         const response = await post(ROUTE, await roundZero(redirected.extra));
         expectAnswer(response, 403, 'redirect_to_web');
-        expect(response.json()).toEqual({ error: 'redirect_to_web', iss: issuer });
-        expect((await events(EVENT.redirectedToWeb)).map((row) => row.data['reason'])).toEqual([
-          redirected.reason,
-        ]);
+        expect(response.json()).toEqual({
+          error: 'redirect_to_web',
+          iss: issuer,
+        });
+        expect(
+          (await events(EVENT.redirectedToWeb)).map((row) => row.data['reason'])
+        ).toEqual([redirected.reason]);
       });
 
       it('answers a throttled round 429 with Retry-After, never redirect_to_web', async () => {
@@ -1118,7 +1281,10 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         // A request that would continue in a browser: the limits come first.
         const response = await post(
           ROUTE,
-          await roundZero({ interaction_types_supported: LISTING, prompt: 'consent' })
+          await roundZero({
+            interaction_types_supported: LISTING,
+            prompt: 'consent',
+          })
         );
 
         expectAnswer(response, 429, 'temporarily_unavailable');
@@ -1162,16 +1328,30 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
           status: 400,
           error: 'unmet_authentication_requirements',
         },
-        { name: 'prompt=none', extra: { prompt: 'none' }, status: 400, error: 'login_required' },
-      ])('answers $name with $error (ADR-017 status table)', async (refused) => {
-        const response = await post(
-          ROUTE,
-          await roundZero({ interaction_types_supported: LISTING, ...refused.extra })
-        );
-        expectAnswer(response, refused.status, refused.error);
-        expect(Object.keys(response.json() as object).sort()).toEqual(['error', 'iss']);
-        expect(await events(EVENT.redirectedToWeb)).toEqual([]);
-      });
+        {
+          name: 'prompt=none',
+          extra: { prompt: 'none' },
+          status: 400,
+          error: 'login_required',
+        },
+      ])(
+        'answers $name with $error (ADR-017 status table)',
+        async (refused) => {
+          const response = await post(
+            ROUTE,
+            await roundZero({
+              interaction_types_supported: LISTING,
+              ...refused.extra,
+            })
+          );
+          expectAnswer(response, refused.status, refused.error);
+          expect(Object.keys(response.json() as object).sort()).toEqual([
+            'error',
+            'iss',
+          ]);
+          expect(await events(EVENT.redirectedToWeb)).toEqual([]);
+        }
+      );
 
       it('answers 503 with Retry-After when the session store fails, and fails closed', async () => {
         await registerPasswordAccount(server(), ACCOUNT_EMAIL);
@@ -1181,12 +1361,18 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
           if (String(key).startsWith('auth-session-transaction:')) {
             throw new Error('the session store is down');
           }
-          return (set as (...args: unknown[]) => Promise<unknown>)(key, ...rest);
+          return (set as (...args: unknown[]) => Promise<unknown>)(
+            key,
+            ...rest
+          );
         };
         try {
           const response = await post(
             ROUTE,
-            await roundZero({ interaction_types_supported: LISTING, login_hint: ACCOUNT_EMAIL })
+            await roundZero({
+              interaction_types_supported: LISTING,
+              login_hint: ACCOUNT_EMAIL,
+            })
           );
           expectAnswer(response, 503, 'temporarily_unavailable');
           expect(response.headers['retry-after']).toBe('5');
@@ -1227,23 +1413,35 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
 
     it('counts the listed address under its own cap at the endpoint', async () => {
       for (let n = 0; n < PEER_CAP; n += 1) {
-        const response = await post(ROUTE, await roundZero(), { remoteAddress: LISTED_PEER });
+        const response = await post(ROUTE, await roundZero(), {
+          remoteAddress: LISTED_PEER,
+        });
         expectAnswer(response, 403, 'redirect_to_web');
         expect(response.headers['x-ratelimit-limit']).toBe(String(PEER_CAP));
       }
-      const throttled = await post(ROUTE, await roundZero({ prompt: 'consent' }), {
-        remoteAddress: LISTED_PEER,
-      });
+      const throttled = await post(
+        ROUTE,
+        await roundZero({ prompt: 'consent' }),
+        {
+          remoteAddress: LISTED_PEER,
+        }
+      );
       expect(throttled.statusCode).toBe(429);
       expect(throttled.headers['retry-after']).toBeDefined();
 
       // Another address keeps the route's cap, the token endpoint's.
-      const unlisted = await post(ROUTE, await roundZero(), { remoteAddress: UNLISTED_PEER });
+      const unlisted = await post(ROUTE, await roundZero(), {
+        remoteAddress: UNLISTED_PEER,
+      });
       expectAnswer(unlisted, 403, 'redirect_to_web');
       expect(unlisted.headers['x-ratelimit-limit']).toBe(String(TOKEN_CAP));
 
-      const peers = (await events(EVENT.redirectedToWeb)).map((event) => event.data['peerIp']);
-      expect(peers).toEqual(expect.arrayContaining([LISTED_PEER, UNLISTED_PEER]));
+      const peers = (await events(EVENT.redirectedToWeb)).map(
+        (event) => event.data['peerIp']
+      );
+      expect(peers).toEqual(
+        expect.arrayContaining([LISTED_PEER, UNLISTED_PEER])
+      );
     });
 
     it.each([
@@ -1261,12 +1459,20 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
     ])(
       "gives the listed address the backend cap at $url, and others the route's",
       async (route) => {
-        const listed = await post(route.url, route.form, { remoteAddress: LISTED_PEER });
+        const listed = await post(route.url, route.form, {
+          remoteAddress: LISTED_PEER,
+        });
         expect(listed.headers['x-ratelimit-limit']).toBe(String(PEER_CAP));
-        expect(listed.headers['x-ratelimit-remaining']).toBe(String(PEER_CAP - 1));
+        expect(listed.headers['x-ratelimit-remaining']).toBe(
+          String(PEER_CAP - 1)
+        );
 
-        const unlisted = await post(route.url, route.form, { remoteAddress: UNLISTED_PEER });
-        expect(unlisted.headers['x-ratelimit-limit']).toBe(String(route.routeCap));
+        const unlisted = await post(route.url, route.form, {
+          remoteAddress: UNLISTED_PEER,
+        });
+        expect(unlisted.headers['x-ratelimit-limit']).toBe(
+          String(route.routeCap)
+        );
       }
     );
   });

@@ -152,7 +152,15 @@ context:
       mismatch: 'client_id and the aud of a valid hint name different clients (§2: the OP MUST verify they match)'
   # the return checks, in their order: which fails first, if any
   returnTo:
-    values: [none, registered, registeredUnvetted, noClient, unregistered, clientUnusable]
+    values:
+      [
+        none,
+        registered,
+        registeredUnvetted,
+        noClient,
+        unregistered,
+        clientUnusable,
+      ]
     initial: any
     say:
       none: 'the request carries no post_logout_redirect_uri'

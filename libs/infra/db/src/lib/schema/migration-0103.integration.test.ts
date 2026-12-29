@@ -99,12 +99,15 @@ describe('migration 0103 — the upstream provider of a sign-in (seed-then-migra
   async function seedGrant(): Promise<Seeded> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     const {
       rows: [user],
-    } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      defined(realm).id,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [defined(realm).id]
+    );
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -191,11 +194,21 @@ describe('migration 0103 — the upstream provider of a sign-in (seed-then-migra
   it('leaves a session, a code and a refresh token from before it as they were, naming no provider', async () => {
     const seeded = await seedGrant();
     const read = async () => ({
-      session: (await db().query('SELECT * FROM sessions WHERE id = $1', [seeded.sessionId])).rows,
-      code: (await db().query('SELECT * FROM authorization_codes WHERE id = $1', [seeded.codeId]))
-        .rows,
-      token: (await db().query('SELECT * FROM refresh_tokens WHERE id = $1', [seeded.refreshId]))
-        .rows,
+      session: (
+        await db().query('SELECT * FROM sessions WHERE id = $1', [
+          seeded.sessionId,
+        ])
+      ).rows,
+      code: (
+        await db().query('SELECT * FROM authorization_codes WHERE id = $1', [
+          seeded.codeId,
+        ])
+      ).rows,
+      token: (
+        await db().query('SELECT * FROM refresh_tokens WHERE id = $1', [
+          seeded.refreshId,
+        ])
+      ).rows,
     });
     const earlier = await read();
 
@@ -217,12 +230,14 @@ describe('migration 0103 — the upstream provider of a sign-in (seed-then-migra
        ORDER BY table_name`
     );
     expect(rows).toEqual(
-      ['authorization_codes', 'refresh_tokens', 'sessions'].map((table_name) => ({
-        table_name,
-        data_type: 'text',
-        is_nullable: 'YES',
-        column_default: null,
-      }))
+      ['authorization_codes', 'refresh_tokens', 'sessions'].map(
+        (table_name) => ({
+          table_name,
+          data_type: 'text',
+          is_nullable: 'YES',
+          column_default: null,
+        })
+      )
     );
   });
 
@@ -278,41 +293,48 @@ describe('migration 0103 — the upstream provider of a sign-in (seed-then-migra
     ]);
   });
 
-  it.each(MALFORMED_TYPES)('refuses a session whose provider is %s', async (_name, upstream) => {
+  it.each(MALFORMED_TYPES)(
+    'refuses a session whose provider is %s',
+    async (_name, upstream) => {
+      const seeded = await seedGrant();
+      await migrate();
+
+      await expect(insertSession(seeded, upstream)).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'sessions_upstream_form',
+      });
+    }
+  );
+
+  it.each([
+    ...MALFORMED_TYPES,
+    ['a provider with no auth_time', 'oidc_corp'] as const,
+  ])('refuses a code whose provider is %s', async (name, upstream) => {
     const seeded = await seedGrant();
     await migrate();
 
-    await expect(insertSession(seeded, upstream)).rejects.toMatchObject({
+    const authTime = name === 'a provider with no auth_time' ? null : AUTH_TIME;
+    await expect(
+      insertCode(seeded, 'code-bad', authTime, upstream)
+    ).rejects.toMatchObject({
       code: '23514',
-      constraint: 'sessions_upstream_form',
+      constraint: 'authorization_codes_upstream_valid',
     });
   });
 
-  it.each([...MALFORMED_TYPES, ['a provider with no auth_time', 'oidc_corp'] as const])(
-    'refuses a code whose provider is %s',
-    async (name, upstream) => {
-      const seeded = await seedGrant();
-      await migrate();
+  it.each([
+    ...MALFORMED_TYPES,
+    ['a provider with no auth_time', 'oidc_corp'] as const,
+  ])('refuses a refresh token whose provider is %s', async (name, upstream) => {
+    const seeded = await seedGrant();
+    await migrate();
 
-      const authTime = name === 'a provider with no auth_time' ? null : AUTH_TIME;
-      await expect(insertCode(seeded, 'code-bad', authTime, upstream)).rejects.toMatchObject({
-        code: '23514',
-        constraint: 'authorization_codes_upstream_valid',
-      });
-    }
-  );
-
-  it.each([...MALFORMED_TYPES, ['a provider with no auth_time', 'oidc_corp'] as const])(
-    'refuses a refresh token whose provider is %s',
-    async (name, upstream) => {
-      const seeded = await seedGrant();
-      await migrate();
-
-      const authTime = name === 'a provider with no auth_time' ? null : AUTH_TIME;
-      await expect(insertToken(seeded, 'e'.repeat(64), authTime, upstream)).rejects.toMatchObject({
-        code: '23514',
-        constraint: 'refresh_tokens_upstream_valid',
-      });
-    }
-  );
+    const authTime = name === 'a provider with no auth_time' ? null : AUTH_TIME;
+    await expect(
+      insertToken(seeded, 'e'.repeat(64), authTime, upstream)
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'refresh_tokens_upstream_valid',
+    });
+  });
 });

@@ -53,7 +53,10 @@ const CLASSICAL_CHECKS = ['verifyAccessToken', 'verifyHybridAccessToken'];
  * Where those checks may be named: the classical verifier's own library, and
  * the JWT plugin that defines both and builds `verifyOwnAccessToken` on them.
  */
-const CLASSICAL_HOMES = ['libs/server/jwt/src/', 'libs/fastify/plugins/jwt/src/'];
+const CLASSICAL_HOMES = [
+  'libs/server/jwt/src/',
+  'libs/fastify/plugins/jwt/src/',
+];
 
 /**
  * The places that check a token the server issued, each of which must make
@@ -67,7 +70,13 @@ const OWN_TOKEN_CHECKS: Readonly<Record<string, number>> = {
   'apps/auth-server/src/app/helpers/admin-authority.ts': 1,
 };
 
-const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'out-tsc', 'coverage', 'tmp']);
+const SKIPPED_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'out-tsc',
+  'coverage',
+  'tmp',
+]);
 
 function productionSources(dir: string): string[] {
   const found: string[] = [];
@@ -88,15 +97,22 @@ function productionSources(dir: string): string[] {
 }
 
 /** `file:line` of every mention of `name` in a source, as an identifier or a string. */
-function mentionsIn(source: ts.SourceFile, file: string, name: string): string[] {
+function mentionsIn(
+  source: ts.SourceFile,
+  file: string,
+  name: string
+): string[] {
   const found: string[] = [];
   const visit = (node: ts.Node): void => {
     const named =
-      ((ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) && node.text === name) ||
+      ((ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) &&
+        node.text === name) ||
       ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
         node.text === name);
     if (named) {
-      const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+      const { line } = source.getLineAndCharacterOfPosition(
+        node.getStart(source)
+      );
       found.push(`${file}:${line + 1}`);
     }
     node.forEachChild(visit);
@@ -158,14 +174,19 @@ describe('the server checks its own tokens with the own-token check only (#1187)
           const file = relative(WORKSPACE_ROOT, path);
           return !CLASSICAL_HOMES.some((home) => file.startsWith(home));
         })
-        .flatMap((path) => CLASSICAL_CHECKS.flatMap((name) => mentionsOf(path, name)));
+        .flatMap((path) =>
+          CLASSICAL_CHECKS.flatMap((name) => mentionsOf(path, name))
+        );
       expect(outside).toEqual([]);
     }
   );
 
   it('makes the own-token check at every place that checks a token the server issued', () => {
     const calls = Object.fromEntries(
-      Object.keys(OWN_TOKEN_CHECKS).map((file) => [file, ownCheckCalls(join(WORKSPACE_ROOT, file))])
+      Object.keys(OWN_TOKEN_CHECKS).map((file) => [
+        file,
+        ownCheckCalls(join(WORKSPACE_ROOT, file)),
+      ])
     );
     expect(calls).toEqual(OWN_TOKEN_CHECKS);
   });
@@ -180,11 +201,8 @@ describe('the server checks its own tokens with the own-token check only (#1187)
         'await fastify.jwtUtils.verifyHybridAccessToken(realm, hybrid, { requirePqc: false });',
       ].join('\n')
     ).sourceFile;
-    expect(CLASSICAL_CHECKS.flatMap((name) => mentionsIn(probe, 'probe.ts', name))).toEqual([
-      'probe.ts:1',
-      'probe.ts:2',
-      'probe.ts:3',
-      'probe.ts:4',
-    ]);
+    expect(
+      CLASSICAL_CHECKS.flatMap((name) => mentionsIn(probe, 'probe.ts', name))
+    ).toEqual(['probe.ts:1', 'probe.ts:2', 'probe.ts:3', 'probe.ts:4']);
   });
 });

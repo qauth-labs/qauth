@@ -1,6 +1,19 @@
-import { type AddressInfo, createServer, type Server, type Socket } from 'node:net';
+import {
+  type AddressInfo,
+  createServer,
+  type Server,
+  type Socket,
+} from 'node:net';
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 /*
  * The two network edges the client uses outside tests, which the client tests
@@ -29,7 +42,8 @@ vi.mock('node:dns/promises', async (importOriginal) => ({
 import { dialPinned } from './exchange';
 import { resolveWithCares } from './transport';
 
-const errno = (code: string) => Object.assign(new Error(`query ${code}`), { code });
+const errno = (code: string) =>
+  Object.assign(new Error(`query ${code}`), { code });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -37,8 +51,11 @@ beforeEach(() => {
 });
 
 describe('resolveWithCares', () => {
-  const resolve = (hostname: string, timeoutMs = 300, signal = new AbortController().signal) =>
-    resolveWithCares(hostname, { timeoutMs, signal });
+  const resolve = (
+    hostname: string,
+    timeoutMs = 300,
+    signal = new AbortController().signal
+  ) => resolveWithCares(hostname, { timeoutMs, signal });
 
   it('returns every A and AAAA record, from c-ares queries', async () => {
     resolve4.mockResolvedValue(['93.184.215.14', '93.184.215.15']);
@@ -70,17 +87,23 @@ describe('resolveWithCares', () => {
   it('rejects when neither family answers', async () => {
     resolve4.mockRejectedValue(errno('ENOTFOUND'));
     resolve6.mockRejectedValue(errno('ENOTFOUND'));
-    await expect(resolve('nowhere.example')).rejects.toMatchObject({ code: 'ENOTFOUND' });
+    await expect(resolve('nowhere.example')).rejects.toMatchObject({
+      code: 'ENOTFOUND',
+    });
   });
 
   it('gives each query a timeout of its own, within the call', async () => {
     resolve4.mockResolvedValue([]);
     resolve6.mockResolvedValue([]);
     await resolve('example.com', 300);
-    expect(resolverOptions).toEqual([{ timeout: 300, tries: expect.any(Number) }]);
+    expect(resolverOptions).toEqual([
+      { timeout: 300, tries: expect.any(Number) },
+    ]);
 
     await resolve('example.com', 60_000);
-    expect((resolverOptions[1] as { timeout: number }).timeout).toBeLessThanOrEqual(2000);
+    expect(
+      (resolverOptions[1] as { timeout: number }).timeout
+    ).toBeLessThanOrEqual(2000);
   });
 
   it('cancels its queries when the call is aborted', async () => {
@@ -104,7 +127,9 @@ describe('dialPinned', () => {
       accepted.push(socket);
       socket.resume();
     });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve)
+    );
     port = (server.address() as AddressInfo).port;
   });
 
@@ -126,7 +151,11 @@ describe('dialPinned', () => {
   it('dials the checked address without resolving the host name', async () => {
     // `.test` names never resolve; reaching the server proves the pinned
     // address was dialled.
-    const socket = dialPinned('pinned.egress.test', [{ address: '127.0.0.1', family: 4 }], port);
+    const socket = dialPinned(
+      'pinned.egress.test',
+      [{ address: '127.0.0.1', family: 4 }],
+      port
+    );
     await expect(connected(socket)).resolves.toBe('127.0.0.1');
     expect(resolve4).not.toHaveBeenCalled();
   });
@@ -145,7 +174,11 @@ describe('dialPinned', () => {
   });
 
   it('dials an IP literal as it is', async () => {
-    const socket = dialPinned('127.0.0.1', [{ address: '127.0.0.1', family: 4 }], port);
+    const socket = dialPinned(
+      '127.0.0.1',
+      [{ address: '127.0.0.1', family: 4 }],
+      port
+    );
     await expect(connected(socket)).resolves.toBe('127.0.0.1');
   });
 });

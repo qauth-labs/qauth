@@ -1,5 +1,9 @@
 import { ExportResultCode } from '@opentelemetry/core';
-import type { LogRecordExporter, ReadableLogRecord, SdkLogRecord } from '@opentelemetry/sdk-logs';
+import type {
+  LogRecordExporter,
+  ReadableLogRecord,
+  SdkLogRecord,
+} from '@opentelemetry/sdk-logs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -16,8 +20,10 @@ import {
  */
 
 /** A record that only needs to be told apart from the others. */
-const record = (n: number) => ({ body: `event-${n}` }) as unknown as SdkLogRecord;
-const bodies = (batch: readonly ReadableLogRecord[]) => batch.map((r) => r.body);
+const record = (n: number) =>
+  ({ body: `event-${n}` }) as unknown as SdkLogRecord;
+const bodies = (batch: readonly ReadableLogRecord[]) =>
+  batch.map((r) => r.body);
 
 /** An exporter whose exports wait until the test settles them. */
 function scriptedExporter() {
@@ -46,7 +52,10 @@ function scriptedExporter() {
   };
 }
 
-function queue(limits: Partial<EventLogQueueLimits>, exporter: LogRecordExporter) {
+function queue(
+  limits: Partial<EventLogQueueLimits>,
+  exporter: LogRecordExporter
+) {
   const dropped: Array<[number, DroppedLogReason]> = [];
   const processor = new DropOldestLogRecordProcessor(
     exporter,
@@ -76,7 +85,9 @@ describe('DropOldestLogRecordProcessor', () => {
     // Not on the caller's stack: the exporter serializes a batch synchronously.
     expect(script.batches).toEqual([]);
     await vi.advanceTimersByTimeAsync(0);
-    expect(script.batches.map(bodies)).toEqual([['event-1', 'event-2', 'event-3']]);
+    expect(script.batches.map(bodies)).toEqual([
+      ['event-1', 'event-2', 'event-3'],
+    ]);
     script.settle();
     await vi.advanceTimersByTimeAsync(0);
 
@@ -85,7 +96,10 @@ describe('DropOldestLogRecordProcessor', () => {
     await vi.advanceTimersByTimeAsync(99);
     expect(script.batches).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(script.batches.map(bodies)).toEqual([['event-1', 'event-2', 'event-3'], ['event-4']]);
+    expect(script.batches.map(bodies)).toEqual([
+      ['event-1', 'event-2', 'event-3'],
+      ['event-4'],
+    ]);
     expect(dropped).toEqual([]);
   });
 
@@ -124,7 +138,10 @@ describe('DropOldestLogRecordProcessor', () => {
 
   it('counts a refused batch as dropped, by its size', async () => {
     const script = scriptedExporter();
-    const { processor, dropped } = queue({ maxExportBatchSize: 2 }, script.exporter);
+    const { processor, dropped } = queue(
+      { maxExportBatchSize: 2 },
+      script.exporter
+    );
 
     processor.onEmit(record(1));
     processor.onEmit(record(2));
@@ -204,7 +221,10 @@ describe('DropOldestLogRecordProcessor', () => {
     script.settle();
     await flushing;
 
-    expect(script.batches.map(bodies)).toEqual([['event-1', 'event-2'], ['event-3']]);
+    expect(script.batches.map(bodies)).toEqual([
+      ['event-1', 'event-2'],
+      ['event-3'],
+    ]);
     expect(processor.queueLength).toBe(0);
   });
 

@@ -319,7 +319,9 @@ export default async function (fastify: FastifyInstance) {
         );
 
         if (profile === undefined) {
-          throw new Oid4vpTransportRejection('no VerifierProfile is selected for this deployment');
+          throw new Oid4vpTransportRejection(
+            'no VerifierProfile is selected for this deployment'
+          );
         }
 
         assertProfileUnchanged(redeemed.verifierProfile, profile.id);
@@ -349,7 +351,8 @@ export default async function (fastify: FastifyInstance) {
           body.error !== undefined &&
           body.vp_token === undefined;
         const declinedUnencryptedUnderEncryptedRequest =
-          arrivedAsUnencryptedError && redeemed.responseMode === DIRECT_POST_JWT_RESPONSE_MODE;
+          arrivedAsUnencryptedError &&
+          redeemed.responseMode === DIRECT_POST_JWT_RESPONSE_MODE;
 
         if (declinedUnencryptedUnderEncryptedRequest) {
           fastify.log.info(
@@ -371,9 +374,10 @@ export default async function (fastify: FastifyInstance) {
         // time-safe digest comparison because the caller could choose the
         // plaintext. The cleartext mode's parameters need no such step: the row
         // was found by the digest of the `state` they carry.
-        const parameters: EncryptedAuthorizationResponse = isEncryptedDirectPostRequest(body)
-          ? await openEncryptedResponse(fastify, body.response, redeemed)
-          : { state: body.state, vpToken: body.vp_token, error: body.error };
+        const parameters: EncryptedAuthorizationResponse =
+          isEncryptedDirectPostRequest(body)
+            ? await openEncryptedResponse(fastify, body.response, redeemed)
+            : { state: body.state, vpToken: body.vp_token, error: body.error };
 
         // A stored `dcql_query` that no longer parses is a SERVER data-integrity
         // failure — the column is written by QAuth when the request is built, so
@@ -434,7 +438,11 @@ export default async function (fastify: FastifyInstance) {
           // instead of spinning until the request expires. The wallet's own
           // error code is NOT carried across — it is attacker-controllable text
           // and every failure renders the same refusal anyway.
-          await publishWalletPresentationSignal(fastify, stateHash, 'wallet_error');
+          await publishWalletPresentationSignal(
+            fastify,
+            stateHash,
+            'wallet_error'
+          );
           // The same acknowledgement as the accepted path, Response Code
           // included on a same-device row: §8.2 permits the `redirect_uri`
           // "for Error Responses" too, and a wallet that declined on THIS
@@ -446,7 +454,9 @@ export default async function (fastify: FastifyInstance) {
         }
 
         if (parameters.vpToken === undefined) {
-          throw new Oid4vpTransportRejection('response carries neither vp_token nor error');
+          throw new Oid4vpTransportRejection(
+            'response carries neither vp_token nor error'
+          );
         }
 
         // (4) Structural parse against the DCQL query we actually sent.
@@ -492,7 +502,11 @@ export default async function (fastify: FastifyInstance) {
         // `client_id` and a DCQL query that come from the BROWSER's flow record,
         // never from this stash. Written BEFORE the signal so a browser that
         // sees `received` always finds the bytes it names.
-        await stashWalletPresentation(fastify, stateHash, outcome.presentations);
+        await stashWalletPresentation(
+          fastify,
+          stateHash,
+          outcome.presentations
+        );
 
         // Wake the browser waiting on this request, if there is one (#239).
         //
@@ -542,7 +556,9 @@ export default async function (fastify: FastifyInstance) {
  */
 type RedeemedRequestStateRow = NonNullable<
   Awaited<
-    ReturnType<FastifyInstance['repositories']['oid4vpRequestStates']['redeemByEncryptionKid']>
+    ReturnType<
+      FastifyInstance['repositories']['oid4vpRequestStates']['redeemByEncryptionKid']
+    >
   >
 >;
 
@@ -578,7 +594,9 @@ function transportAcknowledgement(
   sameDevice: boolean,
   code: string
 ): Oid4vpDirectPostResponse {
-  return sameDevice ? { redirect_uri: buildWalletLoginReturnUri(requestRealm(request), code) } : {};
+  return sameDevice
+    ? { redirect_uri: buildWalletLoginReturnUri(requestRealm(request), code) }
+    : {};
 }
 
 /**
@@ -619,7 +637,10 @@ async function openEncryptedResponse(
   let privateJwk: JWK;
 
   try {
-    if (redeemed.responseEncryptionKid === null || redeemed.responseEncryptionPrivateJwk === null) {
+    if (
+      redeemed.responseEncryptionKid === null ||
+      redeemed.responseEncryptionPrivateJwk === null
+    ) {
       // Unreachable through the repository — the row was found BY its kid, the
       // schema's CHECK makes the three columns all-or-nothing, and the
       // redemption projects their PRE-erasure values into this row (the one
@@ -650,7 +671,10 @@ async function openEncryptedResponse(
     );
   }
 
-  const parameters = await decryptOid4vpAuthorizationResponse(response, privateJwk);
+  const parameters = await decryptOid4vpAuthorizationResponse(
+    response,
+    privateJwk
+  );
 
   assertEncryptedResponseStateMatches(parameters.state, redeemed.stateHash);
 

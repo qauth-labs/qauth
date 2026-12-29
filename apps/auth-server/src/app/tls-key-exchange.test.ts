@@ -3,7 +3,10 @@ import tls from 'node:tls';
 import { PREFERRED_TLS_GROUPS } from '@qauth-labs/core-crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { bootTlsKeyExchange, TlsKeyExchangeBootError } from './tls-key-exchange';
+import {
+  bootTlsKeyExchange,
+  TlsKeyExchangeBootError,
+} from './tls-key-exchange';
 
 /** The TLS key exchange's boot step (#1188). */
 
@@ -24,8 +27,13 @@ describe('bootTlsKeyExchange', () => {
     bootTlsKeyExchange({ log, allowX25519Downgrade: false });
 
     expect(log.info).toHaveBeenCalledTimes(1);
-    const [fields, message] = log.info.mock.calls[0] as [Record<string, unknown>, string];
-    expect(message).toBe('TLS key exchange: hybrid post-quantum X25519MLKEM768');
+    const [fields, message] = log.info.mock.calls[0] as [
+      Record<string, unknown>,
+      string,
+    ];
+    expect(message).toBe(
+      'TLS key exchange: hybrid post-quantum X25519MLKEM768'
+    );
     expect(fields).toEqual({
       openssl: process.versions.openssl,
       internalGroups: 'X25519MLKEM768',
@@ -47,7 +55,10 @@ describe('bootTlsKeyExchange', () => {
       bootTlsKeyExchange({
         log,
         allowX25519Downgrade: false,
-        stack: { opensslVersion: '3.5.8', acceptsGroups: (groups) => !groups.includes('MLKEM') },
+        stack: {
+          opensslVersion: '3.5.8',
+          acceptsGroups: (groups) => !groups.includes('MLKEM'),
+        },
       });
 
     expect(boot).toThrow(TlsKeyExchangeBootError);
@@ -71,10 +82,12 @@ describe('bootTlsKeyExchange', () => {
 
     bootTlsKeyExchange({ log, allowX25519Downgrade: true });
 
-    expect((log.info.mock.calls[0] as [Record<string, unknown>])[0]['internalGroups']).toBe(
-      'X25519MLKEM768/X25519'
-    );
+    expect(
+      (log.info.mock.calls[0] as [Record<string, unknown>])[0]['internalGroups']
+    ).toBe('X25519MLKEM768/X25519');
     expect(log.warn).toHaveBeenCalledTimes(1);
-    expect(log.warn.mock.calls[0]?.[1]).toMatch(/^INTERNAL_TLS_ALLOW_X25519_DOWNGRADE is on/);
+    expect(log.warn.mock.calls[0]?.[1]).toMatch(
+      /^INTERNAL_TLS_ALLOW_X25519_DOWNGRADE is on/
+    );
   });
 });

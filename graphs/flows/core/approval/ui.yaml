@@ -165,7 +165,15 @@ nodes:
   approvalCount:
     type: text
     component: Text
-    text: { oneOf: [Approval.count.one, Approval.count.firstOfTwo, Approval.count.secondOfTwo] }
+    text:
+      {
+        oneOf:
+          [
+            Approval.count.one,
+            Approval.count.firstOfTwo,
+            Approval.count.secondOfTwo,
+          ],
+      }
     in: [showingPersonal]
     source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
 
@@ -316,19 +324,34 @@ nodes:
     component: Heading
     role: heading
     text: { key: Approval.refused.title }
-    in: [approval_refused.at_start, approval_refused.at_answer, status.error_page_refused]
+    in:
+      [
+        approval_refused.at_start,
+        approval_refused.at_answer,
+        status.error_page_refused,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   refusedDescription:
     type: text
     component: Text
     text: { key: Approval.refused.description }
-    in: [approval_refused.at_start, approval_refused.at_answer, status.error_page_refused]
+    in:
+      [
+        approval_refused.at_start,
+        approval_refused.at_answer,
+        status.error_page_refused,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   refusedAction:
     type: text
     component: Text
     text: { key: Approval.refused.action }
-    in: [approval_refused.at_start, approval_refused.at_answer, status.error_page_refused]
+    in:
+      [
+        approval_refused.at_start,
+        approval_refused.at_answer,
+        status.error_page_refused,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   signInHeading:
     type: text

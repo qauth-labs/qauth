@@ -14,7 +14,12 @@
  * left empty is no value. No value stays no value: a missing claim maps to
  * nothing.
  */
-export const CLAIM_TRANSFORMS = Object.freeze(['trim', 'lowercase', 'uppercase', 'first'] as const);
+export const CLAIM_TRANSFORMS = Object.freeze([
+  'trim',
+  'lowercase',
+  'uppercase',
+  'first',
+] as const);
 
 /** One of {@link CLAIM_TRANSFORMS}. */
 export type ClaimTransform = (typeof CLAIM_TRANSFORMS)[number];
@@ -36,7 +41,10 @@ const STRING_TRANSFORMS: Readonly<
  * `value` changed by `transform`, or as it is when there is none;
  * `undefined` when the transform gives no value.
  */
-export function applyClaimTransform(value: unknown, transform?: ClaimTransform): unknown {
+export function applyClaimTransform(
+  value: unknown,
+  transform?: ClaimTransform
+): unknown {
   if (value === undefined || transform === undefined) return value;
   if (transform === 'first') return Array.isArray(value) ? value[0] : value;
   const change = STRING_TRANSFORMS[transform];

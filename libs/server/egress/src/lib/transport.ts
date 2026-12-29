@@ -2,14 +2,22 @@ import type { LookupAddress } from 'node:dns';
 import { lookup, Resolver } from 'node:dns/promises';
 
 import type { ResolveHost } from './destination';
-import { dialPinned, exchange, type ExchangeJob, type ExchangeOutcome } from './exchange';
+import {
+  dialPinned,
+  exchange,
+  type ExchangeJob,
+  type ExchangeOutcome,
+} from './exchange';
 import { sharedProcessPool } from './process-pool';
 
 /**
  * Runs one exchange with checked addresses (`exchange.ts`). Never rejects;
  * `signal` aborts it when the call's total time runs out.
  */
-export type RunExchange = (job: ExchangeJob, signal: AbortSignal) => Promise<ExchangeOutcome>;
+export type RunExchange = (
+  job: ExchangeJob,
+  signal: AbortSignal
+) => Promise<ExchangeOutcome>;
 
 /** What the client needs from the network. Tests replace both. */
 export interface EgressTransport {
@@ -34,7 +42,10 @@ const DNS_QUERY_TRIES = 2;
  * source, only DNS. One family failing (a v4-only host has no AAAA) is not an
  * error as long as the other one answered.
  */
-export const resolveWithCares: ResolveHost = async (hostname, { timeoutMs, signal }) => {
+export const resolveWithCares: ResolveHost = async (
+  hostname,
+  { timeoutMs, signal }
+) => {
   const resolver = new Resolver({
     timeout: Math.min(DNS_QUERY_TIMEOUT_MS, timeoutMs),
     tries: DNS_QUERY_TRIES,
@@ -68,7 +79,8 @@ export const resolveWithCares: ResolveHost = async (hostname, { timeoutMs, signa
  */
 export const NODE_TRANSPORT: EgressTransport = Object.freeze({
   resolveHost: resolveWithCares,
-  exchange: (job: ExchangeJob, signal: AbortSignal) => sharedProcessPool().exchange(job, signal),
+  exchange: (job: ExchangeJob, signal: AbortSignal) =>
+    sharedProcessPool().exchange(job, signal),
 });
 
 /**
@@ -86,5 +98,6 @@ export const NODE_TRANSPORT: EgressTransport = Object.freeze({
 export const LOCAL_TEST_TRANSPORT: EgressTransport = Object.freeze({
   resolveHost: async (hostname: string): Promise<LookupAddress[]> =>
     lookup(hostname, { all: true, order: 'ipv4first' }),
-  exchange: (job: ExchangeJob, signal: AbortSignal) => exchange(job, dialPinned, signal),
+  exchange: (job: ExchangeJob, signal: AbortSignal) =>
+    exchange(job, dialPinned, signal),
 });

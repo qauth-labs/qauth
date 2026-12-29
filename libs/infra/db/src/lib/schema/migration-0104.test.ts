@@ -70,23 +70,34 @@ function statementsOf(tag: string): string[] {
 describe('migration 0104 (the end of an unclaimed account)', () => {
   const statements = statementsOf(MIGRATION_TAG);
   const functionNamed = (name: string) =>
-    statements.find((statement) => statement.startsWith(`CREATE FUNCTION "${name}"`)) ?? '';
+    statements.find((statement) =>
+      statement.startsWith(`CREATE FUNCTION "${name}"`)
+    ) ?? '';
 
   it('is in the journal, after 0103', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0103_upstream_sign_in');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0103_upstream_sign_in'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -100,7 +111,9 @@ describe('migration 0104 (the end of an unclaimed account)', () => {
         /^(CREATE FUNCTION|REVOKE ALL ON FUNCTION)/
       );
     }
-    expect(statements.filter((statement) => statement.startsWith('REVOKE'))).toEqual(
+    expect(
+      statements.filter((statement) => statement.startsWith('REVOKE'))
+    ).toEqual(
       Object.values(SIGNATURES).map(
         (signature) => `REVOKE ALL ON FUNCTION ${signature} FROM PUBLIC;`
       )
@@ -133,7 +146,8 @@ describe('migration 0104 (the end of an unclaimed account)', () => {
 
   it('locks the account and its password credential while the account is unclaimed', () => {
     const lock = functionNamed('users_lock_unclaimed');
-    for (const condition of UNCLAIMED) expect(lock, condition).toContain(condition);
+    for (const condition of UNCLAIMED)
+      expect(lock, condition).toContain(condition);
     expect(lock).toContain('FOR UPDATE OF u, c');
   });
 
@@ -145,10 +159,18 @@ describe('migration 0104 (the end of an unclaimed account)', () => {
     expect(check).toBeGreaterThan(-1);
     expect(end.indexOf('IF NOT FOUND THEN')).toBeGreaterThan(check);
     const deletes = [...end.matchAll(/DELETE FROM public\."([a-z_]+)"/g)];
-    expect(deletes.map((match) => match[1])).toEqual(['api_keys', 'oauth_clients', 'users']);
+    expect(deletes.map((match) => match[1])).toEqual([
+      'api_keys',
+      'oauth_clients',
+      'users',
+    ]);
     for (const match of deletes) expect(match.index).toBeGreaterThan(check);
-    expect(end).toContain('k."realm_id" = p_realm_id AND k."developer_id" = p_user_id');
-    expect(end).toContain('o."realm_id" = p_realm_id AND o."developer_id" = p_user_id');
+    expect(end).toContain(
+      'k."realm_id" = p_realm_id AND k."developer_id" = p_user_id'
+    );
+    expect(end).toContain(
+      'o."realm_id" = p_realm_id AND o."developer_id" = p_user_id'
+    );
     expect(end).toContain('u."realm_id" = p_realm_id AND u."id" = p_user_id');
     // The successor's id is the database's, as every account's is.
     expect(end).toContain('RETURNS TABLE ("id" uuid, "successor" uuid)');

@@ -11,7 +11,15 @@ import {
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
 import { sql } from 'drizzle-orm';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import type { DatabaseInstance, DatabasePoolConfig, Logger } from '../types';
 import { createDatabase } from './db';
@@ -66,7 +74,9 @@ describe('createDatabase time limits (real Postgres)', () => {
   }
 
   async function backend(database: DatabaseInstance): Promise<number> {
-    const { rows } = await database.pool.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+    const { rows } = await database.pool.query<{ pid: number }>(
+      'SELECT pg_backend_pid() AS pid'
+    );
     return rows[0]?.pid ?? 0;
   }
 
@@ -97,7 +107,9 @@ describe('createDatabase time limits (real Postgres)', () => {
   it('serves the next query after a slow one outside a transaction', async (ctx) => {
     const database = open(ctx, { statementTimeoutMillis: 200 });
 
-    await expect(database.pool.query('SELECT pg_sleep(30)')).rejects.toMatchObject({
+    await expect(
+      database.pool.query('SELECT pg_sleep(30)')
+    ).rejects.toMatchObject({
       code: '57014',
     });
 
@@ -152,10 +164,18 @@ describe('createDatabase time limits (real Postgres)', () => {
   });
 
   it('raises the limits for bulk work, in its transaction only', async (ctx) => {
-    const database = open(ctx, { statementTimeoutMillis: 200, lockTimeoutMillis: 100 });
+    const database = open(ctx, {
+      statementTimeoutMillis: 200,
+      lockTimeoutMillis: 100,
+    });
     // Longer than the pool's limit.
-    await withLongStatement(database.db, undefined, (tx) => tx.execute(sql`select pg_sleep(0.6)`));
-    expect(await limits(database)).toEqual({ statement: '200ms', lock: '100ms' });
+    await withLongStatement(database.db, undefined, (tx) =>
+      tx.execute(sql`select pg_sleep(0.6)`)
+    );
+    expect(await limits(database)).toEqual({
+      statement: '200ms',
+      lock: '100ms',
+    });
   });
 
   it('lets bulk work outwait a lock that a request gives up on', async (ctx) => {

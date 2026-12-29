@@ -136,7 +136,16 @@ effects:
 failures:
   sending:
     from: stepUpFunction
-    notRun: [forbidden, not_found, bad_request, conflict, server_error, bad_response, session_ended]
+    notRun:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        session_ended,
+      ]
   steppingUp:
     from: stepUpFunction
     notRun:

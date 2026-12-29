@@ -59,7 +59,10 @@ export async function dryRun(
     body: dryRunBody(file, prune),
   });
   if (response.status !== 200) {
-    throw new AdminApiError(problemOf(response.status, response.text), 'The dry run');
+    throw new AdminApiError(
+      problemOf(response.status, response.text),
+      'The dry run'
+    );
   }
   let plan: ImportPlan;
   try {
@@ -99,8 +102,15 @@ export const diffCommand: Command = {
     const client = adminClientOf(values, runtime, READ_SCOPE);
     const file = await readRealmFile(path);
 
-    const { plan, text } = await dryRun(client, realmId, file, switchFlag(values, 'prune'));
-    runtime.stdout(switchFlag(values, 'json') ? asLines(text) : renderPlan(plan));
+    const { plan, text } = await dryRun(
+      client,
+      realmId,
+      file,
+      switchFlag(values, 'prune')
+    );
+    runtime.stdout(
+      switchFlag(values, 'json') ? asLines(text) : renderPlan(plan)
+    );
     return switchFlag(values, 'exit-code') && plan.changes.length > 0
       ? EXIT.changesPending
       : EXIT.ok;

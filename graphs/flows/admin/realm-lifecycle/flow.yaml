@@ -175,9 +175,11 @@ guards:
   realmMoved: 'moved'
 
 effects:
-  chooseAddHost: { set: { change: addHost, hostSaid: false, notDeleted: false } }
+  chooseAddHost:
+    { set: { change: addHost, hostSaid: false, notDeleted: false } }
   chooseRemoveHost: { set: { change: removeHost, notDeleted: false } }
-  chooseSandbox: { set: { change: sandbox, sandboxSaid: false, notDeleted: false } }
+  chooseSandbox:
+    { set: { change: sandbox, sandboxSaid: false, notDeleted: false } }
   chooseSwitch: { set: { change: switch, notDeleted: false } }
   chooseDelete: { set: { change: delete, typed: false } }
   chooseNone: { set: { change: none, typed: false } }
@@ -189,7 +191,16 @@ effects:
   saySandbox: { set: { sandboxSaid: true, change: none } }
   sayNotDeleted: { set: { notDeleted: true, change: none, typed: false } }
   sayMoved: { set: { moved: true, change: none, typed: false } }
-  readAgain: { set: { moved: false, notDeleted: false, hostSaid: false, sandboxSaid: false } }
+  readAgain:
+    {
+      set:
+        {
+          moved: false,
+          notDeleted: false,
+          hostSaid: false,
+          sandboxSaid: false,
+        },
+    }
 
 failures:
   saving:
@@ -544,7 +555,10 @@ states:
     title: Say the endpoint host was added
     source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:528
     response:
-      body: { outcome: 'host added: the page loads again with ?done=host-added and lists the host' }
+      body:
+        {
+          outcome: 'host added: the page loads again with ?done=host-added and lists the host',
+        }
 
   hostRemoved:
     type: final
@@ -552,7 +566,9 @@ states:
     source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:530
     response:
       body:
-        { outcome: 'host removed: the page loads again with ?done=host-removed, without the host' }
+        {
+          outcome: 'host removed: the page loads again with ?done=host-removed, without the host',
+        }
 
   disabled:
     type: final
@@ -569,7 +585,10 @@ states:
     title: Say the realm was enabled
     source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:534
     response:
-      body: { outcome: 'enabled: the page loads again with ?done=enabled and offers Disable realm' }
+      body:
+        {
+          outcome: 'enabled: the page loads again with ?done=enabled and offers Disable realm',
+        }
 
   sandboxCreated:
     type: final

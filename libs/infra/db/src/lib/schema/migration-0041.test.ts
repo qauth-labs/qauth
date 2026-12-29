@@ -39,7 +39,9 @@ function statementsOf(tag: string): string[] {
 }
 
 describe('migration 0041 (refresh family ↔ authorization code link)', () => {
-  const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+  const entry = journal.entries.find(
+    (candidate) => candidate.tag === MIGRATION_TAG
+  );
 
   it('is in the journal', () => {
     expect(entry?.idx).toBe(41);
@@ -48,7 +50,11 @@ describe('migration 0041 (refresh family ↔ authorization code link)', () => {
   it('locks authorization_codes, then refresh_tokens, then holds exactly the column, its foreign key and the unique partial index', () => {
     // The locks come first and in the order a redemption takes them, so the
     // migration cannot deadlock with one (see migration-0041.integration.test.ts).
-    expect(statementsOf(MIGRATION_TAG).map((statement) => statement.replace(/\s+/g, ' '))).toEqual([
+    expect(
+      statementsOf(MIGRATION_TAG).map((statement) =>
+        statement.replace(/\s+/g, ' ')
+      )
+    ).toEqual([
       'LOCK TABLE "authorization_codes" IN SHARE ROW EXCLUSIVE MODE;',
       'LOCK TABLE "refresh_tokens" IN ACCESS EXCLUSIVE MODE;',
       'ALTER TABLE "refresh_tokens" ADD COLUMN "authorization_code_id" uuid;',

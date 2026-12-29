@@ -120,13 +120,21 @@ members open, and refuses its private ones.
     "password": { "minLength": 15, "breachListSource": "k_anonymity" },
     "registration": {
       "dynamicRegistrationAllowedScopes": ["openid", "profile"],
-      "cimd": { "trustPolicy": "allowlist", "trustedDomains": ["apps.example.com"] }
+      "cimd": {
+        "trustPolicy": "allowlist",
+        "trustedDomains": ["apps.example.com"]
+      }
     },
     "mail": {
       "provider": "smtp",
       "fromAddress": "no-reply@notes.example.com",
       "fromName": "Notes",
-      "smtp": { "host": "smtp.example.com", "port": 587, "secure": true, "user": "mailer" }
+      "smtp": {
+        "host": "smtp.example.com",
+        "port": 587,
+        "secure": true,
+        "user": "mailer"
+      }
     },
     "posture": { "maxEnvironmentLaxity": "production" }
   },
@@ -185,13 +193,20 @@ members open, and refuses its private ones.
       "resource": "https://mcp.notes.example.com/mcp",
       "scopes": [
         { "scope": "files:read", "text": { "en": "Read your notes' files" } },
-        { "scope": "files:write", "text": { "en": "Change your notes' files" }, "sensitive": true }
+        {
+          "scope": "files:write",
+          "text": { "en": "Change your notes' files" },
+          "sensitive": true
+        }
       ],
       "clients": "any_client"
     }
   ],
   "scopes": [
-    { "scope": "openid", "text": { "en": "Prove who you are", "de": "Bestätigen, wer Sie sind" } },
+    {
+      "scope": "openid",
+      "text": { "en": "Prove who you are", "de": "Bestätigen, wer Sie sind" }
+    },
     {
       "scope": "notes:read",
       "text": { "en": "Read your notes" },
@@ -209,7 +224,10 @@ members open, and refuses its private ones.
       "description": "The content team",
       "default": false,
       "attributes": { "department": "content" },
-      "roles": [{ "role": "editor" }, { "role": "moderator", "client_id": "notes-web" }]
+      "roles": [
+        { "role": "editor" },
+        { "role": "moderator", "client_id": "notes-web" }
+      ]
     },
     { "group": "Readers", "default": true, "attributes": {}, "roles": [] }
   ],
@@ -217,7 +235,10 @@ members open, and refuses its private ones.
     {
       "client_id": "notes-web",
       "name": "Notes API audience",
-      "definition": { "type": "audience", "resource": "https://mcp.notes.example.com/mcp" }
+      "definition": {
+        "type": "audience",
+        "resource": "https://mcp.notes.example.com/mcp"
+      }
     },
     {
       "client_id": "notes-web",

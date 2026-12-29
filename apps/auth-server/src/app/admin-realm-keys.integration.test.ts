@@ -1,7 +1,18 @@
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeProtectedHeader, type JSONWebKeySet } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -71,7 +82,10 @@ interface KeyBody {
 interface KeyDetailBody extends KeyBody {
   readonly purpose: string;
   readonly rotatable: boolean;
-  readonly retirement: { readonly kids: string[]; readonly sessions: number } | null;
+  readonly retirement: {
+    readonly kids: string[];
+    readonly sessions: number;
+  } | null;
 }
 
 interface KeysBody {
@@ -91,7 +105,10 @@ interface KeysBody {
 interface RotationBody {
   readonly purpose: string;
   readonly rotations: ReadonlyArray<{
-    readonly keys: ReadonlyArray<{ readonly kid: string; readonly algorithm: string }>;
+    readonly keys: ReadonlyArray<{
+      readonly kid: string;
+      readonly algorithm: string;
+    }>;
     readonly created: boolean;
     readonly signsAt: string;
   }>;
@@ -146,7 +163,8 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -204,7 +222,10 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
   ) {
     const home = options.realmLocal ? { id: realmId } : await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: home.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: home.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -237,11 +258,18 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
-  function file(realmId: string, requester: Admin, operation: string, kid: string) {
+  function file(
+    realmId: string,
+    requester: Admin,
+    operation: string,
+    kid: string
+  ) {
     return send('POST', `${realmPath(realmId)}/approvals`, requester.token, {
       operation,
       params: { kid },
@@ -251,10 +279,23 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
   }
 
   /** Give `approvalId` `approver`'s approval with the test factor, as the approval page does. */
-  async function approve(realmId: string, approvalId: string, { approver }: Admin) {
+  async function approve(
+    realmId: string,
+    approvalId: string,
+    { approver }: Admin
+  ) {
     const engine = await import('./admin/approvals/engine');
-    const decision = { realmId, approvalId, approver, sessionIssuedAtMs: Date.now() };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const decision = {
+      realmId,
+      approvalId,
+      approver,
+      sessionIssuedAtMs: Date.now(),
+    };
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     return engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, approver),
@@ -268,7 +309,11 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
   }
 
   /** The token keys of the realm in `status`, as `keys.list` answers them. */
-  async function tokenKeys(realmId: string, token: string, status: string): Promise<KeyBody[]> {
+  async function tokenKeys(
+    realmId: string,
+    token: string,
+    status: string
+  ): Promise<KeyBody[]> {
     const { purposes } = await keysOf(realmId, token);
     const tokens = purposes.find(({ purpose }) => purpose === 'token_signing');
     return (tokens?.keys ?? []).filter((key) => key.status === status);
@@ -278,14 +323,18 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
   async function activeKid(realmId: string, token: string): Promise<string> {
     const keys = await tokenKeys(realmId, token, 'active');
     const key = keys.find(({ algorithm }) => algorithm === TOKEN_ALGORITHM);
-    if (key === undefined) throw new Error(`the realm has no active ${TOKEN_ALGORITHM} key`);
+    if (key === undefined)
+      throw new Error(`the realm has no active ${TOKEN_ALGORITHM} key`);
     return key.kid;
   }
 
   async function readKey(realmId: string, token: string, kid: string) {
     const response = await send('GET', keyPath(realmId, kid), token);
     expect(response.statusCode, response.body).toBe(200);
-    return { etag: String(response.headers['etag']), key: response.json<KeyDetailBody>() };
+    return {
+      etag: String(response.headers['etag']),
+      key: response.json<KeyDetailBody>(),
+    };
   }
 
   /** Read the key, file `verb` for it, approve it as its requester and send it. */
@@ -294,7 +343,10 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     requester: Admin,
     verb: 'rotate' | 'retire',
     kid: string
-  ): Promise<{ response: LightMyRequestResponse; filed: LightMyRequestResponse }> {
+  ): Promise<{
+    response: LightMyRequestResponse;
+    filed: LightMyRequestResponse;
+  }> {
     const { etag } = await readKey(realmId, requester.token, kid);
     const filed = await file(realmId, requester, `keys.${verb}`, kid);
     expect(filed.statusCode, filed.body).toBe(201);
@@ -328,7 +380,10 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
 
   const kidOf = (token: string) => decodeProtectedHeader(token)['kid'];
 
-  async function introspect({ host }: Tenant, token: string): Promise<Record<string, unknown>> {
+  async function introspect(
+    { host }: Tenant,
+    token: string
+  ): Promise<Record<string, unknown>> {
     const response = await app().inject({
       method: 'POST',
       url: '/oauth/introspect',
@@ -354,7 +409,9 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     return response.json<JSONWebKeySet>().keys.map(({ kid }) => kid);
   }
 
-  async function storedStatus(realmId: string): Promise<Record<string, string>> {
+  async function storedStatus(
+    realmId: string
+  ): Promise<Record<string, string>> {
     const { rows } = await app().dbPool.query<{ kid: string; status: string }>(
       `SELECT kid, status FROM realm_keys WHERE realm_id = $1 AND purpose = 'token_signing'`,
       [realmId]
@@ -375,7 +432,10 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     return rows;
   }
 
-  async function auditedOutcomes(realmId: string, operation: string): Promise<string[]> {
+  async function auditedOutcomes(
+    realmId: string,
+    operation: string
+  ): Promise<string[]> {
     const { rows } = await app().dbPool.query<{ outcome: string }>(
       `SELECT outcome FROM admin_audit_log WHERE realm_id = $1 AND operation_id = $2 ORDER BY seq`,
       [realmId, operation]
@@ -386,16 +446,25 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
   // The first task: the keys by purpose, and never private material.
   it('lists the keys by purpose with the JWKS the realm serves, and no private member', async () => {
     const realm = await tenant('keys-list');
-    const viewer = await adminOf(realm.id, { role: 'viewer', scope: 'qauth:admin:read' });
+    const viewer = await adminOf(realm.id, {
+      role: 'viewer',
+      scope: 'qauth:admin:read',
+    });
 
     const answer = await keysOf(realm.id, viewer.token);
     const active = await activeKid(realm.id, viewer.token);
-    const tokens = answer.purposes.find(({ purpose }) => purpose === 'token_signing');
-    expect(tokens?.rotations.flatMap(({ activeKids }) => activeKids)).toContain(active);
+    const tokens = answer.purposes.find(
+      ({ purpose }) => purpose === 'token_signing'
+    );
+    expect(tokens?.rotations.flatMap(({ activeKids }) => activeKids)).toContain(
+      active
+    );
     for (const { publishAt, signsAt } of tokens?.rotations ?? []) {
       expect(Date.parse(signsAt)).toBeGreaterThan(Date.parse(publishAt));
     }
-    expect(answer.jwks.keys.map(({ kid }) => kid).sort()).toEqual((await servedKids(realm)).sort());
+    expect(answer.jwks.keys.map(({ kid }) => kid).sort()).toEqual(
+      (await servedKids(realm)).sort()
+    );
 
     // Nothing of the stored material, sealed or not, and no private JWK member.
     const { rows } = await app().dbPool.query<{ row: Record<string, unknown> }>(
@@ -417,7 +486,12 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     expect(rows.length).toBeGreaterThan(0);
     for (const { row } of rows) {
       for (const [column, value] of Object.entries(row)) {
-        if (publicColumns.has(column) || typeof value !== 'string' || value.length < 16) continue;
+        if (
+          publicColumns.has(column) ||
+          typeof value !== 'string' ||
+          value.length < 16
+        )
+          continue;
         expect(shown, column).not.toContain(value);
       }
     }
@@ -432,10 +506,15 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     retirement: LightMyRequestResponse,
     by: Admin
   ): Promise<unknown> {
-    const { id } = retirement.json<{ sessionRevocation: { id: string } }>().sessionRevocation;
+    const { id } = retirement.json<{ sessionRevocation: { id: string } }>()
+      .sessionRevocation;
     return vi.waitFor(
       async () => {
-        const read = await send('GET', `${realmPath(realmId)}/session-revocations/${id}`, by.token);
+        const read = await send(
+          'GET',
+          `${realmPath(realmId)}/session-revocations/${id}`,
+          by.token
+        );
         expect(read.json()).toMatchObject({ state: 'completed' });
         return read.json<unknown>();
       },
@@ -453,7 +532,12 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     expect(kidOf(await machineToken(realm))).toBe(old);
 
     const calledAt = Date.now();
-    const { response, filed } = await change(realm.id, requester, 'rotate', old);
+    const { response, filed } = await change(
+      realm.id,
+      requester,
+      'rotate',
+      old
+    );
     expect(response.statusCode, response.body).toBe(200);
     // The approver was shown the exact key.
     expect(filed.body).toContain(old);
@@ -466,18 +550,31 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     const next = rotation?.keys[0]?.kid as string;
     expect(next).not.toBe(old);
     // KEY_PREPUBLISH_DAYS is 7 by default.
-    expect(Date.parse(rotation?.signsAt as string)).toBeGreaterThanOrEqual(calledAt + 7 * DAY_MS);
+    expect(Date.parse(rotation?.signsAt as string)).toBeGreaterThanOrEqual(
+      calledAt + 7 * DAY_MS
+    );
 
     // Published at once; it signs nothing.
     const listed = await keysOf(realm.id, requester.token);
-    expect(listed.jwks.keys.map(({ kid }) => kid)).toEqual(expect.arrayContaining([old, next]));
-    expect(await storedStatus(realm.id)).toMatchObject({ [old]: 'active', [next]: 'next' });
-    await vi.waitFor(async () => expect(await servedKids(realm)).toContain(next), KEY_LIST_REFRESH);
+    expect(listed.jwks.keys.map(({ kid }) => kid)).toEqual(
+      expect.arrayContaining([old, next])
+    );
+    expect(await storedStatus(realm.id)).toMatchObject({
+      [old]: 'active',
+      [next]: 'next',
+    });
+    await vi.waitFor(
+      async () => expect(await servedKids(realm)).toContain(next),
+      KEY_LIST_REFRESH
+    );
     expect(kidOf(await machineToken(realm))).toBe(old);
     const created = await eventsOf(realm.id, NEXT_CREATED);
     expect(created.length).toBeGreaterThan(0);
     for (const event of created) {
-      expect(event).toMatchObject({ actor_type: 'user', actor_id: requester.userId });
+      expect(event).toMatchObject({
+        actor_type: 'user',
+        actor_id: requester.userId,
+      });
     }
     const waiting = await tokenKeys(realm.id, requester.token, 'next');
 
@@ -488,7 +585,9 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     expect(repeated).toMatchObject({ keys: rotation?.keys, created: false });
     // The first answer was planned a moment before the key was stored, and the
     // second reads the stored key: the same window, some milliseconds apart.
-    const apart = Date.parse(repeated?.signsAt as string) - Date.parse(rotation?.signsAt as string);
+    const apart =
+      Date.parse(repeated?.signsAt as string) -
+      Date.parse(rotation?.signsAt as string);
     expect(apart).toBeGreaterThanOrEqual(0);
     expect(apart).toBeLessThan(60_000);
     expect(await tokenKeys(realm.id, requester.token, 'next')).toEqual(waiting);
@@ -498,10 +597,14 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     // it has: the keys' times moved back past it, and a clock one activation
     // delay behind, so the switch it writes is in effect at once.
     const { keyRotation } = app();
-    if (keyRotation === null) throw new Error('the server holds no key rotation');
+    if (keyRotation === null)
+      throw new Error('the server holds no key rotation');
     const lifetimeOf = async () => DAY_MS;
     await keyRotation.run({ now: () => Date.now(), lifetimeOf });
-    expect(await storedStatus(realm.id)).toMatchObject({ [old]: 'active', [next]: 'next' });
+    expect(await storedStatus(realm.id)).toMatchObject({
+      [old]: 'active',
+      [next]: 'next',
+    });
     await app().dbPool.query(
       `UPDATE realm_keys
           SET created_at = created_at - $2,
@@ -510,10 +613,14 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
         WHERE realm_id = $1 AND purpose = 'token_signing'`,
       [realm.id, keyRotation.settings.prepublishMs + DAY_MS]
     );
-    const rotatedAt = Date.now() - keyRotation.settings.activationDelayMs - 1_000;
+    const rotatedAt =
+      Date.now() - keyRotation.settings.activationDelayMs - 1_000;
     const report = await keyRotation.run({ now: () => rotatedAt, lifetimeOf });
     expect(report.failures).toEqual([]);
-    expect(await storedStatus(realm.id)).toMatchObject({ [old]: 'retired', [next]: 'active' });
+    expect(await storedStatus(realm.id)).toMatchObject({
+      [old]: 'retired',
+      [next]: 'active',
+    });
     await vi.waitFor(
       async () => expect(kidOf(await machineToken(realm))).toBe(next),
       KEY_LIST_REFRESH
@@ -531,7 +638,10 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     expect(await introspect(realm, token)).toMatchObject({ active: true });
     expect(await servedKids(realm)).toContain(kid);
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     const session = await app().repositories.sessions.create({
       realmId: realm.id,
@@ -548,7 +658,12 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     const { key } = await readKey(realm.id, requester.token, kid);
     expect(key.retirement).toMatchObject({ kids: [kid], sessions: 1 });
 
-    const { response, filed } = await change(realm.id, requester, 'retire', kid);
+    const { response, filed } = await change(
+      realm.id,
+      requester,
+      'retire',
+      kid
+    );
     expect(response.statusCode, response.body).toBe(200);
     expect(filed.body).toContain(kid);
     const retired = response.json<{
@@ -571,9 +686,17 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     });
 
     // The sessions it served end, and the answer says where that is read.
-    expect(retired.sessionRevocation).toMatchObject({ reason: 'key_retired', retiredKid: kid });
-    expect(await signedOut(realm.id, response, requester)).toMatchObject({ total: 1, ended: 1 });
-    expect(await app().sessionService.get({ realmId: realm.id, sid: session.id })).toBeNull();
+    expect(retired.sessionRevocation).toMatchObject({
+      reason: 'key_retired',
+      retiredKid: kid,
+    });
+    expect(await signedOut(realm.id, response, requester)).toMatchObject({
+      total: 1,
+      ended: 1,
+    });
+    expect(
+      await app().sessionService.get({ realmId: realm.id, sid: session.id })
+    ).toBeNull();
     expect(await eventsOf(realm.id, EMERGENCY_RETIRED)).toEqual([
       {
         actor_type: 'user',
@@ -581,7 +704,9 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
         data: { keyId: kid, purpose: 'token_signing' },
       },
     ]);
-    expect(await auditedOutcomes(realm.id, 'keys.retire')).toContain('succeeded');
+    expect(await auditedOutcomes(realm.id, 'keys.retire')).toContain(
+      'succeeded'
+    );
 
     // Nothing more to retire: refused before an approval is filed.
     const twice = await file(realm.id, requester, 'keys.retire', kid);
@@ -598,7 +723,12 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
       [realm.id, Date.now() - 60_000, KEY_RETIREMENTS_PER_HOUR]
     );
 
-    const { response, filed } = await change(realm.id, requester, 'retire', kid);
+    const { response, filed } = await change(
+      realm.id,
+      requester,
+      'retire',
+      kid
+    );
     expect(response.statusCode, response.body).toBe(429);
     expect(await storedStatus(realm.id)).toMatchObject({ [kid]: 'active' });
 
@@ -635,16 +765,28 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
       const path = keyPath(realm.id, kid, `/${verb}`);
       const byWriter = await send('POST', path, writer.token, {}, headers);
       expect(byWriter.statusCode, byWriter.body).toBe(403);
-      expect(byWriter.headers['www-authenticate']).toContain('qauth:admin:security');
-      expect((await file(realm.id, writer, `keys.${verb}`, kid)).statusCode).toBe(403);
+      expect(byWriter.headers['www-authenticate']).toContain(
+        'qauth:admin:security'
+      );
+      expect(
+        (await file(realm.id, writer, `keys.${verb}`, kid)).statusCode
+      ).toBe(403);
       const byEditor = await send('POST', path, editor.token, {}, headers);
       expect(byEditor.statusCode, byEditor.body).toBe(403);
 
       const unapproved = await send('POST', path, requester.token, {}, headers);
       expect(unapproved.statusCode, unapproved.body).toBe(403);
       expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
-      expect((await send('POST', path, requester.token, {})).statusCode).toBe(428);
-      const stale = await send('POST', path, requester.token, {}, { 'if-match': '"stale"' });
+      expect((await send('POST', path, requester.token, {})).statusCode).toBe(
+        428
+      );
+      const stale = await send(
+        'POST',
+        path,
+        requester.token,
+        {},
+        { 'if-match': '"stale"' }
+      );
       expect(stale.statusCode, stale.body).toBe(412);
     }
     // An approval of one key's rotation is no approval of its retirement.
@@ -670,12 +812,19 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     const second = await adminOf(realm.id);
     await ageAdminAccount(app().dbPool, second.userId);
     // The rotation is mandatory: the retirement, which does more, is with it.
-    const mandatory = { admin: { twoAdminMandatoryOperations: ['keys.rotate'] } };
+    const mandatory = {
+      admin: { twoAdminMandatoryOperations: ['keys.rotate'] },
+    };
     const read = await send('GET', realmPath(realm.id), requester.token);
-    const policy = await send('POST', `${realmPath(realm.id)}/approvals`, requester.token, {
-      operation: 'realms.policies.update',
-      body: mandatory,
-    });
+    const policy = await send(
+      'POST',
+      `${realmPath(realm.id)}/approvals`,
+      requester.token,
+      {
+        operation: 'realms.policies.update',
+        body: mandatory,
+      }
+    );
     expect(policy.statusCode, policy.body).toBe(201);
     await approve(realm.id, policy.json<Filed>().id, requester);
     const patched = await send(
@@ -734,7 +883,10 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
     // Their own realm's keys they do reach.
     expect(await activeKid(alpha.id, alphaAdmin.token)).not.toBe(betaKid);
     for (const realmId of [beta.id, alpha.id]) {
-      expect((await send('GET', keyPath(realmId, betaKid), alphaAdmin.token)).statusCode).toBe(404);
+      expect(
+        (await send('GET', keyPath(realmId, betaKid), alphaAdmin.token))
+          .statusCode
+      ).toBe(404);
       for (const verb of ['rotate', 'retire'] as const) {
         const response = await send(
           'POST',
@@ -748,9 +900,10 @@ describe("a realm's keys through the admin API (#1510, real containers)", () => 
         expect(filed.statusCode, filed.body).toBe(404);
       }
     }
-    expect((await send('GET', `${realmPath(beta.id)}/keys`, alphaAdmin.token)).statusCode).toBe(
-      404
-    );
+    expect(
+      (await send('GET', `${realmPath(beta.id)}/keys`, alphaAdmin.token))
+        .statusCode
+    ).toBe(404);
     expect((await storedStatus(beta.id))[betaKid]).toBe('active');
   }, 180_000);
 });

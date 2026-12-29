@@ -1324,7 +1324,12 @@ nodes:
     text:
       {
         oneOf:
-          [Localization.missing, Localization.extra, Localization.brackets, Localization.empty],
+          [
+            Localization.missing,
+            Localization.extra,
+            Localization.brackets,
+            Localization.empty,
+          ],
       }
     when: "screen == 'localization' and edit == 'invalid'"
     in: [editing, previewFailed]
@@ -1504,7 +1509,16 @@ nodes:
     tone: warning
     text: { key: SignIn.turnedOffTitle }
     when: "screen == 'signIn' and methodTurnedOff == 'yes' and edit == 'valid'"
-    in: [editing, previewing, previewFailed, reviewing, saving, steppingUp, notMade]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+      ]
     source: apps/admin-console/src/components/sign-in-settings.tsx:124
   methodsTurnedOffLine:
     type: text
@@ -1518,14 +1532,32 @@ nodes:
           SignIn.turnedOffUpstream,
         ]
     when: "screen == 'signIn' and methodTurnedOff == 'yes' and edit == 'valid'"
-    in: [editing, previewing, previewFailed, reviewing, saving, steppingUp, notMade]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+      ]
     source: apps/admin-console/src/components/sign-in-settings.tsx:131
   methodsTurnedOffUndo:
     type: text
     component: Text
     text: { key: SignIn.turnedOffUndo }
     when: "screen == 'signIn' and methodTurnedOff == 'yes' and edit == 'valid'"
-    in: [editing, previewing, previewFailed, reviewing, saving, steppingUp, notMade]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+      ]
     source: apps/admin-console/src/components/sign-in-settings.tsx:134
   passkeyFirstBox:
     type: field
@@ -2252,7 +2284,11 @@ nodes:
   floorValue:
     type: text
     component: Text
-    text: { key: BruteForce.floorValue, params: { attempts: attempts, lockout: lockout } }
+    text:
+      {
+        key: BruteForce.floorValue,
+        params: { attempts: attempts, lockout: lockout },
+      }
     when: "screen == 'bruteForce'"
     in:
       [
@@ -2288,7 +2324,11 @@ nodes:
   ladderValue:
     type: text
     component: Text
-    text: { key: BruteForce.ladderValue, params: { first: first, ceiling: ceiling } }
+    text:
+      {
+        key: BruteForce.ladderValue,
+        params: { first: first, ceiling: ceiling },
+      }
     when: "screen == 'bruteForce'"
     in:
       [
@@ -2656,7 +2696,16 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [sealingPassword, previewing, reviewing, saving, steppingUp, notMade, saved]
+    disabledIn:
+      [
+        sealingPassword,
+        previewing,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     disabledWhen: 'not reviewable'
     source: apps/admin-console/src/components/realm-policy.tsx:401
   resetButton:
@@ -2679,7 +2728,16 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [sealingPassword, previewing, reviewing, saving, steppingUp, notMade, saved]
+    disabledIn:
+      [
+        sealingPassword,
+        previewing,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     disabledWhen: 'not resettable'
     source: apps/admin-console/src/components/realm-policy.tsx:409
 

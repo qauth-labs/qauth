@@ -1,5 +1,10 @@
 import { Button } from '@qauth-labs/ui';
-import { createFileRoute, Link, Outlet, redirect } from '@tanstack/react-router';
+import {
+  createFileRoute,
+  Link,
+  Outlet,
+  redirect,
+} from '@tanstack/react-router';
 
 import { PortalSearch } from '../components/portal-search';
 import { currentUserFn } from '../server/actions/current-user';
@@ -28,23 +33,38 @@ function AuthedLayout() {
               QAuth Developer Portal
             </span>
             <nav className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <Link to="/clients" className="text-body hover:text-foreground text-sm">
+              <Link
+                to="/clients"
+                className="text-body hover:text-foreground text-sm"
+              >
                 Clients
               </Link>
               {/* #604: what a realm makes of a client's metadata document. */}
-              <Link to="/cimd" className="text-body hover:text-foreground text-sm">
+              <Link
+                to="/cimd"
+                className="text-body hover:text-foreground text-sm"
+              >
                 Validate CIMD
               </Link>
               {/* #605: the MCP servers and APIs that take the realm's tokens. */}
-              <Link to="/resource-servers" className="text-body hover:text-foreground text-sm">
+              <Link
+                to="/resource-servers"
+                className="text-body hover:text-foreground text-sm"
+              >
                 Resource servers
               </Link>
               {/* #607: what a pasted token of the developer's clients says. */}
-              <Link to="/token-inspector" className="text-body hover:text-foreground text-sm">
+              <Link
+                to="/token-inspector"
+                className="text-body hover:text-foreground text-sm"
+              >
                 Token inspector
               </Link>
               {/* #715: a code + PKCE run against one of the developer's clients. */}
-              <Link to="/flow-test" className="text-body hover:text-foreground text-sm">
+              <Link
+                to="/flow-test"
+                className="text-body hover:text-foreground text-sm"
+              >
                 Flow test
               </Link>
             </nav>

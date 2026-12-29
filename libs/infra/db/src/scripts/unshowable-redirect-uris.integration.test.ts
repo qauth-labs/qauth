@@ -10,8 +10,14 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createOAuthClientsRepository, createRealmsRepository } from '../lib/repositories';
-import { type IntegrationDb, setupIntegrationDb } from '../lib/repositories/integration-setup';
+import {
+  createOAuthClientsRepository,
+  createRealmsRepository,
+} from '../lib/repositories';
+import {
+  type IntegrationDb,
+  setupIntegrationDb,
+} from '../lib/repositories/integration-setup';
 import { oauthClients } from '../lib/schema/core';
 import type { NewOAuthClient } from '../types';
 import { listUnshowableRedirectUris } from './unshowable-redirect-uris';
@@ -43,8 +49,18 @@ describe('listUnshowableRedirectUris (real Postgres)', () => {
     return ctx.database.db;
   }
 
-  function client(realmId: string, clientId: string, redirectUris: string[]): NewOAuthClient {
-    return { realmId, clientId, clientSecretHash: 'h', name: clientId, redirectUris };
+  function client(
+    realmId: string,
+    clientId: string,
+    redirectUris: string[]
+  ): NewOAuthClient {
+    return {
+      realmId,
+      clientId,
+      clientSecretHash: 'h',
+      name: clientId,
+      redirectUris,
+    };
   }
 
   it('lists every realm’s clients with such a URI, by realm and client id, with who can fix it', async () => {
@@ -52,9 +68,14 @@ describe('listUnshowableRedirectUris (real Postgres)', () => {
     const master = await realms.create({ name: 'master' });
     const acme = await realms.create({ name: 'acme' });
     const clients = createOAuthClientsRepository(db());
-    await clients.create(client(master.id, 'fine', ['https://app.example.com/cb']));
+    await clients.create(
+      client(master.id, 'fine', ['https://app.example.com/cb'])
+    );
     await clients.create({
-      ...client(master.id, 'dyn', ['https://app.example.com/cb', 'https://my_app.example.com/cb']),
+      ...client(master.id, 'dyn', [
+        'https://app.example.com/cb',
+        'https://my_app.example.com/cb',
+      ]),
       metadata: { registrationType: 'dynamic' },
     });
     await clients.create({
@@ -87,13 +108,17 @@ describe('listUnshowableRedirectUris (real Postgres)', () => {
             realmName: 'acme',
             clientId: 'https://agent.example.com/client.json',
             source: 'cimd',
-            redirectUris: [{ uri: `com.example.${'a'.repeat(53)}:/cb`, reason: 'scheme' }],
+            redirectUris: [
+              { uri: `com.example.${'a'.repeat(53)}:/cb`, reason: 'scheme' },
+            ],
           }),
           expect.objectContaining({
             realmName: 'acme',
             clientId: 'seeded',
             source: 'operator',
-            redirectUris: [{ uri: 'http://[2001:db8::1]:8080/cb', reason: 'ip_literal' }],
+            redirectUris: [
+              { uri: 'http://[2001:db8::1]:8080/cb', reason: 'ip_literal' },
+            ],
           }),
           expect.objectContaining({
             realmId: master.id,
@@ -101,7 +126,10 @@ describe('listUnshowableRedirectUris (real Postgres)', () => {
             clientId: 'carrier',
             source: 'other',
             redirectUris: [
-              { uri: 'https://app.example.com/cb?state=a', reason: 'response_parameter' },
+              {
+                uri: 'https://app.example.com/cb?state=a',
+                reason: 'response_parameter',
+              },
             ],
           }),
           expect.objectContaining({
@@ -109,7 +137,9 @@ describe('listUnshowableRedirectUris (real Postgres)', () => {
             realmName: 'master',
             clientId: 'dyn',
             source: 'dynamic',
-            redirectUris: [{ uri: 'https://my_app.example.com/cb', reason: 'host' }],
+            redirectUris: [
+              { uri: 'https://my_app.example.com/cb', reason: 'host' },
+            ],
           }),
         ],
         scanned: 5,
@@ -125,18 +155,22 @@ describe('listUnshowableRedirectUris (real Postgres)', () => {
     const master = await realms.create({ name: 'master' });
     const acme = await realms.create({ name: 'acme' });
     const clients = createOAuthClientsRepository(db());
-    await clients.create(client(master.id, 'a', ['https://a_b.example.com/cb']));
+    await clients.create(
+      client(master.id, 'a', ['https://a_b.example.com/cb'])
+    );
     await clients.create(client(acme.id, 'b', ['https://c_d.example.com/cb']));
 
     const result = await listUnshowableRedirectUris(db(), { realm: 'acme' });
     expect(result.status).toBe('listed');
     if (result.status !== 'listed') return;
-    expect(result.scan.clients.map((entry) => [entry.realmName, entry.clientId])).toEqual([
-      ['acme', 'b'],
-    ]);
+    expect(
+      result.scan.clients.map((entry) => [entry.realmName, entry.clientId])
+    ).toEqual([['acme', 'b']]);
     expect(result.scan.scanned).toBe(1);
 
-    await expect(listUnshowableRedirectUris(db(), { realm: 'nope' })).resolves.toEqual({
+    await expect(
+      listUnshowableRedirectUris(db(), { realm: 'nope' })
+    ).resolves.toEqual({
       status: 'realm_not_found',
     });
   });
@@ -150,7 +184,9 @@ describe('listUnshowableRedirectUris (real Postgres)', () => {
       .values(
         Array.from({ length: 520 }, (_, i) =>
           client(realm.id, `c-${i}`, [
-            i === 519 ? 'https://last_one.example.com/cb' : 'https://ok.example.com/cb',
+            i === 519
+              ? 'https://last_one.example.com/cb'
+              : 'https://ok.example.com/cb',
           ])
         )
       );
@@ -161,6 +197,8 @@ describe('listUnshowableRedirectUris (real Postgres)', () => {
     if (result.status !== 'listed') return;
     expect(result.scan.scanned).toBe(520);
     expect(result.scan.complete).toBe(true);
-    expect(result.scan.clients.map((entry) => entry.clientId)).toEqual(['c-519']);
+    expect(result.scan.clients.map((entry) => entry.clientId)).toEqual([
+      'c-519',
+    ]);
   });
 });

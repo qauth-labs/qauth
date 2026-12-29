@@ -10,7 +10,11 @@ import {
 } from './addresses-data';
 import { sectionName } from './console-shell';
 import type { ConsoleProfile, ProfileDetailsPreview } from './profile-data';
-import { FixedDetails, ProfileDetailsForm, ProfileGroups } from './profile-details';
+import {
+  FixedDetails,
+  ProfileDetailsForm,
+  ProfileGroups,
+} from './profile-details';
 import { sectionIntro } from './section';
 
 /**
@@ -46,7 +50,11 @@ function EmailAddress({ addresses }: { readonly addresses: ConsoleAddresses }) {
       aria-labelledby={headingId}
       className="border-border rounded-surface flex flex-col gap-2 border p-4"
       data-profile-email={
-        signIn ? 'sign-in' : addresses.contactAddress === null ? 'none' : 'contact'
+        signIn
+          ? 'sign-in'
+          : addresses.contactAddress === null
+            ? 'none'
+            : 'contact'
       }
     >
       <Heading level={2} id={headingId}>
@@ -55,7 +63,9 @@ function EmailAddress({ addresses }: { readonly addresses: ConsoleAddresses }) {
       {signIn ? (
         <>
           <Text>
-            {t('account.profile.email.sign-in', { address: addresses.signInAddress ?? '' })}
+            {t('account.profile.email.sign-in', {
+              address: addresses.signInAddress ?? '',
+            })}
           </Text>
           {blocked ? (
             <Text size="sm" tone="muted" data-address-blocked="">
@@ -76,7 +86,11 @@ function EmailAddress({ addresses }: { readonly addresses: ConsoleAddresses }) {
         </>
       ) : (
         <>
-          <Text>{t('account.profile.email.contact', { address: addresses.contactAddress })}</Text>
+          <Text>
+            {t('account.profile.email.contact', {
+              address: addresses.contactAddress,
+            })}
+          </Text>
           <Link href={ADDRESS_PAGE_PATH} className="self-start">
             {t('account.profile.email.change-contact')}
           </Link>
@@ -143,7 +157,12 @@ export function ProfilePage({
         <Heading level={1}>{sectionName(t, 'profile')}</Heading>
         <Text>{sectionIntro(t, 'profile')}</Text>
       </div>
-      <ProfileDetailsForm profile={profile} csrf={csrf} preview={preview} onSaved={setProfile} />
+      <ProfileDetailsForm
+        profile={profile}
+        csrf={csrf}
+        preview={preview}
+        onSaved={setProfile}
+      />
       <FixedDetails profile={profile} />
       <EmailAddress addresses={addresses} />
       <ProfileGroups groups={profile.groups} />

@@ -374,7 +374,14 @@ nodes:
     role: alert
     tone: danger
     text:
-      { oneOf: [ResourceServers.lost, ResourceServers.signedOut, ResourceServers.previewRefused] }
+      {
+        oneOf:
+          [
+            ResourceServers.lost,
+            ResourceServers.signedOut,
+            ResourceServers.previewRefused,
+          ],
+      }
     in: [previewFailed]
     source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:315
 

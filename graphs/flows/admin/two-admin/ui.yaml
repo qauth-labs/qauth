@@ -113,7 +113,16 @@ nodes:
     tone: warning
     text: { key: Approvers.few, params: { count: count, realm: realm } }
     when: "approvers == 'few'"
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: apps/admin-console/src/components/approvals.tsx:96
   runbookLink:
     type: action
@@ -123,7 +132,16 @@ nodes:
     text: { key: Approvers.runbook }
     emits: NAVIGATE
     when: "approvers == 'few'"
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: apps/admin-console/src/components/approvals.tsx:98
   approversUnknown:
     type: status
@@ -132,13 +150,31 @@ nodes:
     tone: info
     text: { key: Approvers.unknown }
     when: "approvers == 'unknown'"
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: apps/admin-console/src/components/approvals.tsx:88
   ruleText:
     type: text
     component: Text
     text: { key: TwoAdmin.rule }
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:178
 
   # A change's outcome.
@@ -157,7 +193,16 @@ nodes:
     component: Alert
     role: alert
     tone: danger
-    text: { oneOf: [TwoAdmin.lost, TwoAdmin.signedOut, TwoAdmin.refusedChange, TwoAdmin.moved] }
+    text:
+      {
+        oneOf:
+          [
+            TwoAdmin.lost,
+            TwoAdmin.signedOut,
+            TwoAdmin.refusedChange,
+            TwoAdmin.moved,
+          ],
+      }
     in: [previewFailed]
     source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:180
 
@@ -205,7 +250,15 @@ nodes:
     role: alert
     tone: warning
     text:
-      { oneOf: [TwoAdmin.closed, TwoAdmin.refusedChange, TwoAdmin.signInAgain, TwoAdmin.signedOut] }
+      {
+        oneOf:
+          [
+            TwoAdmin.closed,
+            TwoAdmin.refusedChange,
+            TwoAdmin.signInAgain,
+            TwoAdmin.signedOut,
+          ],
+      }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161
 
@@ -214,19 +267,46 @@ nodes:
     type: text
     component: Text
     text: { key: TwoAdmin.setting }
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: libs/ui/src/primitives/setting-row.tsx:113
   settingValue:
     type: text
     component: Text
     text: { oneOf: [TwoAdmin.none, TwoAdmin.operations] }
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:195
   settingSummary:
     type: text
     component: Text
     text: { key: TwoAdmin.summary }
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: libs/ui/src/primitives/setting-row.tsx:133
   docsLink:
     type: action
@@ -235,7 +315,16 @@ nodes:
     name: { key: TwoAdmin.docsLabel }
     text: { key: TwoAdmin.docs }
     emits: NAVIGATE
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: libs/ui/src/primitives/setting-row.tsx:145
 
   # The operations to pick.
@@ -244,13 +333,31 @@ nodes:
     component: Heading
     role: heading
     text: { key: TwoAdmin.editor }
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:208
   editorBody:
     type: text
     component: Text
     text: { key: TwoAdmin.editorBody }
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:211
   # Ticked when the set names the operation.
   operationBox:
@@ -260,7 +367,16 @@ nodes:
     text: { key: TwoAdmin.operation, params: { operation: row.operation } }
     checked: false
     repeat: twoAdmin.operations
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:215
   # An operation the set names that the server no longer lists, ticked, which the admin may untick.
   retiredBox:
@@ -271,14 +387,32 @@ nodes:
     checked: true
     repeat: twoAdmin.retired
     when: "retired == 'some'"
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:229
   needsLine:
     type: status
     component: Status
     role: status
     text: { oneOf: [TwoAdmin.whichNone, TwoAdmin.whichOne, TwoAdmin.whichTwo] }
-    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    in:
+      [
+        editing,
+        previewing,
+        previewFailed,
+        reviewing,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:241
   reviewButton:
     type: action

@@ -13,7 +13,8 @@ import {
   type NativeMlDsaAddon,
 } from './addon';
 
-const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+const sha256 = (data: Buffer) =>
+  createHash('sha256').update(data).digest('hex');
 
 const FAKE_ADDON: NativeMlDsaAddon = {
   mldsa44PublicKeyFromSeed: () => new Uint8Array(1312),
@@ -29,22 +30,26 @@ const FAKE_ADDON: NativeMlDsaAddon = {
 
 describe('addonFileNames (#1196)', () => {
   it('names a Linux binding by its C library', () => {
-    expect(addonFileNames({ platform: 'linux', arch: 'x64', libc: 'gnu' })[0]).toBe(
-      'qauth-crypto-native.linux-x64-gnu.node'
-    );
-    expect(addonFileNames({ platform: 'linux', arch: 'x64', libc: 'musl' })[0]).toBe(
-      'qauth-crypto-native.linux-x64-musl.node'
-    );
-    expect(addonFileNames({ platform: 'linux', arch: 'arm64', libc: 'musl' })[0]).toBe(
-      'qauth-crypto-native.linux-arm64-musl.node'
-    );
-    expect(addonFileNames({ platform: 'linux', arch: 'arm64', libc: 'gnu' })[0]).toBe(
-      'qauth-crypto-native.linux-arm64-gnu.node'
-    );
+    expect(
+      addonFileNames({ platform: 'linux', arch: 'x64', libc: 'gnu' })[0]
+    ).toBe('qauth-crypto-native.linux-x64-gnu.node');
+    expect(
+      addonFileNames({ platform: 'linux', arch: 'x64', libc: 'musl' })[0]
+    ).toBe('qauth-crypto-native.linux-x64-musl.node');
+    expect(
+      addonFileNames({ platform: 'linux', arch: 'arm64', libc: 'musl' })[0]
+    ).toBe('qauth-crypto-native.linux-arm64-musl.node');
+    expect(
+      addonFileNames({ platform: 'linux', arch: 'arm64', libc: 'gnu' })[0]
+    ).toBe('qauth-crypto-native.linux-arm64-gnu.node');
   });
 
   it('never offers the other C library: a glibc binding on Alpine is no candidate', () => {
-    const names = addonFileNames({ platform: 'linux', arch: 'x64', libc: 'musl' });
+    const names = addonFileNames({
+      platform: 'linux',
+      arch: 'x64',
+      libc: 'musl',
+    });
     expect(names.some((name) => name.includes('-gnu'))).toBe(false);
   });
 
@@ -60,7 +65,9 @@ describe('addonFileNames (#1196)', () => {
 
 describe('libcOfReport', () => {
   it('reads glibc from a report that carries its runtime version', () => {
-    expect(libcOfReport({ header: { glibcVersionRuntime: '2.39' } })).toBe('gnu');
+    expect(libcOfReport({ header: { glibcVersionRuntime: '2.39' } })).toBe(
+      'gnu'
+    );
   });
 
   it('reads musl from a report without it, as on Alpine', () => {
@@ -69,8 +76,11 @@ describe('libcOfReport', () => {
   });
 
   it('reads this host consistently with how its Node.js was built', () => {
-    const report = process.report.getReport() as { header?: { glibcVersionRuntime?: string } };
-    const expected = report.header?.glibcVersionRuntime === undefined ? 'musl' : 'gnu';
+    const report = process.report.getReport() as {
+      header?: { glibcVersionRuntime?: string };
+    };
+    const expected =
+      report.header?.glibcVersionRuntime === undefined ? 'musl' : 'gnu';
     expect(libcOfReport(report)).toBe(expected);
   });
 });
@@ -116,9 +126,16 @@ describe('loadNativeAddon', () => {
   });
 
   it('is absent when no candidate exists, and names what it looked for', () => {
-    const names = addonFileNames({ platform: 'linux', arch: 'x64', libc: 'musl' });
+    const names = addonFileNames({
+      platform: 'linux',
+      arch: 'x64',
+      libc: 'musl',
+    });
     const outcome = loadNativeAddon(names, 'enforce', loader());
-    expect(outcome).toEqual({ status: { state: 'absent', expected: names }, addon: null });
+    expect(outcome).toEqual({
+      status: { state: 'absent', expected: names },
+      addon: null,
+    });
     expect(loads).toEqual([]);
   });
 
@@ -130,7 +147,10 @@ describe('loadNativeAddon', () => {
     writeFileSync(path, BYTES);
     writeFileSync(`${path}.sha256`, `${sha256(BYTES)}  ${NAME}\n`);
     const outcome = loadNativeAddon([NAME], 'enforce', loader(undefined, from));
-    expect(outcome.status).toMatchObject({ state: 'loaded', integrity: 'verified' });
+    expect(outcome.status).toMatchObject({
+      state: 'loaded',
+      integrity: 'verified',
+    });
     expect(loads).toEqual([path]);
   });
 
@@ -156,9 +176,9 @@ describe('loadNativeAddon', () => {
       const outcome = loadNativeAddon([NAME], mode, loader());
       expect(outcome.addon).toBeNull();
       expect(outcome.status).toMatchObject({ state: 'refused', file: NAME });
-      expect(outcome.status.state === 'refused' && outcome.status.reasons.join()).toMatch(
-        /checksum mismatch/
-      );
+      expect(
+        outcome.status.state === 'refused' && outcome.status.reasons.join()
+      ).toMatch(/checksum mismatch/);
     }
     expect(loads).toEqual([]);
   });
@@ -194,9 +214,9 @@ describe('loadNativeAddon', () => {
     );
     expect(outcome.addon).toBeNull();
     expect(outcome.status).toMatchObject({ state: 'refused', file: NAME });
-    expect(outcome.status.state === 'refused' && outcome.status.reasons.join()).toMatch(
-      /symbol not found/
-    );
+    expect(
+      outcome.status.state === 'refused' && outcome.status.reasons.join()
+    ).toMatch(/symbol not found/);
   });
 
   it('stops at a binding that fails to load, and never falls back to a later candidate', () => {
@@ -219,7 +239,8 @@ describe('loadNativeAddon', () => {
       },
       load: (file) => {
         loads.push(file);
-        if (file === path) throw new Error('Error relocating: symbol not found');
+        if (file === path)
+          throw new Error('Error relocating: symbol not found');
         return FAKE_ADDON;
       },
       warn: (message) => warnings.push(message),

@@ -1,7 +1,13 @@
-import { pqcHbsSignatureMemberOf, pqcSignatureMemberOf } from '@qauth-labs/core-crypto';
+import {
+  pqcHbsSignatureMemberOf,
+  pqcSignatureMemberOf,
+} from '@qauth-labs/core-crypto';
 import { z } from 'zod';
 
-import { OAUTH_CLIENT_ID_MAX_LENGTH, OAUTH_URI_PARAM_MAX_LENGTH } from '../constants/security';
+import {
+  OAUTH_CLIENT_ID_MAX_LENGTH,
+  OAUTH_URI_PARAM_MAX_LENGTH,
+} from '../constants/security';
 
 /** An ASCII tab, line feed or carriage return. */
 const TAB_OR_NEWLINE = /[\t\n\r]/;
@@ -93,7 +99,9 @@ export const clientIdParamSchema = z
   .string()
   .min(1)
   .max(OAUTH_CLIENT_ID_MAX_LENGTH, { abort: true })
-  .regex(CLIENT_ID_CHARACTERS, { message: 'client_id must be printable ASCII' });
+  .regex(CLIENT_ID_CHARACTERS, {
+    message: 'client_id must be printable ASCII',
+  });
 
 /**
  * Bound a request array to `max` elements, checking its length BEFORE any of
@@ -116,7 +124,12 @@ export const clientIdParamSchema = z
 export function boundedArray<T extends z.ZodArray>(array: T, max: number) {
   return z.preprocess((value, ctx) => {
     if (Array.isArray(value) && value.length > max) {
-      ctx.addIssue({ code: 'too_big', origin: 'array', maximum: max, inclusive: true });
+      ctx.addIssue({
+        code: 'too_big',
+        origin: 'array',
+        maximum: max,
+        inclusive: true,
+      });
       return z.NEVER;
     }
     return value;
@@ -134,7 +147,11 @@ export function boundedArray<T extends z.ZodArray>(array: T, max: number) {
  */
 export function boundedRecord<T extends z.ZodRecord>(record: T, max: number) {
   return z.preprocess((value, ctx) => {
-    if (typeof value === 'object' && value !== null && Object.keys(value).length > max) {
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      Object.keys(value).length > max
+    ) {
       ctx.addIssue({ code: 'custom', message: `At most ${max} members` });
       return z.NEVER;
     }

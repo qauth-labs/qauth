@@ -11,7 +11,10 @@ import {
 
 const TEST_VCT = 'https://credentials.example.com/pid';
 
-function credential(identifier: string, credentialType: string = TEST_VCT): ValidatedCredential {
+function credential(
+  identifier: string,
+  credentialType: string = TEST_VCT
+): ValidatedCredential {
   return {
     queryId: 'pid',
     format: 'dc+sd-jwt',
@@ -37,7 +40,12 @@ function credential(identifier: string, credentialType: string = TEST_VCT): Vali
 const ENV: AssurancePolicyEnvLike = {
   OID4VP_ISSUER_ASSURANCE: {
     master: { 'https://issuer.example': { level: 'high' } },
-    acme: { 'https://acme-issuer.example': { level: 'substantial', credentialTypes: [TEST_VCT] } },
+    acme: {
+      'https://acme-issuer.example': {
+        level: 'substantial',
+        credentialTypes: [TEST_VCT],
+      },
+    },
   },
 };
 
@@ -59,10 +67,12 @@ describe('resolveAssurancePolicy (#237, mirrors resolveTrustRegistry)', () => {
   it('honours credential-type scoping from config', () => {
     const policy = resolveAssurancePolicy({ name: 'acme' }, ENV);
 
-    expect(policy.levelFor(credential('https://acme-issuer.example', TEST_VCT))).toBe(
-      'substantial'
-    );
-    expect(policy.levelFor(credential('https://acme-issuer.example', 'urn:other'))).toBe('low');
+    expect(
+      policy.levelFor(credential('https://acme-issuer.example', TEST_VCT))
+    ).toBe('substantial');
+    expect(
+      policy.levelFor(credential('https://acme-issuer.example', 'urn:other'))
+    ).toBe('low');
   });
 
   it.each([
@@ -71,7 +81,10 @@ describe('resolveAssurancePolicy (#237, mirrors resolveTrustRegistry)', () => {
     ['a blank realm name', { name: '   ' }],
     ['a realm absent from the map', { name: 'unknown' }],
   ] as const)('assures nothing for %s', (_label, realm) => {
-    const policy = resolveAssurancePolicy(realm as AssurancePolicyRealmLike | null, ENV);
+    const policy = resolveAssurancePolicy(
+      realm as AssurancePolicyRealmLike | null,
+      ENV
+    );
 
     expect(policy.levelFor(credential('https://issuer.example'))).toBe('low');
   });
@@ -81,7 +94,10 @@ describe('resolveAssurancePolicy (#237, mirrors resolveTrustRegistry)', () => {
     ['an env with no map', {}],
     ['an env whose map is null', { OID4VP_ISSUER_ASSURANCE: null }],
   ] as const)('assures nothing given %s', (_label, env) => {
-    const policy = resolveAssurancePolicy({ name: 'master' }, env as AssurancePolicyEnvLike | null);
+    const policy = resolveAssurancePolicy(
+      { name: 'master' },
+      env as AssurancePolicyEnvLike | null
+    );
 
     expect(policy.levelFor(credential('https://issuer.example'))).toBe('low');
   });
@@ -92,7 +108,9 @@ describe('resolveAssurancePolicy (#237, mirrors resolveTrustRegistry)', () => {
     const policy = resolveAssurancePolicy(
       { name: 'constructor' },
       {
-        OID4VP_ISSUER_ASSURANCE: { master: { 'https://issuer.example': { level: 'high' } } },
+        OID4VP_ISSUER_ASSURANCE: {
+          master: { 'https://issuer.example': { level: 'high' } },
+        },
       }
     );
 
@@ -103,12 +121,16 @@ describe('resolveAssurancePolicy (#237, mirrors resolveTrustRegistry)', () => {
     const policy = resolveAssurancePolicy(
       {
         name: 'master',
-        issuerAssurance: { 'https://realm-issuer.example': { level: 'substantial' } },
+        issuerAssurance: {
+          'https://realm-issuer.example': { level: 'substantial' },
+        },
       },
       ENV
     );
 
-    expect(policy.levelFor(credential('https://realm-issuer.example'))).toBe('substantial');
+    expect(policy.levelFor(credential('https://realm-issuer.example'))).toBe(
+      'substantial'
+    );
     // The env entry for `master` must NOT be consulted: substituting a
     // deployment-wide value for a realm that stated its own policy is how a
     // narrow policy silently becomes a wide one.
@@ -116,7 +138,10 @@ describe('resolveAssurancePolicy (#237, mirrors resolveTrustRegistry)', () => {
   });
 
   it('treats an empty realm policy as "assures nothing", not as "unconfigured"', () => {
-    const policy = resolveAssurancePolicy({ name: 'master', issuerAssurance: {} }, ENV);
+    const policy = resolveAssurancePolicy(
+      { name: 'master', issuerAssurance: {} },
+      ENV
+    );
 
     expect(policy.levelFor(credential('https://issuer.example'))).toBe('low');
   });
@@ -131,7 +156,9 @@ describe('resolveAssurancePolicy (#237, mirrors resolveTrustRegistry)', () => {
     ['an unknown level', { 'https://issuer.example': { level: 'HIGH' } }],
     [
       'a non-array credentialTypes',
-      { 'https://issuer.example': { level: 'high', credentialTypes: TEST_VCT } },
+      {
+        'https://issuer.example': { level: 'high', credentialTypes: TEST_VCT },
+      },
     ],
     [
       'an empty credentialTypes list',
@@ -164,7 +191,12 @@ describe('resolveAssurancePolicy (#237, mirrors resolveTrustRegistry)', () => {
     ],
     [
       'an unreadable key-storage requirement',
-      { 'https://issuer.example': { level: 'high', requiresKeyStorage: 'HARDWARE' } },
+      {
+        'https://issuer.example': {
+          level: 'high',
+          requiresKeyStorage: 'HARDWARE',
+        },
+      },
     ],
     [
       'a floor this build does not rank',
@@ -176,31 +208,40 @@ describe('resolveAssurancePolicy (#237, mirrors resolveTrustRegistry)', () => {
         },
       },
     ],
-  ] as const)('discards the WHOLE realm policy when it contains %s', (_label, configured) => {
-    // All-or-nothing, matching `resolveTrustRegistry`. Honouring the entries
-    // that happened to parse would apply an assurance policy the operator never
-    // wrote, with no signal that it had been altered.
-    const policy = resolveAssurancePolicy({ name: 'master' }, {
-      OID4VP_ISSUER_ASSURANCE: {
-        master: Object.assign(
-          { 'https://good.example': { level: 'high' } },
-          typeof configured === 'object' && configured !== null && !Array.isArray(configured)
-            ? configured
-            : {}
-        ),
-      },
-    } as unknown as AssurancePolicyEnvLike);
+  ] as const)(
+    'discards the WHOLE realm policy when it contains %s',
+    (_label, configured) => {
+      // All-or-nothing, matching `resolveTrustRegistry`. Honouring the entries
+      // that happened to parse would apply an assurance policy the operator never
+      // wrote, with no signal that it had been altered.
+      const policy = resolveAssurancePolicy({ name: 'master' }, {
+        OID4VP_ISSUER_ASSURANCE: {
+          master: Object.assign(
+            { 'https://good.example': { level: 'high' } },
+            typeof configured === 'object' &&
+              configured !== null &&
+              !Array.isArray(configured)
+              ? configured
+              : {}
+          ),
+        },
+      } as unknown as AssurancePolicyEnvLike);
 
-    if (typeof configured === 'object' && configured !== null && !Array.isArray(configured)) {
-      expect(policy.levelFor(credential('https://good.example'))).toBe('low');
+      if (
+        typeof configured === 'object' &&
+        configured !== null &&
+        !Array.isArray(configured)
+      ) {
+        expect(policy.levelFor(credential('https://good.example'))).toBe('low');
+      }
+
+      const whole = resolveAssurancePolicy({ name: 'master' }, {
+        OID4VP_ISSUER_ASSURANCE: { master: configured },
+      } as unknown as AssurancePolicyEnvLike);
+      expect(whole.levelFor(credential('https://issuer.example'))).toBe('low');
+      expect(whole.levelFor(credential('https://good.example'))).toBe('low');
     }
-
-    const whole = resolveAssurancePolicy({ name: 'master' }, {
-      OID4VP_ISSUER_ASSURANCE: { master: configured },
-    } as unknown as AssurancePolicyEnvLike);
-    expect(whole.levelFor(credential('https://issuer.example'))).toBe('low');
-    expect(whole.levelFor(credential('https://good.example'))).toBe('low');
-  });
+  );
 
   /**
    * The key-storage half, admitted rather than discarded (#379).
@@ -223,10 +264,14 @@ describe('resolveAssurancePolicy (#237, mirrors resolveTrustRegistry)', () => {
       const policy = policyWith({ requiresKeyStorage: 'hardware' });
 
       expect(
-        policy.levelFor(credential('https://issuer.example'), { keyStorage: 'hardware' })
+        policy.levelFor(credential('https://issuer.example'), {
+          keyStorage: 'hardware',
+        })
       ).toBe('high');
       expect(
-        policy.levelFor(credential('https://issuer.example'), { keyStorage: 'software' })
+        policy.levelFor(credential('https://issuer.example'), {
+          keyStorage: 'software',
+        })
       ).toBe('low');
     });
 

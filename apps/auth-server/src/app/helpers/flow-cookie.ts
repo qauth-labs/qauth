@@ -76,7 +76,8 @@ export function parseFlowSecrets(raw: string | undefined): string[] {
   if (raw === undefined || raw.length === 0) return [];
   const secrets: string[] = [];
   for (const entry of raw.split(SEPARATOR)) {
-    if (FLOW_SECRET_PATTERN.test(entry) && !secrets.includes(entry)) secrets.push(entry);
+    if (FLOW_SECRET_PATTERN.test(entry) && !secrets.includes(entry))
+      secrets.push(entry);
   }
   return secrets.slice(-FLOW_COOKIE_MAX_BINDINGS);
 }
@@ -85,12 +86,16 @@ export function parseFlowSecrets(raw: string | undefined): string[] {
  * The secret among `secrets` whose hash is `binding`, or `undefined`. Every
  * secret is hashed and compared timing-safely, whichever matches.
  */
-export function matchFlowSecret(binding: string, secrets: readonly string[]): string | undefined {
+export function matchFlowSecret(
+  binding: string,
+  secrets: readonly string[]
+): string | undefined {
   const expected = Buffer.from(binding, 'base64url');
   let match: string | undefined;
   for (const secret of secrets) {
     const actual = Buffer.from(flowBindingOf(secret), 'base64url');
-    if (actual.length === expected.length && timingSafeEqual(actual, expected)) match = secret;
+    if (actual.length === expected.length && timingSafeEqual(actual, expected))
+      match = secret;
   }
   return match;
 }
@@ -103,7 +108,9 @@ export function nextFlowSecrets(
   secrets: readonly string[],
   change: { readonly add?: string; readonly remove?: string }
 ): string[] {
-  const kept = secrets.filter((secret) => secret !== change.remove && secret !== change.add);
+  const kept = secrets.filter(
+    (secret) => secret !== change.remove && secret !== change.add
+  );
   if (change.add !== undefined) kept.push(change.add);
   return kept.slice(-FLOW_COOKIE_MAX_BINDINGS);
 }
@@ -134,7 +141,13 @@ export function setFlowCookie(
 
 /** Clear the flow cookie, when the browser holds no interaction any more. */
 export function clearFlowCookie(reply: FastifyReply): void {
-  const attrs = [`${FLOW_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+  const attrs = [
+    `${FLOW_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+  ];
   if (env.SESSION_COOKIE_SECURE) attrs.push('Secure');
   reply.header('Set-Cookie', attrs.join('; '));
 }

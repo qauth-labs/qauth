@@ -52,7 +52,10 @@ describe('applyKeyAliases', () => {
   });
 
   it('uses the current name, and still warns, when both are set to the same value', () => {
-    const result = applyKeyAliases({ NEW_NAME: 'same', OLD_NAME: 'same' }, registry(RENAMED));
+    const result = applyKeyAliases(
+      { NEW_NAME: 'same', OLD_NAME: 'same' },
+      registry(RENAMED)
+    );
 
     expect(result.env).toEqual({ NEW_NAME: 'same' });
     expect(result.deprecations).toHaveLength(1);
@@ -63,7 +66,8 @@ describe('applyKeyAliases', () => {
   });
 
   it('fails when both are set to different values, naming both', () => {
-    const run = () => applyKeyAliases({ NEW_NAME: 'a', OLD_NAME: 'b' }, registry(RENAMED));
+    const run = () =>
+      applyKeyAliases({ NEW_NAME: 'a', OLD_NAME: 'b' }, registry(RENAMED));
 
     expect(run).toThrow(KeyAliasConflictError);
     expect(run).toThrow('NEW_NAME=a and OLD_NAME=b disagree.');
@@ -94,14 +98,20 @@ describe('applyKeyAliases', () => {
     ['blank, as `${VAR:-}` in docker-compose.yml expands to', { OLD_NAME: '' }],
     ['whitespace', { OLD_NAME: '   ' }],
   ])('ignores an old name that is %s, without a warning', (_label, raw) => {
-    const result = applyKeyAliases({ NEW_NAME: 'kept', ...raw }, registry(RENAMED));
+    const result = applyKeyAliases(
+      { NEW_NAME: 'kept', ...raw },
+      registry(RENAMED)
+    );
 
     expect(result.env).toEqual({ NEW_NAME: 'kept' });
     expect(result.deprecations).toEqual([]);
   });
 
   it('treats a blank current name as unset, so the old name still counts', () => {
-    const result = applyKeyAliases({ NEW_NAME: '', OLD_NAME: 'value' }, registry(RENAMED));
+    const result = applyKeyAliases(
+      { NEW_NAME: '', OLD_NAME: 'value' },
+      registry(RENAMED)
+    );
 
     expect(result.env).toEqual({ NEW_NAME: 'value' });
     expect(result.deprecations).toHaveLength(1);
@@ -125,7 +135,10 @@ describe('applyKeyAliases', () => {
     const SECRET = 'hunter2-secret-value';
     const OTHER = 'another-secret-value';
 
-    const warned = applyKeyAliases({ OLD_SECRET: SECRET }, registry(SECRET_RENAMED));
+    const warned = applyKeyAliases(
+      { OLD_SECRET: SECRET },
+      registry(SECRET_RENAMED)
+    );
     expect(JSON.stringify(warned.deprecations)).not.toContain(SECRET);
 
     const duplicated = applyKeyAliases(
@@ -135,8 +148,13 @@ describe('applyKeyAliases', () => {
     expect(JSON.stringify(duplicated.deprecations)).not.toContain(SECRET);
 
     const run = () =>
-      applyKeyAliases({ NEW_SECRET: SECRET, OLD_SECRET: OTHER }, registry(SECRET_RENAMED));
-    expect(run).toThrow('NEW_SECRET and OLD_SECRET are set to different values.');
+      applyKeyAliases(
+        { NEW_SECRET: SECRET, OLD_SECRET: OTHER },
+        registry(SECRET_RENAMED)
+      );
+    expect(run).toThrow(
+      'NEW_SECRET and OLD_SECRET are set to different values.'
+    );
     try {
       run();
     } catch (error) {
@@ -146,7 +164,10 @@ describe('applyKeyAliases', () => {
   });
 
   it('applies the real registry: REQUIRE_EMAIL_VERIFIED is the old name of REQUIRE_VERIFIED_ACCOUNT', () => {
-    const result = applyKeyAliases({ REQUIRE_EMAIL_VERIFIED: 'false' }, CONFIG_KEY_REGISTRY);
+    const result = applyKeyAliases(
+      { REQUIRE_EMAIL_VERIFIED: 'false' },
+      CONFIG_KEY_REGISTRY
+    );
 
     expect(result.env).toEqual({ REQUIRE_VERIFIED_ACCOUNT: 'false' });
     expect(result.deprecations.map((warning) => warning.variable)).toEqual([
@@ -159,14 +180,18 @@ describe('readConfiguredEnv', () => {
   const schema = z.object({ NEW_NAME: z.enum(['yes', 'no']).optional() });
 
   it('parses the aliased environment', () => {
-    const configured = readConfiguredEnv(registry(RENAMED), { OLD_NAME: 'yes' });
+    const configured = readConfiguredEnv(registry(RENAMED), {
+      OLD_NAME: 'yes',
+    });
 
     expect(configured.parse(schema)).toEqual({ NEW_NAME: 'yes' });
     expect(configured.deprecations).toHaveLength(1);
   });
 
   it('names the old name when a value read from it is invalid', () => {
-    const configured = readConfiguredEnv(registry(RENAMED), { OLD_NAME: 'maybe' });
+    const configured = readConfiguredEnv(registry(RENAMED), {
+      OLD_NAME: 'maybe',
+    });
 
     expect(() => configured.parse(schema)).toThrow(z.ZodError);
     expect(() => configured.parse(schema)).toThrow(
@@ -175,15 +200,17 @@ describe('readConfiguredEnv', () => {
   });
 
   it('leaves an issue on a key set under its current name as it is', () => {
-    const configured = readConfiguredEnv(registry(RENAMED), { NEW_NAME: 'maybe' });
+    const configured = readConfiguredEnv(registry(RENAMED), {
+      NEW_NAME: 'maybe',
+    });
 
     expect(() => configured.parse(schema)).toThrow(/NEW_NAME/);
     expect(() => configured.parse(schema)).not.toThrow(/OLD_NAME/);
   });
 
   it('fails before any parse when an old and a current name disagree', () => {
-    expect(() => readConfiguredEnv(registry(RENAMED), { NEW_NAME: 'yes', OLD_NAME: 'no' })).toThrow(
-      KeyAliasConflictError
-    );
+    expect(() =>
+      readConfiguredEnv(registry(RENAMED), { NEW_NAME: 'yes', OLD_NAME: 'no' })
+    ).toThrow(KeyAliasConflictError);
   });
 });

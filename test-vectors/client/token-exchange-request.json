@@ -14,7 +14,9 @@
         "body": {
           "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
           "subject_token": ["throwaway-test-subject-token"],
-          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"]
+          "subject_token_type": [
+            "urn:ietf:params:oauth:token-type:access_token"
+          ]
         }
       }
     },
@@ -44,7 +46,9 @@
         "body": {
           "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
           "subject_token": ["throwaway-test-subject-token"],
-          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"],
+          "subject_token_type": [
+            "urn:ietf:params:oauth:token-type:access_token"
+          ],
           "actor_token": ["throwaway-test-actor-token"],
           "actor_token_type": ["urn:ietf:params:oauth:token-type:access_token"]
         }
@@ -56,14 +60,22 @@
       "input": {
         "subject_token": "throwaway-test-subject-token",
         "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
-        "resource": ["https://mcp.example.com/notes", "https://mcp.example.com/calendar"]
+        "resource": [
+          "https://mcp.example.com/notes",
+          "https://mcp.example.com/calendar"
+        ]
       },
       "expected": {
         "body": {
           "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
           "subject_token": ["throwaway-test-subject-token"],
-          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"],
-          "resource": ["https://mcp.example.com/notes", "https://mcp.example.com/calendar"]
+          "subject_token_type": [
+            "urn:ietf:params:oauth:token-type:access_token"
+          ],
+          "resource": [
+            "https://mcp.example.com/notes",
+            "https://mcp.example.com/calendar"
+          ]
         }
       },
       "notes": "One resource parameter per value, in order (RFC 8693 §2.1, RFC 8707 §2)."
@@ -79,7 +91,9 @@
         "body": {
           "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
           "subject_token": ["throwaway-test-subject-token"],
-          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"],
+          "subject_token_type": [
+            "urn:ietf:params:oauth:token-type:access_token"
+          ],
           "audience": ["https://partner.example.com"]
         }
       }
@@ -95,7 +109,9 @@
         "body": {
           "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
           "subject_token": ["throwaway-test-subject-token"],
-          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"],
+          "subject_token_type": [
+            "urn:ietf:params:oauth:token-type:access_token"
+          ],
           "scope": ["notes:read notes:write"]
         }
       },
@@ -112,7 +128,9 @@
         "body": {
           "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
           "subject_token": ["throwaway-test-subject-token"],
-          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"]
+          "subject_token_type": [
+            "urn:ietf:params:oauth:token-type:access_token"
+          ]
         }
       },
       "notes": "No scope parameter rather than an empty one."
@@ -130,7 +148,9 @@
         "body": {
           "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
           "subject_token": ["throwaway-test-subject-token"],
-          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"],
+          "subject_token_type": [
+            "urn:ietf:params:oauth:token-type:access_token"
+          ],
           "requested_token_type": ["urn:ietf:params:oauth:token-type:id-jag"],
           "audience": ["https://as.partner.example.com"],
           "resource": ["https://mcp.partner.example.com"]

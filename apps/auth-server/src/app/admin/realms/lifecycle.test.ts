@@ -1,7 +1,10 @@
 import { NotFoundError, SandboxPairingError } from '@qauth-labs/shared-errors';
 import { describe, expect, it, vi } from 'vitest';
 
-import { OPERATION_REGISTRY, type RenderedOperation } from '../../helpers/admin-operations';
+import {
+  OPERATION_REGISTRY,
+  type RenderedOperation,
+} from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import { PERMISSION_REGISTRY } from '../../helpers/admin-permissions';
 import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
@@ -46,7 +49,12 @@ describe('the realm lifecycle operations in the registry (#694)', () => {
       ['realms.delete', 'security', ['realm-lifecycle'], ['realms.security']],
       ['realms.hosts.add', 'write', [], ['realms.write']],
       ['realms.hosts.remove', 'write', [], ['realms.write']],
-      ['realms.sandbox.create', 'security', ['realm-lifecycle'], ['realms.security']],
+      [
+        'realms.sandbox.create',
+        'security',
+        ['realm-lifecycle'],
+        ['realms.security'],
+      ],
       ['realms.sandbox.get', 'read', [], ['realms.read']],
       [
         'realms.operator.split',
@@ -58,7 +66,9 @@ describe('the realm lifecycle operations in the registry (#694)', () => {
   });
 
   it('marks the operator-realm split self-protecting: it creates an admin', () => {
-    expect(operation(REALM_LIFECYCLE_OPERATION_IDS.splitOperator).selfProtecting).toBe(true);
+    expect(
+      operation(REALM_LIFECYCLE_OPERATION_IDS.splitOperator).selfProtecting
+    ).toBe(true);
     for (const id of Object.values(REALM_LIFECYCLE_OPERATION_IDS)) {
       if (id === REALM_LIFECYCLE_OPERATION_IDS.splitOperator) continue;
       expect(operation(id).selfProtecting, id).toBeUndefined();
@@ -66,7 +76,9 @@ describe('the realm lifecycle operations in the registry (#694)', () => {
   });
 
   it('registers realms.delete as the reserved id requires, bound to the realm it reads', () => {
-    const reserved = RESERVED_OPERATIONS.find((entry) => entry.id === 'realms.delete');
+    const reserved = RESERVED_OPERATIONS.find(
+      (entry) => entry.id === 'realms.delete'
+    );
     expect(reserved).toMatchObject({ effects: ['realm-lifecycle'] });
     const deletion = operation(REALM_LIFECYCLE_OPERATION_IDS.delete);
     expect(deletion.loadState).toBeTypeOf('function');
@@ -83,23 +95,39 @@ describe('the realm lifecycle operations in the registry (#694)', () => {
 
   it('keeps realms.write and realms.security to operator-realm admins, in the roles of their class', () => {
     expect(PERMISSION_REGISTRY.isOperatorRealmOnly('realms.write')).toBe(true);
-    expect(PERMISSION_REGISTRY.isOperatorRealmOnly('realms.security')).toBe(true);
+    expect(PERMISSION_REGISTRY.isOperatorRealmOnly('realms.security')).toBe(
+      true
+    );
     expect(PERMISSION_REGISTRY.isOperatorRealmOnly('realms.read')).toBe(false);
     expect(BUILT_IN_ROLES.viewer.permissionIds).not.toContain('realms.write');
     expect(BUILT_IN_ROLES.editor.permissionIds).toContain('realms.write');
-    expect(BUILT_IN_ROLES.editor.permissionIds).not.toContain('realms.security');
-    expect(BUILT_IN_ROLES['security-admin'].permissionIds).toContain('realms.security');
+    expect(BUILT_IN_ROLES.editor.permissionIds).not.toContain(
+      'realms.security'
+    );
+    expect(BUILT_IN_ROLES['security-admin'].permissionIds).toContain(
+      'realms.security'
+    );
   });
 });
 
 describe('the state a realm deletion is judged against (#694)', () => {
-  const OPERATOR_ROW = { id: '01900000-0000-7000-8000-0000000000aa', isOperator: true };
-  const OTHER_ROW = { id: '01900000-0000-7000-8000-0000000000bb', isOperator: false };
+  const OPERATOR_ROW = {
+    id: '01900000-0000-7000-8000-0000000000aa',
+    isOperator: true,
+  };
+  const OTHER_ROW = {
+    id: '01900000-0000-7000-8000-0000000000bb',
+    isOperator: false,
+  };
 
   function realms(
     realm: Record<string, unknown> | undefined,
     sandbox?: Record<string, unknown>,
-    all: Record<string, unknown>[] = [OPERATOR_ROW, ...(realm ? [realm] : []), OTHER_ROW]
+    all: Record<string, unknown>[] = [
+      OPERATOR_ROW,
+      ...(realm ? [realm] : []),
+      OTHER_ROW,
+    ]
   ) {
     return {
       findById: vi.fn(async () => realm),
@@ -124,7 +152,9 @@ describe('the state a realm deletion is judged against (#694)', () => {
 
   it('is the realm as it stands, versioned by its policies, read in the transaction', async () => {
     const repository = realms(ROW);
-    await expect(readDeletionState(repository, REALM, TX as never)).resolves.toEqual({
+    await expect(
+      readDeletionState(repository, REALM, TX as never)
+    ).resolves.toEqual({
       version: 7,
       id: REALM,
       name: 'acme',
@@ -143,44 +173,59 @@ describe('the state a realm deletion is judged against (#694)', () => {
   });
 
   it('refuses the only realm beside the operator realm: the split is never undone', async () => {
-    const alone = await readDeletionState(realms(ROW, undefined, [OPERATOR_ROW, ROW]), REALM).catch(
-      (error: unknown) => error
-    );
+    const alone = await readDeletionState(
+      realms(ROW, undefined, [OPERATOR_ROW, ROW]),
+      REALM
+    ).catch((error: unknown) => error);
     expect(alone).toBeInstanceOf(RealmLifecycleConflictError);
-    expect((alone as Error).message).toMatch(/only realm beside the operator realm/);
+    expect((alone as Error).message).toMatch(
+      /only realm beside the operator realm/
+    );
     // With another realm beside the operator realm, it goes; and with no
     // operator realm, there is nothing to keep it for.
     await expect(
-      readDeletionState(realms(ROW, undefined, [ROW, OTHER_ROW, OPERATOR_ROW]), REALM)
+      readDeletionState(
+        realms(ROW, undefined, [ROW, OTHER_ROW, OPERATOR_ROW]),
+        REALM
+      )
     ).resolves.toMatchObject({ id: REALM });
-    await expect(readDeletionState(realms(ROW, undefined, [ROW]), REALM)).resolves.toMatchObject({
+    await expect(
+      readDeletionState(realms(ROW, undefined, [ROW]), REALM)
+    ).resolves.toMatchObject({
       id: REALM,
     });
   });
 
   it('refuses the operator realm, and a live realm whose sandbox exists', async () => {
-    await expect(readDeletionState(realms({ ...ROW, isOperator: true }), REALM)).rejects.toThrow(
-      RealmLifecycleConflictError
-    );
-    const refusal = await readDeletionState(realms(ROW, { id: LIVE }), REALM).catch(
-      (error: unknown) => error
-    );
+    await expect(
+      readDeletionState(realms({ ...ROW, isOperator: true }), REALM)
+    ).rejects.toThrow(RealmLifecycleConflictError);
+    const refusal = await readDeletionState(
+      realms(ROW, { id: LIVE }),
+      REALM
+    ).catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(SandboxPairingError);
     expect(refusal).toMatchObject({ rule: 'live_realm_has_sandbox' });
   });
 
   it('takes a sandbox realm, without asking for a sandbox of its own', async () => {
     const repository = realms({ ...ROW, sandboxOfRealmId: LIVE });
-    await expect(readDeletionState(repository, REALM)).resolves.toMatchObject({ sandboxOf: LIVE });
+    await expect(readDeletionState(repository, REALM)).resolves.toMatchObject({
+      sandboxOf: LIVE,
+    });
     expect(repository.findSandboxOf).not.toHaveBeenCalled();
   });
 
   it('answers a realm that is gone with 404', async () => {
-    await expect(readDeletionState(realms(undefined), REALM)).rejects.toThrow(NotFoundError);
+    await expect(readDeletionState(realms(undefined), REALM)).rejects.toThrow(
+      NotFoundError
+    );
   });
 
   it('answers a realm added before the split, and a second split, with 409 and fixed reasons', () => {
-    const notSplit = new RealmLifecycleConflictError('operator_realm_not_split');
+    const notSplit = new RealmLifecycleConflictError(
+      'operator_realm_not_split'
+    );
     expect(notSplit.statusCode).toBe(409);
     expect(notSplit.message).toMatch(/split the operator realm from it first/);
     expect(notSplit.message).toMatch(/realms\.operator\.split/);
@@ -191,8 +236,14 @@ describe('the state a realm deletion is judged against (#694)', () => {
 
   it('answers the operator realm with 409 and a fixed reason', () => {
     const error = new RealmLifecycleConflictError('operator_realm');
-    expect(error).toMatchObject({ statusCode: 409, code: 'CONFLICT', refusal: 'operator_realm' });
-    expect(new RealmLifecycleConflictError('issuer_host_permanent').message).toMatch(/permanent/);
+    expect(error).toMatchObject({
+      statusCode: 409,
+      code: 'CONFLICT',
+      refusal: 'operator_realm',
+    });
+    expect(
+      new RealmLifecycleConflictError('issuer_host_permanent').message
+    ).toMatch(/permanent/);
   });
 });
 
@@ -210,7 +261,9 @@ describe('what an approver is shown (#694)', () => {
     });
   };
   const fields = (rendered: RenderedOperation) =>
-    Object.fromEntries((rendered.fields ?? []).map(({ label, value }) => [label, value]));
+    Object.fromEntries(
+      (rendered.fields ?? []).map(({ label, value }) => [label, value])
+    );
 
   it("shows a new realm's name, issuer and permanent issuer host", () => {
     const shown = fields(
@@ -228,9 +281,11 @@ describe('what an approver is shown (#694)', () => {
     expect(shown['permanent']).toMatch(/TLS/);
     // An issuer that is no URL is shown as having no host: the request is refused.
     expect(
-      fields(render(REALM_LIFECYCLE_OPERATION_IDS.create, { body: { name: 'x', issuer: 'nope' } }))[
-        'issuer host'
-      ]
+      fields(
+        render(REALM_LIFECYCLE_OPERATION_IDS.create, {
+          body: { name: 'x', issuer: 'nope' },
+        })
+      )['issuer host']
     ).toMatch(/^none/);
   });
 
@@ -238,7 +293,10 @@ describe('what an approver is shown (#694)', () => {
     const shown = fields(
       render(REALM_LIFECYCLE_OPERATION_IDS.createSandbox, {
         params: { realmId: LIVE },
-        body: { name: 'acme-sandbox', issuer: 'https://sandbox.acme.example.com' },
+        body: {
+          name: 'acme-sandbox',
+          issuer: 'https://sandbox.acme.example.com',
+        },
       })
     );
     expect(shown).toMatchObject({
@@ -259,7 +317,9 @@ describe('what an approver is shown (#694)', () => {
       hosts: [{ host: 'sandbox.acme.example.com', kind: 'primary' }],
       sandboxOf: LIVE,
     };
-    const shown = fields(render(REALM_LIFECYCLE_OPERATION_IDS.delete, { method: 'DELETE', state }));
+    const shown = fields(
+      render(REALM_LIFECYCLE_OPERATION_IDS.delete, { method: 'DELETE', state })
+    );
     expect(shown).toMatchObject({
       realm: 'acme-sandbox',
       id: REALM,
@@ -269,8 +329,12 @@ describe('what an approver is shown (#694)', () => {
       'sandbox of': LIVE,
     });
     expect(shown['effect']).toMatch(/cannot be undone/);
-    expect(() => render(REALM_LIFECYCLE_OPERATION_IDS.delete, { method: 'DELETE' })).toThrow();
-    expect(operation(REALM_LIFECYCLE_OPERATION_IDS.delete).stateVersion?.(state)).toBe('3');
+    expect(() =>
+      render(REALM_LIFECYCLE_OPERATION_IDS.delete, { method: 'DELETE' })
+    ).toThrow();
+    expect(
+      operation(REALM_LIFECYCLE_OPERATION_IDS.delete).stateVersion?.(state)
+    ).toBe('3');
   });
 
   it('shows the operator-realm split: the new operator realm, what moves, and its first admin', () => {
@@ -308,9 +372,13 @@ describe('what an approver is shown (#694)', () => {
   });
 
   it("reads an issuer's host, or none", () => {
-    expect(issuerHostOf('https://acme.example.com/path')).toBe('acme.example.com');
+    expect(issuerHostOf('https://acme.example.com/path')).toBe(
+      'acme.example.com'
+    );
     // The host the realm claims, as it is stored: no port, no trailing dot.
-    expect(issuerHostOf('https://Acme.Example.com.:8443/')).toBe('acme.example.com');
+    expect(issuerHostOf('https://Acme.Example.com.:8443/')).toBe(
+      'acme.example.com'
+    );
     // One that cannot be a realm's is shown as written; the handler refuses it.
     expect(issuerHostOf('https://*.example.com')).toBe('*.example.com');
     expect(issuerHostOf('not a url')).toBeUndefined();

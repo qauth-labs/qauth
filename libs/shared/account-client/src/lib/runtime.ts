@@ -124,7 +124,9 @@ export class UnexpectedBodyError extends Error {
   readonly response: Response;
 
   constructor(operation: OperationInfo, response: Response, reason: string) {
-    super(`${operation.method} ${operation.path} answered ${response.status} with ${reason}`);
+    super(
+      `${operation.method} ${operation.path} answered ${response.status} with ${reason}`
+    );
     this.name = 'UnexpectedBodyError';
     this.status = response.status;
     this.response = response;
@@ -148,13 +150,22 @@ export function checkBaseUrl(baseUrl: string): string {
     throw new TypeError('baseUrl is not a URL');
   }
   const secure =
-    url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
-  if (!secure) throw new TypeError('baseUrl must use https, or http on a loopback host');
+    url.protocol === 'https:' ||
+    (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
+  if (!secure)
+    throw new TypeError('baseUrl must use https, or http on a loopback host');
   if (url.username !== '' || url.password !== '') {
     throw new TypeError('baseUrl must not carry a user or a password');
   }
-  if (url.pathname !== '/' || url.search !== '' || url.hash !== '' || /[?#]$/.test(baseUrl)) {
-    throw new TypeError('baseUrl must be an origin, with no path, query or fragment');
+  if (
+    url.pathname !== '/' ||
+    url.search !== '' ||
+    url.hash !== '' ||
+    /[?#]$/.test(baseUrl)
+  ) {
+    throw new TypeError(
+      'baseUrl must be an origin, with no path, query or fragment'
+    );
   }
   return url.origin;
 }
@@ -184,12 +195,19 @@ export function expandPath(
 }
 
 /** The query string of the declared parameters that have a value, in the document's order. */
-export function queryString(names: readonly string[], query: object | undefined): string {
+export function queryString(
+  names: readonly string[],
+  query: object | undefined
+): string {
   const search = new URLSearchParams();
   for (const name of names) {
     const value = (query as Record<string, unknown> | undefined)?.[name];
     if (value === undefined || value === null) continue;
-    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+    if (
+      typeof value !== 'string' &&
+      typeof value !== 'number' &&
+      typeof value !== 'boolean'
+    ) {
       throw new TypeError(`the query parameter ${name} is not a scalar`);
     }
     search.append(name, String(value));
@@ -199,21 +217,32 @@ export function queryString(names: readonly string[], query: object | undefined)
 }
 
 /** The declared header parameters that have a value. */
-function headerParameters(names: readonly string[], headers: object | undefined) {
+function headerParameters(
+  names: readonly string[],
+  headers: object | undefined
+) {
   const out: Record<string, string> = {};
   for (const name of names) {
     const value = (headers as Record<string, unknown> | undefined)?.[name];
     if (value === undefined) continue;
-    if (typeof value !== 'string') throw new TypeError(`the header ${name} is not a string`);
+    if (typeof value !== 'string')
+      throw new TypeError(`the header ${name} is not a string`);
     out[name.toLowerCase()] = value;
   }
   return out;
 }
 
 const isJson = (contentType: string | null) =>
-  contentType !== null && /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i.test(contentType);
+  contentType !== null &&
+  /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i.test(contentType);
 
-const OWN_HEADERS = new Set(['accept', 'authorization', 'content-type', 'dpop', 'if-match']);
+const OWN_HEADERS = new Set([
+  'accept',
+  'authorization',
+  'content-type',
+  'dpop',
+  'if-match',
+]);
 
 /** Send one operation and read its answer. */
 export async function callOperation<O extends OperationShape>(
@@ -225,10 +254,15 @@ export async function callOperation<O extends OperationShape>(
   const target = `${checkBaseUrl(options.baseUrl)}${expandPath(operation.path, request.path, operation.pathPatterns)}`;
   const url = `${target}${queryString(operation.query, request.query)}`;
   const accessToken =
-    typeof options.accessToken === 'function' ? await options.accessToken() : options.accessToken;
-  const hasBody = operation.bodyMediaType !== undefined && request.body !== undefined;
+    typeof options.accessToken === 'function'
+      ? await options.accessToken()
+      : options.accessToken;
+  const hasBody =
+    operation.bodyMediaType !== undefined && request.body !== undefined;
   const headers: Record<string, string> = Object.fromEntries(
-    Object.entries(options.headers ?? {}).filter(([name]) => !OWN_HEADERS.has(name.toLowerCase()))
+    Object.entries(options.headers ?? {}).filter(
+      ([name]) => !OWN_HEADERS.has(name.toLowerCase())
+    )
   );
   headers['accept'] = 'application/json, application/problem+json';
   if (hasBody) headers['content-type'] = operation.bodyMediaType as string;
@@ -256,16 +290,28 @@ export async function callOperation<O extends OperationShape>(
     throw new UnexpectedStatusError(operation, response);
   }
   if (operation.emptyStatuses.includes(response.status)) {
-    return { status: response.status, data: undefined, response } as OperationResult<O>;
+    return {
+      status: response.status,
+      data: undefined,
+      response,
+    } as OperationResult<O>;
   }
   if (!isJson(response.headers.get('content-type'))) {
-    throw new UnexpectedBodyError(operation, response, 'a body that is not JSON');
+    throw new UnexpectedBodyError(
+      operation,
+      response,
+      'a body that is not JSON'
+    );
   }
   let data: unknown;
   try {
     data = await response.json();
   } catch {
-    throw new UnexpectedBodyError(operation, response, 'a JSON body that does not parse');
+    throw new UnexpectedBodyError(
+      operation,
+      response,
+      'a JSON body that does not parse'
+    );
   }
   return { status: response.status, data, response } as OperationResult<O>;
 }

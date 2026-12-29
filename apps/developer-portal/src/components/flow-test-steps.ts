@@ -22,7 +22,9 @@ export function stepStates(
   if (failure !== null) {
     // The realm's error comes back at sign-in; a refused answer at its check;
     // the console's checks at the exchange stop it, as the token endpoint does.
-    const stopped = { authorization: 2, callback: 3, console: 4, token: 4 }[failure.stage];
+    const stopped = { authorization: 2, callback: 3, console: 4, token: 4 }[
+      failure.stage
+    ];
     const at = (n: number): StepState =>
       n < stopped ? 'done' : n === stopped ? 'stopped' : 'waiting';
     return { 2: at(2), 3: at(3), 4: at(4), 5: at(5) };

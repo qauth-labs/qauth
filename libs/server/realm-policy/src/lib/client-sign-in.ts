@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-import { type ChangeDirection, compareDirection, sameEntries } from './direction';
+import {
+  type ChangeDirection,
+  compareDirection,
+  sameEntries,
+} from './direction';
 import {
   SIGN_IN_METHODS,
   SIGN_IN_POLICY_GROUP,
@@ -46,7 +50,8 @@ export const CLIENT_SIGN_IN_POLICY_SCHEMA = z.strictObject({
   mfa: SIGN_IN_POLICY_GROUP.mfa.schema.nullable(),
   passkeyFirst: SIGN_IN_POLICY_GROUP.passkeyFirst.schema.nullable(),
   stepUp: z.strictObject({
-    freshSignInSeconds: SIGN_IN_POLICY_GROUP.stepUp.freshSignInSeconds.schema.nullable(),
+    freshSignInSeconds:
+      SIGN_IN_POLICY_GROUP.stepUp.freshSignInSeconds.schema.nullable(),
   }),
 });
 
@@ -67,7 +72,9 @@ const LOOSEST: RealmSignInSettings = Object.freeze({
   methods: SIGN_IN_METHODS,
   mfa: 'off',
   passkeyFirst: false,
-  stepUp: Object.freeze({ freshSignInSeconds: STEP_UP_FRESH_SIGN_IN_MAX_SECONDS }),
+  stepUp: Object.freeze({
+    freshSignInSeconds: STEP_UP_FRESH_SIGN_IN_MAX_SECONDS,
+  }),
 });
 
 /** Each member: its path, its field's direction and how it is read from a policy. */
@@ -75,19 +82,22 @@ const MEMBERS = Object.freeze([
   {
     path: 'methods',
     direction: SIGN_IN_POLICY_GROUP.methods.direction,
-    of: (policy: ClientSignInPolicy | RealmSignInSettings): unknown => policy.methods,
+    of: (policy: ClientSignInPolicy | RealmSignInSettings): unknown =>
+      policy.methods,
     looser: 'allows a sign-in method the realm does not',
   },
   {
     path: 'mfa',
     direction: SIGN_IN_POLICY_GROUP.mfa.direction,
-    of: (policy: ClientSignInPolicy | RealmSignInSettings): unknown => policy.mfa,
+    of: (policy: ClientSignInPolicy | RealmSignInSettings): unknown =>
+      policy.mfa,
     looser: 'asks for less MFA than the realm does',
   },
   {
     path: 'passkeyFirst',
     direction: SIGN_IN_POLICY_GROUP.passkeyFirst.direction,
-    of: (policy: ClientSignInPolicy | RealmSignInSettings): unknown => policy.passkeyFirst,
+    of: (policy: ClientSignInPolicy | RealmSignInSettings): unknown =>
+      policy.passkeyFirst,
     looser: 'does not ask for a passkey first, and the realm does',
   },
   {
@@ -127,8 +137,14 @@ export function clientSignInPolicyIssues(
 ): ClientSignInPolicyIssue[] {
   return MEMBERS.flatMap(({ path, direction, of, looser }) => {
     const value = of(policy);
-    if (value === null || movement(direction, of(realm), value) !== 'loosening') return [];
-    return [{ path, message: `${looser}; a client's sign-in policy can only be stricter` }];
+    if (value === null || movement(direction, of(realm), value) !== 'loosening')
+      return [];
+    return [
+      {
+        path,
+        message: `${looser}; a client's sign-in policy can only be stricter`,
+      },
+    ];
   });
 }
 
@@ -157,7 +173,9 @@ export function clientSignInPolicyDirection(
  * `policy` as a client stores it: its methods once each, in the order
  * {@link SIGN_IN_METHODS} lists them, and `null` for one that sets nothing.
  */
-export function storedClientSignInPolicy(policy: ClientSignInPolicy): ClientSignInPolicy | null {
+export function storedClientSignInPolicy(
+  policy: ClientSignInPolicy
+): ClientSignInPolicy | null {
   const { methods, mfa, passkeyFirst, stepUp } = policy;
   if (
     methods === null &&
@@ -168,7 +186,10 @@ export function storedClientSignInPolicy(policy: ClientSignInPolicy): ClientSign
     return null;
   }
   return {
-    methods: methods === null ? null : SIGN_IN_METHODS.filter((method) => methods.includes(method)),
+    methods:
+      methods === null
+        ? null
+        : SIGN_IN_METHODS.filter((method) => methods.includes(method)),
     mfa,
     passkeyFirst,
     stepUp: { freshSignInSeconds: stepUp.freshSignInSeconds },

@@ -51,10 +51,19 @@ export type PasskeyWay =
 type PasskeyKind = 'get' | 'create';
 
 /** A state of a ceremony, or the note of a browser that cannot run one. */
-type PasskeyState = 'waiting' | 'cancelled' | 'timeout' | 'failed' | 'unsupported';
+type PasskeyState =
+  | 'waiting'
+  | 'cancelled'
+  | 'timeout'
+  | 'failed'
+  | 'unsupported';
 
 /** What a state of `kind` says first: the waiting line, or a message's title. */
-function stateText(t: Translator['t'], kind: PasskeyKind, state: PasskeyState): string {
+function stateText(
+  t: Translator['t'],
+  kind: PasskeyKind,
+  state: PasskeyState
+): string {
   if (kind === 'get') {
     switch (state) {
       case 'waiting':
@@ -138,7 +147,13 @@ function unsupportedText(t: Translator['t'], way: PasskeyWay): string {
  * a live region, so it is read out when shown. A refusal by the server is the
  * step's own error, which the reloaded page shows.
  */
-function PasskeyStates({ kind, way }: { readonly kind: PasskeyKind; readonly way: PasskeyWay }) {
+function PasskeyStates({
+  kind,
+  way,
+}: {
+  readonly kind: PasskeyKind;
+  readonly way: PasskeyWay;
+}) {
   const { t } = useTranslator();
   const next = <span>{nextText(t, way)}</span>;
   return (
@@ -179,10 +194,20 @@ function PasskeyStates({ kind, way }: { readonly kind: PasskeyKind; readonly way
  * browser without WebAuthn. The script hides it once it found WebAuthn
  * (`data-passkey-unsupported`); it says what the page offers instead.
  */
-function UnsupportedNote({ kind, way }: { readonly kind: PasskeyKind; readonly way: PasskeyWay }) {
+function UnsupportedNote({
+  kind,
+  way,
+}: {
+  readonly kind: PasskeyKind;
+  readonly way: PasskeyWay;
+}) {
   const { t } = useTranslator();
   return (
-    <Alert variant="info" title={stateText(t, kind, 'unsupported')} data-passkey-unsupported="">
+    <Alert
+      variant="info"
+      title={stateText(t, kind, 'unsupported')}
+      data-passkey-unsupported=""
+    >
       <span>{unsupportedText(t, way)}</span>
     </Alert>
   );
@@ -215,14 +240,21 @@ export function PasskeyGetForm({
   interaction,
   way,
   assertion,
-}: ScreenProps & { readonly way: PasskeyWay; readonly assertion?: PasskeyAssertion }) {
+}: ScreenProps & {
+  readonly way: PasskeyWay;
+  readonly assertion?: PasskeyAssertion;
+}) {
   const { t } = useTranslator();
-  const options = assertion === undefined ? assertionParams(interaction) : assertion.options;
+  const options =
+    assertion === undefined ? assertionParams(interaction) : assertion.options;
   if (options === undefined) return null;
   return (
     <StepForm
       interactionId={interactionId}
-      interaction={{ step: assertion?.step ?? WEBAUTHN_GET_STEP, csrf: interaction.csrf }}
+      interaction={{
+        step: assertion?.step ?? WEBAUTHN_GET_STEP,
+        csrf: interaction.csrf,
+      }}
       className="flex flex-col gap-3"
       data-answer=""
       data-passkey="get"
@@ -232,7 +264,11 @@ export function PasskeyGetForm({
         <input key={name} type="hidden" name={name} value={value} />
       ))}
       <input type="hidden" name="webauthn_response" defaultValue="" />
-      <Button type="button" data-passkey-start="" disabled={assertion?.held === true}>
+      <Button
+        type="button"
+        data-passkey-start=""
+        disabled={assertion?.held === true}
+      >
         {assertion?.submit ?? t('ceremony.passkey.get.submit')}
       </Button>
       <PasskeyStates kind="get" way={way} />
@@ -258,7 +294,9 @@ export function PasskeyGetControl({
   readonly assertion?: PasskeyAssertion;
 }) {
   const options =
-    props.assertion === undefined ? assertionParams(props.interaction) : props.assertion.options;
+    props.assertion === undefined
+      ? assertionParams(props.interaction)
+      : props.assertion.options;
   if (options === undefined) return null;
   return (
     <div className="flex flex-col gap-3">
@@ -297,7 +335,10 @@ export function PasskeyCreateControl({
 }) {
   const { t } = useTranslator();
   const step = creation?.step ?? WEBAUTHN_CREATE_STEP;
-  const options = creation === undefined ? creationParams(interaction)?.options : creation.options;
+  const options =
+    creation === undefined
+      ? creationParams(interaction)?.options
+      : creation.options;
   if (options === undefined) return null;
   return (
     <div className="flex flex-col gap-3">
@@ -312,7 +353,10 @@ export function PasskeyCreateControl({
         >
           <input type="hidden" name="webauthn_response" defaultValue="" />
           {nickname ? (
-            <FormField label={t('ceremony.passkey.nickname.label')} htmlFor="passkey-nickname">
+            <FormField
+              label={t('ceremony.passkey.nickname.label')}
+              htmlFor="passkey-nickname"
+            >
               <Input
                 id="passkey-nickname"
                 name="nickname"

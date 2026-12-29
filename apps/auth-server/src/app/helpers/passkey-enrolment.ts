@@ -74,7 +74,10 @@ export async function storePasskeyEnrolment(
      * Record the stored passkey in the enrolment's transaction, after step 3
      * (and the rebind's disabling): a throw rolls the enrolment back.
      */
-    readonly recorded?: (credential: UserCredential, tx: EnrolmentTransaction) => Promise<void>;
+    readonly recorded?: (
+      credential: UserCredential,
+      tx: EnrolmentTransaction
+    ) => Promise<void>;
   }
 ): Promise<UserCredential> {
   return deps.db.transaction(async (tx: EnrolmentTransaction) => {
@@ -157,7 +160,10 @@ function passkeyCredentialOf(enrolment: WebAuthnEnrolment): {
   readonly externalSub: string;
   readonly credentialData: Record<string, unknown>;
 } {
-  return { externalSub: enrolment.externalSub, credentialData: { ...enrolment.credentialData } };
+  return {
+    externalSub: enrolment.externalSub,
+    credentialData: { ...enrolment.credentialData },
+  };
 }
 
 /**
@@ -182,14 +188,20 @@ export async function storePasskeyAccount(
   input: {
     readonly realmId: string;
     readonly enrolment: WebAuthnEnrolment;
-    readonly recorded: (tx: EnrolmentTransaction, userId: string) => Promise<void>;
+    readonly recorded: (
+      tx: EnrolmentTransaction,
+      userId: string
+    ) => Promise<void>;
   }
 ): Promise<string> {
   return deps.db.transaction(async (tx: EnrolmentTransaction) => {
     await lockRealmRpId(deps, tx, input);
     const user = await deps.users.create(
       { realmId: input.realmId },
-      { providerType: WEBAUTHN_PROVIDER_TYPE, ...passkeyCredentialOf(input.enrolment) },
+      {
+        providerType: WEBAUTHN_PROVIDER_TYPE,
+        ...passkeyCredentialOf(input.enrolment),
+      },
       tx
     );
     await input.recorded(tx, user.id);

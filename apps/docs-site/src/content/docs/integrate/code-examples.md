@@ -64,11 +64,14 @@ async function signIn(): Promise<string> {
     server.on('request', (req, res) => {
       const url = new URL(req.url ?? '/', redirectUri);
       if (url.pathname !== '/callback') return void res.writeHead(404).end();
-      res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Signed in. Close this tab.');
+      res
+        .writeHead(200, { 'Content-Type': 'text/plain' })
+        .end('Signed in. Close this tab.');
       server.close();
       const error = url.searchParams.get('error');
       if (error) reject(new Error(`authorize → ${error}`));
-      else if (url.searchParams.get('state') !== state) reject(new Error('state mismatch'));
+      else if (url.searchParams.get('state') !== state)
+        reject(new Error('state mismatch'));
       else resolve(url.searchParams.get('code') ?? '');
     });
   });
@@ -110,7 +113,10 @@ async function main() {
   const res = await fetch(`${QAUTH}/developer/v1-rc.1/clients`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  console.log(`GET /developer/v1-rc.1/clients → ${res.status}`, await res.json());
+  console.log(
+    `GET /developer/v1-rc.1/clients → ${res.status}`,
+    await res.json()
+  );
 }
 
 main().catch((e) => {
@@ -215,7 +221,10 @@ function randomVerifier() {
   return base64url(crypto.getRandomValues(new Uint8Array(48))); // 64 chars
 }
 async function challengeFrom(verifier) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(verifier)
+  );
   return base64url(digest);
 }
 
@@ -262,7 +271,8 @@ async function handleCallback() {
     }),
   });
   const tokens = await res.json();
-  if (!res.ok) throw new Error(`token → ${res.status}: ${JSON.stringify(tokens)}`);
+  if (!res.ok)
+    throw new Error(`token → ${res.status}: ${JSON.stringify(tokens)}`);
 
   sessionStorage.removeItem('pkce_verifier');
   sessionStorage.removeItem('oauth_state');

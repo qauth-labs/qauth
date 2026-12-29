@@ -15,33 +15,50 @@ import { expectProblem } from '../../helpers/error-shape';
 const { baseUrl } = wireConfig();
 
 /** A compact JWS of no realm: its shape alone, which the inspector never reads without a token. */
-const PASTED = 'eyJhbGciOiJFUzM4NCIsInR5cCI6ImF0K2p3dCJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
+const PASTED =
+  'eyJhbGciOiJFUzM4NCIsInR5cCI6ImF0K2p3dCJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
 
 describe('[GET /developer/v1-rc.1/search] the search box', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.1/search?q=client'), {
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      serverPath(baseUrl, '/developer/v1-rc.1/search?q=client'),
+      {
+        redirect: 'manual',
+      }
+    );
 
     expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
-    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
-    const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(
+      /error=/
+    );
+    const problem = await expectProblem(response, {
+      status: 401,
+      code: 'unauthorized',
+    });
     expect(problem).not.toHaveProperty('clients');
   });
 });
 
 describe('[POST /developer/v1-rc.1/tokens/inspect] the token inspector', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.1/tokens/inspect'), {
-      method: 'POST',
-      redirect: 'manual',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token: PASTED }),
-    });
+    const response = await fetch(
+      serverPath(baseUrl, '/developer/v1-rc.1/tokens/inspect'),
+      {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token: PASTED }),
+      }
+    );
 
     expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
-    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
-    const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(
+      /error=/
+    );
+    const problem = await expectProblem(response, {
+      status: 401,
+      code: 'unauthorized',
+    });
     expect(problem).not.toHaveProperty('key');
     expect(JSON.stringify(problem)).not.toContain(PASTED);
   });

@@ -3,7 +3,11 @@ import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { AUTH_SERVER_KEYS, DEVELOPER_PORTAL_KEYS, SERVER_CONFIG_KEYS } from './keys';
+import {
+  AUTH_SERVER_KEYS,
+  DEVELOPER_PORTAL_KEYS,
+  SERVER_CONFIG_KEYS,
+} from './keys';
 import { type ConfigKey, defineKeys } from './types';
 
 /**
@@ -21,7 +25,8 @@ const COMPOSE_FILE = readFileSync(
 /** The keys `docker-compose.yml` does not take from `.env`, each with the reason. */
 const NOT_FORWARDED: Readonly<Record<string, string>> = {
   // The auth server's.
-  DATABASE_URL: "the file writes it: its own postgres service, with DB_PASSWORD from '.env'",
+  DATABASE_URL:
+    "the file writes it: its own postgres service, with DB_PASSWORD from '.env'",
   REDIS_URL:
     'left out: the file gives the host, the port and the password of its own redis service',
   REDIS_HOST: 'the file writes it: its own redis service',
@@ -29,14 +34,19 @@ const NOT_FORWARDED: Readonly<Record<string, string>> = {
   HOST: 'the file writes it: the other containers must reach the process',
   PORT: 'the file writes it: the healthcheck and the realm origin name the port',
   VITEST: 'the test runner sets it, never a deployment',
-  KEY_ROTATION_TEST_DAY_SECONDS: 'test support, refused unless NODE_ENV is test',
+  KEY_ROTATION_TEST_DAY_SECONDS:
+    'test support, refused unless NODE_ENV is test',
   // The developer portal's.
   AUTH_SERVER_URL: "the file writes it, from PORTAL_AUTH_SERVER_URL in '.env'",
-  PORTAL_CLIENT_ID: "the file writes it, from SYSTEM_CLIENT_ID in '.env', the auth server's name",
+  PORTAL_CLIENT_ID:
+    "the file writes it, from SYSTEM_CLIENT_ID in '.env', the auth server's name",
 };
 
 /** The variables of one service's `environment:` map, each with its value as written. */
-function environmentOf(service: string, compose: string): ReadonlyMap<string, string> {
+function environmentOf(
+  service: string,
+  compose: string
+): ReadonlyMap<string, string> {
   const variables = new Map<string, string>();
   let inService = false;
   let inEnvironment = false;
@@ -51,12 +61,15 @@ function environmentOf(service: string, compose: string): ReadonlyMap<string, st
     }
     if (!inEnvironment) continue;
     const variable = /^ {6}([A-Z][A-Z0-9_]*):(?: (.*))?$/.exec(line);
-    if (variable === null) throw new Error(`${service}: cannot read the variable in "${line}"`);
+    if (variable === null)
+      throw new Error(`${service}: cannot read the variable in "${line}"`);
     const [, name = '', value = ''] = variable;
-    if (variables.has(name)) throw new Error(`${service}: ${name} is on the map twice`);
+    if (variables.has(name))
+      throw new Error(`${service}: ${name} is on the map twice`);
     variables.set(name, value.replace(/(^|\s)#.*$/, '').trim());
   }
-  if (variables.size === 0) throw new Error(`${service} has no environment map`);
+  if (variables.size === 0)
+    throw new Error(`${service} has no environment map`);
   return variables;
 }
 
@@ -64,9 +77,15 @@ function environmentOf(service: string, compose: string): ReadonlyMap<string, st
  * Whether the map takes `name` from `.env`: the bare `NAME:`, which Compose
  * resolves itself, or a value that reads `${NAME}`, with a default or without.
  */
-function isForwarded(name: string, environment: ReadonlyMap<string, string>): boolean {
+function isForwarded(
+  name: string,
+  environment: ReadonlyMap<string, string>
+): boolean {
   const value = environment.get(name);
-  return value !== undefined && (value === '' || new RegExp(`\\$\\{${name}[:}?+-]`).test(value));
+  return (
+    value !== undefined &&
+    (value === '' || new RegExp(`\\$\\{${name}[:}?+-]`).test(value))
+  );
 }
 
 /** What is wrong with the forwarding of `keys` by one service, a line per key. */
@@ -83,7 +102,9 @@ function forwardingProblems(
       const listed = Object.hasOwn(notForwarded, name);
       if (isForwarded(name, environment)) {
         return listed
-          ? [`${name}: docker-compose.yml forwards it; take it off the NOT_FORWARDED list`]
+          ? [
+              `${name}: docker-compose.yml forwards it; take it off the NOT_FORWARDED list`,
+            ]
           : [];
       }
       return listed
@@ -98,18 +119,26 @@ const AUTH_SERVER_PROCESS_KEYS = [...SERVER_CONFIG_KEYS, ...AUTH_SERVER_KEYS];
 
 describe('the environment docker-compose.yml forwards', () => {
   it('takes every key of the auth server from .env, or says why not', () => {
-    expect(forwardingProblems(AUTH_SERVER_PROCESS_KEYS, 'auth-server')).toEqual([]);
+    expect(forwardingProblems(AUTH_SERVER_PROCESS_KEYS, 'auth-server')).toEqual(
+      []
+    );
   });
 
   it('takes every key of the developer portal from .env, or says why not', () => {
-    expect(forwardingProblems(DEVELOPER_PORTAL_KEYS, 'developer-portal')).toEqual([]);
+    expect(
+      forwardingProblems(DEVELOPER_PORTAL_KEYS, 'developer-portal')
+    ).toEqual([]);
   });
 
   it('lists only keys of the registry as not forwarded', () => {
     const names = new Set(
-      [...AUTH_SERVER_PROCESS_KEYS, ...DEVELOPER_PORTAL_KEYS].map((key) => key.name)
+      [...AUTH_SERVER_PROCESS_KEYS, ...DEVELOPER_PORTAL_KEYS].map(
+        (key) => key.name
+      )
     );
-    expect(Object.keys(NOT_FORWARDED).filter((name) => !names.has(name))).toEqual([]);
+    expect(
+      Object.keys(NOT_FORWARDED).filter((name) => !names.has(name))
+    ).toEqual([]);
   });
 });
 
@@ -151,34 +180,43 @@ describe('the check of the forwarded environment', () => {
     expect(problems(name)).toEqual([]);
   });
 
-  it.each(['BRAND_NEW_KEY', 'COMMENTED_OUT', 'FIXED', 'FROM_ANOTHER', 'ELSEWHERE'])(
-    'names the key %s, which the service does not get from .env',
-    (name) => {
-      expect(problems(name)).toEqual([
-        expect.stringContaining(`${name}: docker-compose.yml drops`),
-      ]);
-    }
-  );
+  it.each([
+    'BRAND_NEW_KEY',
+    'COMMENTED_OUT',
+    'FIXED',
+    'FROM_ANOTHER',
+    'ELSEWHERE',
+  ])('names the key %s, which the service does not get from .env', (name) => {
+    expect(problems(name)).toEqual([
+      expect.stringContaining(`${name}: docker-compose.yml drops`),
+    ]);
+  });
 
   it('accepts a key the list gives a reason for', () => {
     expect(problems('FIXED', { FIXED: 'the file writes it' })).toEqual([]);
   });
 
   it('names a listed key that the file forwards after all', () => {
-    expect(problems('BARE', { BARE: 'stale' })).toEqual([expect.stringContaining('BARE: ')]);
+    expect(problems('BARE', { BARE: 'stale' })).toEqual([
+      expect.stringContaining('BARE: '),
+    ]);
   });
 
   it('names a deprecated name the file drops', () => {
-    const renamed = key('BARE', [{ name: 'OLD_NAME', deprecatedSince: '0.4.0' }]);
+    const renamed = key('BARE', [
+      { name: 'OLD_NAME', deprecatedSince: '0.4.0' },
+    ]);
     expect(forwardingProblems(renamed, 'auth-server', compose, {})).toEqual([
       expect.stringContaining('OLD_NAME: '),
     ]);
   });
 
   it('refuses a file it cannot read', () => {
-    expect(() => environmentOf('missing', compose)).toThrow('missing has no environment map');
-    expect(() => environmentOf('auth-server', `${compose}\n`.replace('BARE:', '- BARE'))).toThrow(
-      'cannot read the variable'
+    expect(() => environmentOf('missing', compose)).toThrow(
+      'missing has no environment map'
     );
+    expect(() =>
+      environmentOf('auth-server', `${compose}\n`.replace('BARE:', '- BARE'))
+    ).toThrow('cannot read the variable');
   });
 });

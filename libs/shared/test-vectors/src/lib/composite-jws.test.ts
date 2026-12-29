@@ -1,4 +1,10 @@
-import { createHash, createPublicKey, type KeyObject, verify, type webcrypto } from 'node:crypto';
+import {
+  createHash,
+  createPublicKey,
+  type KeyObject,
+  verify,
+  type webcrypto,
+} from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
@@ -87,21 +93,34 @@ function decode(value: unknown): Buffer | undefined {
 }
 
 /** The two component keys of a composite public key, or undefined when it has another shape. */
-function componentKeys(alg: Algorithm, pub: Buffer): [KeyObject, KeyObject] | undefined {
-  const traditionalLength = { 'P-256': 65, 'P-384': 97, Ed25519: 32 }[alg.traditional];
+function componentKeys(
+  alg: Algorithm,
+  pub: Buffer
+): [KeyObject, KeyObject] | undefined {
+  const traditionalLength = { 'P-256': 65, 'P-384': 97, Ed25519: 32 }[
+    alg.traditional
+  ];
   if (pub.length !== alg.mlDsaPublicKey + traditionalLength) return undefined;
   const mlDsa = pub.subarray(0, alg.mlDsaPublicKey);
   const traditional = pub.subarray(alg.mlDsaPublicKey);
   try {
     const mlDsaKey = createPublicKey({
-      key: { kty: 'AKP', alg: alg.mlDsa, pub: mlDsa.toString('base64url') } as webcrypto.JsonWebKey,
+      key: {
+        kty: 'AKP',
+        alg: alg.mlDsa,
+        pub: mlDsa.toString('base64url'),
+      } as webcrypto.JsonWebKey,
       format: 'jwk',
     });
     if (alg.traditional === 'Ed25519') {
       return [
         mlDsaKey,
         createPublicKey({
-          key: { kty: 'OKP', crv: 'Ed25519', x: traditional.toString('base64url') },
+          key: {
+            kty: 'OKP',
+            crv: 'Ed25519',
+            x: traditional.toString('base64url'),
+          },
           format: 'jwk',
         }),
       ];
@@ -129,26 +148,32 @@ function componentKeys(alg: Algorithm, pub: Buffer): [KeyObject, KeyObject] | un
 /** The reader the file's description defines, step by step. */
 function read({ jws, jwk }: CompositeInput): Expected {
   const fail = (reason: string): Expected => ({ valid: false, reason });
-  const [encodedHeader = '', encodedPayload = '', encodedSignature = ''] = jws.split('.');
+  const [encodedHeader = '', encodedPayload = '', encodedSignature = ''] =
+    jws.split('.');
   let header: Record<string, unknown>;
   try {
-    header = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8'));
+    header = JSON.parse(
+      Buffer.from(encodedHeader, 'base64url').toString('utf8')
+    );
   } catch {
     return fail('algorithm');
   }
   // (1)
   const name = header['alg'];
-  if (typeof name !== 'string' || !Object.hasOwn(ALGORITHMS, name)) return fail('algorithm');
+  if (typeof name !== 'string' || !Object.hasOwn(ALGORITHMS, name))
+    return fail('algorithm');
   const alg = ALGORITHMS[name] as Algorithm;
   // (2)
-  if (jwk['kty'] !== 'AKP' || jwk['alg'] !== name || 'priv' in jwk) return fail('key');
+  if (jwk['kty'] !== 'AKP' || jwk['alg'] !== name || 'priv' in jwk)
+    return fail('key');
   const pub = decode(jwk['pub']);
   const keys = pub === undefined ? undefined : componentKeys(alg, pub);
   if (keys === undefined) return fail('key');
   const [mlDsaKey, traditionalKey] = keys;
   // (3)
   const signature = decode(encodedSignature);
-  if (signature === undefined || signature.length <= alg.mlDsaSignature) return fail('signature');
+  if (signature === undefined || signature.length <= alg.mlDsaSignature)
+    return fail('signature');
   const label = Buffer.from(alg.label, 'ascii');
   const representative = Buffer.concat([
     PREFIX,
@@ -197,7 +222,10 @@ describe('pqc/composite-jws vectors, checked with node:crypto (OpenSSL)', () => 
     for (const name of Object.keys(ALGORITHMS)) {
       const id = name.toLowerCase();
       for (const caseId of [id, `draft-07-example-${id}`]) {
-        expect(vectors.cases.find((c) => c.id === caseId)?.expected, caseId).toEqual({
+        expect(
+          vectors.cases.find((c) => c.id === caseId)?.expected,
+          caseId
+        ).toEqual({
           valid: true,
         });
       }
@@ -206,13 +234,19 @@ describe('pqc/composite-jws vectors, checked with node:crypto (OpenSSL)', () => 
 
   it('fails a valid case whose ML-DSA signature has one bit flipped', () => {
     // A check on the reader itself: it really runs the ML-DSA verification.
-    const valid = vectors.cases.find(({ id }) => id === 'draft-07-example-ml-dsa-87-es384');
-    if (valid === undefined) throw new Error('no draft-07-example-ml-dsa-87-es384 case');
+    const valid = vectors.cases.find(
+      ({ id }) => id === 'draft-07-example-ml-dsa-87-es384'
+    );
+    if (valid === undefined)
+      throw new Error('no draft-07-example-ml-dsa-87-es384 case');
     const [header, payload, signature = ''] = valid.input.jws.split('.');
     const flipped = Buffer.from(signature, 'base64url');
     flipped[0] = (flipped[0] ?? 0) ^ 0x80;
     expect(
-      read({ ...valid.input, jws: `${header}.${payload}.${flipped.toString('base64url')}` })
+      read({
+        ...valid.input,
+        jws: `${header}.${payload}.${flipped.toString('base64url')}`,
+      })
     ).toEqual({ valid: false, reason: 'signature' });
   });
 });

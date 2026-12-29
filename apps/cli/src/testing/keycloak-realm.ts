@@ -2,10 +2,16 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { DEFAULT_DISPLAY_NAME_FIELD, type ProfileField } from '@qauth-labs/shared-user-profile';
+import {
+  DEFAULT_DISPLAY_NAME_FIELD,
+  type ProfileField,
+} from '@qauth-labs/shared-user-profile';
 import { expect } from 'vitest';
 
-import { type Conversion, convertKeycloakRealm } from '../commands/migrate/keycloak/convert';
+import {
+  type Conversion,
+  convertKeycloakRealm,
+} from '../commands/migrate/keycloak/convert';
 import { readKeycloakExport } from '../commands/migrate/keycloak/read-export';
 import type { ReportLine } from '../commands/migrate/keycloak/report';
 import type { UserOptions } from '../commands/migrate/keycloak/users';
@@ -16,12 +22,18 @@ export async function convertRealm(
   options?: UserOptions
 ): Promise<Conversion> {
   const path = join(mkdtempSync(join(tmpdir(), 'qauth-convert-')), 'acme.json');
-  writeFileSync(path, JSON.stringify({ realm: 'acme', keycloakVersion: '26.8.2', ...members }));
+  writeFileSync(
+    path,
+    JSON.stringify({ realm: 'acme', keycloakVersion: '26.8.2', ...members })
+  );
   return convertKeycloakRealm(await readKeycloakExport(path, 'acme'), options);
 }
 
 /** The realm's line for `element`. */
-export const realmLine = ({ report }: Conversion, element: string): ReportLine | undefined =>
+export const realmLine = (
+  { report }: Conversion,
+  element: string
+): ReportLine | undefined =>
   report.realm.find((line) => line.element === element);
 
 /** The line of the client `clientId` for `element`. */

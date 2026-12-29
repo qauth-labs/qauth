@@ -70,7 +70,9 @@ describe('migration 0023 — oauth_clients operator marker (seed-then-migrate)',
 
   const files = migrationFiles();
   const target = files.find((f) => f.idx === MIGRATION_IDX)?.file;
-  const preFiles = files.filter((f) => f.idx < MIGRATION_IDX).map((f) => f.file);
+  const preFiles = files
+    .filter((f) => f.idx < MIGRATION_IDX)
+    .map((f) => f.file);
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -101,14 +103,17 @@ describe('migration 0023 — oauth_clients operator marker (seed-then-migrate)',
   }
 
   async function seedRealm(): Promise<string> {
-    const { rows } = await db().query(`INSERT INTO realms (name) VALUES ('m0023') RETURNING id`);
+    const { rows } = await db().query(
+      `INSERT INTO realms (name) VALUES ('m0023') RETURNING id`
+    );
     return rows[0].id as string;
   }
 
   async function seedUser(realmId: string): Promise<string> {
-    const { rows } = await db().query(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realmId,
-    ]);
+    const { rows } = await db().query(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [realmId]
+    );
     return rows[0].id as string;
   }
 
@@ -145,7 +150,10 @@ describe('migration 0023 — oauth_clients operator marker (seed-then-migrate)',
     return rows[0].id as string;
   }
 
-  async function seedClientAudit(oauthClientId: string, event: string): Promise<void> {
+  async function seedClientAudit(
+    oauthClientId: string,
+    event: string
+  ): Promise<void> {
     await db().query(
       `INSERT INTO audit_logs (oauth_client_id, event, event_type, success)
        VALUES ($1, $2, 'client', true)`,
@@ -185,7 +193,9 @@ describe('migration 0023 — oauth_clients operator marker (seed-then-migrate)',
       metadata: { registrationType: 'cimd', client_id_metadata_url: 'x' },
     });
     // POST /api/clients — the gap the finding names.
-    const owned = await seedClient(realmId, 'api-owned', { developerId: developer });
+    const owned = await seedClient(realmId, 'api-owned', {
+      developerId: developer,
+    });
     await seedClientAudit(owned, 'oauth.client.created');
 
     await applyMigrationFile(db(), target);
@@ -202,14 +212,17 @@ describe('migration 0023 — oauth_clients operator marker (seed-then-migrate)',
     if (!target) throw new Error('migration 0023 missing from the journal');
     const realmId = await seedRealm();
     const developer = await seedUser(realmId);
-    const owned = await seedClient(realmId, 'api-orphan', { developerId: developer });
+    const owned = await seedClient(realmId, 'api-orphan', {
+      developerId: developer,
+    });
     await seedClientAudit(owned, 'oauth.client.created');
     // developer_id is ON DELETE SET NULL, so the row now looks ownerless; the
     // client-management audit row is what still says who created it.
     await db().query(`DELETE FROM users WHERE id = $1`, [developer]);
-    const { rows } = await db().query(`SELECT developer_id FROM oauth_clients WHERE id = $1`, [
-      owned,
-    ]);
+    const { rows } = await db().query(
+      `SELECT developer_id FROM oauth_clients WHERE id = $1`,
+      [owned]
+    );
     expect(rows[0].developer_id).toBeNull();
 
     await applyMigrationFile(db(), target);
@@ -227,9 +240,11 @@ describe('migration 0023 — oauth_clients operator marker (seed-then-migrate)',
     expect(await marker('after-migration')).toBe(false);
   });
 
-  async function suspension(
-    clientId: string
-  ): Promise<{ suspended: boolean; suspendedAt: string | null; enabled: boolean }> {
+  async function suspension(clientId: string): Promise<{
+    suspended: boolean;
+    suspendedAt: string | null;
+    enabled: boolean;
+  }> {
     const { rows } = await db().query(
       `SELECT suspended, suspended_at, enabled FROM oauth_clients WHERE client_id = $1`,
       [clientId]
@@ -246,7 +261,10 @@ describe('migration 0023 — oauth_clients operator marker (seed-then-migrate)',
     const realmId = await seedRealm();
     const developer = await seedUser(realmId);
     // The operator's only switch until now: an UPDATE by hand.
-    await seedClient(realmId, 'operator-disabled', { developerId: developer, enabled: false });
+    await seedClient(realmId, 'operator-disabled', {
+      developerId: developer,
+      enabled: false,
+    });
     await seedClient(realmId, 'ownerless-disabled', { enabled: false });
     await seedClient(realmId, 'live', { developerId: developer });
 
@@ -260,7 +278,11 @@ describe('migration 0023 — oauth_clients operator marker (seed-then-migrate)',
     expect(disabled.enabled).toBe(false);
     expect((await suspension('ownerless-disabled')).suspended).toBe(true);
     const live = await suspension('live');
-    expect(live).toEqual({ suspended: false, suspendedAt: null, enabled: true });
+    expect(live).toEqual({
+      suspended: false,
+      suspendedAt: null,
+      enabled: true,
+    });
   });
 
   it('gives new rows suspended = false and no suspended_at', async () => {

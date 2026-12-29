@@ -1,4 +1,8 @@
-import { encodeKeyAad, KEY_AAD_VERSION, type KeyAad } from '@qauth-labs/server-keys/custody';
+import {
+  encodeKeyAad,
+  KEY_AAD_VERSION,
+  type KeyAad,
+} from '@qauth-labs/server-keys/custody';
 import { describe, expect, it } from 'vitest';
 
 import { formatCiphertext, parseCiphertext, transitContextOf } from './transit';
@@ -14,7 +18,9 @@ const AAD: KeyAad = Object.freeze({
 
 describe('the Transit context', () => {
   it('is the canonical encoding of the associated data, in base64', () => {
-    expect(Buffer.from(transitContextOf(AAD), 'base64')).toEqual(encodeKeyAad(AAD));
+    expect(Buffer.from(transitContextOf(AAD), 'base64')).toEqual(
+      encodeKeyAad(AAD)
+    );
   });
 
   it('differs for every field, so each binds the wrapped data key', () => {

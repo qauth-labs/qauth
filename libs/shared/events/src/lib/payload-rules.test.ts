@@ -143,7 +143,9 @@ describe('the payload scanner', () => {
   });
 
   it('never lets a type declare a secret field', () => {
-    expect(classifyFieldName('password', { personalData: ['password'] })).toBe('secret_field');
+    expect(classifyFieldName('password', { personalData: ['password'] })).toBe(
+      'secret_field'
+    );
   });
 
   it('reads nested objects and arrays, and reports JSON Pointers', () => {
@@ -151,16 +153,31 @@ describe('the payload scanner', () => {
       outer: { items: [{ ok: 1 }, { 'refresh/token': 'x' }] },
       list: [{ otp: '123456' }],
     });
-    expect(findings.map((f) => f.path)).toEqual(['/outer/items/1/refresh~1token', '/list/0/otp']);
+    expect(findings.map((f) => f.path)).toEqual([
+      '/outer/items/1/refresh~1token',
+      '/list/0/otp',
+    ]);
   });
 
   it.each([
     ['a JWT', 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl'],
     ['a JWE', 'eyJhbGciOiJSU0EtT0FFUCJ9.a2V5.aXY.Y2lwaGVy.dGFn'],
-    ['a PEM key', '-----BEGIN PRIVATE KEY-----\nMIIB...\n-----END PRIVATE KEY-----'],
-    ['an SD-JWT', 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln~WyJzYWx0IiwiYSIsMV0~'],
-    ['a bearer header', 'Bearer eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl'],
-    ['a JWT with whitespace around it', ' eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln\n'],
+    [
+      'a PEM key',
+      '-----BEGIN PRIVATE KEY-----\nMIIB...\n-----END PRIVATE KEY-----',
+    ],
+    [
+      'an SD-JWT',
+      'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln~WyJzYWx0IiwiYSIsMV0~',
+    ],
+    [
+      'a bearer header',
+      'Bearer eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl',
+    ],
+    [
+      'a JWT with whitespace around it',
+      ' eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln\n',
+    ],
   ])('refuses a value shaped like %s, wherever it sits', (_label, value) => {
     expect(scanPayload({ reason: value })).toEqual([
       expect.objectContaining({ path: '/reason', rule: 'secret_value' }),
@@ -178,7 +195,9 @@ describe('the payload scanner', () => {
   });
 
   it('finds a token that follows other segments in the same run', () => {
-    expect(scanPayload({ reason: 'x.prefixeyJhbGci.a.' })[0]?.rule).toBe('secret_value');
+    expect(scanPayload({ reason: 'x.prefixeyJhbGci.a.' })[0]?.rule).toBe(
+      'secret_value'
+    );
   });
 
   it('reads a long run of eyJ in linear time', () => {
@@ -188,7 +207,11 @@ describe('the payload scanner', () => {
 
   it('passes a clean payload', () => {
     expect(
-      scanPayload({ grantType: 'authorization_code', scopes: ['openid'], expiresIn: 3600 })
+      scanPayload({
+        grantType: 'authorization_code',
+        scopes: ['openid'],
+        expiresIn: 3600,
+      })
     ).toEqual([]);
   });
 });
@@ -196,7 +219,9 @@ describe('the payload scanner', () => {
 describe('the value-only scanner', () => {
   it('reads values and ignores names', () => {
     expect(scanValues({ ip: '203.0.113.7', password: 'x' })).toEqual([]);
-    expect(scanValues({ actor: { id: 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln' } })).toEqual([
+    expect(
+      scanValues({ actor: { id: 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln' } })
+    ).toEqual([
       expect.objectContaining({ path: '/actor/id', rule: 'secret_value' }),
     ]);
   });
@@ -206,7 +231,10 @@ describe('the schema scanner', () => {
   it('reads the fixed keys of a record', () => {
     const schema = {
       properties: {
-        byKind: { type: 'object', propertyNames: { enum: ['ok', 'accessToken'] } },
+        byKind: {
+          type: 'object',
+          propertyNames: { enum: ['ok', 'accessToken'] },
+        },
         single: { propertyNames: { const: 'clientSecret' } },
       },
     };
@@ -223,9 +251,13 @@ describe('the schema scanner', () => {
         ok: { type: 'string' },
         nested: {
           type: 'object',
-          properties: { list: { type: 'array', items: { properties: { otp: {} } } } },
+          properties: {
+            list: { type: 'array', items: { properties: { otp: {} } } },
+          },
         },
-        either: { anyOf: [{ properties: { resetLink: {} } }, { type: 'null' }] },
+        either: {
+          anyOf: [{ properties: { resetLink: {} } }, { type: 'null' }],
+        },
       },
       $defs: { Thing: { properties: { clientSecret: {} } } },
     };

@@ -32,8 +32,19 @@ const READ: Interaction = {
             { value: 'support', label: 'Support' },
           ],
         },
-        { name: 'nickname', label: 'Nickname', type: 'text', required: false, max_length: 40 },
-        { name: 'startDate', label: 'Start date', type: 'date', required: false },
+        {
+          name: 'nickname',
+          label: 'Nickname',
+          type: 'text',
+          required: false,
+          max_length: 40,
+        },
+        {
+          name: 'startDate',
+          label: 'Start date',
+          type: 'date',
+          required: false,
+        },
       ],
     },
   },
@@ -48,7 +59,9 @@ let answers: unknown[];
 let held: ReturnType<typeof holdNavigations>;
 
 const control = (name: string) =>
-  document.querySelector(`[name="values.${name}"]`) as HTMLInputElement | HTMLSelectElement;
+  document.querySelector(`[name="values.${name}"]`) as
+    | HTMLInputElement
+    | HTMLSelectElement;
 
 /** The page with both scripts run on it; `personal` answers the personal read, or nothing does. */
 async function run(
@@ -58,19 +71,26 @@ async function run(
   document.body.innerHTML = renderToString(
     createElement(I18nProvider, {
       locale: 'en',
-      children: createElement(ProfileScreen, { interactionId: ID, interaction: READ }),
+      children: createElement(ProfileScreen, {
+        interactionId: ID,
+        interaction: READ,
+      }),
     })
   );
   for (const [name, value] of Object.entries(typed)) {
     const el = control(name);
-    if (el instanceof HTMLSelectElement) await userEvent.selectOptions(el, value);
+    if (el instanceof HTMLSelectElement)
+      await userEvent.selectOptions(el, value);
     else await userEvent.fill(el, value);
   }
   answers = [];
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
       answers.push(JSON.parse(String(init.body)));
-      return Response.json({ result: 'redirect', location: 'https://notes.example.com/callback' });
+      return Response.json({
+        result: 'redirect',
+        location: 'https://notes.example.com/callback',
+      });
     }
     expect(String(input)).toMatch(/\/personal$/);
     return personal === undefined
@@ -82,15 +102,24 @@ async function run(
   new Function(SIGN_IN_JS)();
   window.dispatchEvent(new Event('DOMContentLoaded'));
   // The values are in once the personal read is, which both scripts were first to wait for.
-  await (window as unknown as { qauthPersonal: Promise<unknown> }).qauthPersonal;
+  await (window as unknown as { qauthPersonal: Promise<unknown> })
+    .qauthPersonal;
 }
 
 async function submit(): Promise<unknown> {
-  await userEvent.click(page.getByRole('button', { name: en.t('ceremony.profile.submit') }));
+  await userEvent.click(
+    page.getByRole('button', { name: en.t('ceremony.profile.submit') })
+  );
   // The script took the press over: the only navigation is to where the answer points.
   await expect
     .poll(() => held)
-    .toEqual([{ type: 'push', url: 'https://notes.example.com/callback', formData: null }]);
+    .toEqual([
+      {
+        type: 'push',
+        url: 'https://notes.example.com/callback',
+        formData: null,
+      },
+    ]);
   expect(answers).toHaveLength(1);
   return answers[0];
 }
@@ -113,7 +142,9 @@ describe('the profile page’s script (#1506)', () => {
     expect(control('department').value).toBe('support');
     expect(control('startDate').value).toBe('2024-02-29');
     expect(control('nickname').value).toBe('');
-    expect(document.querySelector('strong[data-personal]')?.textContent).toBe('alice@example.com');
+    expect(document.querySelector('strong[data-personal]')?.textContent).toBe(
+      'alice@example.com'
+    );
   });
 
   it('keeps what the person filled in before the values came', async () => {

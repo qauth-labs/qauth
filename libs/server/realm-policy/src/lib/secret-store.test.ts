@@ -25,7 +25,9 @@ function memoryStorage() {
   const storage: RealmSecretStorage<Tx> = {
     async read(realmId, path) {
       const key = keyOf(realmId, path);
-      return rows.has(key) ? { ciphertext: rows.get(key)?.ciphertext ?? null } : undefined;
+      return rows.has(key)
+        ? { ciphertext: rows.get(key)?.ciphertext ?? null }
+        : undefined;
     },
     async write(realmId, path, value) {
       rows.set(keyOf(realmId, path), value);
@@ -63,7 +65,8 @@ function fakeCipher(kid = 'kid-1') {
       );
       const text = Buffer.from(body).toString('utf8');
       const prefix = bind(realmId, context);
-      if (!text.startsWith(prefix)) throw new Error('ciphertext did not authenticate');
+      if (!text.startsWith(prefix))
+        throw new Error('ciphertext did not authenticate');
       return text.slice(prefix.length);
     },
   };
@@ -80,11 +83,15 @@ function storeOver() {
 }
 
 /** Every value the storage holds, as one string. */
-const dump = (rows: Map<string, EncryptedRealmSecret | null>) => JSON.stringify([...rows]);
+const dump = (rows: Map<string, EncryptedRealmSecret | null>) =>
+  JSON.stringify([...rows]);
 
 describe('createRealmSecretStore (#529)', () => {
   it('keeps the mail secrets: the SMTP password and the Resend API key', () => {
-    expect(realmSecretPaths()).toEqual(['mail.smtp.password', 'mail.resend.apiKey']);
+    expect(realmSecretPaths()).toEqual([
+      'mail.smtp.password',
+      'mail.resend.apiKey',
+    ]);
   });
 
   it('stores only the ciphertext, with the kid it names, and decrypts it for use', async () => {
@@ -93,7 +100,9 @@ describe('createRealmSecretStore (#529)', () => {
     await store.put(REALM, 'mail.smtp.password', PASSWORD);
 
     const stored = rows.get(`${REALM} mail.smtp.password`);
-    expect(stored?.ciphertext).toMatch(/^v1\.kid-1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+    expect(stored?.ciphertext).toMatch(
+      /^v1\.kid-1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
+    );
     expect(stored?.keyId).toBe('kid-1');
     expect(dump(rows)).not.toContain(PASSWORD);
     expect(cipher.encrypt).toHaveBeenCalledWith({
@@ -111,7 +120,10 @@ describe('createRealmSecretStore (#529)', () => {
   it('binds a ciphertext to its field: one copied to another field does not decrypt', async () => {
     const { store, rows } = storeOver();
     await store.put(REALM, 'mail.smtp.password', PASSWORD);
-    rows.set(`${REALM} mail.resend.apiKey`, rows.get(`${REALM} mail.smtp.password`) ?? null);
+    rows.set(
+      `${REALM} mail.resend.apiKey`,
+      rows.get(`${REALM} mail.smtp.password`) ?? null
+    );
 
     await expect(store.getForUse(REALM, 'mail.resend.apiKey')).rejects.toThrow(
       'did not authenticate'
@@ -202,7 +214,12 @@ describe('createRealmSecretStore (#529)', () => {
     await store.put(REALM, 'mail.smtp.password', PASSWORD, tx);
     await store.isSet(REALM, 'mail.smtp.password', tx);
 
-    expect(write).toHaveBeenCalledWith(REALM, 'mail.smtp.password', expect.any(Object), tx);
+    expect(write).toHaveBeenCalledWith(
+      REALM,
+      'mail.smtp.password',
+      expect.any(Object),
+      tx
+    );
     expect(read).toHaveBeenCalledWith(REALM, 'mail.smtp.password', tx);
   });
 
@@ -247,7 +264,9 @@ describe('createRealmSecretStore (#529)', () => {
       const { store, rows } = storeOver();
       const needed = new Set(['mail.smtp.password']);
 
-      expect(await store.seed(REALM, new Map(), { leaveWithoutRow: needed })).toEqual({
+      expect(
+        await store.seed(REALM, new Map(), { leaveWithoutRow: needed })
+      ).toEqual({
         seeded: [],
         recordedUnset: ['mail.resend.apiKey'],
         present: [],
@@ -256,7 +275,9 @@ describe('createRealmSecretStore (#529)', () => {
       expect(rows.has(`${REALM} mail.smtp.password`)).toBe(false);
 
       // The next boot's environment sets it: it is stored then.
-      expect(await store.seed(REALM, seeds, { leaveWithoutRow: needed })).toEqual({
+      expect(
+        await store.seed(REALM, seeds, { leaveWithoutRow: needed })
+      ).toEqual({
         seeded: ['mail.smtp.password'],
         recordedUnset: [],
         present: ['mail.resend.apiKey'],
@@ -270,7 +291,9 @@ describe('createRealmSecretStore (#529)', () => {
       await store.seed(REALM, seeds);
       await store.put(REALM, 'mail.smtp.password', 'changed-by-an-admin');
       await store.seed(REALM, seeds);
-      expect(await store.getForUse(REALM, 'mail.smtp.password')).toBe('changed-by-an-admin');
+      expect(await store.getForUse(REALM, 'mail.smtp.password')).toBe(
+        'changed-by-an-admin'
+      );
 
       await store.put(REALM, 'mail.smtp.password', null);
       await store.seed(REALM, seeds);

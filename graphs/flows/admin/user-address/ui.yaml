@@ -32,7 +32,16 @@ nodes:
   accountPage:
     type: page
     component: Page
-    in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
+    in:
+      [
+        tabShown,
+        addressRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        addressChanged,
+      ]
     frame: never
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:104
   # The way back to the list.
@@ -43,7 +52,16 @@ nodes:
     name: { key: UserAddress.back }
     text: { key: UserAddress.back }
     emits: NAVIGATE
-    in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
+    in:
+      [
+        tabShown,
+        addressRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        addressChanged,
+      ]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:107
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
@@ -80,13 +98,31 @@ nodes:
     component: Heading
     role: heading
     text: { key: UserAddress.heading }
-    in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
+    in:
+      [
+        tabShown,
+        addressRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        addressChanged,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:752
   addressBody:
     type: text
     component: Text
     text: { oneOf: [UserAddress.bodyPassword, UserAddress.bodyContact] }
-    in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
+    in:
+      [
+        tabShown,
+        addressRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        addressChanged,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:755
   addressField:
     type: field
@@ -95,7 +131,16 @@ nodes:
     text: { key: UserAddress.new }
     value: { literal: '' }
     when: "kind == 'person'"
-    in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
+    in:
+      [
+        tabShown,
+        addressRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        addressChanged,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:763
   # Why the address is refused: no address, or the account's own.
   addressError:
@@ -114,7 +159,16 @@ nodes:
     text: { key: UserAddress.review }
     emits: REVIEW
     when: "kind == 'person'"
-    in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
+    in:
+      [
+        tabShown,
+        addressRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        addressChanged,
+      ]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/components/user-credentials.tsx:781

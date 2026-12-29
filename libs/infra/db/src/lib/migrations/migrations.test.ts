@@ -44,10 +44,14 @@ function fakeDatabase(state: {
     queries,
     async query(text: string, values?: unknown[]) {
       queries.push({ text, values });
-      if (text.includes('to_regclass')) return { rows: [{ present: state.present }] };
+      if (text.includes('to_regclass'))
+        return { rows: [{ present: state.present }] };
       return {
         rows: [
-          { last_applied: state.lastApplied ?? null, unknown_applied: state.unknownApplied ?? 0 },
+          {
+            last_applied: state.lastApplied ?? null,
+            unknown_applied: state.unknownApplied ?? 0,
+          },
         ],
       };
     },
@@ -78,14 +82,18 @@ describe('readMigrationJournal', () => {
   });
 
   it('compiles the same journal in, for a bundle with no folder beside it', () => {
-    expect(QAUTH_MIGRATIONS).toEqual(readMigrationJournal(QAUTH_MIGRATIONS_FOLDER));
+    expect(QAUTH_MIGRATIONS).toEqual(
+      readMigrationJournal(QAUTH_MIGRATIONS_FOLDER)
+    );
   });
 
   it('keeps each entry to its tag and time', () => {
     const dir = journalFolder(
       JSON.stringify({
         version: '7',
-        entries: [{ idx: 0, version: '7', when: 42, tag: '0000_x', breakpoints: true }],
+        entries: [
+          { idx: 0, version: '7', when: 42, tag: '0000_x', breakpoints: true },
+        ],
       })
     );
     expect(readMigrationJournal(dir)).toEqual([{ tag: '0000_x', when: 42 }]);
@@ -95,15 +103,19 @@ describe('readMigrationJournal', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'qauth-journal-'));
     folder = dir;
     expect(() => readMigrationJournal(dir)).toThrow(MigrationJournalError);
-    expect(() => readMigrationJournal(dir)).toThrow(/meta\/_journal\.json: ENOENT/);
+    expect(() => readMigrationJournal(dir)).toThrow(
+      /meta\/_journal\.json: ENOENT/
+    );
   });
 
   it('refuses a journal with no entries list or an entry with no tag', () => {
-    expect(() => readMigrationJournal(journalFolder('{"version":"7"}'))).toThrow(/no entries/);
+    expect(() =>
+      readMigrationJournal(journalFolder('{"version":"7"}'))
+    ).toThrow(/no entries/);
     rmSync(folder as string, { recursive: true, force: true });
-    expect(() => readMigrationJournal(journalFolder('{"entries":[{"idx":0,"when":1}]}'))).toThrow(
-      /Entry 0/
-    );
+    expect(() =>
+      readMigrationJournal(journalFolder('{"entries":[{"idx":0,"when":1}]}'))
+    ).toThrow(/Entry 0/);
   });
 });
 
@@ -135,7 +147,11 @@ describe('readMigrationStatus', () => {
   });
 
   it('finds nothing pending on a database ahead of the list, and counts what it does not know', async () => {
-    const db = fakeDatabase({ present: true, lastApplied: '5000', unknownApplied: 2 });
+    const db = fakeDatabase({
+      present: true,
+      lastApplied: '5000',
+      unknownApplied: 2,
+    });
     await expect(readMigrationStatus(db, ENTRIES)).resolves.toEqual({
       pending: [],
       unknownApplied: 2,
@@ -155,7 +171,9 @@ describe('readMigrationStatus', () => {
 
 describe('waitForMigrations', () => {
   /** A database that catches up after `behindFor` looks. */
-  function catchingUp(behindFor: number): MigrationQueryable & { looks: () => number } {
+  function catchingUp(
+    behindFor: number
+  ): MigrationQueryable & { looks: () => number } {
     let looks = 0;
     return {
       looks: () => looks,
@@ -165,7 +183,12 @@ describe('waitForMigrations', () => {
           return { rows: [{ present: true }] };
         }
         return {
-          rows: [{ last_applied: looks > behindFor ? '3000' : '1000', unknown_applied: 0 }],
+          rows: [
+            {
+              last_applied: looks > behindFor ? '3000' : '1000',
+              unknown_applied: 0,
+            },
+          ],
         };
       },
     };
@@ -185,7 +208,10 @@ describe('waitForMigrations', () => {
     const behind: unknown[] = [];
     const db = catchingUp(0);
     await expect(
-      waitForMigrations(db, ENTRIES, { waitMs: 60_000, onBehind: (s) => behind.push(s) })
+      waitForMigrations(db, ENTRIES, {
+        waitMs: 60_000,
+        onBehind: (s) => behind.push(s),
+      })
     ).resolves.toEqual({ pending: [], unknownApplied: 0 });
     expect(behind).toEqual([]);
     expect(db.looks()).toBe(1);
@@ -216,10 +242,9 @@ describe('waitForMigrations', () => {
       ...clock,
     }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(MigrationsPendingError);
-    expect((error as MigrationsPendingError).pending.map((entry) => entry.tag)).toEqual([
-      '0001_second',
-      '0002_third',
-    ]);
+    expect(
+      (error as MigrationsPendingError).pending.map((entry) => entry.tag)
+    ).toEqual(['0001_second', '0002_third']);
     expect((error as Error).message).toBe(
       'The database lacks 2 migrations this release needs: 0001_second, 0002_third. ' +
         'Waited 2.5 s for the migration runner. Run it against this database, then start the server again.'
@@ -244,16 +269,19 @@ describe('waitForMigrations', () => {
         throw new Error('connect ECONNREFUSED 127.0.0.1:5432');
       },
     };
-    await expect(waitForMigrations(db, ENTRIES, { waitMs: 60_000, ...clock })).rejects.toThrow(
-      /ECONNREFUSED/
-    );
+    await expect(
+      waitForMigrations(db, ENTRIES, { waitMs: 60_000, ...clock })
+    ).rejects.toThrow(/ECONNREFUSED/);
     expect(clock.now()).toBe(0);
   });
 });
 
 describe('describePending', () => {
   it('names up to ten migrations and counts the rest', () => {
-    const many = Array.from({ length: 13 }, (_, i) => ({ tag: `00${10 + i}_m`, when: i }));
+    const many = Array.from({ length: 13 }, (_, i) => ({
+      tag: `00${10 + i}_m`,
+      when: i,
+    }));
     expect(describePending(many)).toBe(
       '0010_m, 0011_m, 0012_m, 0013_m, 0014_m, 0015_m, 0016_m, 0017_m, 0018_m, 0019_m and 3 more'
     );
@@ -263,17 +291,30 @@ describe('describePending', () => {
 
 describe('describeDatabaseError', () => {
   it('reads the innermost cause, with its code', () => {
-    const driver = Object.assign(new Error('relation "realms" already exists'), { code: '42P07' });
-    const wrapped = new Error('Failed query: CREATE TABLE "realms" (...)', { cause: driver });
-    expect(describeDatabaseError(wrapped)).toBe('relation "realms" already exists (42P07)');
+    const driver = Object.assign(
+      new Error('relation "realms" already exists'),
+      { code: '42P07' }
+    );
+    const wrapped = new Error('Failed query: CREATE TABLE "realms" (...)', {
+      cause: driver,
+    });
+    expect(describeDatabaseError(wrapped)).toBe(
+      'relation "realms" already exists (42P07)'
+    );
   });
 
   it('reads the first error of a refused connection to every address', () => {
     const refused = new AggregateError(
-      [Object.assign(new Error('connect ECONNREFUSED ::1:5432'), { code: 'ECONNREFUSED' })],
+      [
+        Object.assign(new Error('connect ECONNREFUSED ::1:5432'), {
+          code: 'ECONNREFUSED',
+        }),
+      ],
       ''
     );
-    expect(describeDatabaseError(refused)).toBe('connect ECONNREFUSED ::1:5432');
+    expect(describeDatabaseError(refused)).toBe(
+      'connect ECONNREFUSED ::1:5432'
+    );
   });
 });
 
@@ -311,20 +352,26 @@ describe('migrationLimitsFromEnv (#1548)', () => {
     expect(read.valid ? [] : read.problems).toEqual([
       expect.stringContaining('DB_MIGRATION_STATEMENT_TIMEOUT'),
       expect.stringContaining('DB_MIGRATION_LOCK_TIMEOUT'),
-      expect.stringContaining('DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT'),
+      expect.stringContaining(
+        'DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT'
+      ),
     ]);
   });
 });
 
 describe('acquireMigrationLock (#1548)', () => {
   /** A session that records its statements; the lock is free or held. */
-  function session(free: boolean): MigrationQueryable & { statements: string[] } {
+  function session(
+    free: boolean
+  ): MigrationQueryable & { statements: string[] } {
     const statements: string[] = [];
     return {
       statements,
       async query(text: string) {
         statements.push(text);
-        return { rows: text.includes('pg_try_advisory_lock') ? [{ locked: free }] : [] };
+        return {
+          rows: text.includes('pg_try_advisory_lock') ? [{ locked: free }] : [],
+        };
       },
     };
   }

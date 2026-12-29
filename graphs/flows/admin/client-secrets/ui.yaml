@@ -174,7 +174,11 @@ nodes:
   secretTimes:
     type: text
     component: Text
-    text: { key: ClientSecrets.times, params: { created: row.created, used: row.used } }
+    text:
+      {
+        key: ClientSecrets.times,
+        params: { created: row.created, used: row.used },
+      }
     repeat: secrets.rows
     when: "held != 'none'"
     in:
@@ -227,7 +231,12 @@ nodes:
     tone: danger
     text:
       {
-        oneOf: [ClientSecrets.labelTooLong, ClientSecrets.labelRefused, ClientSecrets.unread],
+        oneOf:
+          [
+            ClientSecrets.labelTooLong,
+            ClientSecrets.labelRefused,
+            ClientSecrets.unread,
+          ],
         params: { max: max },
       }
     in: [addRefused, addUnread]

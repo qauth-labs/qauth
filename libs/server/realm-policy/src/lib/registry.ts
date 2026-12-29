@@ -1,9 +1,17 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { SECURITY_EFFECTS, type SecurityEffect } from '@qauth-labs/shared-validation';
+import {
+  SECURITY_EFFECTS,
+  type SecurityEffect,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
-import { type ChangeDirection, compareDirection, entriesOf, sameEntries } from './direction';
+import {
+  type ChangeDirection,
+  compareDirection,
+  entriesOf,
+  sameEntries,
+} from './direction';
 import {
   copyPolicyField,
   directionKind,
@@ -54,7 +62,11 @@ export interface PolicyGroupShape {
  * - `representation`: what the admin API returns. Every member is present;
  *   a secret field `<name>` appears as `<name>Set`, a boolean.
  */
-export const POLICY_VIEWS = Object.freeze(['document', 'input', 'representation'] as const);
+export const POLICY_VIEWS = Object.freeze([
+  'document',
+  'input',
+  'representation',
+] as const);
 
 export type PolicyView = (typeof POLICY_VIEWS)[number];
 
@@ -203,7 +215,10 @@ export interface PolicyRegistry {
    * Parse `value` as the view (`document` by default): unknown members are
    * refused, and missing ones take their defaults.
    */
-  parse(value: unknown, view?: Exclude<PolicyView, 'representation'>): Record<string, unknown>;
+  parse(
+    value: unknown,
+    view?: Exclude<PolicyView, 'representation'>
+  ): Record<string, unknown>;
   /**
    * The policy document of a new realm: each field from its seed key in
    * `env`, or its default where `env` does not set the key (ADR-019 Decision
@@ -234,7 +249,11 @@ export interface PolicyRegistry {
    * again included, so the diff never compares a value with a stored one,
    * and a clear whether or not a value was set.
    */
-  diffPolicies(before: unknown, after: unknown, options?: PolicyDiffOptions): PolicyDiff;
+  diffPolicies(
+    before: unknown,
+    after: unknown,
+    options?: PolicyDiffOptions
+  ): PolicyDiff;
   /**
    * The changes a JSON Merge Patch (RFC 7396) of `before`, a stored policy
    * document, makes: what `RealmPolicyStore.update` changes with the same
@@ -251,7 +270,11 @@ export interface PolicyRegistry {
    *   member the `input` view does not have or `__proto__`, or the merged
    *   document is refused; its issues name paths, never values
    */
-  diffPatch(before: unknown, patch: unknown, options?: PolicyDiffOptions): PolicyPatchDiff;
+  diffPatch(
+    before: unknown,
+    patch: unknown,
+    options?: PolicyDiffOptions
+  ): PolicyPatchDiff;
   /** The JSON Schema (draft 2020-12) of a view, `representation` by default. */
   toJsonSchema(view?: PolicyView): JsonSchemaObject;
   /**
@@ -259,7 +282,10 @@ export interface PolicyRegistry {
    * replaced by `<name>Set`, true for the paths in `setSecrets`. A secret
    * value in `document` is dropped, never copied.
    */
-  toRepresentation(document: unknown, setSecrets?: Iterable<string>): Record<string, unknown>;
+  toRepresentation(
+    document: unknown,
+    setSecrets?: Iterable<string>
+  ): Record<string, unknown>;
 }
 
 /** A group or field name: one lower camelCase word. */
@@ -271,7 +297,9 @@ const MEMBER_NAME_PATTERN = /^[a-z][a-zA-Z0-9]*$/;
  * document that leaves it out would find the inherited function instead.
  */
 const isMemberName = (name: unknown): name is string =>
-  typeof name === 'string' && MEMBER_NAME_PATTERN.test(name) && !(name in Object.prototype);
+  typeof name === 'string' &&
+  MEMBER_NAME_PATTERN.test(name) &&
+  !(name in Object.prototype);
 
 /** How deep a group may nest (`registration.cimd.enabled` is depth 3). */
 const MAX_DEPTH = 4;
@@ -285,14 +313,16 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' &&
   value !== null &&
   !Array.isArray(value) &&
-  (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+  (Object.getPrototypeOf(value) === Object.prototype ||
+    Object.getPrototypeOf(value) === null);
 
 /** The name a secret member takes in the representation. */
 const setFlagName = (name: string) => `${name}Set`;
 
 /** Whether a list holds no entry twice: an object entry by its whole value (`entriesOf`). */
 const isUniqueList = (value: unknown) =>
-  !Array.isArray(value) || (entriesOf(value) ?? new Set(value)).size === value.length;
+  !Array.isArray(value) ||
+  (entriesOf(value) ?? new Set(value)).size === value.length;
 
 /**
  * The class of one change of a field whose rule is `securityWhen`, moving in
@@ -308,13 +338,20 @@ export function changeClassOf(
   direction: ChangeDirection
 ): PolicyChangeClass {
   if (securityWhen === 'never') return 'write';
-  if (securityWhen === 'loosening') return direction === 'tightening' ? 'write' : 'security';
+  if (securityWhen === 'loosening')
+    return direction === 'tightening' ? 'write' : 'security';
   return 'security';
 }
 
 /** Whether two values of a field are the same: `0` and `-0` are, as JSON writes them. */
 function samePolicyValue(a: unknown, b: unknown): boolean {
-  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return a === b;
+  if (
+    typeof a !== 'object' ||
+    a === null ||
+    typeof b !== 'object' ||
+    b === null
+  )
+    return a === b;
   return isDeepStrictEqual(a, b);
 }
 
@@ -336,7 +373,11 @@ export function memberName(segments: readonly string[]): string {
 }
 
 /** Set `value` at `segments` in `root`, creating the groups on the way. */
-function setAt(root: Record<string, unknown>, segments: readonly string[], value: unknown): void {
+function setAt(
+  root: Record<string, unknown>,
+  segments: readonly string[],
+  value: unknown
+): void {
   let node = root;
   for (const segment of segments.slice(0, -1)) {
     if (!isPlainObject(node[segment])) node[segment] = {};
@@ -412,11 +453,16 @@ export function mergePolicyPatch(
   path: readonly string[] = []
 ): unknown {
   if (!isPlainObject(patch)) return structuredClone(patch);
-  const result: Record<string, unknown> = isPlainObject(target) ? structuredClone(target) : {};
+  const result: Record<string, unknown> = isPlainObject(target)
+    ? structuredClone(target)
+    : {};
   for (const [name, value] of Object.entries(patch)) {
     if (name === '__proto__') {
       throw new PolicyValidationError('The policy patch is not valid', [
-        { path: [...path, name].join('.'), message: 'is not a member of the realm policies' },
+        {
+          path: [...path, name].join('.'),
+          message: 'is not a member of the realm policies',
+        },
       ]);
     }
     if (value === null) {
@@ -429,7 +475,9 @@ export function mergePolicyPatch(
 }
 
 /** Create an empty registry. `version` defaults to {@link REALM_POLICY_SCHEMA_VERSION}. */
-export function createPolicyRegistry(options: PolicyRegistryOptions = {}): PolicyRegistry {
+export function createPolicyRegistry(
+  options: PolicyRegistryOptions = {}
+): PolicyRegistry {
   const version = options.version ?? REALM_POLICY_SCHEMA_VERSION;
   const envReader = options.env;
   if (!isPolicySchemaVersion(version)) {
@@ -452,14 +500,20 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
   ): TreeNode {
     const where = prefix.join('.');
     if (!isPlainObject(shape)) {
-      throw new PolicyDefinitionError(`${where}: a group is an object of fields and groups`);
+      throw new PolicyDefinitionError(
+        `${where}: a group is an object of fields and groups`
+      );
     }
     const names = Object.keys(shape);
     if (names.length === 0) {
-      throw new PolicyDefinitionError(`${where}: a group has at least one field`);
+      throw new PolicyDefinitionError(
+        `${where}: a group has at least one field`
+      );
     }
     if (prefix.length > MAX_DEPTH) {
-      throw new PolicyDefinitionError(`${where}: groups nest at most ${MAX_DEPTH} deep`);
+      throw new PolicyDefinitionError(
+        `${where}: groups nest at most ${MAX_DEPTH} deep`
+      );
     }
     const folded = new Map<string, string>();
     for (const name of names) {
@@ -524,7 +578,9 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
       );
     }
     if (roots.has(name)) {
-      throw new PolicyDefinitionError(`a policy group named "${name}" is already registered`);
+      throw new PolicyDefinitionError(
+        `a policy group named "${name}" is already registered`
+      );
     }
     for (const existing of roots.keys()) {
       if (existing.toLowerCase() === name.toLowerCase()) {
@@ -558,11 +614,16 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
   }
 
   /** The Zod type of one field in a view, or `undefined` when the view leaves it out. */
-  function fieldSchema(entry: RegisteredPolicyField, view: PolicyView): z.ZodType | undefined {
+  function fieldSchema(
+    entry: RegisteredPolicyField,
+    view: PolicyView
+  ): z.ZodType | undefined {
     const { field } = entry;
     let base: z.ZodType = field.schema;
     if (isSetDirection(field.direction)) {
-      base = base.refine(isUniqueList, { message: 'lists an entry more than once' });
+      base = base.refine(isUniqueList, {
+        message: 'lists an entry more than once',
+      });
     }
     if (field.secret) {
       // A write sets a secret with its value and clears it with null.
@@ -570,10 +631,15 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     }
     // The representation has every member: a missing one is an error, never
     // its default, which could show a loosened realm as a strict one.
-    return view === 'representation' ? base : base.default(() => structuredClone(field.default));
+    return view === 'representation'
+      ? base
+      : base.default(() => structuredClone(field.default));
   }
 
-  function groupSchema(node: TreeNode & { kind: 'group' }, view: PolicyView): z.ZodType {
+  function groupSchema(
+    node: TreeNode & { kind: 'group' },
+    view: PolicyView
+  ): z.ZodType {
     const shape: Record<string, z.ZodType> = {};
     const flags: string[] = [];
     for (const [name, member] of node.members) {
@@ -586,7 +652,8 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
         // the representation back, so the input takes the flag too, and drops
         // it: it sets and clears nothing.
         const flag = setFlagName(name);
-        shape[flag] = view === 'representation' ? z.boolean() : z.boolean().optional();
+        shape[flag] =
+          view === 'representation' ? z.boolean() : z.boolean().optional();
         if (view === 'input') flags.push(flag);
       }
       const schema = fieldSchema(member.entry, view);
@@ -598,7 +665,9 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     let group: z.ZodType = z.strictObject(shape);
     if (flags.length > 0) {
       group = group.transform((value) => {
-        const written: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+        const written: Record<string, unknown> = {
+          ...(value as Record<string, unknown>),
+        };
         for (const flag of flags) delete written[flag];
         return written;
       });
@@ -616,7 +685,8 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
       for (const [name, node] of roots) {
         shape[name] = groupSchema(node as TreeNode & { kind: 'group' }, view);
       }
-      built = view === 'representation' ? z.object(shape) : z.strictObject(shape);
+      built =
+        view === 'representation' ? z.object(shape) : z.strictObject(shape);
       schemas.set(view, built);
     }
     return built;
@@ -627,7 +697,9 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     view: Exclude<PolicyView, 'representation'> = 'document'
   ): Record<string, unknown> {
     if (view !== 'document' && view !== 'input') {
-      throw new PolicyDefinitionError(`"${String(view)}" cannot be parsed; it is an output`);
+      throw new PolicyDefinitionError(
+        `"${String(view)}" cannot be parsed; it is an output`
+      );
     }
     const result = schema(view).safeParse(value);
     if (!result.success) {
@@ -655,13 +727,21 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
   ): unknown {
     const read = parser.safeParse(raw);
     if (!read.success) {
-      throw new PolicySeedError(key, entry.path, 'the server refuses it as the value of this key');
+      throw new PolicySeedError(
+        key,
+        entry.path,
+        'the server refuses it as the value of this key'
+      );
     }
     return read.data;
   }
 
   /** The value `raw` seeds into `entry`, or `undefined` for unset. */
-  function seedValue(entry: RegisteredPolicyField, key: string, raw: unknown): unknown {
+  function seedValue(
+    entry: RegisteredPolicyField,
+    key: string,
+    raw: unknown
+  ): unknown {
     const { field } = entry;
     const parser = serverParser(key, raw);
     let candidate = raw;
@@ -683,8 +763,14 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     let result = field.schema.safeParse(candidate);
     // A set listed with a repeat in the environment is the same set; the
     // repeat is dropped after the type normalised the entries.
-    if (result.success && isSetDirection(field.direction) && Array.isArray(result.data)) {
-      result = (fieldSchema(entry, 'input') ?? field.schema).safeParse([...new Set(result.data)]);
+    if (
+      result.success &&
+      isSetDirection(field.direction) &&
+      Array.isArray(result.data)
+    ) {
+      result = (fieldSchema(entry, 'input') ?? field.schema).safeParse([
+        ...new Set(result.data),
+      ]);
     }
     if (!result.success) {
       throw new PolicySeedError(
@@ -715,7 +801,9 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     return parse(document, 'document');
   }
 
-  function secretSeedsFromEnv(rawEnv: PolicySeedEnv): ReadonlyMap<string, string> {
+  function secretSeedsFromEnv(
+    rawEnv: PolicySeedEnv
+  ): ReadonlyMap<string, string> {
     const env = envReader?.applyAliases(rawEnv) ?? rawEnv;
     const secrets = new Map<string, string>();
     for (const entry of entries) {
@@ -723,11 +811,19 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
       if (!field.secret || field.seedEnv === null) continue;
       const given = env[field.seedEnv];
       const parser = serverParser(field.seedEnv, given);
-      const raw = parser === undefined ? given : readAsServer(parser, entry, field.seedEnv, given);
-      if (raw === undefined || (typeof raw === 'string' && raw.trim() === '')) continue;
+      const raw =
+        parser === undefined
+          ? given
+          : readAsServer(parser, entry, field.seedEnv, given);
+      if (raw === undefined || (typeof raw === 'string' && raw.trim() === ''))
+        continue;
       const result = field.schema.safeParse(raw);
       if (!result.success || typeof result.data !== 'string') {
-        throw new PolicySeedError(field.seedEnv, entry.path, 'not a valid value');
+        throw new PolicySeedError(
+          field.seedEnv,
+          entry.path,
+          'not a valid value'
+        );
       }
       secrets.set(entry.path, result.data);
     }
@@ -735,13 +831,18 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
   }
 
   /** `paths` as a set of secret field paths; an entry that is not one is refused, unrepeated. */
-  function secretPaths(paths: Iterable<string> | undefined, what: string): ReadonlySet<string> {
+  function secretPaths(
+    paths: Iterable<string> | undefined,
+    what: string
+  ): ReadonlySet<string> {
     const set = new Set(paths ?? []);
     for (const path of set) {
       if (byPath.get(path)?.field.secret !== true) {
         // Never repeat the entry: a secret's value passed here by mistake
         // would reach the message.
-        throw new PolicyDefinitionError(`${what} names a path that is not a secret field`);
+        throw new PolicyDefinitionError(
+          `${what} names a path that is not a secret field`
+        );
       }
     }
     return set;
@@ -781,7 +882,8 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
         const a = valueAt(from, entry.segments);
         const b = valueAt(to, entry.segments);
         const unchanged =
-          samePolicyValue(a, b) || (isSetDirection(field.direction) && sameEntries(a, b));
+          samePolicyValue(a, b) ||
+          (isSetDirection(field.direction) && sameEntries(a, b));
         if (unchanged) continue;
         change = {
           path: entry.path,
@@ -792,7 +894,8 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
           environmentBound: field.environmentBound,
         };
       }
-      const security = changeClassOf(field.securityWhen, change.direction) === 'security';
+      const security =
+        changeClassOf(field.securityWhen, change.direction) === 'security';
       changes.push(
         Object.freeze({
           ...change,
@@ -804,8 +907,12 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     const effects = new Set(changes.flatMap((change) => change.effects));
     return Object.freeze({
       changes: Object.freeze(changes),
-      class: changes.some((change) => change.class === 'security') ? 'security' : 'write',
-      effects: Object.freeze(SECURITY_EFFECTS.filter((effect) => effects.has(effect))),
+      class: changes.some((change) => change.class === 'security')
+        ? 'security'
+        : 'write',
+      effects: Object.freeze(
+        SECURITY_EFFECTS.filter((effect) => effects.has(effect))
+      ),
     });
   }
 
@@ -885,7 +992,8 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     const node = json as JsonSchemaObject;
     // Only the closed-object marker: a record's value schema stays, opened in
     // turn (the brand's strings by locale, #695).
-    if (node['additionalProperties'] === false) delete node['additionalProperties'];
+    if (node['additionalProperties'] === false)
+      delete node['additionalProperties'];
     for (const key of [
       'properties',
       'items',
@@ -904,10 +1012,16 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     }
   }
 
-  function annotate(json: JsonSchemaObject, node: TreeNode, view: PolicyView): void {
+  function annotate(
+    json: JsonSchemaObject,
+    node: TreeNode,
+    view: PolicyView
+  ): void {
     if (node.kind !== 'group') return;
     if (view === 'representation') delete json['additionalProperties'];
-    const properties = json['properties'] as Record<string, JsonSchemaObject> | undefined;
+    const properties = json['properties'] as
+      | Record<string, JsonSchemaObject>
+      | undefined;
     if (properties === undefined) return;
     for (const [name, member] of node.members) {
       if (member.kind === 'group') {
@@ -931,7 +1045,8 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
         : field.doc.summary;
       // The representation's type has no default (every member is present);
       // the keyword still tells a reader which value a value differs from.
-      if (view === 'representation') property['default'] = structuredClone(field.default);
+      if (view === 'representation')
+        property['default'] = structuredClone(field.default);
       // Open as the groups are: an object a field holds, such as a trusted
       // workload issuer (#526), may gain members a reader does not know.
       if (view === 'representation') openObjects(property);
@@ -947,7 +1062,9 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
       unrepresentable: 'throw',
       io: view === 'representation' ? 'output' : 'input',
     }) as JsonSchemaObject;
-    const properties = json['properties'] as Record<string, JsonSchemaObject> | undefined;
+    const properties = json['properties'] as
+      | Record<string, JsonSchemaObject>
+      | undefined;
     for (const [name, node] of roots) {
       const group = properties?.[name];
       if (group !== undefined) annotate(group, node, view);
@@ -976,11 +1093,18 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
         const segments = [...entry.segments.slice(0, -1), flag];
         setAt(representation, segments, set.has(entry.path));
       } else {
-        setAt(representation, entry.segments, structuredClone(valueAt(values, entry.segments)));
+        setAt(
+          representation,
+          entry.segments,
+          structuredClone(valueAt(values, entry.segments))
+        );
       }
     }
     // Groups whose only members are secrets still appear, as in the schema.
-    return schema('representation').parse(representation) as Record<string, unknown>;
+    return schema('representation').parse(representation) as Record<
+      string,
+      unknown
+    >;
   }
 
   return Object.freeze({

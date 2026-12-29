@@ -2,7 +2,12 @@ import type { Page } from '@playwright/test';
 
 import { rulesRun, runAxe, unallowedViolations } from './axe.js';
 import { fail, openPage, settle } from './page.js';
-import { type AllowlistEntry, entriesAt, loadAllowlist, staleEntries } from './registry.js';
+import {
+  type AllowlistEntry,
+  entriesAt,
+  loadAllowlist,
+  staleEntries,
+} from './registry.js';
 
 /** The widths of the phone check, in CSS pixels (WCAG 1.4.10 reflows at 320). */
 export const PHONE_WIDTHS = [360, 320] as const;
@@ -25,11 +30,20 @@ export interface CheckPhoneOptions {
  * is that container's business, unless the container sticks out itself; the root and `<body>`
  * do not count as such containers, so a page that hides its own overflow still fails.
  */
-function horizontalOverflow(): { scrolls: boolean; width: number; offenders: string[] } {
+function horizontalOverflow(): {
+  scrolls: boolean;
+  width: number;
+  offenders: string[];
+} {
   const viewport = document.documentElement.clientWidth;
   const contained = (element: Element): boolean => {
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-      if (parent === document.body || parent === document.documentElement) return false;
+    for (
+      let parent = element.parentElement;
+      parent;
+      parent = parent.parentElement
+    ) {
+      if (parent === document.body || parent === document.documentElement)
+        return false;
       const overflow = getComputedStyle(parent).overflowX;
       if (overflow !== 'visible') return true;
     }
@@ -61,13 +75,20 @@ function horizontalOverflow(): { scrolls: boolean; width: number; offenders: str
     if (!parent) return false;
     const style = getComputedStyle(parent);
     const inner = parent.getBoundingClientRect();
-    const left = inner.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
-    const right = inner.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+    const left =
+      inner.left +
+      parseFloat(style.borderLeftWidth) +
+      parseFloat(style.paddingLeft);
+    const right =
+      inner.right -
+      parseFloat(style.borderRightWidth) -
+      parseFloat(style.paddingRight);
     const box = element.getBoundingClientRect();
     return Math.abs(box.left - left) <= 1 && Math.abs(box.right - right) <= 1;
   };
   const leaves = Array.from(sticksOut).filter(
-    (element) => !Array.from(element.children).some((child) => sticksOut.has(child))
+    (element) =>
+      !Array.from(element.children).some((child) => sticksOut.has(child))
   );
   const pushing = leaves.filter((element) => !stretched(element));
   // When one element widens its whole column, every block in the column sticks out with it. The
@@ -86,17 +107,26 @@ function horizontalOverflow(): { scrolls: boolean; width: number; offenders: str
           const value = style.getPropertyValue('max-width');
           const priority = style.getPropertyPriority('max-width');
           style.setProperty('max-width', '0px', 'important');
-          const needs = Math.max(element.getBoundingClientRect().width, element.scrollWidth);
+          const needs = Math.max(
+            element.getBoundingClientRect().width,
+            element.scrollWidth
+          );
           if (value) style.setProperty('max-width', value, priority);
           else style.removeProperty('max-width');
           return left < -0.5 || left + needs > viewport + 0.5;
         })
       : [];
   const deepest = causes.filter(
-    (element) => !causes.some((other) => other !== element && element.contains(other))
+    (element) =>
+      !causes.some((other) => other !== element && element.contains(other))
   );
-  const named = deepest.length > 0 ? deepest : pushing.length > 0 ? pushing : leaves;
-  return { scrolls: width > viewport, width, offenders: named.slice(0, 10).map(describe) };
+  const named =
+    deepest.length > 0 ? deepest : pushing.length > 0 ? pushing : leaves;
+  return {
+    scrolls: width > viewport,
+    width,
+    offenders: named.slice(0, 10).map(describe),
+  };
 }
 
 /**
@@ -112,7 +142,9 @@ function clippedText(): { rootSize: number; clipped: string[] } {
   const body = getComputedStyle(document.body);
   const pageScrolls = !clips(root.overflowX) && !clips(body.overflowX);
   const viewport = document.documentElement.clientWidth;
-  for (const element of Array.from(document.body.querySelectorAll<HTMLElement>('*'))) {
+  for (const element of Array.from(
+    document.body.querySelectorAll<HTMLElement>('*')
+  )) {
     if (!element.checkVisibility({ checkVisibilityCSS: true })) continue;
     const text = (element.innerText ?? '').replace(/\s+/g, ' ').trim();
     if (text === '') continue;
@@ -120,15 +152,24 @@ function clippedText(): { rootSize: number; clipped: string[] } {
     const box = element.getBoundingClientRect();
     if (box.width <= 1 || box.height <= 1) continue;
     const name = `<${element.tagName.toLowerCase()}> "${text.slice(0, 50)}"`;
-    if (clips(style.overflowX) && element.scrollWidth > element.clientWidth + 1) {
+    if (
+      clips(style.overflowX) &&
+      element.scrollWidth > element.clientWidth + 1
+    ) {
       clipped.push(
         `${name} is cut off sideways (${element.scrollWidth} px in ${element.clientWidth} px)`
       );
-    } else if (clips(style.overflowY) && element.scrollHeight > element.clientHeight + 1) {
+    } else if (
+      clips(style.overflowY) &&
+      element.scrollHeight > element.clientHeight + 1
+    ) {
       clipped.push(
         `${name} is cut off below (${element.scrollHeight} px in ${element.clientHeight} px)`
       );
-    } else if (!pageScrolls && (box.right > viewport + 0.5 || box.left < -0.5)) {
+    } else if (
+      !pageScrolls &&
+      (box.right > viewport + 0.5 || box.left < -0.5)
+    ) {
       clipped.push(`${name} runs off a page that cannot scroll sideways`);
     }
   }
@@ -159,16 +200,25 @@ export async function checkPhone(
 
   const overflow = await page.evaluate(horizontalOverflow);
   if (overflow.scrolls) {
-    problems.push(`the page scrolls sideways: it is ${overflow.width} px wide at ${width} px`);
+    problems.push(
+      `the page scrolls sideways: it is ${overflow.width} px wide at ${width} px`
+    );
   }
   for (const offender of overflow.offenders)
     problems.push(`${offender}, past the ${width} px viewport`);
 
   const used = new Set<AllowlistEntry>();
   const results = await runAxe(page, ['target-size']);
-  problems.push(...unallowedViolations(results, `${width} px`, options.id, allowlist, used));
+  problems.push(
+    ...unallowedViolations(results, `${width} px`, options.id, allowlist, used)
+  );
   if (options.id) {
-    for (const entry of staleEntries(allowlist, options.id, rulesRun(results), used)) {
+    for (const entry of staleEntries(
+      allowlist,
+      options.id,
+      rulesRun(results),
+      used
+    )) {
       problems.push(
         `a11y-allowlist.json allows ${entry.rule}, which no longer fails here at ${width} px`
       );

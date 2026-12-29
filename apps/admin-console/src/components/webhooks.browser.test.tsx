@@ -8,7 +8,12 @@ import { render } from 'vitest-browser-react';
 import type { ConsoleView } from '../server/console-data';
 import type { TestDelivery } from '../server/webhooks';
 import { TestAnswer } from './webhook-deliveries';
-import { SecretNotice, useAnsweredSecret, useLastResult, WebhookSecretDialog } from './webhooks';
+import {
+  SecretNotice,
+  useAnsweredSecret,
+  useLastResult,
+  WebhookSecretDialog,
+} from './webhooks';
 
 /**
  * WHAT THE WEBHOOK PAGES SAY AND KEEP (#1509): the last result of a webhook,
@@ -17,7 +22,8 @@ import { SecretNotice, useAnsweredSecret, useLastResult, WebhookSecretDialog } f
 
 const en = translatorFor('en');
 
-const mount = (element: ReactNode) => render(<I18nProvider locale="en">{element}</I18nProvider>);
+const mount = (element: ReactNode) =>
+  render(<I18nProvider locale="en">{element}</I18nProvider>);
 
 describe('the last result of a webhook', () => {
   type Last = AdminSchemas.AdminWebhookLastDelivery;
@@ -31,7 +37,13 @@ describe('the last result of a webhook', () => {
         last={
           last === null
             ? null
-            : { status: 'pending', statusCode: null, errorClass: null, updatedAt: at, ...last }
+            : {
+                status: 'pending',
+                statusCode: null,
+                errorClass: null,
+                updatedAt: at,
+                ...last,
+              }
         }
       />
     );
@@ -50,7 +62,9 @@ describe('the last result of a webhook', () => {
   it('says why a delivery that failed is tried again', async () => {
     const text = await textOf({ statusCode: 503, errorClass: 'http_status' });
     expect(text).toContain('Trying again');
-    expect(text).toContain(en.t('admin.webhooks.failure.status', { status: '503' }));
+    expect(text).toContain(
+      en.t('admin.webhooks.failure.status', { status: '503' })
+    );
   });
 });
 
@@ -76,8 +90,12 @@ describe('the answer to a test event', () => {
         view={{} as ConsoleView}
       />
     );
-    expect(container.textContent).toContain(en.t('admin.webhooks.test.delivered'));
-    expect(container.textContent).not.toContain(en.t('admin.webhooks.failure.unknown'));
+    expect(container.textContent).toContain(
+      en.t('admin.webhooks.test.delivered')
+    );
+    expect(container.textContent).not.toContain(
+      en.t('admin.webhooks.failure.unknown')
+    );
   });
 });
 
@@ -92,7 +110,11 @@ describe('a signing secret on the page', () => {
         </button>
         <SecretNotice held={held} href="/webhooks" link="All webhooks" />
         {held?.kind === 'shown' ? (
-          <WebhookSecretDialog answered={held.answered} rotated={false} onDone={vi.fn()} />
+          <WebhookSecretDialog
+            answered={held.answered}
+            rotated={false}
+            onDone={vi.fn()}
+          />
         ) : null}
       </>
     );
@@ -103,13 +125,18 @@ describe('a signing secret on the page', () => {
   };
 
   it('is off the page before the browser keeps the page for Back', async () => {
-    await approved({ id: 'f8000000-0000-4000-8000-000000000001', secret: SECRET });
+    await approved({
+      id: 'f8000000-0000-4000-8000-000000000001',
+      secret: SECRET,
+    });
     await expect.element(page.getByRole('dialog')).toBeVisible();
     expect(document.documentElement.outerHTML).toContain(SECRET);
     // Read at once: nothing of the page runs after the event.
     window.dispatchEvent(new Event('pagehide'));
     expect(document.documentElement.outerHTML).not.toContain('whsec_');
-    expect(document.body.textContent).toContain(en.t('admin.webhooks.secret.gone'));
+    expect(document.body.textContent).toContain(
+      en.t('admin.webhooks.secret.gone')
+    );
   });
 
   it('is asked for again when the answer holds none', async () => {

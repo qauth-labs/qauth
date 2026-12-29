@@ -47,7 +47,11 @@ describe('sdJwtVcAdapter.buildCredentialQuery', () => {
 
   it('refuses an unconstrained query (no vct values)', () => {
     expect(() =>
-      sdJwtVcAdapter.buildCredentialQuery({ id: 'pid', format: SD_JWT_VC_FORMAT, typeValues: [] })
+      sdJwtVcAdapter.buildCredentialQuery({
+        id: 'pid',
+        format: SD_JWT_VC_FORMAT,
+        typeValues: [],
+      })
     ).toThrow(/no accepted 'vct' value/);
   });
 });
@@ -64,8 +68,12 @@ describe('sdJwtVcAdapter.parsePresentation — structure only', () => {
   });
 
   it('accepts an Issuer-signed JWT with no disclosures and no KB-JWT', () => {
-    expect(() => sdJwtVcAdapter.parsePresentation('pid', `${ISSUER_JWT}~`)).not.toThrow();
-    expect(() => sdJwtVcAdapter.parsePresentation('pid', ISSUER_JWT)).not.toThrow();
+    expect(() =>
+      sdJwtVcAdapter.parsePresentation('pid', `${ISSUER_JWT}~`)
+    ).not.toThrow();
+    expect(() =>
+      sdJwtVcAdapter.parsePresentation('pid', ISSUER_JWT)
+    ).not.toThrow();
   });
 
   // The safety boundary: parsing is NOT validation. A garbage signature is
@@ -79,7 +87,11 @@ describe('sdJwtVcAdapter.parsePresentation — structure only', () => {
   it('returns no subject, claims or issuer', () => {
     const parsed = sdJwtVcAdapter.parsePresentation('pid', PRESENTATION);
 
-    expect(Object.keys(parsed).sort()).toEqual(['format', 'presentation', 'queryId']);
+    expect(Object.keys(parsed).sort()).toEqual([
+      'format',
+      'presentation',
+      'queryId',
+    ]);
   });
 
   it.each([
@@ -93,36 +105,42 @@ describe('sdJwtVcAdapter.parsePresentation — structure only', () => {
   });
 
   it('rejects a value whose first segment is not a compact JWS', () => {
-    expect(() => sdJwtVcAdapter.parsePresentation('pid', 'not-a-jwt~disclosure')).toThrow(
-      /compact-serialized Issuer-signed JWT/
-    );
+    expect(() =>
+      sdJwtVcAdapter.parsePresentation('pid', 'not-a-jwt~disclosure')
+    ).toThrow(/compact-serialized Issuer-signed JWT/);
   });
 
   it('rejects an oversized Presentation before walking it', () => {
     const huge = `${ISSUER_JWT}~${'A'.repeat(MAX_PRESENTATION_LENGTH)}`;
 
-    expect(() => sdJwtVcAdapter.parsePresentation('pid', huge)).toThrow(/exceeds/);
+    expect(() => sdJwtVcAdapter.parsePresentation('pid', huge)).toThrow(
+      /exceeds/
+    );
   });
 });
 
 describe('resolveCredentialFormatAdapter — fail-closed', () => {
   it('resolves the SD-JWT VC adapter when the profile permits it', () => {
-    expect(resolveCredentialFormatAdapter('dc+sd-jwt', ['dc+sd-jwt'])).toBe(sdJwtVcAdapter);
+    expect(resolveCredentialFormatAdapter('dc+sd-jwt', ['dc+sd-jwt'])).toBe(
+      sdJwtVcAdapter
+    );
   });
 
   it('refuses a format the profile forbids, even though QAuth ships an adapter', () => {
-    expect(() => resolveCredentialFormatAdapter('dc+sd-jwt', ['mso_mdoc'])).toThrow(
-      /not permitted by the active verifier profile/
-    );
+    expect(() =>
+      resolveCredentialFormatAdapter('dc+sd-jwt', ['mso_mdoc'])
+    ).toThrow(/not permitted by the active verifier profile/);
   });
 
   it('refuses mso_mdoc: permitted by haip-1.0, but no adapter ships yet', () => {
-    expect(() => resolveCredentialFormatAdapter('mso_mdoc', ['mso_mdoc'])).toThrow(
-      /No credential format adapter is implemented/
-    );
+    expect(() =>
+      resolveCredentialFormatAdapter('mso_mdoc', ['mso_mdoc'])
+    ).toThrow(/No credential format adapter is implemented/);
   });
 
   it('refuses everything when the profile permits nothing', () => {
-    expect(() => resolveCredentialFormatAdapter('dc+sd-jwt', [])).toThrow(/permitted: none/);
+    expect(() => resolveCredentialFormatAdapter('dc+sd-jwt', [])).toThrow(
+      /permitted: none/
+    );
   });
 });

@@ -13,9 +13,15 @@ import { createStatusEndpointBreaker } from './status-endpoint-breaker';
 import { NO_STATUS_LIST_CACHE } from './status-list-cache';
 import { createStatusListTrustAnchors } from './status-list-chain';
 import type { StatusListFetch } from './status-list-fetch';
-import { STATUS_LIST_TOKEN_TYP, TOKEN_STATUS_LIST_DRAFT } from './status-list-spec';
+import {
+  STATUS_LIST_TOKEN_TYP,
+  TOKEN_STATUS_LIST_DRAFT,
+} from './status-list-spec';
 import { createStatusListUriAllowlist } from './status-list-uri';
-import { encodeStatusList, signStatusListToken } from './test/status-list-fixtures';
+import {
+  encodeStatusList,
+  signStatusListToken,
+} from './test/status-list-fixtures';
 import { createTestCertificate } from './test/x509-fixtures';
 
 const NOW_MS = Date.parse('2026-07-26T12:00:00.000Z');
@@ -25,7 +31,11 @@ const validity = {
   notAfter: new Date('2026-08-31T00:00:00.000Z'),
 };
 
-const root = createTestCertificate({ subject: 'QAuth Test Root', ca: true, ...validity });
+const root = createTestCertificate({
+  subject: 'QAuth Test Root',
+  ca: true,
+  ...validity,
+});
 const signer = createTestCertificate({
   subject: 'status.issuer.example',
   issuer: root,
@@ -33,7 +43,9 @@ const signer = createTestCertificate({
   ...validity,
 });
 const anchors = createStatusListTrustAnchors([root.pem]);
-const uriAllowlist = createStatusListUriAllowlist(['https://status.issuer.example/lists']);
+const uriAllowlist = createStatusListUriAllowlist([
+  'https://status.issuer.example/lists',
+]);
 
 const URI = 'https://status.issuer.example/lists/1';
 
@@ -78,7 +90,8 @@ function harness(
   let clock = NOW_MS;
   const audit: CredentialStatusAuditEvent[] = [];
   const fetchToken = vi.fn(
-    fetchImpl ?? (async () => ({ outcome: 'ok' as const, token: statusListToken() }))
+    fetchImpl ??
+      (async () => ({ outcome: 'ok' as const, token: statusListToken() }))
   );
 
   const checker = createCredentialStatusChecker({
@@ -104,8 +117,12 @@ describe('createCredentialStatusChecker (#297)', () => {
   describe('status lookups', () => {
     it('accepts a credential whose bit is VALID', async () => {
       const { checker } = harness();
-      expect(await checker.resolveCredentialStatus(status(0))).toEqual({ decision: 'valid' });
-      await expect(checker.assertCredentialNotRevoked(status(0))).resolves.toBeUndefined();
+      expect(await checker.resolveCredentialStatus(status(0))).toEqual({
+        decision: 'valid',
+      });
+      await expect(
+        checker.assertCredentialNotRevoked(status(0))
+      ).resolves.toBeUndefined();
     });
 
     it('rejects a credential whose bit is INVALID', async () => {
@@ -126,14 +143,18 @@ describe('createCredentialStatusChecker (#297)', () => {
 
     it('rejects a status value this deployment has no meaning for', async () => {
       // draft-14 §7.1 leaves 0x03 application-specific. "Unknown" is not "valid".
-      expect(await harness().checker.resolveCredentialStatus(status(3))).toEqual({
+      expect(
+        await harness().checker.resolveCredentialStatus(status(3))
+      ).toEqual({
         decision: 'rejected',
         reason: 'status-unknown',
       });
     });
 
     it('rejects an index past the end of the list', async () => {
-      expect(await harness().checker.resolveCredentialStatus(status(9_999))).toEqual({
+      expect(
+        await harness().checker.resolveCredentialStatus(status(9_999))
+      ).toEqual({
         decision: 'rejected',
         reason: 'index-out-of-range',
       });
@@ -142,7 +163,9 @@ describe('createCredentialStatusChecker (#297)', () => {
     it('rejects a list whose lst cannot be decoded', async () => {
       const { checker } = harness({}, async () => ({
         outcome: 'ok',
-        token: statusListToken({ status_list: { bits: 2, lst: 'not!base64url' } }),
+        token: statusListToken({
+          status_list: { bits: 2, lst: 'not!base64url' },
+        }),
       }));
       expect(await checker.resolveCredentialStatus(status(0))).toEqual({
         decision: 'rejected',
@@ -158,7 +181,9 @@ describe('createCredentialStatusChecker (#297)', () => {
         decision: 'rejected',
         reason: 'status-required-but-absent',
       });
-      expect(await checker.resolveCredentialStatus(null, { statusRequired: true })).toEqual({
+      expect(
+        await checker.resolveCredentialStatus(null, { statusRequired: true })
+      ).toEqual({
         decision: 'rejected',
         reason: 'status-required-but-absent',
       });
@@ -167,14 +192,20 @@ describe('createCredentialStatusChecker (#297)', () => {
     it('defaults to REQUIRING status when the caller says nothing', async () => {
       // The safe default is the one that refuses: forgetting to pass the
       // profile posture must not silently relax the check.
-      expect(await harness().checker.resolveCredentialStatus(undefined)).toMatchObject({
+      expect(
+        await harness().checker.resolveCredentialStatus(undefined)
+      ).toMatchObject({
         decision: 'rejected',
       });
     });
 
     it('accepts an absent status claim when the profile does not require one', async () => {
       const { checker, fetchToken } = harness();
-      expect(await checker.resolveCredentialStatus(undefined, { statusRequired: false })).toEqual({
+      expect(
+        await checker.resolveCredentialStatus(undefined, {
+          statusRequired: false,
+        })
+      ).toEqual({
         decision: 'valid',
       });
       expect(fetchToken).not.toHaveBeenCalled();
@@ -190,7 +221,11 @@ describe('createCredentialStatusChecker (#297)', () => {
         { status_list: { idx: 0 } },
         'nonsense',
       ]) {
-        expect(await checker.resolveCredentialStatus(claim, { statusRequired: false })).toEqual({
+        expect(
+          await checker.resolveCredentialStatus(claim, {
+            statusRequired: false,
+          })
+        ).toEqual({
           decision: 'rejected',
           reason: 'malformed-status-claim',
         });
@@ -244,7 +279,11 @@ describe('createCredentialStatusChecker (#297)', () => {
         token: signStatusListToken({
           signer,
           header: { typ: STATUS_LIST_TOKEN_TYP, x5c: [signer.x5c] },
-          claims: { iss: 'https://status.issuer.example', sub: URI, iat: nowSeconds },
+          claims: {
+            iss: 'https://status.issuer.example',
+            sub: URI,
+            iat: nowSeconds,
+          },
           tamper: true,
         }),
       }));
@@ -276,7 +315,9 @@ describe('createCredentialStatusChecker (#297)', () => {
     it('rejects a token published for a DIFFERENT list', async () => {
       const { checker } = harness({}, async () => ({
         outcome: 'ok',
-        token: statusListToken({ sub: 'https://status.issuer.example/lists/999' }),
+        token: statusListToken({
+          sub: 'https://status.issuer.example/lists/999',
+        }),
       }));
       expect(await checker.resolveCredentialStatus(status(0))).toEqual({
         decision: 'rejected',
@@ -285,7 +326,9 @@ describe('createCredentialStatusChecker (#297)', () => {
     });
 
     it('honours an optional issuer trust registry', async () => {
-      const { checker } = harness({ issuerTrustRegistry: DENY_ALL_TRUST_REGISTRY });
+      const { checker } = harness({
+        issuerTrustRegistry: DENY_ALL_TRUST_REGISTRY,
+      });
       expect(await checker.resolveCredentialStatus(status(0))).toEqual({
         decision: 'rejected',
         reason: 'issuer-untrusted',
@@ -296,8 +339,14 @@ describe('createCredentialStatusChecker (#297)', () => {
       const failures: StatusListFetch[] = [
         async () => ({ outcome: 'failed' }),
         async () => ({ outcome: 'ok', token: 'garbage' }),
-        async () => ({ outcome: 'ok', token: statusListToken({ iss: 'https://evil.example' }) }),
-        async () => ({ outcome: 'ok', token: statusListToken({ status_list: undefined }) }),
+        async () => ({
+          outcome: 'ok',
+          token: statusListToken({ iss: 'https://evil.example' }),
+        }),
+        async () => ({
+          outcome: 'ok',
+          token: statusListToken({ status_list: undefined }),
+        }),
       ];
 
       for (const fetchImpl of failures) {
@@ -314,7 +363,9 @@ describe('createCredentialStatusChecker (#297)', () => {
       const { checker, fetchToken } = harness();
 
       for (let index = 0; index < 5; index += 1) {
-        expect(await checker.resolveCredentialStatus(status(0))).toEqual({ decision: 'valid' });
+        expect(await checker.resolveCredentialStatus(status(0))).toEqual({
+          decision: 'valid',
+        });
       }
       expect(fetchToken).toHaveBeenCalledTimes(1);
     });
@@ -335,10 +386,13 @@ describe('createCredentialStatusChecker (#297)', () => {
     it('caps reuse at the operator ceiling even when the issuer asks for more', async () => {
       // `ttl` is the ISSUER's claim; letting it win would let an issuer choose
       // QAuth's revocation-freshness window for it.
-      const { checker, fetchToken, advance } = harness({ maxCacheTtlSeconds: 30 }, async () => ({
-        outcome: 'ok',
-        token: statusListToken({ ttl: 86_400 }),
-      }));
+      const { checker, fetchToken, advance } = harness(
+        { maxCacheTtlSeconds: 30 },
+        async () => ({
+          outcome: 'ok',
+          token: statusListToken({ ttl: 86_400 }),
+        })
+      );
 
       await checker.resolveCredentialStatus(status(0));
       advance(31_000);
@@ -347,10 +401,13 @@ describe('createCredentialStatusChecker (#297)', () => {
     });
 
     it('never caches beyond the token exp', async () => {
-      const { checker, fetchToken, advance } = harness({ maxCacheTtlSeconds: 3_600 }, async () => ({
-        outcome: 'ok',
-        token: statusListToken({ exp: nowSeconds + 20, ttl: 3_600 }),
-      }));
+      const { checker, fetchToken, advance } = harness(
+        { maxCacheTtlSeconds: 3_600 },
+        async () => ({
+          outcome: 'ok',
+          token: statusListToken({ exp: nowSeconds + 20, ttl: 3_600 }),
+        })
+      );
 
       await checker.resolveCredentialStatus(status(0));
       advance(21_000);
@@ -370,13 +427,17 @@ describe('createCredentialStatusChecker (#297)', () => {
       expect(await checker.resolveCredentialStatus(status(0))).toMatchObject({
         decision: 'rejected',
       });
-      expect(await checker.resolveCredentialStatus(status(0))).toEqual({ decision: 'valid' });
+      expect(await checker.resolveCredentialStatus(status(0))).toEqual({
+        decision: 'valid',
+      });
       expect(fetchToken).toHaveBeenCalledTimes(2);
     });
 
     it('serves every index of a cached list from one fetch', async () => {
       const { checker, fetchToken } = harness();
-      expect(await checker.resolveCredentialStatus(status(0))).toEqual({ decision: 'valid' });
+      expect(await checker.resolveCredentialStatus(status(0))).toEqual({
+        decision: 'valid',
+      });
       expect(await checker.resolveCredentialStatus(status(1))).toMatchObject({
         reason: 'revoked',
       });
@@ -419,7 +480,12 @@ describe('createCredentialStatusChecker (#297)', () => {
   describe('circuit breaker', () => {
     it('short-circuits an unreachable endpoint without dialling it', async () => {
       const { checker, fetchToken } = harness(
-        { breaker: createStatusEndpointBreaker({ failureThreshold: 2, now: () => NOW_MS }) },
+        {
+          breaker: createStatusEndpointBreaker({
+            failureThreshold: 2,
+            now: () => NOW_MS,
+          }),
+        },
         async () => ({ outcome: 'failed' })
       );
 
@@ -436,7 +502,12 @@ describe('createCredentialStatusChecker (#297)', () => {
 
     it('opening the circuit REJECTS; it never degrades to accepting', async () => {
       const { checker } = harness(
-        { breaker: createStatusEndpointBreaker({ failureThreshold: 1, now: () => NOW_MS }) },
+        {
+          breaker: createStatusEndpointBreaker({
+            failureThreshold: 1,
+            now: () => NOW_MS,
+          }),
+        },
         async () => ({ outcome: 'failed' })
       );
 
@@ -450,7 +521,12 @@ describe('createCredentialStatusChecker (#297)', () => {
 
     it('counts an unverifiable token as an endpoint failure', async () => {
       const { checker, fetchToken } = harness(
-        { breaker: createStatusEndpointBreaker({ failureThreshold: 1, now: () => NOW_MS }) },
+        {
+          breaker: createStatusEndpointBreaker({
+            failureThreshold: 1,
+            now: () => NOW_MS,
+          }),
+        },
         async () => ({ outcome: 'ok', token: 'garbage' })
       );
 
@@ -466,12 +542,12 @@ describe('createCredentialStatusChecker (#297)', () => {
   describe('assertCredentialNotRevoked', () => {
     it('throws the single non-enumerating refusal', async () => {
       const { checker } = harness();
-      await expect(checker.assertCredentialNotRevoked(status(1))).rejects.toBeInstanceOf(
-        InvalidCredentialsError
-      );
-      await expect(checker.assertCredentialNotRevoked(status(1))).rejects.toThrow(
-        CREDENTIAL_STATUS_REJECTION_MESSAGE
-      );
+      await expect(
+        checker.assertCredentialNotRevoked(status(1))
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      await expect(
+        checker.assertCredentialNotRevoked(status(1))
+      ).rejects.toThrow(CREDENTIAL_STATUS_REJECTION_MESSAGE);
     });
 
     it('throws the SAME error for every failure mode', async () => {
@@ -540,7 +616,9 @@ describe('createCredentialStatusChecker (#297)', () => {
 
     it('reports a refusal that never reached the network', async () => {
       const { checker, audit } = harness();
-      await checker.resolveCredentialStatus(status(0, 'https://evil.example/1'));
+      await checker.resolveCredentialStatus(
+        status(0, 'https://evil.example/1')
+      );
 
       expect(audit[0]).toMatchObject({
         decision: 'rejected',
@@ -555,7 +633,9 @@ describe('createCredentialStatusChecker (#297)', () => {
           throw new Error('log pipeline is down');
         },
       });
-      expect(await checker.resolveCredentialStatus(status(0))).toEqual({ decision: 'valid' });
+      expect(await checker.resolveCredentialStatus(status(0))).toEqual({
+        decision: 'valid',
+      });
     });
   });
 });
@@ -563,7 +643,9 @@ describe('createCredentialStatusChecker (#297)', () => {
 describe('DENY_ALL_CREDENTIAL_STATUS_CHECKER (#297)', () => {
   it('refuses every credential', async () => {
     expect(
-      await DENY_ALL_CREDENTIAL_STATUS_CHECKER.resolveCredentialStatus(status(0))
+      await DENY_ALL_CREDENTIAL_STATUS_CHECKER.resolveCredentialStatus(
+        status(0)
+      )
     ).toMatchObject({ decision: 'rejected' });
     await expect(
       DENY_ALL_CREDENTIAL_STATUS_CHECKER.assertCredentialNotRevoked(undefined, {

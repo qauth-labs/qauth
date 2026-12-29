@@ -10,11 +10,23 @@ function createRecordingDb() {
   const queries: { text: string; values: readonly unknown[] }[] = [];
   const client = {
     query: (config: { text: string } | string, values: unknown[] = []) => {
-      queries.push({ text: typeof config === 'string' ? config : config.text, values });
-      return Promise.resolve({ rows: [], rowCount: 0, fields: [], command: '', oid: 0 });
+      queries.push({
+        text: typeof config === 'string' ? config : config.text,
+        values,
+      });
+      return Promise.resolve({
+        rows: [],
+        rowCount: 0,
+        fields: [],
+        command: '',
+        oid: 0,
+      });
     },
   };
-  return { db: drizzle(client as unknown as Pool) as unknown as DbClient, queries };
+  return {
+    db: drizzle(client as unknown as Pool) as unknown as DbClient,
+    queries,
+  };
 }
 
 /**
@@ -45,7 +57,9 @@ describe('withLongStatement', () => {
 
   it("runs in the caller's transaction when it has one", async () => {
     const { db, queries } = createRecordingDb();
-    await withLongStatement(db, db, async (tx) => tx.execute('delete from "t"'));
+    await withLongStatement(db, db, async (tx) =>
+      tx.execute('delete from "t"')
+    );
     expect(queries.map(({ text }) => text)).toEqual([
       expect.stringContaining('set_config('),
       'delete from "t"',

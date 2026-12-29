@@ -12,7 +12,9 @@ import { buildBff } from './app.js';
 
 const clientSecret = process.env['QAUTH_CLIENT_SECRET'];
 if (clientSecret === undefined || clientSecret === '') {
-  throw new Error('set QAUTH_CLIENT_SECRET to the secret the seed printed for the BFF client');
+  throw new Error(
+    'set QAUTH_CLIENT_SECRET to the secret the seed printed for the BFF client'
+  );
 }
 const origin = process.env['BFF_URL'] ?? 'http://localhost:4001';
 
@@ -31,6 +33,8 @@ const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 await app.listen({
   host:
     process.env['HOST'] ??
-    (LOOPBACK.includes(url.hostname) ? url.hostname.replace(/^\[|\]$/g, '') : '127.0.0.1'),
+    (LOOPBACK.includes(url.hostname)
+      ? url.hostname.replace(/^\[|\]$/g, '')
+      : '127.0.0.1'),
   port: Number(url.port || (url.protocol === 'https:' ? 443 : 80)),
 });

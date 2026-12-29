@@ -7,29 +7,49 @@
 // signatures carry no randomness, so a re-run writes the same bytes. Only
 // public keys go into the file.
 import { execFileSync } from 'node:child_process';
-import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  sign,
+} from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 
 const OUT = 'test-vectors/jwt/access-token.json';
 
 /** An Ed25519 key whose 32-byte seed is SHA-256 of a label that says it is a test key. */
 function throwawayKey(label) {
-  const seed = createHash('sha256').update(`qauth test-vectors throwaway ${label}`).digest();
-  const pkcs8 = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]);
-  const privateKey = createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
-  return { privateKey, jwk: createPublicKey(privateKey).export({ format: 'jwk' }) };
+  const seed = createHash('sha256')
+    .update(`qauth test-vectors throwaway ${label}`)
+    .digest();
+  const pkcs8 = Buffer.concat([
+    Buffer.from('302e020100300506032b657004220420', 'hex'),
+    seed,
+  ]);
+  const privateKey = createPrivateKey({
+    key: pkcs8,
+    format: 'der',
+    type: 'pkcs8',
+  });
+  return {
+    privateKey,
+    jwk: createPublicKey(privateKey).export({ format: 'jwk' }),
+  };
 }
 
 const KID = 'throwaway-test-ed25519-1';
 const signingKey = throwawayKey('ed25519 key 1');
 const otherKey = throwawayKey('ed25519 key 2');
-const JWKS = { keys: [{ ...signingKey.jwk, kid: KID, alg: 'EdDSA', use: 'sig' }] };
+const JWKS = {
+  keys: [{ ...signingKey.jwk, kid: KID, alg: 'EdDSA', use: 'sig' }],
+};
 
 const NOW = 1767225600; // 2026-01-01T00:00:00Z
 const ISSUER = 'https://as.example.com';
 const AUDIENCE = 'https://rs.example.com';
 
-const b64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const b64url = (value) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
 
 function jwt({ header = {}, claims = {}, key = signingKey } = {}) {
   const fullHeader = { alg: 'EdDSA', typ: 'at+jwt', kid: KID, ...header };

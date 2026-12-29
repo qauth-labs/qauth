@@ -21,13 +21,19 @@ describe('qauth_action (#1108)', () => {
   it('lets a request that asks for no set-up through, whatever the client and the switches', () => {
     expect(actionRefusal({}, OTHER_CLIENT, false)).toBeNull();
     expect(
-      actionRefusal({ prompt: 'create', qauth_link: 'oidc_corp' }, OTHER_CLIENT, false)
+      actionRefusal(
+        { prompt: 'create', qauth_link: 'oidc_corp' },
+        OTHER_CLIENT,
+        false
+      )
     ).toBeNull();
   });
 
   it('lets a client that lists the account API ask for one while it is offered', () => {
     expect(actionRefusal(SET_UP, ACCOUNT_CLIENT, true)).toBeNull();
-    expect(actionRefusal({ ...SET_UP, prompt: 'login' }, ACCOUNT_CLIENT, true)).toBeNull();
+    expect(
+      actionRefusal({ ...SET_UP, prompt: 'login' }, ACCOUNT_CLIENT, true)
+    ).toBeNull();
   });
 
   it('refuses a client whose audience does not list the account API with unauthorized_client', () => {
@@ -45,7 +51,9 @@ describe('qauth_action (#1108)', () => {
   });
 
   it('refuses one beside prompt=create or qauth_link first, whatever the client', () => {
-    expect(actionRefusal({ ...SET_UP, prompt: 'create' }, OTHER_CLIENT, false)).toMatchObject({
+    expect(
+      actionRefusal({ ...SET_UP, prompt: 'create' }, OTHER_CLIENT, false)
+    ).toMatchObject({
       error: 'invalid_request',
       reason: 'action_with_prompt_create',
     });
@@ -61,7 +69,10 @@ describe('qauth_action (#1108)', () => {
     expect(asksForSetUp(SET_UP)).toBe(true);
     expect(asksForSetUp({})).toBe(false);
     expect(asksForSetUp(undefined)).toBe(false);
-    expect(actionRoundOf(SET_UP)).toEqual({ freshSignIn: true, enrol: 'passkey' });
+    expect(actionRoundOf(SET_UP)).toEqual({
+      freshSignIn: true,
+      enrol: 'passkey',
+    });
     expect(actionRoundOf({})).toEqual({});
     expect(actionRoundOf(undefined)).toEqual({});
   });
@@ -70,10 +81,16 @@ describe('qauth_action (#1108)', () => {
     const LINK = { qauth_action: 'link_wallet' } as const;
     expect(asksForSetUp(LINK)).toBe(true);
     expect(asksForWalletLink(LINK)).toBe(true);
-    expect(actionRoundOf(LINK)).toEqual({ freshSignIn: true, strongestFactor: true });
-    for (const other of [SET_UP, {}, undefined]) expect(asksForWalletLink(other)).toBe(false);
+    expect(actionRoundOf(LINK)).toEqual({
+      freshSignIn: true,
+      strongestFactor: true,
+    });
+    for (const other of [SET_UP, {}, undefined])
+      expect(asksForWalletLink(other)).toBe(false);
     // Refused as a passkey set-up is, and named by its own value.
-    expect(actionRefusal(LINK, OTHER_CLIENT, true)).toMatchObject({ error: 'unauthorized_client' });
+    expect(actionRefusal(LINK, OTHER_CLIENT, true)).toMatchObject({
+      error: 'unauthorized_client',
+    });
     expect(actionRefusal(LINK, ACCOUNT_CLIENT, false)).toMatchObject({
       error: 'invalid_request',
       reason: 'action_not_offered',
@@ -82,7 +99,11 @@ describe('qauth_action (#1108)', () => {
   });
 
   it('drops the action of a request whose set-up is over, and nothing else (#1507)', () => {
-    const request = { qauth_action: 'link_wallet' as const, scope: 'openid', state: 'abc' };
+    const request = {
+      qauth_action: 'link_wallet' as const,
+      scope: 'openid',
+      state: 'abc',
+    };
     expect(withoutAction(request)).toEqual({ scope: 'openid', state: 'abc' });
     expect(request.qauth_action).toBe('link_wallet');
   });

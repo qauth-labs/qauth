@@ -20,11 +20,13 @@ function requestOf(args: readonly string[], failure: string | undefined) {
   const [command, action, code, ...rest] = args;
   if (rest.length > 0) return null;
   if (command === 'release' && code === undefined) {
-    const as = failure === undefined ? { mode: 'ok' } : { mode: 'fail', code: failure };
+    const as =
+      failure === undefined ? { mode: 'ok' } : { mode: 'fail', code: failure };
     return { path: 'release', body: { action, as } };
   }
   if (action === undefined || failure !== undefined) return null;
-  if (command === 'fail') return { path: 'set', body: { action, to: { mode: 'fail', code } } };
+  if (command === 'fail')
+    return { path: 'set', body: { action, to: { mode: 'fail', code } } };
   if ((command === 'ok' || command === 'hold') && code === undefined) {
     return { path: 'set', body: { action, to: { mode: command } } };
   }

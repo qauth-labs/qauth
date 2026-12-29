@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
 import type { Socket } from 'node:net';
 
-import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type {
+  FastifyError,
+  FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 
 import { redactLoggedUrl } from '../../config/logger';
 import { describeProblem } from '../api-conventions/error-classes';
@@ -46,7 +51,9 @@ const NODE_HEADERS_TIMEOUT_MS = 60_000;
 export function requestDeadlineOptions(requestTimeoutMs: number) {
   return {
     requestTimeout: requestTimeoutMs,
-    http: { headersTimeout: Math.min(NODE_HEADERS_TIMEOUT_MS, requestTimeoutMs) },
+    http: {
+      headersTimeout: Math.min(NODE_HEADERS_TIMEOUT_MS, requestTimeoutMs),
+    },
   };
 }
 
@@ -91,7 +98,10 @@ export async function answerUnknownRouteBeforeBody(
  * `/interaction/v1-rc.0/wallet/return?response_code=…` the query holds a redeemable
  * Response Code, and a client may send one to a wrong path too.
  */
-export function answerRouteNotFound(request: FastifyRequest, reply: FastifyReply): FastifyReply {
+export function answerRouteNotFound(
+  request: FastifyRequest,
+  reply: FastifyReply
+): FastifyReply {
   const { method, url = '/' } = request.raw;
   request.log.info(`Route ${method}:${redactLoggedUrl(url)} not found`);
   echoRequestId(request, reply);
@@ -136,14 +146,18 @@ const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
  */
 function requestIdHeaderOf(server: FastifyInstance): string | undefined {
   const configured = server.initialConfig.requestIdHeader;
-  const header = typeof configured === 'string' ? configured : server.requestIdEchoHeader;
-  return typeof header === 'string' && HEADER_NAME.test(header) ? header : undefined;
+  const header =
+    typeof configured === 'string' ? configured : server.requestIdEchoHeader;
+  return typeof header === 'string' && HEADER_NAME.test(header)
+    ? header
+    : undefined;
 }
 
 /** What a caller is told about a request the router refused before any route. */
 const FRAMEWORK_ERROR_DETAILS: Readonly<Record<string, string>> = {
   FST_ERR_BAD_URL: 'The request path is not a valid URL.',
-  FST_ERR_MAX_PARAM_LENGTH: 'A segment of the request path is longer than the server accepts.',
+  FST_ERR_MAX_PARAM_LENGTH:
+    'A segment of the request path is longer than the server accepts.',
 };
 
 /**
@@ -166,8 +180,13 @@ export function answerFrameworkError(
 ): void {
   const declared = error.statusCode;
   const status =
-    typeof declared === 'number' && declared >= 400 && declared <= 599 ? declared : 500;
-  request.log.info({ code: error.code, statusCode: status }, 'Request refused by the router');
+    typeof declared === 'number' && declared >= 400 && declared <= 599
+      ? declared
+      : 500;
+  request.log.info(
+    { code: error.code, statusCode: status },
+    'Request refused by the router'
+  );
   echoRequestId(request, reply);
   const { code, type, title } = describeProblem(codeForStatus(status));
   // On the Interaction API's paths the document carries no prose (`isBareProblem`).
@@ -216,11 +235,15 @@ export function answerClientError(
   if (error.code === 'ECONNRESET' || socket.destroyed) return;
   const status = clientErrorStatus(error);
   const traceId = randomUUID();
-  this.log.info({ code: error.code, traceId, statusCode: status }, 'Client error');
+  this.log.info(
+    { code: error.code, traceId, statusCode: status },
+    'Client error'
+  );
   const { code, type, title } = describeProblem(codeForStatus(status));
   const body = JSON.stringify({ type, title, status, code, trace_id: traceId });
   const requestIdHeader = requestIdHeaderOf(this);
-  const echoed = requestIdHeader === undefined ? '' : `${requestIdHeader}: ${traceId}\r\n`;
+  const echoed =
+    requestIdHeader === undefined ? '' : `${requestIdHeader}: ${traceId}\r\n`;
   if (socket.writable) {
     socket.write(
       `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nContent-Length: ${Buffer.byteLength(body)}\r\nContent-Type: ${PROBLEM_MEDIA_TYPE}\r\n${echoed}Connection: close\r\n\r\n${body}`

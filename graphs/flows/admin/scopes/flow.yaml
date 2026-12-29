@@ -150,7 +150,8 @@ effects:
   fixEntry: { set: { entry: valid } }
   typePhrase: { set: { typed: true } }
   markMoved: { set: { moved: true } }
-  readAgain: { set: { moved: false, change: none, typed: false, saidUnchanged: false } }
+  readAgain:
+    { set: { moved: false, change: none, typed: false, saidUnchanged: false } }
   sayUnchanged: { set: { saidUnchanged: true } }
 
 failures:
@@ -174,7 +175,15 @@ failures:
       ]
   previewing:
     from: stepUpFunction
-    refused: [forbidden, not_found, bad_request, server_error, bad_response, admin_api_unavailable]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        server_error,
+        bad_response,
+        admin_api_unavailable,
+      ]
     session: [session_ended]
     freshSignIn: [insufficient_user_authentication]
     unanswered: [network, timeout]
@@ -622,7 +631,10 @@ states:
     description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
     source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:177
     response:
-      body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
+      body:
+        {
+          outcome: 'not previewed: the browser goes to the sign-in, and nothing changed',
+        }
 
   scopeNotFound:
     type: final

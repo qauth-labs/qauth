@@ -16,7 +16,11 @@ interface MlDsaParameterSet {
   readonly publicKeyBytes: number;
   /** Length of a signature, in bytes. */
   readonly signatureBytes: number;
-  readonly verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) => boolean;
+  readonly verify: (
+    signature: Uint8Array,
+    message: Uint8Array,
+    publicKey: Uint8Array
+  ) => boolean;
 }
 
 /**
@@ -24,28 +28,37 @@ interface MlDsaParameterSet {
  * 9964 spelling: ML-DSA-65 (NIST category 3) and ML-DSA-87 (category 5, #1198).
  * A `pqc_alg` not listed here is refused (step 4 of the carrier).
  */
-export const ML_DSA_PARAMETER_SETS: Readonly<Record<MlDsaAlgorithm, MlDsaParameterSet>> =
-  Object.freeze({
-    'ML-DSA-65': Object.freeze({
-      publicKeyBytes: 1952,
-      signatureBytes: 3309,
-      verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) =>
-        ml_dsa65.verify(signature, message, publicKey),
-    }),
-    'ML-DSA-87': Object.freeze({
-      publicKeyBytes: 2592,
-      signatureBytes: 4627,
-      verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) =>
-        ml_dsa87.verify(signature, message, publicKey),
-    }),
-  });
+export const ML_DSA_PARAMETER_SETS: Readonly<
+  Record<MlDsaAlgorithm, MlDsaParameterSet>
+> = Object.freeze({
+  'ML-DSA-65': Object.freeze({
+    publicKeyBytes: 1952,
+    signatureBytes: 3309,
+    verify: (
+      signature: Uint8Array,
+      message: Uint8Array,
+      publicKey: Uint8Array
+    ) => ml_dsa65.verify(signature, message, publicKey),
+  }),
+  'ML-DSA-87': Object.freeze({
+    publicKeyBytes: 2592,
+    signatureBytes: 4627,
+    verify: (
+      signature: Uint8Array,
+      message: Uint8Array,
+      publicKey: Uint8Array
+    ) => ml_dsa87.verify(signature, message, publicKey),
+  }),
+});
 
 /** A parameter set a hybrid token's `pqc_alg` may name. */
 export type MlDsaAlgorithm = 'ML-DSA-65' | 'ML-DSA-87';
 
 /** Whether `value` names a parameter set of {@link ML_DSA_PARAMETER_SETS}. */
 export function isMlDsaAlgorithm(value: unknown): value is MlDsaAlgorithm {
-  return typeof value === 'string' && Object.hasOwn(ML_DSA_PARAMETER_SETS, value);
+  return (
+    typeof value === 'string' && Object.hasOwn(ML_DSA_PARAMETER_SETS, value)
+  );
 }
 
 /**
@@ -54,23 +67,32 @@ export function isMlDsaAlgorithm(value: unknown): value is MlDsaAlgorithm {
  * category 2). A plain token is signed by its ML-DSA key alone, with no
  * classical signature; QAuth issues one only to a resource registered for it.
  */
-export const PLAIN_ML_DSA_PARAMETER_SETS: Readonly<Record<string, MlDsaParameterSet>> =
-  Object.freeze({
-    'ML-DSA-44': Object.freeze({
-      publicKeyBytes: 1312,
-      signatureBytes: 2420,
-      verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) =>
-        ml_dsa44.verify(signature, message, publicKey),
-    }),
-    ...ML_DSA_PARAMETER_SETS,
-  });
+export const PLAIN_ML_DSA_PARAMETER_SETS: Readonly<
+  Record<string, MlDsaParameterSet>
+> = Object.freeze({
+  'ML-DSA-44': Object.freeze({
+    publicKeyBytes: 1312,
+    signatureBytes: 2420,
+    verify: (
+      signature: Uint8Array,
+      message: Uint8Array,
+      publicKey: Uint8Array
+    ) => ml_dsa44.verify(signature, message, publicKey),
+  }),
+  ...ML_DSA_PARAMETER_SETS,
+});
 
 /** A parameter set a plain ML-DSA token may name in its `alg`. */
 export type PlainMlDsaAlgorithm = 'ML-DSA-44' | MlDsaAlgorithm;
 
 /** Whether `value` names a parameter set of {@link PLAIN_ML_DSA_PARAMETER_SETS}. */
-export function isPlainMlDsaAlgorithm(value: unknown): value is PlainMlDsaAlgorithm {
-  return typeof value === 'string' && Object.hasOwn(PLAIN_ML_DSA_PARAMETER_SETS, value);
+export function isPlainMlDsaAlgorithm(
+  value: unknown
+): value is PlainMlDsaAlgorithm {
+  return (
+    typeof value === 'string' &&
+    Object.hasOwn(PLAIN_ML_DSA_PARAMETER_SETS, value)
+  );
 }
 
 /**

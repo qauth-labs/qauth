@@ -18,7 +18,9 @@ import type { VectorFile } from './format';
 export type JsonObject = Record<string, unknown>;
 
 /** One family's function: the case's input in, the outcome out. */
-export type VectorAdapter = (input: JsonObject) => JsonObject | Promise<JsonObject>;
+export type VectorAdapter = (
+  input: JsonObject
+) => JsonObject | Promise<JsonObject>;
 
 /** An SDK's adapter: its function for each family it claims, keyed by the family's id. */
 export type VectorAdapters = Readonly<Record<string, VectorAdapter>>;
@@ -55,7 +57,8 @@ export interface FamilyRunReport {
 }
 
 function isPlainObject(value: unknown): value is JsonObject {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
@@ -72,7 +75,11 @@ function memberPath(path: string, key: string): string {
  * else with `===`. Arrays of different lengths are one difference, at the
  * array. A missing member and an extra one are each a difference.
  */
-export function jsonDifferences(expected: unknown, actual: unknown, path = ''): ValueDifference[] {
+export function jsonDifferences(
+  expected: unknown,
+  actual: unknown,
+  path = ''
+): ValueDifference[] {
   if (Array.isArray(expected) && Array.isArray(actual)) {
     if (expected.length !== actual.length) return [{ path, expected, actual }];
     return expected.flatMap((item, index) =>
@@ -81,7 +88,8 @@ export function jsonDifferences(expected: unknown, actual: unknown, path = ''): 
   }
   if (isPlainObject(expected) && isPlainObject(actual)) {
     const keys = [...Object.keys(expected)];
-    for (const key of Object.keys(actual)) if (!(key in expected)) keys.push(key);
+    for (const key of Object.keys(actual))
+      if (!(key in expected)) keys.push(key);
     return keys.flatMap((key) =>
       jsonDifferences(expected[key], actual[key], memberPath(path, key))
     );
@@ -95,16 +103,23 @@ export function jsonDifferences(expected: unknown, actual: unknown, path = ''): 
  */
 function asJson(outcome: unknown): JsonObject {
   if (!isPlainObject(outcome)) {
-    const kind = Array.isArray(outcome) ? 'an array' : outcome === null ? 'null' : typeof outcome;
+    const kind = Array.isArray(outcome)
+      ? 'an array'
+      : outcome === null
+        ? 'null'
+        : typeof outcome;
     throw new Error(`the adapter returned ${kind}, not a JSON object`);
   }
   let text: string;
   try {
     text = JSON.stringify(outcome);
   } catch (error) {
-    throw new Error(`the adapter returned a value with no JSON form: ${(error as Error).message}`, {
-      cause: error,
-    });
+    throw new Error(
+      `the adapter returned a value with no JSON form: ${(error as Error).message}`,
+      {
+        cause: error,
+      }
+    );
   }
   return JSON.parse(text) as JsonObject;
 }
@@ -128,7 +143,9 @@ export async function runVectorFile(
   for (const vectorCase of file.cases) {
     let outcome: JsonObject;
     try {
-      outcome = asJson(await adapter(structuredClone(vectorCase.input) as JsonObject));
+      outcome = asJson(
+        await adapter(structuredClone(vectorCase.input) as JsonObject)
+      );
     } catch (error) {
       cases.push({
         id: vectorCase.id,
@@ -139,7 +156,11 @@ export async function runVectorFile(
       continue;
     }
     const differences = jsonDifferences(vectorCase.expected, outcome);
-    cases.push({ id: vectorCase.id, passed: differences.length === 0, differences });
+    cases.push({
+      id: vectorCase.id,
+      passed: differences.length === 0,
+      differences,
+    });
   }
   return { family: file.id, cases };
 }

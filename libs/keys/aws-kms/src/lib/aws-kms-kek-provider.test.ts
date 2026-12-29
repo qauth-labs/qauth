@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto';
 
-import { isKeyCustodyError, type KeyCustodyErrorCode } from '@qauth-labs/server-keys';
+import {
+  isKeyCustodyError,
+  type KeyCustodyErrorCode,
+} from '@qauth-labs/server-keys';
 import {
   KEY_AAD_VERSION,
   type KeyAad,
@@ -8,7 +11,12 @@ import {
 } from '@qauth-labs/server-keys/custody';
 import { assert, describe, expect, it } from 'vitest';
 
-import { createKmsDouble, DOUBLE_KEY_ARN, kmsError, OTHER_KEY_ARN } from '../testing/kms-double';
+import {
+  createKmsDouble,
+  DOUBLE_KEY_ARN,
+  kmsError,
+  OTHER_KEY_ARN,
+} from '../testing/kms-double';
 import { createAwsKmsKekProvider } from './aws-kms-kek-provider';
 import { ENCRYPTION_CONTEXT_KEYS } from './encryption-context';
 
@@ -34,12 +42,18 @@ function provider(kms = createKmsDouble()) {
 }
 
 /** The key-custody error a promise rejects with. */
-async function custodyError(promise: Promise<unknown>, code: KeyCustodyErrorCode) {
+async function custodyError(
+  promise: Promise<unknown>,
+  code: KeyCustodyErrorCode
+) {
   const error = await promise.then(
     () => undefined,
     (reason: unknown) => reason
   );
-  expect(isKeyCustodyError(error, code), `expected ${code}, got ${String(error)}`).toBe(true);
+  expect(
+    isKeyCustodyError(error, code),
+    `expected ${code}, got ${String(error)}`
+  ).toBe(true);
   return error as Error & { cause?: unknown; detail?: string };
 }
 
@@ -48,7 +62,8 @@ async function custodyError(promise: Promise<unknown>, code: KeyCustodyErrorCode
 const contractKms = createKmsDouble();
 runKekProviderContract({
   name: 'aws-kms (KMS test double)',
-  createProvider: () => createAwsKmsKekProvider({ keyArn: DOUBLE_KEY_ARN, kms: contractKms }),
+  createProvider: () =>
+    createAwsKmsKekProvider({ keyArn: DOUBLE_KEY_ARN, kms: contractKms }),
   describe,
   it,
 });
@@ -76,14 +91,19 @@ describe('wrap', () => {
 
     const { wrapped } = await kek.wrap(randomBytes(32), AAD);
 
-    expect(kms.requests.map((request) => request.operation)).toEqual(['encrypt', 'decrypt']);
+    expect(kms.requests.map((request) => request.operation)).toEqual([
+      'encrypt',
+      'decrypt',
+    ]);
     expect(kms.requests[1]?.input).toEqual({
       CiphertextBlob: wrapped,
       KeyId: DOUBLE_KEY_ARN,
       EncryptionContext: CONTEXT,
       EncryptionAlgorithm: 'SYMMETRIC_DEFAULT',
     });
-    expect(Buffer.from(kms.returnedPlaintexts[0] ?? []).equals(Buffer.alloc(32))).toBe(true);
+    expect(
+      Buffer.from(kms.returnedPlaintexts[0] ?? []).equals(Buffer.alloc(32))
+    ).toBe(true);
   });
 
   it('names the key ARN and the key material that wrapped it in kekRef', async () => {
@@ -104,7 +124,9 @@ describe('wrap', () => {
 
     expect(after.kekRef).toBe(`${DOUBLE_KEY_ARN}#${rotated}`);
     expect(after.kekRef).not.toBe(before.kekRef);
-    expect(Buffer.from(await kek.unwrap(before.wrapped, AAD, before.kekRef))).toEqual(dek);
+    expect(
+      Buffer.from(await kek.unwrap(before.wrapped, AAD, before.kekRef))
+    ).toEqual(dek);
   });
 
   it('names the key ARN alone when KMS reports no key material', async () => {
@@ -120,7 +142,10 @@ describe('wrap', () => {
     const { kms, kek } = provider();
     kms.failNext('decrypt', kmsError('AccessDeniedException'));
 
-    const error = await custodyError(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
+    const error = await custodyError(
+      kek.wrap(randomBytes(32), AAD),
+      'KEK_ACCESS_DENIED'
+    );
 
     expect((error.cause as Error).name).toBe('AccessDeniedException');
   });
@@ -131,11 +156,17 @@ describe('wrap', () => {
       keyArn: DOUBLE_KEY_ARN,
       kms: {
         encrypt: (input) => kms.encrypt(input),
-        decrypt: async (input) => ({ ...(await kms.decrypt(input)), Plaintext: randomBytes(32) }),
+        decrypt: async (input) => ({
+          ...(await kms.decrypt(input)),
+          Plaintext: randomBytes(32),
+        }),
       },
     });
 
-    const error = await custodyError(kek.wrap(randomBytes(32), AAD), 'KEY_DECRYPTION_FAILED');
+    const error = await custodyError(
+      kek.wrap(randomBytes(32), AAD),
+      'KEY_DECRYPTION_FAILED'
+    );
 
     expect(error.detail).toBe('the wrapped data key opened to other bytes');
   });
@@ -150,7 +181,9 @@ describe('wrap', () => {
   it('refuses associated data the format refuses, without a KMS call', async () => {
     const { kms, kek } = provider();
 
-    await expect(kek.wrap(randomBytes(32), { ...AAD, kid: '' })).rejects.toThrow(TypeError);
+    await expect(
+      kek.wrap(randomBytes(32), { ...AAD, kid: '' })
+    ).rejects.toThrow(TypeError);
     expect(kms.requests).toEqual([]);
   });
 });
@@ -158,7 +191,11 @@ describe('wrap', () => {
 describe('unwrap', () => {
   it('decrypts under the key ARN and the encryption context of the associated data', async () => {
     const { kms, kek } = provider();
-    const scoped: KeyAad = { ...AAD, purpose: 'webhook_signing', scopeId: 'subscription-1' };
+    const scoped: KeyAad = {
+      ...AAD,
+      purpose: 'webhook_signing',
+      scopeId: 'subscription-1',
+    };
     const { wrapped, kekRef } = await kek.wrap(randomBytes(32), scoped);
     kms.requests.length = 0;
 
@@ -190,11 +227,18 @@ describe('unwrap', () => {
       kms.decrypt({
         CiphertextBlob: wrapped,
         KeyId: DOUBLE_KEY_ARN,
-        EncryptionContext: { ...CONTEXT, [ENCRYPTION_CONTEXT_KEYS.realmId]: 'another-realm' },
+        EncryptionContext: {
+          ...CONTEXT,
+          [ENCRYPTION_CONTEXT_KEYS.realmId]: 'another-realm',
+        },
       })
     ).rejects.toMatchObject({ name: 'InvalidCiphertextException' });
     await expect(
-      kms.decrypt({ CiphertextBlob: wrapped, KeyId: DOUBLE_KEY_ARN, EncryptionContext: {} })
+      kms.decrypt({
+        CiphertextBlob: wrapped,
+        KeyId: DOUBLE_KEY_ARN,
+        EncryptionContext: {},
+      })
     ).rejects.toMatchObject({ name: 'InvalidCiphertextException' });
 
     // And the provider reports it as a key that does not open.
@@ -210,8 +254,16 @@ describe('unwrap', () => {
     const { wrapped } = await kek.wrap(randomBytes(32), AAD);
     kms.requests.length = 0;
 
-    for (const kekRef of [OTHER_KEY_ARN, `${OTHER_KEY_ARN}#material`, '0123456789abcdef', '']) {
-      const error = await custodyError(kek.unwrap(wrapped, AAD, kekRef), 'KEK_UNKNOWN_REF');
+    for (const kekRef of [
+      OTHER_KEY_ARN,
+      `${OTHER_KEY_ARN}#material`,
+      '0123456789abcdef',
+      '',
+    ]) {
+      const error = await custodyError(
+        kek.unwrap(wrapped, AAD, kekRef),
+        'KEK_UNKNOWN_REF'
+      );
       expect(error).toMatchObject({ kekRef });
     }
     expect(kms.requests).toEqual([]);
@@ -222,7 +274,9 @@ describe('unwrap', () => {
     const dek = randomBytes(32);
     const { wrapped } = await kek.wrap(Buffer.from(dek), AAD);
 
-    expect(Buffer.from(await kek.unwrap(wrapped, AAD, DOUBLE_KEY_ARN))).toEqual(dek);
+    expect(Buffer.from(await kek.unwrap(wrapped, AAD, DOUBLE_KEY_ARN))).toEqual(
+      dek
+    );
   });
 
   it("refuses another key's ciphertext under this key's kekRef", async () => {
@@ -266,13 +320,18 @@ describe('unwrap', () => {
     );
 
     expect(error.detail).toBe('the wrapped value is not a data key');
-    expect(Buffer.from(kms.returnedPlaintexts[0] ?? []).equals(Buffer.alloc(16))).toBe(true);
+    expect(
+      Buffer.from(kms.returnedPlaintexts[0] ?? []).equals(Buffer.alloc(16))
+    ).toBe(true);
   });
 
   it('refuses an empty or oversized ciphertext, and unusable associated data, without a KMS call', async () => {
     const { kms, kek } = provider();
 
-    await custodyError(kek.unwrap(new Uint8Array(0), AAD, DOUBLE_KEY_ARN), 'KEY_DECRYPTION_FAILED');
+    await custodyError(
+      kek.unwrap(new Uint8Array(0), AAD, DOUBLE_KEY_ARN),
+      'KEY_DECRYPTION_FAILED'
+    );
     await custodyError(
       kek.unwrap(new Uint8Array(6145), AAD, DOUBLE_KEY_ARN),
       'KEY_DECRYPTION_FAILED'
@@ -288,18 +347,34 @@ describe('unwrap', () => {
 describe('KMS failures', () => {
   it.each<[string, Error, KeyCustodyErrorCode]>([
     ['throttling', kmsError('ThrottlingException'), 'KEK_UNAVAILABLE'],
-    ['a KMS internal error', kmsError('KMSInternalException', 'server'), 'KEK_UNAVAILABLE'],
-    ['an unavailable key store', kmsError('KeyUnavailableException', 'server'), 'KEK_UNAVAILABLE'],
     [
-      'a refused connection',
-      Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+      'a KMS internal error',
+      kmsError('KMSInternalException', 'server'),
       'KEK_UNAVAILABLE',
     ],
-    ['a policy that denies the call', kmsError('AccessDeniedException'), 'KEK_ACCESS_DENIED'],
+    [
+      'an unavailable key store',
+      kmsError('KeyUnavailableException', 'server'),
+      'KEK_UNAVAILABLE',
+    ],
+    [
+      'a refused connection',
+      Object.assign(new Error('connect ECONNREFUSED'), {
+        code: 'ECONNREFUSED',
+      }),
+      'KEK_UNAVAILABLE',
+    ],
+    [
+      'a policy that denies the call',
+      kmsError('AccessDeniedException'),
+      'KEK_ACCESS_DENIED',
+    ],
     ['a disabled key', kmsError('DisabledException'), 'KEK_ACCESS_DENIED'],
     [
       'missing credentials',
-      Object.assign(new Error('Could not load credentials'), { name: 'CredentialsProviderError' }),
+      Object.assign(new Error('Could not load credentials'), {
+        name: 'CredentialsProviderError',
+      }),
       'KEK_ACCESS_DENIED',
     ],
   ])(
@@ -309,9 +384,13 @@ describe('KMS failures', () => {
       const { wrapped, kekRef } = await kek.wrap(randomBytes(32), AAD);
 
       kms.failNext('encrypt', kmsFailure);
-      expect((await custodyError(kek.wrap(randomBytes(32), AAD), code)).cause).toBe(kmsFailure);
+      expect(
+        (await custodyError(kek.wrap(randomBytes(32), AAD), code)).cause
+      ).toBe(kmsFailure);
       kms.failNext('decrypt', kmsFailure);
-      expect((await custodyError(kek.unwrap(wrapped, AAD, kekRef), code)).cause).toBe(kmsFailure);
+      expect(
+        (await custodyError(kek.unwrap(wrapped, AAD, kekRef), code)).cause
+      ).toBe(kmsFailure);
     }
   );
 
@@ -319,7 +398,9 @@ describe('KMS failures', () => {
     const { kms, kek } = provider();
     kms.failNext('encrypt', kmsError('ThrottlingException'));
 
-    expect(await custodyError(kek.wrap(randomBytes(32), AAD), 'KEK_UNAVAILABLE')).toMatchObject({
+    expect(
+      await custodyError(kek.wrap(randomBytes(32), AAD), 'KEK_UNAVAILABLE')
+    ).toMatchObject({
       retryable: true,
     });
   });

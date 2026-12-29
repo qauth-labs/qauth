@@ -76,19 +76,43 @@ guards:
 failures:
   saving:
     from: adminApi
-    refused: [precondition_failed, conflict, bad_request, forbidden, not_found, server_error]
+    refused:
+      [
+        precondition_failed,
+        conflict,
+        bad_request,
+        forbidden,
+        not_found,
+        server_error,
+      ]
     unanswered: [network, timeout]
   filingApproval:
     from: stepUpFunction
     refused:
-      [forbidden, not_found, bad_request, conflict, precondition_failed, server_error, bad_response]
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+        bad_response,
+      ]
     freshSignIn: [insufficient_user_authentication]
     session: [session_ended]
   waitingForApproval:
     from: stepUpFunction
     closed: [denied, cancelled, expired, consumed, mismatch]
     refused:
-      [forbidden, not_found, bad_request, conflict, precondition_failed, server_error, bad_response]
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+        bad_response,
+      ]
     freshSignIn: [insufficient_user_authentication]
     session: [session_ended]
 

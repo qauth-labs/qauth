@@ -1,5 +1,8 @@
 import type { UpstreamMapperProvider } from '@qauth-labs/fastify-plugin-db';
-import { type MappedAttribute, mapUpstreamClaims } from '@qauth-labs/shared-claim-mappers';
+import {
+  type MappedAttribute,
+  mapUpstreamClaims,
+} from '@qauth-labs/shared-claim-mappers';
 import type { FastifyInstance } from 'fastify';
 
 import { profileSchemaOf } from './upstream-mapped-attributes';
@@ -48,7 +51,10 @@ export async function mappedUpstreamAttributes(
 ): Promise<MappedAttribute[]> {
   const [accepts, mappers] = await Promise.all([
     profileSchemaOf(server, input.realmId),
-    server.repositories.upstreamProviderMappers.listByProvider(input.realmId, input.provider),
+    server.repositories.upstreamProviderMappers.listByProvider(
+      input.realmId,
+      input.provider
+    ),
   ]);
   return mapUpstreamClaims(
     input.claims,

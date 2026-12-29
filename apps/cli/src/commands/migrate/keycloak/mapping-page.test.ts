@@ -29,8 +29,19 @@ import { dropped, OFF, UNKNOWN_MEMBER, unless, whenSet } from './rules';
  */
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..', '..', '..');
-const PAGE_PATH = join(REPO_ROOT, 'apps/docs-site/src/content/docs/operate/keycloak-migration.md');
-const FIXTURES = join(__dirname, '..', '..', '..', '..', 'fixtures', 'keycloak');
+const PAGE_PATH = join(
+  REPO_ROOT,
+  'apps/docs-site/src/content/docs/operate/keycloak-migration.md'
+);
+const FIXTURES = join(
+  __dirname,
+  '..',
+  '..',
+  '..',
+  '..',
+  'fixtures',
+  'keycloak'
+);
 
 /** Oxfmt's command line, which formats with the repository's `.oxfmtrc.json`. */
 const OXFMT = join(
@@ -63,10 +74,17 @@ const DESCRIBED_ELSEWHERE = new Set([
 ]);
 
 /** What the table does not say: it is of a setting that has no meaning for the client. */
-const LEFT_OUT = new Set(['Nobody signs in to this client, so nobody is asked.']);
+const LEFT_OUT = new Set([
+  'Nobody signs in to this client, so nobody is asked.',
+]);
 
 /** Those whose own members have the rows, and what the report's head has. */
-const WITHOUT_A_ROW = new Set(['attributes', 'clients', 'keycloakVersion', 'passwordPolicy']);
+const WITHOUT_A_ROW = new Set([
+  'attributes',
+  'clients',
+  'keycloakVersion',
+  'passwordPolicy',
+]);
 
 /** The setting of the table that `element`, as a report names it, is a value of. */
 function settingOf(element: string): string {
@@ -82,7 +100,8 @@ function settingOf(element: string): string {
 
 /** Whether the row of `setting` is `name`'s: a setting with a `*` stands for many names. */
 const isFor = (setting: string, name: string): boolean =>
-  setting === name || (setting.endsWith('*') && name.startsWith(setting.slice(0, -1)));
+  setting === name ||
+  (setting.endsWith('*') && name.startsWith(setting.slice(0, -1)));
 
 let sections: MappingSection[] = [];
 beforeAll(async () => {
@@ -92,26 +111,36 @@ beforeAll(async () => {
 /** The outcomes of the realm's tables, or of the clients'. */
 const outcomesOf = (what: 'realm' | 'client') =>
   sections
-    .filter(({ heading }) => heading.endsWith('of a client') === (what === 'client'))
+    .filter(
+      ({ heading }) => heading.endsWith('of a client') === (what === 'client')
+    )
     .flatMap(({ outcomes }) => outcomes);
 
 describe('the mapping table of the Keycloak guide (#1345)', () => {
   it('is what the converter does (regenerate with `pnpm nx test cli -- -u`)', async () => {
-    const page = withMapping(readFileSync(PAGE_PATH, 'utf8'), renderMapping(sections));
+    const page = withMapping(
+      readFileSync(PAGE_PATH, 'utf8'),
+      renderMapping(sections)
+    );
     await expect(formatAs(PAGE_PATH, page)).toMatchFileSnapshot(PAGE_PATH);
   });
 
   it.each([
     ['realm', realmModel],
     ['client', clientModel],
-  ] as const)('has every setting of a %s that the converter reads', (what, model) => {
-    const settings = new Set(outcomesOf(what).map(({ setting }) => setting));
-    const missing = Object.keys(model.shape).filter(
-      (member) =>
-        !settings.has(member) && !DESCRIBED_ELSEWHERE.has(member) && !WITHOUT_A_ROW.has(member)
-    );
-    expect(missing).toEqual([]);
-  });
+  ] as const)(
+    'has every setting of a %s that the converter reads',
+    (what, model) => {
+      const settings = new Set(outcomesOf(what).map(({ setting }) => setting));
+      const missing = Object.keys(model.shape).filter(
+        (member) =>
+          !settings.has(member) &&
+          !DESCRIBED_ELSEWHERE.has(member) &&
+          !WITHOUT_A_ROW.has(member)
+      );
+      expect(missing).toEqual([]);
+    }
+  );
 
   it.each([
     'keycloak-24.json',
@@ -123,7 +152,10 @@ describe('the mapping table of the Keycloak guide (#1345)', () => {
     const { report } = await convertKeycloakRealm(
       await readKeycloakExport(join(FIXTURES, fixture), 'acme')
     );
-    const missing = (what: 'realm' | 'client', lines: readonly ReportLine[]): string[] =>
+    const missing = (
+      what: 'realm' | 'client',
+      lines: readonly ReportLine[]
+    ): string[] =>
       lines
         .filter(
           ({ element, detail }) =>
@@ -140,20 +172,31 @@ describe('the mapping table of the Keycloak guide (#1345)', () => {
                 finding.status === status &&
                 // The guide needs a full export: a partial one has its secrets masked.
                 finding.detail ===
-                  detail.replace('The export masks it.', 'It stays in the export.') &&
+                  detail.replace(
+                    'The export masks it.',
+                    'It stays in the export.'
+                  ) &&
                 isFor(setting, settingOf(element))
             )
         )
-        .map(({ element, status, detail }) => `${element}: ${status}: ${detail}`);
+        .map(
+          ({ element, status, detail }) => `${element}: ${status}: ${detail}`
+        );
     expect(missing('realm', report.realm)).toEqual([]);
     const converted = report.clients.filter((client) => client.converted);
-    expect(converted.flatMap(({ lines }) => missing('client', lines))).toEqual([]);
+    expect(converted.flatMap(({ lines }) => missing('client', lines))).toEqual(
+      []
+    );
   });
 });
 
 describe('the rows of a rule table', () => {
   const theme = whenSet({ status: 'dropped', detail: 'No themes.' });
-  const change = { status: 'changed', target: 'policies.a', detail: 'Works differently.' } as const;
+  const change = {
+    status: 'changed',
+    target: 'policies.a',
+    detail: 'Works differently.',
+  } as const;
   const rules = {
     theme,
     logo: theme,
@@ -162,7 +205,9 @@ describe('the rows of a rule table', () => {
     never: () => OFF,
   };
   const table = (...args: Parameters<typeof ruleOutcomes>) =>
-    renderMapping([{ heading: 'Settings', intro: 'Some.', outcomes: ruleOutcomes(...args) }])
+    renderMapping([
+      { heading: 'Settings', intro: 'Some.', outcomes: ruleOutcomes(...args) },
+    ])
       .split('\n')
       .slice(6);
 
@@ -176,7 +221,11 @@ describe('the rows of a rule table', () => {
   });
 
   it('change with a rule, and with a new one', () => {
-    const issue = { status: 'unsupported', issue: 7, detail: 'Not yet.' } as const;
+    const issue = {
+      status: 'unsupported',
+      issue: 7,
+      detail: 'Not yet.',
+    } as const;
     expect(table({ ...rules, theme: whenSet(issue), font: theme })).toEqual([
       '| `theme` | unsupported | Not yet. ([#7](https://github.com/qauth-labs/qauth/issues/7)) |',
       '| `secure`: other than `true` | changed | `policies.a`: Works differently. |',
@@ -189,7 +238,9 @@ describe('the rows of a rule table', () => {
   it('name the condition of each setting that has one', () => {
     const same = dropped('The same.');
     const either = { a: unless(['on'], 'The same.', change), b: same, c: same };
-    expect(table(either)).toContain('| `a`: `on`; `b`, `c` | dropped | The same. |');
+    expect(table(either)).toContain(
+      '| `a`: `on`; `b`, `c` | dropped | The same. |'
+    );
   });
 
   it('are the rest of a setting that has cases', () => {
@@ -207,10 +258,11 @@ describe('the place of the table on the page', () => {
     expect(withMapping(page, 'new')).toBe(page.replace('old', 'new'));
   });
 
-  it.each(['No marker.', '<!-- mapping:start -->', '<!-- mapping:end --> <!-- mapping:start -->'])(
-    'must be on the page once: %s',
-    (page) => {
-      expect(() => withMapping(page, 'new')).toThrow('mapping:start');
-    }
-  );
+  it.each([
+    'No marker.',
+    '<!-- mapping:start -->',
+    '<!-- mapping:end --> <!-- mapping:start -->',
+  ])('must be on the page once: %s', (page) => {
+    expect(() => withMapping(page, 'new')).toThrow('mapping:start');
+  });
 });

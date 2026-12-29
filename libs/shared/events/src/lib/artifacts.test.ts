@@ -21,7 +21,8 @@ import { EVENT_TYPES } from './registry';
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..', '..');
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), 'utf8');
 
-const REGENERATE = 'run `pnpm exec nx run shared-events:schema-export` and commit the result';
+const REGENERATE =
+  'run `pnpm exec nx run shared-events:schema-export` and commit the result';
 
 /** Oxfmt's command line, which formats with the repository's `.oxfmtrc.json`. */
 const OXFMT = join(
@@ -61,7 +62,9 @@ describe('the generated event contract files', () => {
     '%s equals its generator output',
     (path) => {
       const artifact = generated.find((file) => file.path === path);
-      expect(read(path), `${path} is stale: ${REGENERATE}`).toBe(artifact?.content);
+      expect(read(path), `${path} is stale: ${REGENERATE}`).toBe(
+        artifact?.content
+      );
     }
   );
 
@@ -84,7 +87,9 @@ describe('the generated event contract files', () => {
 
   it('writes schemas the stable-surface check can compare: only local $defs references', () => {
     for (const artifact of schemaArtifacts()) {
-      const refs = [...artifact.content.matchAll(/"\$ref":\s*"([^"]*)"/g)].map((m) => m[1] ?? '');
+      const refs = [...artifact.content.matchAll(/"\$ref":\s*"([^"]*)"/g)].map(
+        (m) => m[1] ?? ''
+      );
       expect(
         refs.filter((ref) => !/^#\/\$defs\/[^/]+$/.test(ref)),
         artifact.path
@@ -94,7 +99,9 @@ describe('the generated event contract files', () => {
 
   it('gives every schema file its own URL as $id and the type as its title', () => {
     for (const definition of EVENT_TYPES) {
-      const schema = JSON.parse(read(`${SCHEMA_DIR}/${eventSchemaFile(definition)}`));
+      const schema = JSON.parse(
+        read(`${SCHEMA_DIR}/${eventSchemaFile(definition)}`)
+      );
       expect(schema.$id).toBe(
         `https://docs.qauth.dev/schemas/events/${eventSchemaFile(definition)}`
       );
@@ -110,7 +117,9 @@ describe('the stable-surface registration (CNF-02)', () => {
     surfaces: Array<Record<string, unknown>>;
   };
   const eventSurfaces = registry.surfaces.filter(
-    (surface) => typeof surface['path'] === 'string' && surface['path'].startsWith(`${SCHEMA_DIR}/`)
+    (surface) =>
+      typeof surface['path'] === 'string' &&
+      surface['path'].startsWith(`${SCHEMA_DIR}/`)
   );
 
   it('registers every schema file, once', () => {
@@ -132,7 +141,9 @@ describe('the stable-surface registration (CNF-02)', () => {
         stability: 'stable',
         generator: EXPORT_COMMAND,
       });
-      expect(String(surface['name'])).toMatch(/^event-[a-z0-9]+(?:-[a-z0-9]+)*$/);
+      expect(String(surface['name'])).toMatch(
+        /^event-[a-z0-9]+(?:-[a-z0-9]+)*$/
+      );
     }
   });
 });
@@ -141,14 +152,15 @@ describe('the generated docs page', () => {
   const page = read(EVENTS_PAGE_PATH);
 
   // The acceptance criterion of #456: the page lists every registered type.
-  it.each(EVENT_TYPES.map((definition) => [definition.type, definition] as const))(
-    'lists %s, with its section and its schema',
-    (type, definition) => {
-      expect(page).toContain(`[\`${type}\`](#${headingAnchor(typeHeading(definition))})`);
-      expect(page).toContain(`\n### ${typeHeading(definition)}\n`);
-      expect(page).toContain(`(/schemas/events/${eventSchemaFile(definition)})`);
-    }
-  );
+  it.each(
+    EVENT_TYPES.map((definition) => [definition.type, definition] as const)
+  )('lists %s, with its section and its schema', (type, definition) => {
+    expect(page).toContain(
+      `[\`${type}\`](#${headingAnchor(typeHeading(definition))})`
+    );
+    expect(page).toContain(`\n### ${typeHeading(definition)}\n`);
+    expect(page).toContain(`(/schemas/events/${eventSchemaFile(definition)})`);
+  });
 
   it('documents every envelope member', () => {
     const members = [

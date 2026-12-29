@@ -128,7 +128,8 @@ effects:
   nextRequest:
     {
       set: { secretAnswered: false },
-      havoc: [caller, approval, signer, address, webhook, enabled, delivery, cursor],
+      havoc:
+        [caller, approval, signer, address, webhook, enabled, delivery, cursor],
     }
 
 # The main story: a security admin adds a subscription with an approval, and reads its secret in the answer.

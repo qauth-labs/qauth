@@ -188,7 +188,8 @@ nodes:
   activeRealm:
     type: text
     component: Text
-    text: { key: FlowTest.realm.active, params: { realm: realm, issuer: issuer } }
+    text:
+      { key: FlowTest.realm.active, params: { realm: realm, issuer: issuer } }
     in:
       [
         pickingClient,
@@ -530,7 +531,8 @@ nodes:
     role: combobox
     text: { key: FlowTest.pick.client }
     value: { key: FlowTest.pick.choose }
-    in: [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
+    in:
+      [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:238
   clientOption:
     type: text
@@ -538,10 +540,16 @@ nodes:
     text:
       {
         key: FlowTest.pick.option,
-        params: { app: row.name, clientId: row.clientId, environment: row.environment },
+        params:
+          {
+            app: row.name,
+            clientId: row.clientId,
+            environment: row.environment,
+          },
       }
     repeat: clients
-    in: [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
+    in:
+      [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:247
   openButton:
     type: action
@@ -551,7 +559,8 @@ nodes:
     name: { key: FlowTest.pick.open }
     text: { key: FlowTest.pick.open }
     emits: OPEN_CLIENT
-    in: [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
+    in:
+      [pickingClient, clientNotFound, clientRefused, clientReady, startRefused]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:252
   redirectIntroNone:
     type: text
@@ -564,7 +573,14 @@ nodes:
     component: Text
     role: code
     text: { key: FlowTest.redirectUri, params: { uri: uri } }
-    in: [pickingClient, clientRefused, clientReady, startRefused, console_page.no_clients]
+    in:
+      [
+        pickingClient,
+        clientRefused,
+        clientReady,
+        startRefused,
+        console_page.no_clients,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:335
 
   # The picked client.
@@ -577,7 +593,8 @@ nodes:
   factEnvironment:
     type: text
     component: Text
-    text: { key: FlowTest.client.environment, params: { environment: environment } }
+    text:
+      { key: FlowTest.client.environment, params: { environment: environment } }
     in: [clientRefused, clientReady, startRefused]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:323
   factConfidential:
@@ -710,7 +727,15 @@ nodes:
     component: Heading
     role: heading
     text: { key: FlowTest.run.heading, params: { app: app } }
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:486
   startOverButton:
     type: action
@@ -720,7 +745,15 @@ nodes:
     name: { key: FlowTest.run.startOver }
     text: { key: FlowTest.run.startOver }
     emits: START_OVER
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:488
   runLine:
     type: text
@@ -730,7 +763,15 @@ nodes:
         key: FlowTest.run.line,
         params: { clientId: clientId, environment: environment, time: time },
       }
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:493
   # Where the run stopped: the console's code for a refused answer or a re-check, the realm's OAuth error otherwise.
   stopAlert:
@@ -843,7 +884,15 @@ nodes:
     type: list
     component: List
     role: list
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:497
   # Each step's heading names its state: Done, Now, Stopped or To come (flow-test-steps.ts).
   stepRequest:
@@ -851,27 +900,63 @@ nodes:
     component: Heading
     role: heading
     text: { key: FlowTest.step.request }
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:498
   requestExplanation:
     type: text
     component: Text
     text: { key: FlowTest.step.requestExplanation }
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:500
   parametersTable:
     type: list
     component: List
     role: table
     name: { key: FlowTest.step.parameters }
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:503
   parameterRow:
     type: text
     component: Text
-    text: { key: FlowTest.step.parameter, params: { name: row.name, value: row.value } }
+    text:
+      {
+        key: FlowTest.step.parameter,
+        params: { name: row.name, value: row.value },
+      }
     repeat: run.parameters
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:518
   stepSignIn:
     type: text
@@ -887,7 +972,15 @@ nodes:
             FlowTest.step.signIn.toCome,
           ],
       }
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:525
   signInExplanation:
     type: text
@@ -910,8 +1003,23 @@ nodes:
     component: Heading
     role: heading
     text:
-      { oneOf: [FlowTest.step.check.done, FlowTest.step.check.stopped, FlowTest.step.check.toCome] }
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+      {
+        oneOf:
+          [
+            FlowTest.step.check.done,
+            FlowTest.step.check.stopped,
+            FlowTest.step.check.toCome,
+          ],
+      }
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:541
   checksList:
     type: list
@@ -963,7 +1071,15 @@ nodes:
             FlowTest.step.exchange.toCome,
           ],
       }
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:562
   # A password field, emptied as the exchange is sent: the secret is held only by that request.
   secretField:
@@ -1004,7 +1120,15 @@ nodes:
     component: Heading
     role: heading
     text: { oneOf: [FlowTest.step.tokens.done, FlowTest.step.tokens.toCome] }
-    in: [authorizing, codeReceived, secretMissing, runStopped, tokensShown, runFinished]
+    in:
+      [
+        authorizing,
+        codeReceived,
+        secretMissing,
+        runStopped,
+        tokensShown,
+        runFinished,
+      ]
     source: apps/developer-portal/src/routes/_authed/flow-test.tsx:591
 
   # Step 5: the token response, shown once.

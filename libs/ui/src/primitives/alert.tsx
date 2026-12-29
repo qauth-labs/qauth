@@ -5,24 +5,30 @@ import { cn } from '../lib/utils';
 
 export type AlertVariant = 'info' | 'success' | 'warning' | 'error';
 
-export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
+export interface AlertProps extends Omit<
+  HTMLAttributes<HTMLDivElement>,
+  'title'
+> {
   /** What the message is. It sets the colours and the role (see {@link Alert}). Default `info`. */
   variant?: AlertVariant;
   /** A short first line in bold, before the message. */
   title?: ReactNode;
 }
 
-const alertVariants = cva('rounded-control flex flex-col gap-1 border px-3 py-2 text-sm', {
-  variants: {
-    variant: {
-      info: 'border-border bg-muted text-foreground',
-      success: 'border-success/40 bg-success-surface text-success',
-      warning: 'border-warning/40 bg-warning-surface text-warning',
-      error: 'border-destructive/30 bg-destructive-surface text-destructive',
+const alertVariants = cva(
+  'rounded-control flex flex-col gap-1 border px-3 py-2 text-sm',
+  {
+    variants: {
+      variant: {
+        info: 'border-border bg-muted text-foreground',
+        success: 'border-success/40 bg-success-surface text-success',
+        warning: 'border-warning/40 bg-warning-surface text-warning',
+        error: 'border-destructive/30 bg-destructive-surface text-destructive',
+      },
     },
-  },
-  defaultVariants: { variant: 'info' },
-});
+    defaultVariants: { variant: 'info' },
+  }
+);
 
 /**
  * The role of each variant. A warning or an error interrupts (`alert`, read at once); news and a

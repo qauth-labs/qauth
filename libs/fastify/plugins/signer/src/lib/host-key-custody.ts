@@ -49,7 +49,9 @@ export async function proveKeyCustody(
   const opened = await openKekCanaries(kekProvider, store);
   if (opened === 0) {
     throw new KekUnavailableError({
-      cause: new Error('the database holds no key the KEK opens, so the KEK is not proved'),
+      cause: new Error(
+        'the database holds no key the KEK opens, so the KEK is not proved'
+      ),
     });
   }
 }
@@ -60,8 +62,13 @@ export async function proveKeyCustody(
  *
  * @throws the errors of `loadKekProvider` and of {@link proveKeyCustody}
  */
-export async function proveHostKeyCustody(deps: HostKeyCustodyDependencies): Promise<void> {
-  const kekProvider = await loadKekProvider({ env: deps.kekEnv, warn: deps.warn });
+export async function proveHostKeyCustody(
+  deps: HostKeyCustodyDependencies
+): Promise<void> {
+  const kekProvider = await loadKekProvider({
+    env: deps.kekEnv,
+    warn: deps.warn,
+  });
   try {
     await proveKeyCustody(kekProvider, createRepositoryKekCanaryStore(deps.db));
   } finally {

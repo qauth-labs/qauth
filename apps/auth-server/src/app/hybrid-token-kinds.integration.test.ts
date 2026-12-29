@@ -17,7 +17,10 @@ import {
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, truncateDomainTables } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTables,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
@@ -28,7 +31,15 @@ import {
   type JWK,
   SignJWT,
 } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import type { CookieJar } from '../testing/e2e-harness';
 import {
@@ -82,23 +93,29 @@ import { REDIS_KEYS } from './constants/redis-keys';
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const ISSUER = 'https://auth.example.com';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
@@ -115,7 +132,8 @@ const IDP = 'https://idp.egress.test';
 const OTHER_AS = 'https://as.partner.example.com';
 const MCP_RESOURCE = 'https://mcp.partner.example.com/';
 const PUSH = 'urn:ietf:rfc:8935';
-const VERIFICATION = 'https://schemas.openid.net/secevent/ssf/event-type/verification';
+const VERIFICATION =
+  'https://schemas.openid.net/secevent/ssf/event-type/verification';
 const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
 const ID_JAG_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:id-jag';
@@ -127,7 +145,9 @@ const USER_SCOPES = ['openid', 'email', 'notes:read'];
 const RETURN_URI = 'https://rp.example.com/signed-out';
 
 const ML_DSA_87 = getSignatureBackend(PQC_ALG_ML_DSA_87, [PQC_ALG_ML_DSA_87]);
-const SLH_DSA = getSignatureBackend(PQC_HBS_ALG_SLH_DSA_SHA2_128F, [PQC_HBS_ALG_SLH_DSA_SHA2_128F]);
+const SLH_DSA = getSignatureBackend(PQC_HBS_ALG_SLH_DSA_SHA2_128F, [
+  PQC_HBS_ALG_SLH_DSA_SHA2_128F,
+]);
 const ML_DSA_65 = getSignatureBackend(PQC_ALG_ML_DSA_65, [PQC_ALG_ML_DSA_65]);
 
 /** The deployment-wide settings of every boot here; the default PQC mode is left as it is. */
@@ -194,10 +214,13 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     infra = await startE2eInfrastructure();
     jwt = await generateJwtPem();
     net = await createFixtureNetwork();
-    logoutReceiver = await net.serve(LOGOUT_RECEIVER_ADDRESS, (_req, _body, res) => {
-      res.writeHead(200);
-      res.end();
-    });
+    logoutReceiver = await net.serve(
+      LOGOUT_RECEIVER_ADDRESS,
+      (_req, _body, res) => {
+        res.writeHead(200);
+        res.end();
+      }
+    );
     setReceiver = await net.serve(SET_RECEIVER_ADDRESS, (_req, _body, res) => {
       res.writeHead(202);
       res.end();
@@ -300,9 +323,16 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
         enabled: true,
         requirePkce: true,
         provisionedByOperator: true,
-        ...(client === RP_ES384 ? { idTokenSignedResponseAlg: 'ES384' as const } : {}),
+        ...(client === RP_ES384
+          ? { idTokenSignedResponseAlg: 'ES384' as const }
+          : {}),
       });
-      await app().repositories.oauthConsents.upsertGrant(realm, userId, created.id, USER_SCOPES);
+      await app().repositories.oauthConsents.upsertGrant(
+        realm,
+        userId,
+        created.id,
+        USER_SCOPES
+      );
     }
     const agent = await app().repositories.oauthClients.create({
       realmId: realm,
@@ -318,7 +348,12 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       enabled: true,
       requirePkce: true,
     });
-    await app().repositories.oauthConsents.upsertGrant(realm, userId, agent.id, USER_SCOPES);
+    await app().repositories.oauthConsents.upsertGrant(
+      realm,
+      userId,
+      agent.id,
+      USER_SCOPES
+    );
     await app().repositories.oauthClients.create({
       realmId: realm,
       clientId: ID_JAG_CLIENT.id,
@@ -333,7 +368,9 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     });
   }
 
-  function tokenRequest(form: Record<string, string>): Promise<LightMyRequestResponse> {
+  function tokenRequest(
+    form: Record<string, string>
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -343,7 +380,10 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
   }
 
   /** The code flow of `client` for the browser holding `jar`, to its token response body. */
-  async function codeFlow(client: TestClient, jar: CookieJar): Promise<Record<string, unknown>> {
+  async function codeFlow(
+    client: TestClient,
+    jar: CookieJar
+  ): Promise<Record<string, unknown>> {
     const pkce = pkcePair();
     const cookie = jar.header() ?? '';
     const authorize = await app().inject({
@@ -367,7 +407,8 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       location = await allowConsentStep(app(), cookie, authorize);
     }
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
     const response = await tokenRequest({
       grant_type: 'authorization_code',
       code,
@@ -407,7 +448,10 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     token: string,
     keys: readonly JWK[],
     classicalAlgorithm: string
-  ): Promise<{ header: Record<string, unknown>; reference: Record<string, unknown> }> {
+  ): Promise<{
+    header: Record<string, unknown>;
+    reference: Record<string, unknown>;
+  }> {
     const header = decodeProtectedHeader(token) as Record<string, unknown>;
     expect(header).toMatchObject({
       alg: classicalAlgorithm,
@@ -422,10 +466,17 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       alg: classicalAlgorithm,
       pqc_algs: [PQC_ALG_ML_DSA_87, PQC_HBS_ALG_SLH_DSA_SHA2_128F],
     });
-    const mlDsaKey = byKid(header['pqc_kid']) as Record<string, unknown> | undefined;
-    const slhDsaKey = byKid(header['pqc_hbs_kid']) as Record<string, unknown> | undefined;
+    const mlDsaKey = byKid(header['pqc_kid']) as
+      | Record<string, unknown>
+      | undefined;
+    const slhDsaKey = byKid(header['pqc_hbs_kid']) as
+      | Record<string, unknown>
+      | undefined;
     expect(mlDsaKey).toMatchObject({ kty: 'AKP', alg: PQC_ALG_ML_DSA_87 });
-    expect(slhDsaKey).toMatchObject({ kty: 'AKP', alg: PQC_HBS_ALG_SLH_DSA_SHA2_128F });
+    expect(slhDsaKey).toMatchObject({
+      kty: 'AKP',
+      alg: PQC_HBS_ALG_SLH_DSA_SHA2_128F,
+    });
 
     const reference = await referenceOf(token);
     expect(reference).toMatchObject({
@@ -433,7 +484,8 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       pqc_hbs_alg: PQC_HBS_ALG_SLH_DSA_SHA2_128F,
     });
     const signingInput = extractJwsSigningInput(token);
-    const bytes = (value: unknown) => new Uint8Array(Buffer.from(String(value), 'base64url'));
+    const bytes = (value: unknown) =>
+      new Uint8Array(Buffer.from(String(value), 'base64url'));
     expect(() =>
       ML_DSA_87.verify(
         ML_DSA_87.importKey(String(mlDsaKey?.['pub']), 'public'),
@@ -482,7 +534,9 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
         // The relying party verifies the ID token, so the token response hands
         // out both signatures beside it, the ones the endpoint serves.
         expect(body['id_token_pqc_signature']).toBe(reference['pqc_signature']);
-        expect(body['id_token_pqc_hbs_signature']).toBe(reference['pqc_hbs_signature']);
+        expect(body['id_token_pqc_hbs_signature']).toBe(
+          reference['pqc_hbs_signature']
+        );
       },
       60_000
     );
@@ -538,9 +592,14 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
         timeout: 20_000,
         interval: 200,
       });
-      const form = new URLSearchParams(defined(logoutReceiver.requests[0]).body.toString('utf8'));
+      const form = new URLSearchParams(
+        defined(logoutReceiver.requests[0]).body.toString('utf8')
+      );
       const logoutToken = String(form.get('logout_token'));
-      expect(decodeJwtClaims(logoutToken)).toMatchObject({ sid, aud: clientId });
+      expect(decodeJwtClaims(logoutToken)).toMatchObject({
+        sid,
+        aud: clientId,
+      });
       // Signed with the key of the realm's ID tokens (§2.4): RS256.
       const { header, reference } = await expectHybrid(
         logoutToken,
@@ -548,15 +607,20 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
         'RS256'
       );
       expect(header['typ']).toBe('logout+jwt');
-      expect(form.get('logout_token_pqc_signature')).toBe(reference['pqc_signature']);
-      expect(form.get('logout_token_pqc_hbs_signature')).toBe(reference['pqc_hbs_signature']);
+      expect(form.get('logout_token_pqc_signature')).toBe(
+        reference['pqc_signature']
+      );
+      expect(form.get('logout_token_pqc_hbs_signature')).toBe(
+        reference['pqc_hbs_signature']
+      );
     }, 60_000);
 
     it('a Security Event Token: the verification SET, verified with the SSF JWKS alone', async () => {
       const realm = await realmId();
-      await app().dbPool.query('UPDATE realms SET ssf_transmitter_enabled = true WHERE id = $1', [
-        realm,
-      ]);
+      await app().dbPool.query(
+        'UPDATE realms SET ssf_transmitter_enabled = true WHERE id = $1',
+        [realm]
+      );
       app().realmHostCache.clear();
       const receiverId = `receiver-${randomUUID()}`;
       const secret = `secret-${randomUUID()}`;
@@ -615,9 +679,15 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       });
       // The event key leads a set of its own (#1235), published in the SSF
       // JWKS; the realm JWKS of the token keys publishes none of its keys.
-      const { header } = await expectHybrid(set, await jwksAt('/ssf/jwks.json'), 'ES384');
+      const { header } = await expectHybrid(
+        set,
+        await jwksAt('/ssf/jwks.json'),
+        'ES384'
+      );
       expect(header['typ']).toBe('secevent+jwt');
-      const tokenKids = (await jwksAt('/.well-known/jwks.json')).map((key) => key.kid);
+      const tokenKids = (await jwksAt('/.well-known/jwks.json')).map(
+        (key) => key.kid
+      );
       for (const member of ['kid', 'pqc_kid', 'pqc_hbs_kid']) {
         expect(tokenKids, member).not.toContain(header[member]);
       }
@@ -641,7 +711,10 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       const body = response.json<Record<string, unknown>>();
       expect(body['issued_token_type']).toBe(ID_JAG_TOKEN_TYPE);
       const assertion = String(body['access_token']);
-      expect(decodeJwtClaims(assertion)).toMatchObject({ aud: OTHER_AS, resource: MCP_RESOURCE });
+      expect(decodeJwtClaims(assertion)).toMatchObject({
+        aud: OTHER_AS,
+        resource: MCP_RESOURCE,
+      });
 
       // Signed by the set of the realm's own token key, as an access token.
       const { header, reference } = await expectHybrid(
@@ -650,7 +723,9 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
         'ES384'
       );
       expect(header['typ']).toBe(ID_JAG_TYP);
-      expect(body['access_token_pqc_signature']).toBe(reference['pqc_signature']);
+      expect(body['access_token_pqc_signature']).toBe(
+        reference['pqc_signature']
+      );
     }, 60_000);
   });
 
@@ -666,12 +741,21 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     }, 180_000);
 
     /** A signed-in browser, its session, and an ID token of {@link RP} from the code exchange. */
-    async function signedIn(): Promise<{ jar: CookieJar; sid: string; idToken: string }> {
+    async function signedIn(): Promise<{
+      jar: CookieJar;
+      sid: string;
+      idToken: string;
+    }> {
       const jar = await signInWithPassword(app(), email);
       const cookie = jar.get(SESSION_COOKIE);
-      if (cookie === undefined) throw new Error('the browser holds no session cookie');
+      if (cookie === undefined)
+        throw new Error('the browser holds no session cookie');
       const body = await codeFlow(RP, jar);
-      return { jar, sid: sessionIdOfCookie(cookie), idToken: String(body['id_token']) };
+      return {
+        jar,
+        sid: sessionIdOfCookie(cookie),
+        idToken: String(body['id_token']),
+      };
     }
 
     async function endSession(
@@ -688,10 +772,9 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     }
 
     async function revokedReason(sid: string): Promise<string | null> {
-      const { rows } = await app().dbPool.query<{ revoked_reason: string | null }>(
-        'SELECT revoked_reason FROM sessions WHERE id = $1',
-        [sid]
-      );
+      const { rows } = await app().dbPool.query<{
+        revoked_reason: string | null;
+      }>('SELECT revoked_reason FROM sessions WHERE id = $1', [sid]);
       return rows[0]?.revoked_reason ?? null;
     }
 
@@ -700,7 +783,11 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
      * still live; an unregistered return URI still refused; and once the
      * person answers, the session ends and the browser goes back with state.
      */
-    async function expectClientOnly(jar: CookieJar, sid: string, hint: string): Promise<void> {
+    async function expectClientOnly(
+      jar: CookieJar,
+      sid: string,
+      hint: string
+    ): Promise<void> {
       const unregistered = await endSession(jar, {
         id_token_hint: hint,
         post_logout_redirect_uri: 'https://rp.example.com/elsewhere',
@@ -714,7 +801,9 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
         state: 'hint-state',
       });
       const interactionId = interactionIdOf(response, 'the logout');
-      expect((await readInteractionStep(app(), interactionId)).step).toBe(LOGOUT_CONFIRM);
+      expect((await readInteractionStep(app(), interactionId)).step).toBe(
+        LOGOUT_CONFIRM
+      );
       expect(await revokedReason(sid)).toBeNull();
 
       const answered = await answerInteractionStep(
@@ -732,7 +821,10 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
 
     it('ends the session at once for a hint whose post-quantum half verifies, RS256 included', async () => {
       const { jar, sid, idToken } = await signedIn();
-      expect(decodeProtectedHeader(idToken)).toMatchObject({ alg: 'RS256', pqc_alg: 'ML-DSA-87' });
+      expect(decodeProtectedHeader(idToken)).toMatchObject({
+        alg: 'RS256',
+        pqc_alg: 'ML-DSA-87',
+      });
 
       const response = await endSession(jar, {
         id_token_hint: idToken,
@@ -741,7 +833,9 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       });
 
       expect(response.statusCode, response.body).toBe(303);
-      expect(response.headers['location']).toBe(`${RETURN_URI}?state=hint-state`);
+      expect(response.headers['location']).toBe(
+        `${RETURN_URI}?state=hint-state`
+      );
       expect(await revokedReason(sid)).toBe('sign_out');
     }, 60_000);
 
@@ -755,11 +849,17 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     /** A hybrid ID token of {@link RP} for `sid`, once it has expired: its signatures are no longer kept. */
     async function expiredHint(sid: string): Promise<string> {
       // After the boot: the app's own instance of the module.
-      const { issueIdTokenWithSignature } = await import('./helpers/hybrid-token');
+      const { issueIdTokenWithSignature } =
+        await import('./helpers/hybrid-token');
       const { token: expired } = await issueIdTokenWithSignature(
         app(),
         { id: await realmId() },
-        { sub: userId, audience: RP.id, sid, expiresInOverride: TOKEN_LIFETIME_SECONDS }
+        {
+          sub: userId,
+          audience: RP.id,
+          sid,
+          expiresInOverride: TOKEN_LIFETIME_SECONDS,
+        }
       );
       expect(decodeProtectedHeader(expired)['pqc_alg']).toBe('ML-DSA-87');
       const exp = Number(decodeJwtClaims(expired)['exp']);
@@ -782,7 +882,9 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       });
 
       expect(response.statusCode, response.body).toBe(303);
-      expect(response.headers['location']).toBe(`${RETURN_URI}?state=hint-state`);
+      expect(response.headers['location']).toBe(
+        `${RETURN_URI}?state=hint-state`
+      );
       expect(await revokedReason(sid)).toBe('sign_out');
     }, 60_000);
 
@@ -799,20 +901,26 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       const { jar, sid, idToken } = await signedIn();
       // The classical signature still verifies; the post-quantum half has
       // nothing to verify against, as for a token forged on the classical key.
-      expect(await app().redis.del(REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(idToken)))).toBe(
-        1
-      );
+      expect(
+        await app().redis.del(
+          REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(idToken))
+        )
+      ).toBe(1);
 
       await expectClientOnly(jar, sid, idToken);
     }, 60_000);
 
     it('ends the session at once for a hint signed before hybrid signing was on, by a key outside any set', async () => {
       await bootFresh(false);
-      const userIdBefore = await registerPasswordAccount(app(), 'pre-hybrid@example.test');
+      const userIdBefore = await registerPasswordAccount(
+        app(),
+        'pre-hybrid@example.test'
+      );
       await seedClients(userIdBefore);
       const jar = await signInWithPassword(app(), 'pre-hybrid@example.test');
       const cookie = jar.get(SESSION_COOKIE);
-      if (cookie === undefined) throw new Error('the browser holds no session cookie');
+      if (cookie === undefined)
+        throw new Error('the browser holds no session cookie');
       const sid = sessionIdOfCookie(cookie);
       const idToken = String((await codeFlow(RP, jar))['id_token']);
       expect(decodeProtectedHeader(idToken)).not.toHaveProperty('pqc_alg');
@@ -831,7 +939,9 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       });
 
       expect(response.statusCode, response.body).toBe(303);
-      expect(response.headers['location']).toBe(`${RETURN_URI}?state=hint-state`);
+      expect(response.headers['location']).toBe(
+        `${RETURN_URI}?state=hint-state`
+      );
       expect(await revokedReason(sid)).toBe('sign_out');
     }, 120_000);
   });
@@ -840,7 +950,9 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     beforeAll(async () => {
       if (!dockerUp) return;
       await bootFresh(true);
-      await seedClients(await registerPasswordAccount(app(), 'id-jag-consumer@example.test'));
+      await seedClients(
+        await registerPasswordAccount(app(), 'id-jag-consumer@example.test')
+      );
     }, 180_000);
 
     /** Present `assertion` at the token endpoint as {@link ID_JAG_CLIENT}. */
@@ -871,7 +983,9 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       expect((await refusalReasons()).at(-1)).toBe('pqc_signature_missing');
       // The issuer's reference endpoint was asked, through the egress client.
       expect(
-        issuer.server.requests.some(({ url }) => url.startsWith('/pqc/signature?digest='))
+        issuer.server.requests.some(({ url }) =>
+          url.startsWith('/pqc/signature?digest=')
+        )
       ).toBe(true);
 
       // The refusal came before the jti was burned: once the signature is

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { dpopBindingWarning, logBearerNativeBackendClients } from './dpop-binding-warning';
+import {
+  dpopBindingWarning,
+  logBearerNativeBackendClients,
+} from './dpop-binding-warning';
 import {
   NATIVE_BACKEND_CLIENTS_NAMED,
   type NativeBackendClient,
@@ -8,12 +11,19 @@ import {
 
 /** The boot's warning about `native_backend` clients left on Bearer tokens (#716). */
 
-function backend(clientId: string, overrides: Partial<NativeBackendClient> = {}) {
+function backend(
+  clientId: string,
+  overrides: Partial<NativeBackendClient> = {}
+) {
   return {
     realmName: 'master',
     clientId,
     firstPartyProfile: 'native_backend',
-    firstPartyPolicy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+    firstPartyPolicy: {
+      flows: ['login'],
+      email_code_after_password: false,
+      pkce_required: true,
+    },
     tokenEndpointAuthMethod: 'private_key_jwt',
     grantTypes: ['authorization_code', 'refresh_token'],
     developerId: null,
@@ -41,7 +51,10 @@ async function run(found: NativeBackendClient[] | Error, dpopEnabled: boolean) {
 describe('logBearerNativeBackendClients (ADR-017 Decision 10, #716)', () => {
   it('names each client whose operator switched DPoP off, realm and client', async () => {
     const { warn, findBearerNativeBackendClients } = await run(
-      [backend('notes-backend'), backend('mail-backend', { realmName: 'acme' })],
+      [
+        backend('notes-backend'),
+        backend('mail-backend', { realmName: 'acme' }),
+      ],
       true
     );
 
@@ -65,7 +78,10 @@ describe('logBearerNativeBackendClients (ADR-017 Decision 10, #716)', () => {
   });
 
   it('asks for every native_backend client while DPOP_ENABLED is off, and says why', async () => {
-    const { warn, findBearerNativeBackendClients } = await run([backend('notes-backend')], false);
+    const { warn, findBearerNativeBackendClients } = await run(
+      [backend('notes-backend')],
+      false
+    );
 
     expect(findBearerNativeBackendClients).toHaveBeenCalledWith({
       dpopEnabled: false,
@@ -80,7 +96,9 @@ describe('logBearerNativeBackendClients (ADR-017 Decision 10, #716)', () => {
   it('names no client whose profile does not resolve: it cannot use the endpoint', async () => {
     const { warn } = await run(
       [
-        backend('secret-app', { tokenEndpointAuthMethod: 'client_secret_post' }),
+        backend('secret-app', {
+          tokenEndpointAuthMethod: 'client_secret_post',
+        }),
         backend('agent', { isAgent: true }),
       ],
       false

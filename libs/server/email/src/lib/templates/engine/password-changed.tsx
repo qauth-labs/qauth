@@ -14,7 +14,10 @@ export interface PasswordChangedEmailProps {
  * secret and no link of its own, so a person who did not make the change starts the reset
  * from the sign-in page themselves.
  */
-export function PasswordChangedEmail({ brand, baseUrl }: PasswordChangedEmailProps) {
+export function PasswordChangedEmail({
+  brand,
+  baseUrl,
+}: PasswordChangedEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -23,13 +26,15 @@ export function PasswordChangedEmail({ brand, baseUrl }: PasswordChangedEmailPro
       title="Your password was changed"
     >
       <Paragraph brand={brand}>
-        The password of the account that uses this email address was just changed.
+        The password of the account that uses this email address was just
+        changed.
       </Paragraph>
       <Paragraph brand={brand}>
-        If you made this change, there is nothing else to do. If you did not, someone else may have
-        access to this mailbox or to your account: secure your email account, then choose
-        &quot;Forgot password&quot; on the sign-in page to set a new password, and tell the
-        administrator of this service.
+        If you made this change, there is nothing else to do. If you did not,
+        someone else may have access to this mailbox or to your account: secure
+        your email account, then choose &quot;Forgot password&quot; on the
+        sign-in page to set a new password, and tell the administrator of this
+        service.
       </Paragraph>
     </EngineMailLayout>
   );

@@ -47,15 +47,20 @@ async function hashRegisteredSecret(
   secret: string
 ): Promise<string> {
   try {
-    return await fastify.passwordHasher.hashPassword(secret, { queue: 'registration' });
+    return await fastify.passwordHasher.hashPassword(secret, {
+      queue: 'registration',
+    });
   } catch (error) {
     if (!(error instanceof Argon2QueueFullError)) throw error;
-    throw new TemporarilyUnavailableError(SHED_REGISTRATION_RETRY_AFTER_SECONDS, {
-      reason: 'argon2_queue_full',
-      realmId,
-      queued: error.queued,
-      queueLimit: error.queueLimit,
-    });
+    throw new TemporarilyUnavailableError(
+      SHED_REGISTRATION_RETRY_AFTER_SECONDS,
+      {
+        reason: 'argon2_queue_full',
+        realmId,
+        queued: error.queued,
+        queueLimit: error.queueLimit,
+      }
+    );
   }
 }
 
@@ -115,7 +120,10 @@ export default async function (fastify: FastifyInstance) {
       // token, so a signed-in developer's dynamic registration is manageable
       // from the portal instead of invisible. Resolved BEFORE any write, so a
       // bad token fails the request rather than leaving an unowned row behind.
-      const developerId = await resolveRegistrationDeveloperId(fastify, request);
+      const developerId = await resolveRegistrationDeveloperId(
+        fastify,
+        request
+      );
 
       const realm = requestRealm(request);
 
@@ -131,21 +139,33 @@ export default async function (fastify: FastifyInstance) {
       // scopes, and the insert would then fail on the realm foreign key.
       const current = await fastify.repositories.realms.findById(realm.id);
       if (!current) {
-        throw new MisdirectedRequestError({ reason: 'realm_deleted', realmId: realm.id });
+        throw new MisdirectedRequestError({
+          reason: 'realm_deleted',
+          realmId: realm.id,
+        });
       }
       // The realm's switch (ADR-020 §3, #696): a realm that takes no dynamic
       // registrations refuses every one, before anything else is checked or
       // hashed. Read from the row just loaded, so a realm an admin closed
       // refuses at once, on every node.
       if (!dynamicRegistrationEnabledOf(fastify, current)) {
-        throw new ForbiddenError('Dynamic client registration is switched off in this realm');
+        throw new ForbiddenError(
+          'Dynamic client registration is switched off in this realm'
+        );
       }
-      const allowedScopes = dynamicRegistrationScopesOf(fastify.policyStore, current);
+      const allowedScopes = dynamicRegistrationScopesOf(
+        fastify.policyStore,
+        current
+      );
 
       // Validate + normalize against realm policy. Throws the RFC 7591 §3.2.2
       // error classes on policy violations; the global error handler answers
       // them with HTTP 400 and the bare code in `error`.
-      const normalized = validateAndNormalize(body, allowedScopes, env.REDIRECT_URI_CUSTOM_SCHEMES);
+      const normalized = validateAndNormalize(
+        body,
+        allowedScopes,
+        env.REDIRECT_URI_CUSTOM_SCHEMES
+      );
 
       // ADR-015 Decision 8 (#846): an agent client attributed to a developer
       // makes that developer its owner, and only a verified account owns an
@@ -211,7 +231,11 @@ export default async function (fastify: FastifyInstance) {
         clientSecretHash = fastify.passwordHasher.unmatchableHash();
       } else {
         plaintextSecret = randomBytes(32).toString('hex');
-        clientSecretHash = await hashRegisteredSecret(fastify, realm.id, plaintextSecret);
+        clientSecretHash = await hashRegisteredSecret(
+          fastify,
+          realm.id,
+          plaintextSecret
+        );
       }
 
       const clientName = normalized.clientName ?? `dcr-${clientId.slice(0, 8)}`;
@@ -232,8 +256,10 @@ export default async function (fastify: FastifyInstance) {
         // own, so never one the egress allowlist may open; NULL = no logout
         // token.
         backchannelLogoutUri: normalized.backchannelLogoutUri,
-        backchannelLogoutUriSource: normalized.backchannelLogoutUri === null ? null : 'client',
-        backchannelLogoutSessionRequired: normalized.backchannelLogoutSessionRequired,
+        backchannelLogoutUriSource:
+          normalized.backchannelLogoutUri === null ? null : 'client',
+        backchannelLogoutSessionRequired:
+          normalized.backchannelLogoutSessionRequired,
         idTokenSignedResponseAlg: normalized.idTokenSignedResponseAlg,
         scopes: normalized.scopes,
         grantTypes: normalized.grantTypes,
@@ -311,8 +337,12 @@ export default async function (fastify: FastifyInstance) {
         dynamicRegisteredAt: Date.now(),
         metadata: {
           registrationType: 'dynamic',
-          ...(normalized.softwareId ? { softwareId: normalized.softwareId } : {}),
-          ...(normalized.softwareVersion ? { softwareVersion: normalized.softwareVersion } : {}),
+          ...(normalized.softwareId
+            ? { softwareId: normalized.softwareId }
+            : {}),
+          ...(normalized.softwareVersion
+            ? { softwareVersion: normalized.softwareVersion }
+            : {}),
           ...(normalized.clientUri ? { clientUri: normalized.clientUri } : {}),
           ...(normalized.logoUri ? { logoUri: normalized.logoUri } : {}),
           ...(normalized.tosUri ? { tosUri: normalized.tosUri } : {}),
@@ -364,11 +394,14 @@ export default async function (fastify: FastifyInstance) {
         ...(normalized.backchannelLogoutUri !== null
           ? {
               backchannel_logout_uri: normalized.backchannelLogoutUri,
-              backchannel_logout_session_required: normalized.backchannelLogoutSessionRequired,
+              backchannel_logout_session_required:
+                normalized.backchannelLogoutSessionRequired,
             }
           : {}),
         ...(normalized.idTokenSignedResponseAlg !== null
-          ? { id_token_signed_response_alg: normalized.idTokenSignedResponseAlg }
+          ? {
+              id_token_signed_response_alg: normalized.idTokenSignedResponseAlg,
+            }
           : {}),
         grant_types: normalized.grantTypes,
         response_types: normalized.responseTypes,
@@ -379,8 +412,12 @@ export default async function (fastify: FastifyInstance) {
         ...(normalized.tosUri ? { tos_uri: normalized.tosUri } : {}),
         ...(normalized.policyUri ? { policy_uri: normalized.policyUri } : {}),
         ...(normalized.contacts ? { contacts: normalized.contacts } : {}),
-        ...(normalized.softwareId ? { software_id: normalized.softwareId } : {}),
-        ...(normalized.softwareVersion ? { software_version: normalized.softwareVersion } : {}),
+        ...(normalized.softwareId
+          ? { software_id: normalized.softwareId }
+          : {}),
+        ...(normalized.softwareVersion
+          ? { software_version: normalized.softwareVersion }
+          : {}),
         // Echo the agent classification back only when set, mirroring the
         // optional-field convention above (omit for standard clients).
         ...(normalized.isAgent ? { is_agent: true } : {}),

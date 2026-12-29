@@ -46,9 +46,12 @@ export function displayNameOf(
   fields: readonly ProfileField[],
   rows: readonly ProfileAttributeRow[]
 ): string | undefined {
-  const field = fields.find((candidate) => candidate.name === DISPLAY_NAME_FIELD);
+  const field = fields.find(
+    (candidate) => candidate.name === DISPLAY_NAME_FIELD
+  );
   return (
-    (field === undefined ? undefined : assertedProfileValue(field, rows)) ?? joinedNameOf(account)
+    (field === undefined ? undefined : assertedProfileValue(field, rows)) ??
+    joinedNameOf(account)
   );
 }
 

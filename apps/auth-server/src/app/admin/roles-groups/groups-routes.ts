@@ -4,7 +4,11 @@ import {
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
 import { GROUP_ROLES_MAX } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -16,7 +20,10 @@ import {
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
 import { pathIdSchema } from '../path-id';
@@ -54,7 +61,9 @@ import {
 } from './representation';
 
 /** A group's attributes in the order of their names, to compare two sets of them. */
-const byName = (attributes: Readonly<Record<string, unknown>>): [string, unknown][] =>
+const byName = (
+  attributes: Readonly<Record<string, unknown>>
+): [string, unknown][] =>
   Object.entries(attributes).sort(([one], [other]) => (one < other ? -1 : 1));
 
 /**
@@ -100,7 +109,9 @@ const groupMemberParams = z.object({
   userId: pathIdSchema,
 });
 
-const groupPageSchema = pageSchema(adminGroupSchema).meta({ id: 'AdminGroupPage' });
+const groupPageSchema = pageSchema(adminGroupSchema).meta({
+  id: 'AdminGroupPage',
+});
 const groupMemberPageSchema = pageSchema(adminGroupMemberSchema).meta({
   id: 'AdminGroupMemberPage',
 });
@@ -117,7 +128,9 @@ const groupRoleResultSchema = z
   .object({
     groupId: z.uuid(),
     roleId: z.uuid(),
-    carried: z.boolean().meta({ description: 'Whether the group carries the role now.' }),
+    carried: z
+      .boolean()
+      .meta({ description: 'Whether the group carries the role now.' }),
     changed: z.boolean().meta({
       description:
         'Whether the call changed it: false when the group already carried it (assign) or did not (remove).',
@@ -129,7 +142,9 @@ const groupMemberResultSchema = z
   .object({
     groupId: z.uuid(),
     userId: z.uuid(),
-    member: z.boolean().meta({ description: 'Whether the account belongs to the group now.' }),
+    member: z
+      .boolean()
+      .meta({ description: 'Whether the account belongs to the group now.' }),
     changed: z.boolean().meta({
       description:
         'Whether the call changed it: false when the account already belonged to it (add) or did not (remove).',
@@ -148,7 +163,9 @@ type GroupOperations = Record<keyof typeof GROUP_OPERATION_IDS, AdminOperation>;
  *
  * @throws {Error} when it holds some and not the others
  */
-function groupOperations(fastify: FastifyInstance): GroupOperations | undefined {
+function groupOperations(
+  fastify: FastifyInstance
+): GroupOperations | undefined {
   const entries = Object.entries(GROUP_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -157,7 +174,10 @@ function groupOperations(fastify: FastifyInstance): GroupOperations | undefined 
   if (missing.length > 0) {
     throw new Error(
       `The admin operation registry holds only some group operations; it lacks ${missing
-        .map(([key]) => GROUP_OPERATION_IDS[key as keyof typeof GROUP_OPERATION_IDS])
+        .map(
+          ([key]) =>
+            GROUP_OPERATION_IDS[key as keyof typeof GROUP_OPERATION_IDS]
+        )
         .join(', ')}`
     );
   }
@@ -237,10 +257,15 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
           item: async (row: GroupRecord) =>
             adminGroupOf(
               row,
-              await request.server.repositories.groups.rolesOf(realmId, row.id, tx)
+              await request.server.repositories.groups.rolesOf(
+                realmId,
+                row.id,
+                tx
+              )
             ),
         },
-        (keyset) => request.server.repositories.groups.pageByRealm(realmId, keyset, tx)
+        (keyset) =>
+          request.server.repositories.groups.pageByRealm(realmId, keyset, tx)
       );
       reply.header('cache-control', 'no-store');
       return page;
@@ -292,7 +317,12 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request, reply) => {
       const realm = requestAdminCaller(request).targetRealm;
-      const { name, description, attributes, default: isDefault } = request.body;
+      const {
+        name,
+        description,
+        attributes,
+        default: isDefault,
+      } = request.body;
       const row = await request.server.repositories.groups.create(
         realm.id,
         {
@@ -303,7 +333,8 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
         },
         adminTransaction(request)
       );
-      if (row === undefined) throw new UniqueConstraintError(GROUP_NAME_CONSTRAINT);
+      if (row === undefined)
+        throw new UniqueConstraintError(GROUP_NAME_CONSTRAINT);
       const group = adminGroupOf(row, []);
       recordAdminChange(request, {
         change: { before: null, after: group },
@@ -312,7 +343,10 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
       reply
         .code(201)
         .header('etag', etagOf(group))
-        .header('location', `/admin/v1-rc.0/realms/${realm.id}/groups/${row.id}`)
+        .header(
+          'location',
+          `/admin/v1-rc.0/realms/${realm.id}/groups/${row.id}`
+        )
         .header('cache-control', 'no-store');
       return group;
     }
@@ -352,9 +386,16 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
         settings.name === before.name &&
         settings.description === before.description &&
         settings.isDefault === before.default &&
-        JSON.stringify(byName(settings.attributes)) === JSON.stringify(byName(before.attributes));
+        JSON.stringify(byName(settings.attributes)) ===
+          JSON.stringify(byName(before.attributes));
       if (!unchanged) {
-        await assertGroupNameFree(request.server, realmId, before, settings.name, tx);
+        await assertGroupNameFree(
+          request.server,
+          realmId,
+          before,
+          settings.name,
+          tx
+        );
         const updated = await request.server.repositories.groups.update(
           realmId,
           before.id,
@@ -362,9 +403,12 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
           before.version,
           tx
         );
-        if (updated === 'name_taken') throw new UniqueConstraintError(GROUP_NAME_CONSTRAINT);
+        if (updated === 'name_taken')
+          throw new UniqueConstraintError(GROUP_NAME_CONSTRAINT);
         if (updated === undefined) {
-          throw new PreconditionFailedError({ operation: operations.update.id });
+          throw new PreconditionFailedError({
+            operation: operations.update.id,
+          });
         }
         after = await readGroup(request.server, realmId, updated.id, tx);
       }
@@ -391,7 +435,9 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
         params: groupParams,
         headers: ifMatchHeadersSchema,
         body: noBody('AdminGroupDeleteRequest'),
-        response: { 204: z.null().meta({ description: 'The group is deleted.' }) },
+        response: {
+          204: z.null().meta({ description: 'The group is deleted.' }),
+        },
       },
     },
     async (request, reply) => {
@@ -403,14 +449,20 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
         realmId,
         request.params.groupId
       );
-      const before = await readGroupDeletionState(request.server, realmId, group.id, tx);
+      const before = await readGroupDeletionState(
+        request.server,
+        realmId,
+        group.id,
+        tx
+      );
       const removed = await request.server.repositories.groups.delete(
         realmId,
         group.id,
         group.version,
         tx
       );
-      if (!removed) throw new PreconditionFailedError({ operation: operations.delete.id });
+      if (!removed)
+        throw new PreconditionFailedError({ operation: operations.delete.id });
       recordAdminChange(request, {
         change: { before: auditJson(before), after: null },
         annotations: {},
@@ -430,12 +482,25 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
     const tx = adminTransaction(request);
     const { groupId, roleId } = request.params;
     await lockedGroup(request, realmId, groupId);
-    const before = await readGroupRoleState(request.server, realmId, groupId, roleId, tx);
-    if (groupRoleStateVersion(before) !== requestClassification(request).stateVersion) {
+    const before = await readGroupRoleState(
+      request.server,
+      realmId,
+      groupId,
+      roleId,
+      tx
+    );
+    if (
+      groupRoleStateVersion(before) !==
+      requestClassification(request).stateVersion
+    ) {
       throw new PreconditionFailedError({ operation: operation.id });
     }
     if (assign && !before.carried) {
-      const carried = await request.server.repositories.groups.rolesOf(realmId, groupId, tx);
+      const carried = await request.server.repositories.groups.rolesOf(
+        realmId,
+        groupId,
+        tx
+      );
       if (carried.length >= GROUP_ROLES_MAX) {
         throw new UnprocessableContentError(
           [{ pointer: '', message: TOO_MANY_ROLES_MESSAGE }],
@@ -444,8 +509,18 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
       }
     }
     const changed = assign
-      ? await request.server.repositories.groups.addRole(realmId, groupId, roleId, tx)
-      : await request.server.repositories.groups.removeRole(realmId, groupId, roleId, tx);
+      ? await request.server.repositories.groups.addRole(
+          realmId,
+          groupId,
+          roleId,
+          tx
+        )
+      : await request.server.repositories.groups.removeRole(
+          realmId,
+          groupId,
+          roleId,
+          tx
+        );
     const after = { ...before, carried: assign };
     recordAdminChange(request, {
       change: { before: auditJson(before), after: auditJson(after) },
@@ -471,7 +546,11 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const result = await changeGroupRole(request, operations.rolesAssign, true);
+      const result = await changeGroupRole(
+        request,
+        operations.rolesAssign,
+        true
+      );
       reply.header('cache-control', 'no-store');
       return result;
     }
@@ -495,7 +574,11 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const result = await changeGroupRole(request, operations.rolesRemove, false);
+      const result = await changeGroupRole(
+        request,
+        operations.rolesRemove,
+        false
+      );
       reply.header('cache-control', 'no-store');
       return result;
     }
@@ -520,7 +603,12 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const group = await readGroup(request.server, realmId, request.params.groupId, tx);
+      const group = await readGroup(
+        request.server,
+        realmId,
+        request.params.groupId,
+        tx
+      );
       const { limit, cursor } = request.query;
       const page = await readPage(
         {
@@ -536,7 +624,13 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
             addedAt: rfc3339(row.addedAt),
           }),
         },
-        (keyset) => request.server.repositories.groups.pageMembers(realmId, group.id, keyset, tx)
+        (keyset) =>
+          request.server.repositories.groups.pageMembers(
+            realmId,
+            group.id,
+            keyset,
+            tx
+          )
       );
       reply.header('cache-control', 'no-store');
       return page;
@@ -553,16 +647,40 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
     const tx = adminTransaction(request);
     const { groupId, userId } = request.params;
     await lockedGroup(request, realmId, groupId);
-    if (!(await request.server.repositories.users.lockForChange(realmId, userId, tx))) {
+    if (
+      !(await request.server.repositories.users.lockForChange(
+        realmId,
+        userId,
+        tx
+      ))
+    ) {
       throw new NotFoundError('User', userId);
     }
-    const before = await readGroupMemberState(request.server, realmId, groupId, userId, tx);
-    if (digestStateVersion(before) !== requestClassification(request).stateVersion) {
+    const before = await readGroupMemberState(
+      request.server,
+      realmId,
+      groupId,
+      userId,
+      tx
+    );
+    if (
+      digestStateVersion(before) !== requestClassification(request).stateVersion
+    ) {
       throw new PreconditionFailedError({ operation: operation.id });
     }
     const changed = add
-      ? await request.server.repositories.groups.addMember(realmId, groupId, userId, tx)
-      : await request.server.repositories.groups.removeMember(realmId, groupId, userId, tx);
+      ? await request.server.repositories.groups.addMember(
+          realmId,
+          groupId,
+          userId,
+          tx
+        )
+      : await request.server.repositories.groups.removeMember(
+          realmId,
+          groupId,
+          userId,
+          tx
+        );
     const after = { ...before, member: add };
     recordAdminChange(request, {
       change: { before: auditJson(before), after: auditJson(after) },
@@ -589,7 +707,11 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const result = await changeGroupMember(request, operations.membersAdd, true);
+      const result = await changeGroupMember(
+        request,
+        operations.membersAdd,
+        true
+      );
       reply.header('cache-control', 'no-store');
       return result;
     }
@@ -613,7 +735,11 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const result = await changeGroupMember(request, operations.membersRemove, false);
+      const result = await changeGroupMember(
+        request,
+        operations.membersRemove,
+        false
+      );
       reply.header('cache-control', 'no-store');
       return result;
     }

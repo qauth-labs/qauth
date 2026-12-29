@@ -33,7 +33,10 @@ export interface MmdbFile {
   readonly metadata?: { readonly [key: string]: MmdbValue };
 }
 
-const MARKER = Buffer.concat([Buffer.from([0xab, 0xcd, 0xef]), Buffer.from('MaxMind.com')]);
+const MARKER = Buffer.concat([
+  Buffer.from([0xab, 0xcd, 0xef]),
+  Buffer.from('MaxMind.com'),
+]);
 
 /** The control byte(s) of a field of `type` and `size`. */
 export function controlBytes(type: number, size: number): Buffer {
@@ -76,7 +79,12 @@ export function pointerBytes(offset: number): Buffer {
     return Buffer.from([0x28 | (rest >> 16), (rest >> 8) & 0xff, rest & 0xff]);
   }
   const rest = offset - 526_336;
-  return Buffer.from([0x30 | (rest >> 24), (rest >> 16) & 0xff, (rest >> 8) & 0xff, rest & 0xff]);
+  return Buffer.from([
+    0x30 | (rest >> 24),
+    (rest >> 16) & 0xff,
+    (rest >> 8) & 0xff,
+    rest & 0xff,
+  ]);
 }
 
 /** Encode `value`: a whole number as uint32 (or uint64 beyond), a fraction as a double. */
@@ -100,12 +108,18 @@ export function encodeValue(value: MmdbValue): Buffer {
     return Buffer.concat([controlBytes(3, 8), bytes]);
   }
   if (Array.isArray(value)) {
-    return Buffer.concat([controlBytes(11, value.length), ...value.map(encodeValue)]);
+    return Buffer.concat([
+      controlBytes(11, value.length),
+      ...value.map(encodeValue),
+    ]);
   }
   const entries = Object.entries(value);
   return Buffer.concat([
     controlBytes(7, entries.length),
-    ...entries.flatMap(([key, member]) => [encodeValue(key), encodeValue(member)]),
+    ...entries.flatMap(([key, member]) => [
+      encodeValue(key),
+      encodeValue(member),
+    ]),
   ]);
 }
 
@@ -116,17 +130,20 @@ function networkBits(network: string, ipVersion: 4 | 6): readonly number[] {
   let bytes: number[];
   if (isIPv4(address)) {
     bytes = address.split('.').map(Number);
-    if (ipVersion === 6) return [...new Array<number>(96).fill(0), ...bitsOf(bytes, prefix)];
+    if (ipVersion === 6)
+      return [...new Array<number>(96).fill(0), ...bitsOf(bytes, prefix)];
   } else if (isIPv6(address) && ipVersion === 6) {
     const [head, tail = ''] = address.split('::') as [string, string?];
     const groups = (part: string) => (part === '' ? [] : part.split(':'));
     const missing = 8 - groups(head).length - groups(tail).length;
-    bytes = [...groups(head), ...new Array<string>(missing).fill('0'), ...groups(tail)].flatMap(
-      (group) => {
-        const value = parseInt(group, 16);
-        return [value >> 8, value & 0xff];
-      }
-    );
+    bytes = [
+      ...groups(head),
+      ...new Array<string>(missing).fill('0'),
+      ...groups(tail),
+    ].flatMap((group) => {
+      const value = parseInt(group, 16);
+      return [value >> 8, value & 0xff];
+    });
   } else {
     throw new Error(`not a network of an IPv${ipVersion} tree: ${network}`);
   }
@@ -135,7 +152,8 @@ function networkBits(network: string, ipVersion: 4 | 6): readonly number[] {
 
 function bitsOf(bytes: readonly number[], prefix: number): number[] {
   const bits: number[] = [];
-  for (let i = 0; i < prefix; i++) bits.push(((bytes[i >> 3] as number) >> (7 - (i & 7))) & 1);
+  for (let i = 0; i < prefix; i++)
+    bits.push(((bytes[i >> 3] as number) >> (7 - (i & 7))) & 1);
   return bits;
 }
 
@@ -147,7 +165,9 @@ type TreeRecord =
 /** The bytes of a MaxMind DB file holding `file`'s networks. */
 export function buildMmdb(file: MmdbFile): Buffer {
   const recordSize = file.recordSize ?? 24;
-  const nodes: [TreeRecord, TreeRecord][] = [[{ kind: 'empty' }, { kind: 'empty' }]];
+  const nodes: [TreeRecord, TreeRecord][] = [
+    [{ kind: 'empty' }, { kind: 'empty' }],
+  ];
   const records: Buffer[] = [];
   let dataLength = 0;
   for (const entry of file.entries) {
@@ -168,7 +188,8 @@ export function buildMmdb(file: MmdbFile): Buffer {
         node = record.index;
         return;
       }
-      if (record.kind === 'data') throw new Error(`overlapping networks: ${entry.network}`);
+      if (record.kind === 'data')
+        throw new Error(`overlapping networks: ${entry.network}`);
       nodes.push([{ kind: 'empty' }, { kind: 'empty' }]);
       pair[bit] = { kind: 'node', index: nodes.length - 1 };
       node = nodes.length - 1;

@@ -99,14 +99,22 @@ describe('environment-policy — resolveEnvironmentPolicy (effective profile)', 
   it('unset client + unset realm → production (default-deny / fail-safe)', () => {
     expect(resolveEnvironmentPolicy({}, {}).environment).toBe('production');
     expect(resolveEnvironmentPolicy(null, null).environment).toBe('production');
-    expect(resolveEnvironmentPolicy(undefined, undefined).environment).toBe('production');
+    expect(resolveEnvironmentPolicy(undefined, undefined).environment).toBe(
+      'production'
+    );
   });
 
   it('a sandbox realm (ceiling staging) runs a client set to development as staging (#554)', () => {
     // A sandbox realm is created with the `staging` ceiling, and the database
     // keeps it from ever being `development` (ADR-019 Decision 11).
-    const sandbox = { maxEnvironmentLaxity: 'staging', sandboxOfRealmId: 'live-realm-id' };
-    const policy = resolveEnvironmentPolicy({ environment: 'development' }, sandbox);
+    const sandbox = {
+      maxEnvironmentLaxity: 'staging',
+      sandboxOfRealmId: 'live-realm-id',
+    };
+    const policy = resolveEnvironmentPolicy(
+      { environment: 'development' },
+      sandbox
+    );
     expect(policy).toBe(ENVIRONMENT_PROFILES.staging);
     expect(policy.environment).toBe('staging');
     // What only development relaxes stays shut in the sandbox.
@@ -117,9 +125,9 @@ describe('environment-policy — resolveEnvironmentPolicy (effective profile)', 
     expect(resolveEnvironmentPolicy({ environment: 'staging' }, sandbox)).toBe(
       ENVIRONMENT_PROFILES.staging
     );
-    expect(resolveEnvironmentPolicy({ environment: 'production' }, sandbox)).toBe(
-      ENVIRONMENT_PROFILES.production
-    );
+    expect(
+      resolveEnvironmentPolicy({ environment: 'production' }, sandbox)
+    ).toBe(ENVIRONMENT_PROFILES.production);
   });
 
   it('realm ceiling caps a laxer client: realm=production forces client=development to production', () => {
@@ -173,15 +181,22 @@ describe('environment-policy — resolveEnvironmentPolicy (effective profile)', 
 
   it('unknown / null values on either side fail safe to production', () => {
     expect(
-      resolveEnvironmentPolicy({ environment: 'bogus' }, { maxEnvironmentLaxity: 'development' })
-        .environment
+      resolveEnvironmentPolicy(
+        { environment: 'bogus' },
+        { maxEnvironmentLaxity: 'development' }
+      ).environment
     ).toBe('production');
     expect(
-      resolveEnvironmentPolicy({ environment: 'development' }, { maxEnvironmentLaxity: 'nonsense' })
-        .environment
+      resolveEnvironmentPolicy(
+        { environment: 'development' },
+        { maxEnvironmentLaxity: 'nonsense' }
+      ).environment
     ).toBe('production');
     expect(
-      resolveEnvironmentPolicy({ environment: null }, { maxEnvironmentLaxity: null }).environment
+      resolveEnvironmentPolicy(
+        { environment: null },
+        { maxEnvironmentLaxity: null }
+      ).environment
     ).toBe('production');
   });
 
@@ -221,7 +236,9 @@ describe('environment-policy — resolveAccessTokenLifespanSeconds (#197)', () =
       { environment: 'development' },
       { maxEnvironmentLaxity: 'production' }
     );
-    expect(resolveAccessTokenLifespanSeconds(policy.accessTokenLifespanTier, config)).toBe(900);
+    expect(
+      resolveAccessTokenLifespanSeconds(policy.accessTokenLifespanTier, config)
+    ).toBe(900);
   });
 
   it('only a development-effective policy gets the longer lifespan', () => {
@@ -233,8 +250,12 @@ describe('environment-policy — resolveAccessTokenLifespanSeconds (#197)', () =
       { environment: 'staging' },
       { maxEnvironmentLaxity: 'staging' }
     );
-    expect(resolveAccessTokenLifespanSeconds(dev.accessTokenLifespanTier, config)).toBe(28800);
-    expect(resolveAccessTokenLifespanSeconds(staging.accessTokenLifespanTier, config)).toBe(900);
+    expect(
+      resolveAccessTokenLifespanSeconds(dev.accessTokenLifespanTier, config)
+    ).toBe(28800);
+    expect(
+      resolveAccessTokenLifespanSeconds(staging.accessTokenLifespanTier, config)
+    ).toBe(900);
   });
 });
 

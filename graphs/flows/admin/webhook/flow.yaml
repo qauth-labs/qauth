@@ -149,7 +149,14 @@ effects:
   # The page reads the webhook again, as it now stands.
   readAgain:
     {
-      set: { moved: false, change: none, typed: false, formSays: nothing, overlap: some },
+      set:
+        {
+          moved: false,
+          change: none,
+          typed: false,
+          formSays: nothing,
+          overlap: some,
+        },
       havoc: [webhook, version, oldSecret, entry],
     }
 
@@ -451,7 +458,10 @@ states:
     title: Open the Deliveries tab
     source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:485
     response:
-      body: { outcome: 'opened: the Deliveries tab loads (flows/admin/webhook-deliveries)' }
+      body:
+        {
+          outcome: 'opened: the Deliveries tab loads (flows/admin/webhook-deliveries)',
+        }
 
   left:
     type: final

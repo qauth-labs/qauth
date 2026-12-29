@@ -70,15 +70,22 @@ function sameText(a: string, b: string): boolean {
  * @throws {ResourceGuardConfigError} for a secret under 32 bytes or a
  *   `rotateSeconds` that is not a positive whole number.
  */
-export function createDpopNonceSource(options: DpopNonceSourceOptions): DpopNonceSource {
-  if (!(options.secret instanceof Uint8Array) || options.secret.length < MIN_SECRET_BYTES) {
+export function createDpopNonceSource(
+  options: DpopNonceSourceOptions
+): DpopNonceSource {
+  if (
+    !(options.secret instanceof Uint8Array) ||
+    options.secret.length < MIN_SECRET_BYTES
+  ) {
     throw new ResourceGuardConfigError(
       `the DPoP nonce secret must be at least ${MIN_SECRET_BYTES} bytes of random data`
     );
   }
   const rotateSeconds = options.rotateSeconds ?? DEFAULT_ROTATE_SECONDS;
   if (!Number.isSafeInteger(rotateSeconds) || rotateSeconds <= 0) {
-    throw new ResourceGuardConfigError('`rotateSeconds` must be a positive whole number');
+    throw new ResourceGuardConfigError(
+      '`rotateSeconds` must be a positive whole number'
+    );
   }
   // A copy: a caller that later overwrites its buffer changes nothing here.
   const secret = Uint8Array.from(options.secret);
@@ -110,14 +117,18 @@ export function createDpopNonceSource(options: DpopNonceSourceOptions): DpopNonc
     }
     return nonce;
   };
-  const currentPeriod = (): number => Math.floor(Date.now() / 1000 / rotateSeconds);
+  const currentPeriod = (): number =>
+    Math.floor(Date.now() / 1000 / rotateSeconds);
 
   return {
     current: () => nonceOf(currentPeriod()),
     async accepts(nonce) {
       const period = currentPeriod();
       // Both compared, so the time taken says nothing about which matched.
-      const [now, previous] = await Promise.all([nonceOf(period), nonceOf(period - 1)]);
+      const [now, previous] = await Promise.all([
+        nonceOf(period),
+        nonceOf(period - 1),
+      ]);
       const matchesNow = sameText(nonce, now);
       const matchesPrevious = sameText(nonce, previous);
       return matchesNow || matchesPrevious;

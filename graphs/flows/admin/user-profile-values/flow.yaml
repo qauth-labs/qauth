@@ -110,7 +110,8 @@ effects:
 failures:
   saving:
     from: stepUpFunction
-    refused: [forbidden, not_found, bad_request, conflict, server_error, bad_response]
+    refused:
+      [forbidden, not_found, bad_request, conflict, server_error, bad_response]
     moved: [precondition_failed]
     unanswered: [network, timeout]
 

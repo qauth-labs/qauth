@@ -16,7 +16,10 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -27,14 +30,25 @@ import { createAdminActSessionsRepository } from '../repositories/admin-act-sess
 import { createAdminApprovalsRepository } from '../repositories/admin-approvals.repository';
 import { createAdminAuditLogRepository } from '../repositories/admin-audit-log.repository';
 import { createGroupsRepository } from '../repositories/groups.repository';
-import { type IntegrationDb, setupIntegrationDb } from '../repositories/integration-setup';
+import {
+  type IntegrationDb,
+  setupIntegrationDb,
+} from '../repositories/integration-setup';
 import { createRealmKeysRepository } from '../repositories/realm-keys.repository';
 import { createRealmsRepository } from '../repositories/realms.repository';
 import { createUserAttributesRepository } from '../repositories/user-attributes.repository';
 import { createUserCredentialsRepository } from '../repositories/user-credentials.repository';
 import { createUsersRepository } from '../repositories/users.repository';
-import { applyDatabaseUserGrants, checkDatabaseUserGrants, DatabaseUserGrantsError } from './apply';
-import { DATABASE_ROLES, type DatabaseRole, type DatabaseUserAssignment } from './roles';
+import {
+  applyDatabaseUserGrants,
+  checkDatabaseUserGrants,
+  DatabaseUserGrantsError,
+} from './apply';
+import {
+  DATABASE_ROLES,
+  type DatabaseRole,
+  type DatabaseUserAssignment,
+} from './roles';
 
 const USERS: DatabaseUserAssignment = {
   web: 'qauth_web',
@@ -47,7 +61,11 @@ const USERS: DatabaseUserAssignment = {
 /** A user `web` and `signer` share, as when they run in one process. */
 const FRONT = 'qauth_front';
 
-const PUBLIC_JWK = { kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' };
+const PUBLIC_JWK = {
+  kty: 'OKP',
+  crv: 'Ed25519',
+  x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+};
 const PUBLISH_AT = 1_800_000_000_000;
 
 /** One grant a user holds, as the catalogs store it. */
@@ -71,9 +89,14 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     // suite's.
     ctx = await setupIntegrationDb({ privateContainer: true });
     for (const user of [...Object.values(USERS), FRONT]) {
-      await ctx.database.pool.query(`CREATE ROLE ${user} LOGIN PASSWORD '${user}'`);
+      await ctx.database.pool.query(
+        `CREATE ROLE ${user} LOGIN PASSWORD '${user}'`
+      );
     }
-    await applyDatabaseUserGrants({ connectionString: ctx.connectionString }, USERS);
+    await applyDatabaseUserGrants(
+      { connectionString: ctx.connectionString },
+      USERS
+    );
   }, 180_000);
 
   afterAll(async () => {
@@ -125,7 +148,10 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       let current: unknown = error;
       while (current && typeof current === 'object') {
         const candidate = current as { code?: unknown; cause?: unknown };
-        if (typeof candidate.code === 'string' && /^[0-9A-Z]{5}$/.test(candidate.code)) {
+        if (
+          typeof candidate.code === 'string' &&
+          /^[0-9A-Z]{5}$/.test(candidate.code)
+        ) {
           return candidate.code;
         }
         current = candidate.cause;
@@ -146,7 +172,10 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     return defined(rows[0]).id;
   }
 
-  function keyRow<T extends Partial<NewRealmKey>>(realmId: string, overrides: T): NewRealmKey & T {
+  function keyRow<T extends Partial<NewRealmKey>>(
+    realmId: string,
+    overrides: T
+  ): NewRealmKey & T {
     return {
       realmId,
       purpose: 'token_signing',
@@ -196,9 +225,10 @@ describe('the roles’ database users (real Postgres, #498)', () => {
   it('keeps realm_keys from web and api, and lets the signer read and write it', async () => {
     const realmId = await seedRealm();
     for (const role of ['web', 'api', 'admin', 'delivery'] as const) {
-      await expect(sqlState(roleUser(role).query(`SELECT * FROM realm_keys`)), role).resolves.toBe(
-        DENIED
-      );
+      await expect(
+        sqlState(roleUser(role).query(`SELECT * FROM realm_keys`)),
+        role
+      ).resolves.toBe(DENIED);
       await expect(
         sqlState(roleUser(role).query(`SELECT kid FROM realm_keys`)),
         role
@@ -207,13 +237,21 @@ describe('the roles’ database users (real Postgres, #498)', () => {
 
     // The signer's own repository, on its own user: it stores a key with its
     // public row, reads it, retires it and deletes it.
-    const keys = createRealmKeysRepository(drizzle(roleUser('signer')) as unknown as Database);
-    const scoped = { purpose: 'upstream_client_assertion', algorithm: 'RS256', scopeId: 'idp-1' };
+    const keys = createRealmKeysRepository(
+      drizzle(roleUser('signer')) as unknown as Database
+    );
+    const scoped = {
+      purpose: 'upstream_client_assertion',
+      algorithm: 'RS256',
+      scopeId: 'idp-1',
+    };
     const created = await keys.create({
       key: keyRow(realmId, { ...scoped, publishAt: PUBLISH_AT }),
       publicJwk: PUBLIC_JWK,
     });
-    expect(await keys.findByKid(realmId, created.kid)).toMatchObject({ status: 'active' });
+    expect(await keys.findByKid(realmId, created.kid)).toMatchObject({
+      status: 'active',
+    });
     await expect(
       keys.updateStatus(realmId, created.kid, {
         status: 'retired',
@@ -221,15 +259,17 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         unpublishAt: PUBLISH_AT + 2,
       })
     ).resolves.toMatchObject({ status: 'retired' });
-    await expect(keys.deleteByScope(realmId, scoped.purpose, scoped.scopeId)).resolves.toEqual([
-      created.kid,
-    ]);
+    await expect(
+      keys.deleteByScope(realmId, scoped.purpose, scoped.scopeId)
+    ).resolves.toEqual([created.kid]);
     await expect(keys.findByKid(realmId, created.kid)).resolves.toBeUndefined();
   });
 
   it('lets every role read realm_public_keys and only the signer write it', async () => {
     const realmId = await seedRealm();
-    const keys = createRealmKeysRepository(drizzle(roleUser('signer')) as unknown as Database);
+    const keys = createRealmKeysRepository(
+      drizzle(roleUser('signer')) as unknown as Database
+    );
     const created = await keys.create({
       key: keyRow(realmId, { publishAt: PUBLISH_AT }),
       publicJwk: PUBLIC_JWK,
@@ -257,9 +297,10 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         sqlState(user.query(`UPDATE realm_public_keys SET unpublish_at = 0`)),
         role
       ).resolves.toBe(DENIED);
-      await expect(sqlState(user.query(`DELETE FROM realm_public_keys`)), role).resolves.toBe(
-        DENIED
-      );
+      await expect(
+        sqlState(user.query(`DELETE FROM realm_public_keys`)),
+        role
+      ).resolves.toBe(DENIED);
     }
   });
 
@@ -272,7 +313,9 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       grantee: USERS.signer,
       privilege: 'SELECT',
     });
-    expect(before.filter((grant) => grant.object === 'public.realm_keys')).toHaveLength(4);
+    expect(
+      before.filter((grant) => grant.object === 'public.realm_keys')
+    ).toHaveLength(4);
 
     const report = await applyDatabaseUserGrants(target(), USERS);
     expect(report.users.map((grants) => grants.user)).toEqual(users);
@@ -288,16 +331,26 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         role
       ).resolves.toBe(DENIED);
       await expect(
-        sqlState(user.query(`ALTER TABLE realm_keys DISABLE ROW LEVEL SECURITY`)),
+        sqlState(
+          user.query(`ALTER TABLE realm_keys DISABLE ROW LEVEL SECURITY`)
+        ),
         role
       ).resolves.toBe(DENIED);
-      await expect(sqlState(user.query(`DROP TABLE audit_logs`)), role).resolves.toBe(DENIED);
-      await expect(sqlState(user.query(`DROP TABLE realm_keys`)), role).resolves.toBe(DENIED);
+      await expect(
+        sqlState(user.query(`DROP TABLE audit_logs`)),
+        role
+      ).resolves.toBe(DENIED);
+      await expect(
+        sqlState(user.query(`DROP TABLE realm_keys`)),
+        role
+      ).resolves.toBe(DENIED);
       await expect(
         sqlState(user.query(`CREATE TABLE public.forged (id integer)`)),
         role
       ).resolves.toBe(DENIED);
-      await expect(sqlState(user.query(`TRUNCATE events`)), role).resolves.toBe(DENIED);
+      await expect(sqlState(user.query(`TRUNCATE events`)), role).resolves.toBe(
+        DENIED
+      );
       await expect(
         sqlState(user.query(`CREATE TABLE drizzle.forged (id integer)`)),
         role
@@ -312,10 +365,14 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         sqlState(user.query(`INSERT INTO audit_logs DEFAULT VALUES`)),
         role
       ).resolves.toBe(DENIED);
-      await expect(sqlState(user.query(`UPDATE audit_logs SET id = id`)), role).resolves.toBe(
-        DENIED
-      );
-      await expect(sqlState(user.query(`DELETE FROM audit_logs`)), role).resolves.toBe(DENIED);
+      await expect(
+        sqlState(user.query(`UPDATE audit_logs SET id = id`)),
+        role
+      ).resolves.toBe(DENIED);
+      await expect(
+        sqlState(user.query(`DELETE FROM audit_logs`)),
+        role
+      ).resolves.toBe(DENIED);
     }
   });
 
@@ -337,17 +394,28 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     const shared = { ...USERS, web: FRONT, signer: FRONT };
     await applyDatabaseUserGrants(target(), shared);
     const front = as(FRONT);
-    await expect(front.query(`SELECT count(*) FROM realm_keys`)).resolves.toBeDefined();
-    await expect(front.query(`SELECT count(*) FROM authorization_codes`)).resolves.toBeDefined();
+    await expect(
+      front.query(`SELECT count(*) FROM realm_keys`)
+    ).resolves.toBeDefined();
+    await expect(
+      front.query(`SELECT count(*) FROM authorization_codes`)
+    ).resolves.toBeDefined();
     // The users it did not name keep their grants: the web user still
     // cannot read the keys, and both assignments check clean.
-    await expect(sqlState(roleUser('web').query(`SELECT * FROM realm_keys`))).resolves.toBe(DENIED);
-    await expect(checkDatabaseUserGrants(target(), shared)).resolves.toEqual([]);
+    await expect(
+      sqlState(roleUser('web').query(`SELECT * FROM realm_keys`))
+    ).resolves.toBe(DENIED);
+    await expect(checkDatabaseUserGrants(target(), shared)).resolves.toEqual(
+      []
+    );
     await expect(checkDatabaseUserGrants(target(), USERS)).resolves.toEqual([]);
   });
 
   describe('a run it refuses changes nothing', () => {
-    async function expectRefused(users: DatabaseUserAssignment, problem: RegExp): Promise<void> {
+    async function expectRefused(
+      users: DatabaseUserAssignment,
+      problem: RegExp
+    ): Promise<void> {
       const before = await heldGrants(Object.values(USERS));
       const refusal = applyDatabaseUserGrants(target(), users);
       await expect(refusal).rejects.toBeInstanceOf(DatabaseUserGrantsError);
@@ -358,35 +426,64 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     }
 
     it('refuses a user that does not exist, and the check reports it', async () => {
-      await expectRefused({ ...USERS, delivery: 'qauth_nobody' }, /qauth_nobody/);
+      await expectRefused(
+        { ...USERS, delivery: 'qauth_nobody' },
+        /qauth_nobody/
+      );
       // The check returns the refusal instead of failing on the drift queries.
       await expect(
-        checkDatabaseUserGrants(target(), { ...USERS, delivery: 'qauth_nobody' })
-      ).resolves.toEqual([expect.stringMatching(/"qauth_nobody" does not exist/)]);
+        checkDatabaseUserGrants(target(), {
+          ...USERS,
+          delivery: 'qauth_nobody',
+        })
+      ).resolves.toEqual([
+        expect.stringMatching(/"qauth_nobody" does not exist/),
+      ]);
     });
 
     it('refuses the owner of the tables, and a superuser', async () => {
-      const { rows } = await owner().query<{ name: string }>(`SELECT current_user AS name`);
+      const { rows } = await owner().query<{ name: string }>(
+        `SELECT current_user AS name`
+      );
       await expectRefused(
         { ...USERS, web: defined(rows[0]).name },
         new RegExp(defined(rows[0]).name)
       );
-      await owner().query(`CREATE ROLE qauth_root LOGIN SUPERUSER PASSWORD 'qauth_root'`);
+      await owner().query(
+        `CREATE ROLE qauth_root LOGIN SUPERUSER PASSWORD 'qauth_root'`
+      );
       await expectRefused({ ...USERS, admin: 'qauth_root' }, /qauth_root/);
     });
 
     it('refuses a user that can SET ROLE to the signer’s user without inheriting it', async () => {
-      await owner().query(`CREATE ROLE qauth_setrole LOGIN PASSWORD 'qauth_setrole'`);
-      await owner().query(`GRANT ${USERS.signer} TO qauth_setrole WITH INHERIT FALSE`);
-      await expectRefused({ ...USERS, web: 'qauth_setrole' }, /holds SELECT on realm_keys/);
+      await owner().query(
+        `CREATE ROLE qauth_setrole LOGIN PASSWORD 'qauth_setrole'`
+      );
+      await owner().query(
+        `GRANT ${USERS.signer} TO qauth_setrole WITH INHERIT FALSE`
+      );
+      await expectRefused(
+        { ...USERS, web: 'qauth_setrole' },
+        /holds SELECT on realm_keys/
+      );
     });
 
     it('refuses a user with an attribute or a predefined role that reaches past the grants', async () => {
-      await owner().query(`CREATE ROLE qauth_replica LOGIN REPLICATION PASSWORD 'qauth_replica'`);
-      await expectRefused({ ...USERS, api: 'qauth_replica' }, /qauth_replica.*REPLICATION/);
-      await owner().query(`CREATE ROLE qauth_reader LOGIN PASSWORD 'qauth_reader'`);
+      await owner().query(
+        `CREATE ROLE qauth_replica LOGIN REPLICATION PASSWORD 'qauth_replica'`
+      );
+      await expectRefused(
+        { ...USERS, api: 'qauth_replica' },
+        /qauth_replica.*REPLICATION/
+      );
+      await owner().query(
+        `CREATE ROLE qauth_reader LOGIN PASSWORD 'qauth_reader'`
+      );
       await owner().query(`GRANT pg_read_all_data TO qauth_reader`);
-      await expectRefused({ ...USERS, api: 'qauth_reader' }, /qauth_reader.*pg_read_all_data/);
+      await expectRefused(
+        { ...USERS, api: 'qauth_reader' },
+        /qauth_reader.*pg_read_all_data/
+      );
     });
 
     it('refuses a SECURITY DEFINER function PUBLIC may execute, and a sequence a user holds', async () => {
@@ -400,12 +497,16 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       }
       await owner().query(`CREATE SEQUENCE public.forged_sequence`);
       try {
-        await owner().query(`GRANT USAGE ON SEQUENCE public.forged_sequence TO PUBLIC`);
+        await owner().query(
+          `GRANT USAGE ON SEQUENCE public.forged_sequence TO PUBLIC`
+        );
         await expectRefused(USERS, /USAGE on the sequence forged_sequence/);
       } finally {
         await owner().query(`DROP SEQUENCE public.forged_sequence`);
       }
-      await expect(checkDatabaseUserGrants(target(), USERS)).resolves.toEqual([]);
+      await expect(checkDatabaseUserGrants(target(), USERS)).resolves.toEqual(
+        []
+      );
     });
 
     it('grants on public whatever search_path the owner sets, never on a same-named object elsewhere', async () => {
@@ -414,19 +515,30 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       await owner().query(
         `CREATE FUNCTION shadow.events_own_row(uuid) RETURNS boolean LANGUAGE sql AS 'SELECT true'`
       );
-      await owner().query(`REVOKE ALL ON FUNCTION shadow.events_own_row(uuid) FROM PUBLIC`);
-      const { rows } = await owner().query<{ name: string }>(`SELECT current_database() AS name`);
+      await owner().query(
+        `REVOKE ALL ON FUNCTION shadow.events_own_row(uuid) FROM PUBLIC`
+      );
+      const { rows } = await owner().query<{ name: string }>(
+        `SELECT current_database() AS name`
+      );
       const database = `"${defined(rows[0]).name}"`;
-      await owner().query(`ALTER DATABASE ${database} SET search_path = shadow, public`);
+      await owner().query(
+        `ALTER DATABASE ${database} SET search_path = shadow, public`
+      );
       try {
         await applyDatabaseUserGrants(target(), USERS);
-        const { rows: executable } = await owner().query<{ shadow: boolean; public: boolean }>(
+        const { rows: executable } = await owner().query<{
+          shadow: boolean;
+          public: boolean;
+        }>(
           `SELECT has_function_privilege($1, 'shadow.events_own_row(uuid)', 'EXECUTE') AS shadow,
                   has_function_privilege($1, 'public.events_own_row(uuid)', 'EXECUTE') AS public`,
           [USERS.web]
         );
         expect(executable[0]).toEqual({ shadow: false, public: true });
-        await expect(checkDatabaseUserGrants(target(), USERS)).resolves.toEqual([]);
+        await expect(checkDatabaseUserGrants(target(), USERS)).resolves.toEqual(
+          []
+        );
       } finally {
         await owner().query(`ALTER DATABASE ${database} RESET search_path`);
         await owner().query(`DROP SCHEMA shadow CASCADE`);
@@ -438,11 +550,15 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       try {
         await expectRefused(USERS, /holds SELECT on realm_keys/);
         const problems = await checkDatabaseUserGrants(target(), USERS);
-        expect(problems).toContainEqual(expect.stringMatching(/"qauth_web".*SELECT on realm_keys/));
+        expect(problems).toContainEqual(
+          expect.stringMatching(/"qauth_web".*SELECT on realm_keys/)
+        );
       } finally {
         await owner().query(`REVOKE SELECT ON realm_keys FROM PUBLIC`);
       }
-      await expect(checkDatabaseUserGrants(target(), USERS)).resolves.toEqual([]);
+      await expect(checkDatabaseUserGrants(target(), USERS)).resolves.toEqual(
+        []
+      );
     });
   });
 
@@ -451,10 +567,19 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     const ownerDb = ctx.database.db;
     const name = `realm-${randomUUID()}`;
     const issuer = `https://${name}.example.test`;
-    const realm = await createRealmsRepository(ownerDb).create({ name, issuer });
+    const realm = await createRealmsRepository(ownerDb).create({
+      name,
+      issuer,
+    });
     const users = createUsersRepository(ownerDb);
-    const user = await users.create({ realmId: realm.id }, testPrimaryCredential());
-    const admin = await users.create({ realmId: realm.id }, testPrimaryCredential());
+    const user = await users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
+    const admin = await users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
     const issuedAt = Date.now() - 1_000;
     const token = await ownerDb.transaction((tx) =>
       createAdminActSessionsRepository(ownerDb).create(tx, {
@@ -482,21 +607,30 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         tokenJti: token.tokenJti,
         actorId: admin.id,
         actorRealmId: realm.id,
-        actChain: { sub: user.id, act: { sub: admin.id, iss: issuer, client_id: 'admin-console' } },
+        actChain: {
+          sub: user.id,
+          act: { sub: admin.id, iss: issuer, client_id: 'admin-console' },
+        },
         operationId: 'account.consents.list',
         operationClass: 'read',
         outcome: 'succeeded',
         traceId: null,
       })
     );
-    expect(appended).toMatchObject({ realmId: realm.id, seq: 1, actorId: admin.id });
+    expect(appended).toMatchObject({
+      realmId: realm.id,
+      seq: 1,
+      actorId: admin.id,
+    });
 
     // It neither reads nor writes the log or its checkpoints itself.
     for (const statement of [
       'SELECT 1 FROM admin_audit_log',
       'SELECT 1 FROM admin_audit_log_checkpoints',
     ]) {
-      expect(await sqlState(roleUser('api').query(statement)), statement).toBe(DENIED);
+      expect(await sqlState(roleUser('api').query(statement)), statement).toBe(
+        DENIED
+      );
     }
     expect(
       await sqlState(
@@ -510,10 +644,15 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     ).toBe(DENIED);
     // And no other role runs the functions, but the approval page's (#617),
     // which reads the head for its decisions' rows.
-    for (const role of DATABASE_ROLES.filter((role) => role !== 'api' && role !== 'web')) {
+    for (const role of DATABASE_ROLES.filter(
+      (role) => role !== 'api' && role !== 'web'
+    )) {
       expect(
         await sqlState(
-          roleUser(role).query('SELECT * FROM admin_audit_act_chain_head($1::uuid)', [realm.id])
+          roleUser(role).query(
+            'SELECT * FROM admin_audit_act_chain_head($1::uuid)',
+            [realm.id]
+          )
         ),
         role
       ).toBe(DENIED);
@@ -529,8 +668,14 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       issuer: `https://${name}.example.test`,
     });
     const users = createUsersRepository(ownerDb);
-    const requester = await users.create({ realmId: realm.id }, testPrimaryCredential());
-    const approver = await users.create({ realmId: realm.id }, testPrimaryCredential());
+    const requester = await users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
+    const approver = await users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
     const now = Date.now();
     const file = (approvalsRequired = 1) =>
       createAdminApprovalsRepository(ownerDb).create({
@@ -542,7 +687,12 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         method: 'POST',
         params: { realmId: realm.id, secret: 'sealed' },
         query: {},
-        display: { operation: 'keys.rotate', title: 'Rotate', fields: [], reason: null },
+        display: {
+          operation: 'keys.rotate',
+          title: 'Rotate',
+          fields: [],
+          reason: null,
+        },
         opHash: createHash('sha256').update(randomUUID()).digest(),
         nonce: randomBytes(32),
         reason: null,
@@ -565,7 +715,11 @@ describe('the roles’ database users (real Postgres, #498)', () => {
 
     // An approver reads the approval without the request it binds or its nonce.
     const read = await approvals.findForApprover(realm.id, given.id);
-    expect(read).toMatchObject({ id: given.id, status: 'pending', opHash: given.opHash });
+    expect(read).toMatchObject({
+      id: given.id,
+      status: 'pending',
+      opHash: given.opHash,
+    });
     for (const member of ['method', 'params', 'query', 'nonce']) {
       expect(read).not.toHaveProperty(member);
     }
@@ -617,7 +771,11 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         ],
       });
     });
-    expect(appended).toMatchObject({ realmId: realm.id, seq: 1, actorId: requester.id });
+    expect(appended).toMatchObject({
+      realmId: realm.id,
+      seq: 1,
+      actorId: requester.id,
+    });
     expect(appended.requestDigest).toEqual(given.opHash);
 
     // The database holds web to what the rows decide: no approval from an
@@ -642,11 +800,17 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       [declined.id, approver.id],
     ] as const) {
       expect(
-        await approvals.addApprovalAsApprover(realm.id, approval, entryOf(approverId)),
+        await approvals.addApprovalAsApprover(
+          realm.id,
+          approval,
+          entryOf(approverId)
+        ),
         approverId
       ).toBeUndefined();
     }
-    expect((await approvals.findForApprover(realm.id, second.id))?.approvals).toEqual([]);
+    expect(
+      (await approvals.findForApprover(realm.id, second.id))?.approvals
+    ).toEqual([]);
 
     // A row that does not match the approval is not written: a decline of an
     // approval still pending.
@@ -692,16 +856,18 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       'SELECT 1 FROM admin_audit_log',
       'SELECT 1 FROM admin_audit_log_checkpoints',
     ]) {
-      expect(await sqlState(roleUser('web').query(statement)), statement).toBe(DENIED);
+      expect(await sqlState(roleUser('web').query(statement)), statement).toBe(
+        DENIED
+      );
     }
     // And no other role runs the approval functions.
     for (const role of DATABASE_ROLES.filter((role) => role !== 'web')) {
       expect(
         await sqlState(
-          roleUser(role).query('SELECT * FROM admin_approval_for_approver($1::uuid, $2::uuid)', [
-            realm.id,
-            given.id,
-          ])
+          roleUser(role).query(
+            'SELECT * FROM admin_approval_for_approver($1::uuid, $2::uuid)',
+            [realm.id, given.id]
+          )
         ),
         role
       ).toBe(DENIED);
@@ -717,7 +883,10 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       {
         providerType: 'password',
         externalSub: `${randomUUID()}@example.com`,
-        credentialData: { password_hash: '$argon2id$hash', email_verified: true },
+        credentialData: {
+          password_hash: '$argon2id$hash',
+          email_verified: true,
+        },
       }
     );
 
@@ -756,32 +925,50 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     );
     expect(page).toEqual([]);
     expect(
-      (await users.pageForAdmin(realmId, { limit: 10 }, { search: 'example.com' }))
+      (
+        await users.pageForAdmin(
+          realmId,
+          { limit: 10 },
+          { search: 'example.com' }
+        )
+      )
         .map((row) => row.id)
         .sort()
     ).toEqual([person.id, invited.id].sort());
     expect(await users.findInvitations(realmId, [invited.id])).toHaveLength(1);
     expect(
-      await createUserCredentialsRepository(adminDb).listSummariesByUserIds(realmId, [person.id])
+      await createUserCredentialsRepository(adminDb).listSummariesByUserIds(
+        realmId,
+        [person.id]
+      )
     ).toHaveLength(1);
     // Which accounts hold an imported hash, through a function: the role reads no hash (#1342).
     expect(
-      await createUserCredentialsRepository(adminDb).findImportedHashFormats(realmId, [person.id])
+      await createUserCredentialsRepository(adminDb).findImportedHashFormats(
+        realmId,
+        [person.id]
+      )
     ).toEqual(new Map());
     // The approval factor's reads in the approval list (#623).
     expect(
-      await createUserCredentialsRepository(adminDb).listIdentifiersByUserIdAndType(
-        realmId,
-        person.id,
-        'password'
-      )
+      await createUserCredentialsRepository(
+        adminDb
+      ).listIdentifiersByUserIdAndType(realmId, person.id, 'password')
     ).toHaveLength(1);
     expect(
-      await createUserAttributesRepository(adminDb).listForAccount(realmId, person.id)
+      await createUserAttributesRepository(adminDb).listForAccount(
+        realmId,
+        person.id
+      )
     ).toEqual([]);
     expect(
       await adminDb.transaction((tx) =>
-        users.updateProfile(realmId, person.id, { firstName: 'P', lastName: null }, tx)
+        users.updateProfile(
+          realmId,
+          person.id,
+          { firstName: 'P', lastName: null },
+          tx
+        )
       )
     ).toBe(true);
     expect(
@@ -800,16 +987,19 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       `DELETE FROM user_invitations WHERE user_id = '${invited.id}'`,
       `INSERT INTO user_attributes (user_id, source, attr_key, attr_value) VALUES ('${person.id}', 's', 'k', 'v')`,
     ]) {
-      expect(await sqlState(roleUser('admin').query(statement)), statement).toBe(DENIED);
+      expect(
+        await sqlState(roleUser('admin').query(statement)),
+        statement
+      ).toBe(DENIED);
     }
     // And no other role runs the functions.
     for (const role of DATABASE_ROLES.filter((role) => role !== 'admin')) {
       expect(
         await sqlState(
-          roleUser(role).query('SELECT * FROM users_set_enabled($1::uuid, $2::uuid, true)', [
-            realmId,
-            person.id,
-          ])
+          roleUser(role).query(
+            'SELECT * FROM users_set_enabled($1::uuid, $2::uuid, true)',
+            [realmId, person.id]
+          )
         ),
         role
       ).toBe(DENIED);
@@ -826,23 +1016,51 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     );
     const ownerAttributes = createUserAttributesRepository(ownerDb);
     await ownerAttributes.upsertMany(person.id, [
-      { source: 'self_reported', attrKey: 'department', attrValue: 'ops', verified: false },
+      {
+        source: 'self_reported',
+        attrKey: 'department',
+        attrValue: 'ops',
+        verified: false,
+      },
       // What an import brought (#1343): the first edit replaces it, too.
-      { source: 'imported', attrKey: 'department', attrValue: 'old', verified: false },
-      { source: 'self_reported', attrKey: 'email', attrValue: 'p@example.com', verified: false },
-      { source: 'oidc_example', attrKey: 'department', attrValue: 'idp', verified: false },
+      {
+        source: 'imported',
+        attrKey: 'department',
+        attrValue: 'old',
+        verified: false,
+      },
+      {
+        source: 'self_reported',
+        attrKey: 'email',
+        attrValue: 'p@example.com',
+        verified: false,
+      },
+      {
+        source: 'oidc_example',
+        attrKey: 'department',
+        attrValue: 'idp',
+        verified: false,
+      },
     ]);
     const adminDb = drizzle(roleUser('admin')) as unknown as Database;
     const attributes = createUserAttributesRepository(adminDb);
     const rows = async () =>
       (await ownerAttributes.listForAccount(realmId, person.id)).map(
-        ({ key, source, value, verified }) => `${key} ${source} ${value} ${verified}`
+        ({ key, source, value, verified }) =>
+          `${key} ${source} ${value} ${verified}`
       );
 
     // The admin's value replaces the person's, unverified; the upstream row stays.
     expect(
       await adminDb.transaction((tx) =>
-        attributes.setProfileValue(realmId, person.id, 'department', 'admin_reported', 'eng', tx)
+        attributes.setProfileValue(
+          realmId,
+          person.id,
+          'department',
+          'admin_reported',
+          'eng',
+          tx
+        )
       )
     ).toBe(true);
     expect(await rows()).toEqual([
@@ -852,11 +1070,23 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     ]);
     // Emptied: every profile row goes, no other.
     await ownerAttributes.upsertMany(person.id, [
-      { source: 'imported', attrKey: 'department', attrValue: 'old', verified: false },
+      {
+        source: 'imported',
+        attrKey: 'department',
+        attrValue: 'old',
+        verified: false,
+      },
     ]);
     expect(
       await adminDb.transaction((tx) =>
-        attributes.setProfileValue(realmId, person.id, 'department', 'admin_reported', null, tx)
+        attributes.setProfileValue(
+          realmId,
+          person.id,
+          'department',
+          'admin_reported',
+          null,
+          tx
+        )
       )
     ).toBe(true);
     expect(await rows()).toEqual([
@@ -866,7 +1096,14 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     // Another realm's account is none of the realm's.
     expect(
       await adminDb.transaction((tx) =>
-        attributes.setProfileValue(randomUUID(), person.id, 'department', 'admin_reported', 'x', tx)
+        attributes.setProfileValue(
+          randomUUID(),
+          person.id,
+          'department',
+          'admin_reported',
+          'x',
+          tx
+        )
       )
     ).toBe(false);
 
@@ -887,7 +1124,9 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       ['department', 'admin_reported', 'x'.repeat(256)],
       ['department', 'admin_reported', ''],
     ] as const) {
-      expect(await sqlState(call(key, source, value)), `${key} ${source}`).toBe('22023');
+      expect(await sqlState(call(key, source, value)), `${key} ${source}`).toBe(
+        '22023'
+      );
     }
     expect(await rows()).toEqual([
       'department oidc_example idp false',
@@ -898,7 +1137,10 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       `UPDATE user_attributes SET attr_value = 'x' WHERE user_id = '${person.id}'`,
       `DELETE FROM user_attributes WHERE user_id = '${person.id}'`,
     ]) {
-      expect(await sqlState(roleUser('admin').query(statement)), statement).toBe(DENIED);
+      expect(
+        await sqlState(roleUser('admin').query(statement)),
+        statement
+      ).toBe(DENIED);
     }
     // The person's own value at a sign-in or a registration (#1506), on `web`.
     const webDb = drizzle(roleUser('web')) as unknown as Database;
@@ -939,15 +1181,23 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       isDefault: false,
     });
     if (!group) throw new Error('no group');
-    await createGroupsRepository(ownerDb).addMember(realmId, group.id, person.id);
+    await createGroupsRepository(ownerDb).addMember(
+      realmId,
+      group.id,
+      person.id
+    );
     const readsGroups = createGroupsRepository(apiDb);
     expect(await readsGroups.listOfAccount(realmId, person.id, 200)).toEqual([
       { id: group.id, name: 'Engineering' },
     ]);
-    expect(await readsGroups.listOfAccount(randomUUID(), person.id, 200)).toEqual([]);
+    expect(
+      await readsGroups.listOfAccount(randomUUID(), person.id, 200)
+    ).toEqual([]);
     // No other role runs the function.
     const writers: readonly string[] = ['admin', 'web', 'api'];
-    for (const role of DATABASE_ROLES.filter((role) => !writers.includes(role))) {
+    for (const role of DATABASE_ROLES.filter(
+      (role) => !writers.includes(role)
+    )) {
       expect(
         await sqlState(
           roleUser(role).query(
@@ -971,9 +1221,12 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     try {
       // The table itself is no role's.
       for (const role of DATABASE_ROLES) {
-        expect(await sqlState(roleUser(role).query('SELECT 1 FROM deployment_nodes')), role).toBe(
-          '42501'
-        );
+        expect(
+          await sqlState(
+            roleUser(role).query('SELECT 1 FROM deployment_nodes')
+          ),
+          role
+        ).toBe('42501');
       }
       expect(
         await sqlState(
@@ -990,7 +1243,10 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         args
       );
       expect(registered).toEqual([
-        expect.objectContaining({ node_id: node.id, registered_by: USERS.delivery }),
+        expect.objectContaining({
+          node_id: node.id,
+          registered_by: USERS.delivery,
+        }),
       ]);
       const { rows: listed } = await roleUser('api').query(
         'SELECT node_id FROM deployment_nodes_live(120000)'
@@ -1000,21 +1256,27 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       // Another role's user neither marks it seen nor removes it.
       const heartbeat =
         'SELECT deployment_nodes_heartbeat($1::uuid, $2::text[], $3, $4, $5::jsonb, 0) AS seen';
-      expect((await roleUser('web').query(heartbeat, args)).rows).toEqual([{ seen: null }]);
+      expect((await roleUser('web').query(heartbeat, args)).rows).toEqual([
+        { seen: null },
+      ]);
       expect(
         (
-          await roleUser('web').query('SELECT deployment_nodes_remove($1::uuid) AS removed', [
-            node.id,
-          ])
+          await roleUser('web').query(
+            'SELECT deployment_nodes_remove($1::uuid) AS removed',
+            [node.id]
+          )
         ).rows
       ).toEqual([{ removed: 0 }]);
       // Its own does.
-      expect((await roleUser('delivery').query(heartbeat, args)).rows).toEqual([{ seen: 'seen' }]);
+      expect((await roleUser('delivery').query(heartbeat, args)).rows).toEqual([
+        { seen: 'seen' },
+      ]);
       expect(
         (
-          await roleUser('delivery').query('SELECT deployment_nodes_remove($1::uuid) AS removed', [
-            node.id,
-          ])
+          await roleUser('delivery').query(
+            'SELECT deployment_nodes_remove($1::uuid) AS removed',
+            [node.id]
+          )
         ).rows
       ).toEqual([{ removed: 1 }]);
       // A heartbeat writes a removed row again, never dated after now.
@@ -1046,7 +1308,12 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         await sqlState(
           roleUser('web').query(
             'SELECT * FROM deployment_nodes_register(gen_random_uuid(), ARRAY[$1::text], $2, $3, $4::jsonb, 120000)',
-            ['web', '0.3.0', node.digest, JSON.stringify({ JWT_ISSUER: 'not a digest' })]
+            [
+              'web',
+              '0.3.0',
+              node.digest,
+              JSON.stringify({ JWT_ISSUER: 'not a digest' }),
+            ]
           )
         )
       ).toBe('23514');

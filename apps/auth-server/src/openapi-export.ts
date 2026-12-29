@@ -102,7 +102,10 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 // Types only, erased at run time: the modules themselves load after the
 // environment is set (see "Ordering" above).
 import type { OpenApiDocument } from './app/api-conventions/family-documents';
-import { experimentalSurfaceProblem, type FlagSurface } from './openapi-export-surface';
+import {
+  experimentalSurfaceProblem,
+  type FlagSurface,
+} from './openapi-export-surface';
 
 const FLAG_SURFACES: readonly FlagSurface[] = ['default', 'maximal'];
 
@@ -123,7 +126,9 @@ const EXPORT_ADMIN_API_BASE_URL = 'http://127.0.0.1:3002';
 
 /** Read `--surface default|maximal` (or `--surface=…`) from the command line. */
 function parseFlagSurface(argv: readonly string[]): FlagSurface {
-  const index = argv.findIndex((arg) => arg === '--surface' || arg.startsWith('--surface='));
+  const index = argv.findIndex(
+    (arg) => arg === '--surface' || arg.startsWith('--surface=')
+  );
   const flag = index === -1 ? undefined : argv[index];
   const value = flag?.startsWith('--surface=')
     ? flag.slice('--surface='.length)
@@ -378,7 +383,9 @@ async function main(): Promise<void> {
     // No database behind this boot, so no default realm step (#484).
     await server.register(app, {
       defaultRealmBoot: false,
-      ...(adminServer === undefined ? {} : { adminListener: { server: adminServer } }),
+      ...(adminServer === undefined
+        ? {}
+        : { adminListener: { server: adminServer } }),
     });
     await server.ready();
 

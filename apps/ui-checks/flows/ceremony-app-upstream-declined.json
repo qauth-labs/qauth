@@ -13,6 +13,10 @@
     },
     { "fill": { "label": "Email address", "value": "alice@example.com" } },
     { "submit": "Continue" },
-    { "expect": { "url": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI" } }
+    {
+      "expect": {
+        "url": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI"
+      }
+    }
   ]
 }

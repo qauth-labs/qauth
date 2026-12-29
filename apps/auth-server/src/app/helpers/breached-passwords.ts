@@ -74,11 +74,16 @@ export async function createServerBreachedPasswords(
   config: BreachedPasswordsConfig
 ): Promise<ServerBreachedPasswords> {
   const localList =
-    config.listPath === undefined ? undefined : createReloadableBreachList(config.listPath);
+    config.listPath === undefined
+      ? undefined
+      : createReloadableBreachList(config.listPath);
   const rangeLookup =
     config.rangeUrl === undefined
       ? undefined
-      : createBreachRangeLookup({ egress: fastify.egress, url: config.rangeUrl });
+      : createBreachRangeLookup({
+          egress: fastify.egress,
+          url: config.rangeUrl,
+        });
   const checker = createBreachedPasswordChecker({
     ...(localList === undefined ? {} : { localList }),
     ...(rangeLookup === undefined ? {} : { rangeLookup }),
@@ -101,7 +106,10 @@ export async function createServerBreachedPasswords(
     // Not persistent: the watch never keeps the process alive.
     watchFile(
       path,
-      { interval: config.pollIntervalMs ?? BREACH_LIST_POLL_INTERVAL_MS, persistent: false },
+      {
+        interval: config.pollIntervalMs ?? BREACH_LIST_POLL_INTERVAL_MS,
+        persistent: false,
+      },
       onChange
     );
     fastify.addHook('onClose', async () => {
@@ -110,7 +118,8 @@ export async function createServerBreachedPasswords(
   }
 
   const settingOf = (realm: RealmRow): RealmBreachListSetting => ({
-    source: fastify.policyStore.ofRealm(realm).policies.password.breachListSource,
+    source:
+      fastify.policyStore.ofRealm(realm).policies.password.breachListSource,
     name: realm.name,
   });
 
@@ -123,7 +132,8 @@ export async function createServerBreachedPasswords(
       checker,
       settingOf: async (realmId) => {
         const realm = await fastify.repositories.realms.findById(realmId);
-        if (realm === undefined) throw new Error('breach check for a realm that does not exist');
+        if (realm === undefined)
+          throw new Error('breach check for a realm that does not exist');
         return settingOf(realm);
       },
     }),
@@ -138,11 +148,17 @@ async function reloadBreachList(
 ): Promise<void> {
   const result = await list.reload();
   if (result.loaded) {
-    fastify.log.info({ trigger, size: result.size }, 'breached-password list loaded');
+    fastify.log.info(
+      { trigger, size: result.size },
+      'breached-password list loaded'
+    );
   } else {
     // The message names a line number at most, never a line's content.
     fastify.log.error(
-      { trigger, err: { name: result.error.name, message: result.error.message } },
+      {
+        trigger,
+        err: { name: result.error.name, message: result.error.message },
+      },
       list.current() === null
         ? 'breached-password list did not load: checks of a local-list realm fail open'
         : 'breached-password list did not load: the list loaded before stays in use'
@@ -151,7 +167,10 @@ async function reloadBreachList(
 }
 
 /** Count one check, and log a failed one. */
-function recordBreachCheck(fastify: FastifyInstance, result: BreachCheckOutcome): void {
+function recordBreachCheck(
+  fastify: FastifyInstance,
+  result: BreachCheckOutcome
+): void {
   if (fastify.hasDecorator('metrics')) {
     fastify.metrics.breachedPasswordChecks.inc({
       source: result.source,

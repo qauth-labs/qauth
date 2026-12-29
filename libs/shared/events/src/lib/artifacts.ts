@@ -19,10 +19,12 @@ import { renderSsfEventsPage } from './ssf-docs-page';
 export const SCHEMA_DIR = 'apps/docs-site/public/schemas/events';
 
 /** The generated docs page. */
-export const EVENTS_PAGE_PATH = 'apps/docs-site/src/content/docs/reference/events.md';
+export const EVENTS_PAGE_PATH =
+  'apps/docs-site/src/content/docs/reference/events.md';
 
 /** The generated page of the SSF mapping (#540). */
-export const SSF_EVENTS_PAGE_PATH = 'apps/docs-site/src/content/docs/reference/ssf-events.md';
+export const SSF_EVENTS_PAGE_PATH =
+  'apps/docs-site/src/content/docs/reference/ssf-events.md';
 
 /** The generated docs pages, which the export script formats with Oxfmt. */
 export const GENERATED_PAGE_PATHS: readonly string[] = Object.freeze([
@@ -31,7 +33,8 @@ export const GENERATED_PAGE_PATHS: readonly string[] = Object.freeze([
 ]);
 
 /** The command that writes the artifacts; the stable-surface registry names it. */
-export const EXPORT_COMMAND = 'pnpm exec nx run shared-events:schema-export --skip-nx-cache';
+export const EXPORT_COMMAND =
+  'pnpm exec nx run shared-events:schema-export --skip-nx-cache';
 
 export interface Artifact {
   /** The path from the repository root. */
@@ -46,7 +49,10 @@ export function schemaArtifacts(
   definitions: readonly EventTypeDefinition[] = EVENT_TYPES
 ): Artifact[] {
   return [
-    { path: `${SCHEMA_DIR}/${ENVELOPE_SCHEMA_FILE}`, content: json(envelopeJsonSchema()) },
+    {
+      path: `${SCHEMA_DIR}/${ENVELOPE_SCHEMA_FILE}`,
+      content: json(envelopeJsonSchema()),
+    },
     ...definitions.map((definition) => ({
       path: `${SCHEMA_DIR}/${eventSchemaFile(definition)}`,
       content: json(eventJsonSchema(definition)),

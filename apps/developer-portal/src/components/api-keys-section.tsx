@@ -12,7 +12,11 @@ import {
 import { Dialog, useForgetOnPageHide } from '@qauth-labs/ui/interactive';
 import { useEffect, useState } from 'react';
 
-import { createApiKeyFn, listApiKeysFn, revokeApiKeyFn } from '../server/actions/api-keys';
+import {
+  createApiKeyFn,
+  listApiKeysFn,
+  revokeApiKeyFn,
+} from '../server/actions/api-keys';
 import type { ApiKey, OAuthClient } from '../server/auth-server-client';
 import { clientErrorMessage } from './client-error';
 
@@ -48,7 +52,10 @@ function formatTimestamp(value: number | null): string {
  * dropped the moment the modal closes. The masked list (prefix…last4) is the
  * only thing rendered afterwards.
  */
-export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProps) {
+export function ApiKeysSection({
+  client,
+  onUnauthenticated,
+}: ApiKeysSectionProps) {
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
 
   // Create form state.
@@ -56,9 +63,13 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | undefined>(undefined);
   // One-time key from a create; never persisted beyond this modal.
-  const [created, setCreated] = useState<{ readonly key: string | null } | null>(null);
+  const [created, setCreated] = useState<{
+    readonly key: string | null;
+  } | null>(null);
   // The key leaves the page with it: a page the browser keeps for Back holds none.
-  useForgetOnPageHide(created !== null && created.key !== null, () => setCreated({ key: null }));
+  useForgetOnPageHide(created !== null && created.key !== null, () =>
+    setCreated({ key: null })
+  );
 
   // Revoke state.
   const [confirmRevoke, setConfirmRevoke] = useState<ApiKey | null>(null);
@@ -91,7 +102,9 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
     }
     setCreating(true);
     setCreateError(undefined);
-    const result = await createApiKeyFn({ data: { clientId: client.id, name: name.trim() } });
+    const result = await createApiKeyFn({
+      data: { clientId: client.id, name: name.trim() },
+    });
     setCreating(false);
     if (result.ok) {
       setCreated({ key: result.data.key });
@@ -134,12 +147,17 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
       </CardHeader>
       <CardContent>
         <p className="text-body mb-4 text-sm">
-          Static API keys are a development convenience for authenticating this client without the
-          full OAuth flow. They are environment-gated: available only for development clients.
+          Static API keys are a development convenience for authenticating this
+          client without the full OAuth flow. They are environment-gated:
+          available only for development clients.
         </p>
 
         {client.staticApiKeysAllowed ? (
-          <form onSubmit={(e) => void handleCreate(e)} noValidate className="mb-6 space-y-3">
+          <form
+            onSubmit={(e) => void handleCreate(e)}
+            noValidate
+            className="mb-6 space-y-3"
+          >
             {createError ? (
               <p
                 role="alert"
@@ -175,9 +193,11 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
             className="rounded-control border-warning/40 bg-warning-surface text-warning mb-6 border px-3 py-2 text-sm"
           >
             <p>
-              Static API keys are disabled for <strong>{client.environment}</strong> clients. For
+              Static API keys are disabled for{' '}
+              <strong>{client.environment}</strong> clients. For
               machine-to-machine access in staging and production, use the OAuth{' '}
-              <code className="font-mono">client_credentials</code> grant instead.
+              <code className="font-mono">client_credentials</code> grant
+              instead.
             </p>
           </div>
         )}
@@ -204,7 +224,10 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
             {load.keys.map((key) => {
               const revoked = key.revokedAt !== null;
               return (
-                <li key={key.id} className="flex items-start justify-between gap-4 py-3">
+                <li
+                  key={key.id}
+                  className="flex items-start justify-between gap-4 py-3"
+                >
                   <div className="min-w-0">
                     <p className="text-foreground flex items-center gap-2 text-sm font-medium">
                       <span className="truncate">{key.name}</span>
@@ -269,8 +292,9 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
           }
         >
           <p>
-            The key <strong>{confirmRevoke.name}</strong> is invalidated immediately. Any
-            integration using it will stop working. This cannot be undone.
+            The key <strong>{confirmRevoke.name}</strong> is invalidated
+            immediately. Any integration using it will stop working. This cannot
+            be undone.
           </p>
           {revokeError ? (
             <p role="alert" className="text-destructive text-sm">
@@ -303,15 +327,17 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
           {created.key === null ? (
             <Alert variant="warning">
               <p>
-                The key is no longer shown. If you did not store it, revoke it and create a new one.
+                The key is no longer shown. If you did not store it, revoke it
+                and create a new one.
               </p>
             </Alert>
           ) : (
             <>
               <Alert variant="warning">
                 <p>
-                  Copy this key now. For your security, it will <strong>not</strong> be shown again.
-                  If you lose it you will have to create a new one.
+                  Copy this key now. For your security, it will{' '}
+                  <strong>not</strong> be shown again. If you lose it you will
+                  have to create a new one.
                 </p>
               </Alert>
               <CopyField label="API key" value={created.key} />

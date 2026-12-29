@@ -1,7 +1,11 @@
 import { MIGRATIONS_SCHEMA, MIGRATIONS_TABLE } from '../migrations/status';
 import { quoteRoleName, type TablePrivilege } from '../role-grants';
 import { DATABASE_GRANTS, type DatabaseGrantsMap } from './grants-map';
-import { type DatabaseRole, type DatabaseUserAssignment, usersByRole } from './roles';
+import {
+  type DatabaseRole,
+  type DatabaseUserAssignment,
+  usersByRole,
+} from './roles';
 
 /**
  * The statements that give each role's database user exactly its grants
@@ -10,7 +14,12 @@ import { type DatabaseRole, type DatabaseUserAssignment, usersByRole } from './r
  */
 
 /** The privileges in the order `GRANT` lists them here. */
-const PRIVILEGE_ORDER: readonly TablePrivilege[] = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
+const PRIVILEGE_ORDER: readonly TablePrivilege[] = [
+  'SELECT',
+  'INSERT',
+  'UPDATE',
+  'DELETE',
+];
 
 /** What one database user holds once the grants are applied. */
 export interface UserGrants {
@@ -36,7 +45,9 @@ export function grantsOfUsers(
   return [...usersByRole(users)].map(([user, roles]) => {
     const tables = new Map<string, readonly TablePrivilege[]>();
     for (const table of Object.keys(map.tables).sort()) {
-      const held = new Set(roles.flatMap((role) => map.tables[table]?.[role] ?? []));
+      const held = new Set(
+        roles.flatMap((role) => map.tables[table]?.[role] ?? [])
+      );
       if (held.size > 0) {
         tables.set(
           table,
@@ -47,11 +58,15 @@ export function grantsOfUsers(
     const columns = new Map<string, readonly string[]>();
     for (const table of Object.keys(map.columns).sort()) {
       if (tables.get(table)?.includes('SELECT')) continue;
-      const held = new Set(roles.flatMap((role) => map.columns[table]?.[role] ?? []));
+      const held = new Set(
+        roles.flatMap((role) => map.columns[table]?.[role] ?? [])
+      );
       if (held.size > 0) columns.set(table, [...held].sort());
     }
     const functions = Object.keys(map.functions)
-      .filter((signature) => roles.some((role) => map.functions[signature]?.includes(role)))
+      .filter((signature) =>
+        roles.some((role) => map.functions[signature]?.includes(role))
+      )
       .sort();
     return { user, roles, tables, columns, functions };
   });
@@ -95,7 +110,9 @@ export function databaseUserGrantStatements(
       `GRANT SELECT ON TABLE ${MIGRATIONS_JOURNAL} TO ${grantee}`
     );
     for (const [table, privileges] of grants.tables) {
-      statements.push(`GRANT ${privileges.join(', ')} ON TABLE ${quoted(table)} TO ${grantee}`);
+      statements.push(
+        `GRANT ${privileges.join(', ')} ON TABLE ${quoted(table)} TO ${grantee}`
+      );
     }
     for (const [table, columns] of grants.columns) {
       statements.push(
@@ -103,7 +120,9 @@ export function databaseUserGrantStatements(
       );
     }
     if (grants.functions.length > 0) {
-      statements.push(`GRANT EXECUTE ON FUNCTION ${grants.functions.join(', ')} TO ${grantee}`);
+      statements.push(
+        `GRANT EXECUTE ON FUNCTION ${grants.functions.join(', ')} TO ${grantee}`
+      );
     }
   }
   return statements;

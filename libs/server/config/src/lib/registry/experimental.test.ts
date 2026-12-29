@@ -36,7 +36,9 @@ const REGISTRY = defineKeys([EXPERIMENTAL_KEY, KEY_WITH_EXPERIMENTAL_VALUE]);
 
 describe('experimentalSettingWarnings', () => {
   it('warns for an experimental key that is set', () => {
-    expect(experimentalSettingWarnings({ TRY_THIS: 'false' }, REGISTRY)).toEqual([
+    expect(
+      experimentalSettingWarnings({ TRY_THIS: 'false' }, REGISTRY)
+    ).toEqual([
       {
         variable: 'TRY_THIS',
         message:
@@ -56,7 +58,9 @@ describe('experimentalSettingWarnings', () => {
   });
 
   it('ignores whitespace around the value', () => {
-    expect(experimentalSettingWarnings({ MODE: ' bold ' }, REGISTRY)).toHaveLength(1);
+    expect(
+      experimentalSettingWarnings({ MODE: ' bold ' }, REGISTRY)
+    ).toHaveLength(1);
   });
 
   it.each([
@@ -69,9 +73,10 @@ describe('experimentalSettingWarnings', () => {
 
   it('warns once per setting', () => {
     expect(
-      experimentalSettingWarnings({ TRY_THIS: 'on', MODE: 'bold' }, REGISTRY).map(
-        (warning) => warning.variable
-      )
+      experimentalSettingWarnings(
+        { TRY_THIS: 'on', MODE: 'bold' },
+        REGISTRY
+      ).map((warning) => warning.variable)
     ).toEqual(['TRY_THIS', 'MODE']);
   });
 
@@ -88,7 +93,10 @@ describe('experimentalSettingWarnings', () => {
     ]);
 
     const warnings = experimentalSettingWarnings(
-      { TRY_SECRET: 'hunter2-secret-value', SECRET_MODE: 'hunter2-experimental' },
+      {
+        TRY_SECRET: 'hunter2-secret-value',
+        SECRET_MODE: 'hunter2-experimental',
+      },
       secrets
     );
 
@@ -98,7 +106,10 @@ describe('experimentalSettingWarnings', () => {
 
   it('warns for an experimental key set under an old name', () => {
     const renamed = defineKeys([
-      { ...EXPERIMENTAL_KEY, aliases: [{ name: 'OLD_TRY_THIS', deprecatedSince: '0.2.0' }] },
+      {
+        ...EXPERIMENTAL_KEY,
+        aliases: [{ name: 'OLD_TRY_THIS', deprecatedSince: '0.2.0' }],
+      },
     ]);
 
     expect(
@@ -121,14 +132,19 @@ describe('the real registry', () => {
     ).toEqual([
       {
         variable: 'OID4VP_VERIFIER_PROFILE',
-        message: expect.stringMatching(/^OID4VP_VERIFIER_PROFILE=oid4vp-1\.0-base is experimental/),
+        message: expect.stringMatching(
+          /^OID4VP_VERIFIER_PROFILE=oid4vp-1\.0-base is experimental/
+        ),
       },
     ]);
   });
 
   it('does not warn for OID4VP_VERIFIER_PROFILE=haip-1.0', () => {
     expect(
-      experimentalSettingWarnings({ OID4VP_VERIFIER_PROFILE: 'haip-1.0' }, CONFIG_KEY_REGISTRY)
+      experimentalSettingWarnings(
+        { OID4VP_VERIFIER_PROFILE: 'haip-1.0' },
+        CONFIG_KEY_REGISTRY
+      )
     ).toEqual([]);
   });
 });

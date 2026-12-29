@@ -10,7 +10,10 @@ import {
   sendApprovalRefused,
   startApprovalPage,
 } from '../helpers/approval-page';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../helpers/realm-rate-limit';
 
 /**
  * GET /approvals/{realmId}/{approvalId} and GET /approvals/status (#617;
@@ -60,12 +63,15 @@ export default async function (fastify: FastifyInstance) {
           result: z
             .string()
             .optional()
-            .describe(`How the approval ended: ${APPROVAL_RESULTS.join(', ')}.`),
+            .describe(
+              `How the approval ended: ${APPROVAL_RESULTS.join(', ')}.`
+            ),
         }),
       },
       config,
     },
-    async (request, reply) => answerApprovalStatus(fastify, request, reply, request.query.result)
+    async (request, reply) =>
+      answerApprovalStatus(fastify, request, reply, request.query.result)
   );
 
   app.get(
@@ -88,7 +94,8 @@ export default async function (fastify: FastifyInstance) {
       config,
     },
     async (request, reply) => {
-      const params = request.validationError === undefined ? request.params : undefined;
+      const params =
+        request.validationError === undefined ? request.params : undefined;
       const started = await startApprovalPage(fastify, request, reply, {
         realmId: params?.realmId,
         approvalId: params?.approvalId,

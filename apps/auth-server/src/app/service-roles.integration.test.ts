@@ -3,7 +3,16 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { DeliveryRoute } from '@qauth-labs/fastify-plugin-event-delivery';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, RouteOptions } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -254,7 +263,9 @@ const DEFAULT_ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
  * The `GET` routes with no `HEAD` beside them: an AuthMethod's routes, which
  * mount exactly the methods the AuthMethod declares (#600, #639).
  */
-const GET_ROUTES_WITHOUT_HEAD: ReadonlySet<string> = new Set(['GET /upstream/:type/callback']);
+const GET_ROUTES_WITHOUT_HEAD: ReadonlySet<string> = new Set([
+  'GET /upstream/:type/callback',
+]);
 
 const MACHINE_CLIENT_ID = 'roles-machine-client';
 const MACHINE_SECRET = 'roles-machine-secret-of-at-least-32-characters';
@@ -264,7 +275,9 @@ const FORM = { 'content-type': 'application/x-www-form-urlencoded' } as const;
 /** `METHOD /url` for each method of each route. */
 function operations(routes: readonly RouteOptions[]): Set<string> {
   return new Set(
-    routes.flatMap((route) => [route.method].flat().map((method) => `${method} ${route.url}`))
+    routes.flatMap((route) =>
+      [route.method].flat().map((method) => `${method} ${route.url}`)
+    )
   );
 }
 
@@ -333,28 +346,44 @@ describe('service roles (#495)', () => {
       [...DEFAULT_ROUTES_BEFORE_THE_MANIFEST, ...DEFAULT_ROUTES_ADDED_SINCE]
         .filter((operation) => !DEFAULT_ROUTES_REMOVED_SINCE.has(operation))
         .flatMap((operation) =>
-          operation.startsWith('GET ') && !GET_ROUTES_WITHOUT_HEAD.has(operation)
+          operation.startsWith('GET ') &&
+          !GET_ROUTES_WITHOUT_HEAD.has(operation)
             ? [operation, `HEAD ${operation.slice('GET '.length)}`]
             : [operation]
         )
     );
     expect(operations(routes)).toEqual(expected);
     for (const route of routes) {
-      expect(route.config?.serviceRoles, `${String(route.method)} ${route.url}`).toBeDefined();
+      expect(
+        route.config?.serviceRoles,
+        `${String(route.method)} ${route.url}`
+      ).toBeDefined();
     }
   });
 
   it('registers /oauth/token and not /oauth/authorize with SERVICE_ROLES=api', async () => {
     const { app } = await boot('api');
     expect(app.hasRoute({ method: 'POST', url: '/oauth/token' })).toBe(true);
-    expect(app.hasRoute({ method: 'GET', url: '/oauth/authorize' })).toBe(false);
-    expect(app.hasRoute({ method: 'GET', url: '/interaction/v1-rc.0/:interactionId' })).toBe(false);
+    expect(app.hasRoute({ method: 'GET', url: '/oauth/authorize' })).toBe(
+      false
+    );
+    expect(
+      app.hasRoute({
+        method: 'GET',
+        url: '/interaction/v1-rc.0/:interactionId',
+      })
+    ).toBe(false);
 
     // The browser endpoint answers as a path no route serves.
-    const authorize = await app.inject({ method: 'GET', url: '/oauth/authorize' });
+    const authorize = await app.inject({
+      method: 'GET',
+      url: '/oauth/authorize',
+    });
     const missing = await app.inject({ method: 'GET', url: '/no-such-route' });
     expect(authorize.statusCode).toBe(404);
-    expect(authorize.json()).toMatchObject({ code: missing.json<{ code: string }>().code });
+    expect(authorize.json()).toMatchObject({
+      code: missing.json<{ code: string }>().code,
+    });
   });
 
   it('registers /oauth/authorize and not /oauth/token with SERVICE_ROLES=web', async () => {
@@ -371,7 +400,9 @@ describe('service roles (#495)', () => {
     expect(token.statusCode).toBe(404);
 
     // A browser route runs with the plugins and repositories web loads.
-    expect((await probeBrowserSession(app, new CookieJar())).signedIn).toBe(false);
+    expect((await probeBrowserSession(app, new CookieJar())).signedIn).toBe(
+      false
+    );
     // A session cookie is checked with the realm's cookie key (#493), which a
     // process without the signer gets from the signer service (#497). With
     // none reachable it fails closed: the cookie is not answered as an
@@ -379,7 +410,9 @@ describe('service roles (#495)', () => {
     const unchecked = await app.inject({
       method: 'GET',
       url: '/device',
-      headers: { cookie: `${SESSION_COOKIE}=cookie-key.payload.${'a'.repeat(43)}` },
+      headers: {
+        cookie: `${SESSION_COOKIE}=cookie-key.payload.${'a'.repeat(43)}`,
+      },
     });
     expect(unchecked.statusCode, unchecked.body).toBe(503);
     expect(unchecked.headers['set-cookie']).toBeUndefined();
@@ -389,7 +422,8 @@ describe('service roles (#495)', () => {
     'answers /health and /ready with SERVICE_ROLES=%s, running the checks of its roles',
     async (serviceRoles) => {
       const { app } = await boot(serviceRoles);
-      const roles = serviceRoles === 'all' ? SERVICE_ROLE_NAMES : [serviceRoles];
+      const roles =
+        serviceRoles === 'all' ? SERVICE_ROLE_NAMES : [serviceRoles];
       const health = await app.inject({ method: 'GET', url: '/health' });
       expect(health.statusCode).toBe(200);
       expect(health.json()).toMatchObject({ status: 'ok', roles });
@@ -405,21 +439,25 @@ describe('service roles (#495)', () => {
         signer: ['database', 'config_digest', 'kek'],
         delivery: ['database', 'config_digest', 'outbox'],
       };
-      expect(Object.keys(ready.json<{ checks: object }>().checks)).toEqual(expected[serviceRoles]);
+      expect(Object.keys(ready.json<{ checks: object }>().checks)).toEqual(
+        expected[serviceRoles]
+      );
     }
   );
 
   it('refuses to boot SERVICE_ROLES=api with KEK set, naming KEK', async () => {
-    await expect(boot('api', { KEK: Buffer.alloc(32, 0xe2).toString('base64') })).rejects.toThrow(
+    await expect(
+      boot('api', { KEK: Buffer.alloc(32, 0xe2).toString('base64') })
+    ).rejects.toThrow(
       /KEK is set, but SERVICE_ROLES=api does not hold the signer role/
     );
   });
 
   it('refuses to boot SERVICE_ROLES=api with a JWT private key, naming it', async () => {
     if (!jwt) throw new Error('infrastructure not started');
-    await expect(boot('api', { JWT_PRIVATE_KEY: jwt.privateKey })).rejects.toThrow(
-      /JWT_PRIVATE_KEY is set, but SERVICE_ROLES=api/
-    );
+    await expect(
+      boot('api', { JWT_PRIVATE_KEY: jwt.privateKey })
+    ).rejects.toThrow(/JWT_PRIVATE_KEY is set, but SERVICE_ROLES=api/);
   });
 
   it('refuses a key file on SERVICE_ROLES=api by name, before reading it', async () => {
@@ -431,18 +469,22 @@ describe('service roles (#495)', () => {
   it('refuses to boot SERVICE_ROLES=api without SIGNER_URL', async () => {
     const environment = environmentFor('api');
     delete environment['SIGNER_URL'];
-    await expect(bootAuthServer(environment)).rejects.toThrow(/SIGNER_URL is required/);
+    await expect(bootAuthServer(environment)).rejects.toThrow(
+      /SIGNER_URL is required/
+    );
   });
 
   it("answers token issuance on a process without the signer with 503, failing closed, and still verifies the signer's tokens", async () => {
     // The signer's process provisions the realm's keys and signs a token.
     const { app: signerApp } = await boot('all');
-    const realm = await signerApp.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await signerApp.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('the default realm was not booted');
     await signerApp.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: MACHINE_CLIENT_ID,
-      clientSecretHash: await signerApp.passwordHasher.hashPassword(MACHINE_SECRET),
+      clientSecretHash:
+        await signerApp.passwordHasher.hashPassword(MACHINE_SECRET),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'Roles machine client',
       redirectUris: [],
@@ -464,7 +506,10 @@ describe('service roles (#495)', () => {
     });
     expect(issued.statusCode).toBe(200);
     const accessToken = issued.json<{ access_token: string }>().access_token;
-    const signerJwks = await signerApp.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+    const signerJwks = await signerApp.inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
+    });
 
     const { app } = await boot('api');
 
@@ -481,7 +526,10 @@ describe('service roles (#495)', () => {
     // The JWKS and verification read the realm's published keys, public
     // material only (#491): the same JWKS as the signer's, and its token is
     // active here.
-    const jwks = await app.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+    const jwks = await app.inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
+    });
     expect(jwks.statusCode).toBe(200);
     expect(jwks.json<{ keys: unknown[] }>().keys.length).toBeGreaterThan(0);
     expect(jwks.json()).toEqual(signerJwks.json());
@@ -496,7 +544,10 @@ describe('service roles (#495)', () => {
       }).toString(),
     });
     expect(introspection.statusCode).toBe(200);
-    expect(introspection.json()).toMatchObject({ active: true, iss: realm.issuer });
+    expect(introspection.json()).toMatchObject({
+      active: true,
+      iss: realm.issuer,
+    });
   });
 
   it('holds a delivery a process without the signer cannot sign, spending no attempt', async () => {
@@ -516,7 +567,10 @@ describe('service roles (#495)', () => {
           // an events object.
           claims: {
             jti: delivery.eventId,
-            events: { 'https://schemas.openid.net/secevent/ssf/event-type/verification': {} },
+            events: {
+              'https://schemas.openid.net/secevent/ssf/event-type/verification':
+                {},
+            },
           },
         });
         return { ok: true, statusCode: 202 };
@@ -543,7 +597,10 @@ describe('service roles (#495)', () => {
       actor: { type: 'user', id: randomUUID() },
       data: { method: 'password' },
     });
-    await vi.waitFor(() => expect(calls).toBeGreaterThan(0), { timeout: 15_000, interval: 100 });
+    await vi.waitFor(() => expect(calls).toBeGreaterThan(0), {
+      timeout: 15_000,
+      interval: 100,
+    });
 
     // Once the attempt is recorded, the lease is gone: a held delivery
     // spent no attempt and records no error, where a failed one would.
@@ -560,7 +617,12 @@ describe('service roles (#495)', () => {
           [found.id]
         );
         expect(rows).toEqual([
-          { status: 'pending', attempt_count: 0, last_error_class: null, locked_until: null },
+          {
+            status: 'pending',
+            attempt_count: 0,
+            last_error_class: null,
+            locked_until: null,
+          },
         ]);
       },
       { timeout: 15_000, interval: 100 }
@@ -569,9 +631,13 @@ describe('service roles (#495)', () => {
 
   it('leaves the repositories a role does not use unbuilt', async () => {
     const { app } = await boot('delivery');
-    expect(() => app.repositories.users).toThrow(/The users repository is not loaded/);
+    expect(() => app.repositories.users).toThrow(
+      /The users repository is not loaded/
+    );
     expect(() => app.repositories.oauthClients).toThrow(/not loaded/);
-    await expect(app.repositories.realms.findByName(E2E_REALM_NAME)).resolves.toBeDefined();
+    await expect(
+      app.repositories.realms.findByName(E2E_REALM_NAME)
+    ).resolves.toBeDefined();
     // Every role reads the realms' published keys (#491), and only them: the
     // signer's own key table is no repository at all.
     expect(app.repositories.realmPublicKeys).toBeDefined();
@@ -596,30 +662,45 @@ describe('service roles (#495)', () => {
       JWT_PUBLIC_KEY: pair.publicKey,
       JWT_MLDSA_PRIVATE_KEY: randomBytes(32).toString('base64url'),
     });
-    const realm = await signerApp.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await signerApp.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm?.issuer) throw new Error('the default realm was not booted');
     const tokenRealm = { id: realm.id, issuer: realm.issuer };
     const clientId = `hybrid-${randomUUID()}`;
     // Issued as the token endpoint issues it: the ML-DSA-65 half is stored
     // under the digest of the token's signing input, where the server reads
     // it to check its own tokens (#1187, #1232).
-    const { getPqcSignature, issueAccessToken } = await import('./helpers/hybrid-token');
-    const token = await issueAccessToken(signerApp, tokenRealm, { sub: clientId, clientId });
+    const { getPqcSignature, issueAccessToken } =
+      await import('./helpers/hybrid-token');
+    const token = await issueAccessToken(signerApp, tokenRealm, {
+      sub: clientId,
+      clientId,
+    });
     const stored = await getPqcSignature(
       signerApp,
       token,
       signerApp.jwtUtils.decodeTokenUnsafe(token).jti
     );
-    if (stored?.pqcAlg !== 'ML-DSA-65') throw new Error('the hybrid token has no stored signature');
-    const hybrid = { token, pqcSignature: stored.pqcSignature, pqcAlg: 'ML-DSA-65' as const };
+    if (stored?.pqcAlg !== 'ML-DSA-65')
+      throw new Error('the hybrid token has no stored signature');
+    const hybrid = {
+      token,
+      pqcSignature: stored.pqcSignature,
+      pqcAlg: 'ML-DSA-65' as const,
+    };
 
     // The switch on, no key: the process boots.
     const { app } = await boot('api', HYBRID);
     await expect(
-      app.jwtUtils.verifyHybridAccessToken(tokenRealm, hybrid, { requirePqc: true })
+      app.jwtUtils.verifyHybridAccessToken(tokenRealm, hybrid, {
+        requirePqc: true,
+      })
     ).resolves.toMatchObject({ sub: clientId, iss: realm.issuer });
     await expect(
-      app.jwtUtils.signHybridAccessToken(tokenRealm, { sub: clientId, clientId })
+      app.jwtUtils.signHybridAccessToken(tokenRealm, {
+        sub: clientId,
+        clientId,
+      })
     ).rejects.toMatchObject({ name: 'TemporarilyUnavailableError' });
 
     // Its bearer half introspects active here, as the client it was issued to.
@@ -645,6 +726,9 @@ describe('service roles (#495)', () => {
         client_secret: secret,
       }).toString(),
     });
-    expect(introspection.json()).toMatchObject({ active: true, client_id: clientId });
+    expect(introspection.json()).toMatchObject({
+      active: true,
+      client_id: clientId,
+    });
   });
 });

@@ -9,7 +9,11 @@
  *
  * Requires Docker; self-skips without it, like the other container suites.
  */
-import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+} from 'node:crypto';
 
 import {
   requireDockerOrSkip,
@@ -19,7 +23,15 @@ import {
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
 import { createPgKeyStore } from '../testing/pg-key-store';
@@ -47,7 +59,9 @@ const UPGRADE: EnvironmentKeySettings = {
     privateKey: { value: ED25519.privateKey, variables: ['JWT_PRIVATE_KEY'] },
     publicKey: { value: ED25519.publicKey, variables: ['JWT_PUBLIC_KEY'] },
   },
-  rs256: { privateKey: { value: RSA.privateKey, variables: ['JWT_RS256_PRIVATE_KEY'] } },
+  rs256: {
+    privateKey: { value: RSA.privateKey, variables: ['JWT_RS256_PRIVATE_KEY'] },
+  },
   cookieSecret: { value: COOKIE_SECRET, variables: ['SESSION_COOKIE_SECRET'] },
 };
 
@@ -70,7 +84,9 @@ describe('realm key boot integration (real Postgres)', () => {
     if (!dockerUp) return;
     container = await startPostgresContainer({ schema: 'migrated' });
     // One pool per node: two nodes never share a connection.
-    pools = [0, 1].map(() => new Pool({ connectionString: container?.connectionString }));
+    pools = [0, 1].map(
+      () => new Pool({ connectionString: container?.connectionString })
+    );
   }, 180_000);
 
   afterAll(async () => {
@@ -117,11 +133,15 @@ describe('realm key boot integration (real Postgres)', () => {
     return rows;
   }
 
-  async function publicJwks(realmId: string): Promise<Record<string, Record<string, unknown>>> {
+  async function publicJwks(
+    realmId: string
+  ): Promise<Record<string, Record<string, unknown>>> {
     const { rows } = await defined(pools[0]).query<{
       kid: string;
       public_jwk: Record<string, unknown>;
-    }>('SELECT kid, public_jwk FROM realm_public_keys WHERE realm_id = $1', [realmId]);
+    }>('SELECT kid, public_jwk FROM realm_public_keys WHERE realm_id = $1', [
+      realmId,
+    ]);
     return Object.fromEntries(rows.map((row) => [row.kid, row.public_jwk]));
   }
 
@@ -134,7 +154,9 @@ describe('realm key boot integration (real Postgres)', () => {
     expect(first.imported).toHaveLength(3);
     expect(second.imported).toEqual([]);
     expect(second.alreadyStored).toEqual(first.imported);
-    expect((await keyRows(realmId)).map((row) => `${row.purpose}/${row.algorithm}`)).toEqual([
+    expect(
+      (await keyRows(realmId)).map((row) => `${row.purpose}/${row.algorithm}`)
+    ).toEqual([
       'cookie_hmac/HS256',
       'data_at_rest/A256GCM',
       'event_signing/EdDSA',
@@ -148,18 +170,31 @@ describe('realm key boot integration (real Postgres)', () => {
     assert.isDefined(rs256);
     const edJwk = createPublicKey(ED25519.publicKey).export({ format: 'jwk' });
     const rsaJwk = createPublicKey(RSA.publicKey).export({ format: 'jwk' });
-    expect(jwks[ed25519.kid]).toMatchObject({ ...edJwk, kid: ed25519.kid, alg: 'EdDSA' });
-    expect(jwks[rs256.kid]).toMatchObject({ ...rsaJwk, kid: rs256.kid, alg: 'RS256' });
+    expect(jwks[ed25519.kid]).toMatchObject({
+      ...edJwk,
+      kid: ed25519.kid,
+      alg: 'EdDSA',
+    });
+    expect(jwks[rs256.kid]).toMatchObject({
+      ...rsaJwk,
+      kid: rs256.kid,
+      alg: 'RS256',
+    });
   });
 
   it('imports once when two nodes boot together', async () => {
     const realmId = await seedRealm();
 
-    const results = await Promise.all([bootOn(0, realmId, UPGRADE), bootOn(1, realmId, UPGRADE)]);
+    const results = await Promise.all([
+      bootOn(0, realmId, UPGRADE),
+      bootOn(1, realmId, UPGRADE),
+    ]);
 
     const importing = results.filter((result) => result.imported.length > 0);
     expect(importing).toHaveLength(1);
-    expect(results.filter((result) => result.alreadyStored.length === 3)).toHaveLength(1);
+    expect(
+      results.filter((result) => result.alreadyStored.length === 3)
+    ).toHaveLength(1);
     expect(await keyRows(realmId)).toHaveLength(5);
   });
 
@@ -168,8 +203,12 @@ describe('realm key boot integration (real Postgres)', () => {
 
     const results = await Promise.all([bootOn(0, realmId), bootOn(1, realmId)]);
 
-    expect(results.map((result) => result.generated.length).sort()).toEqual([0, 5]);
-    expect((await keyRows(realmId)).map((row) => `${row.purpose}/${row.algorithm}`)).toEqual([
+    expect(results.map((result) => result.generated.length).sort()).toEqual([
+      0, 5,
+    ]);
+    expect(
+      (await keyRows(realmId)).map((row) => `${row.purpose}/${row.algorithm}`)
+    ).toEqual([
       'cookie_hmac/HS256',
       'data_at_rest/A256GCM',
       'event_signing/EdDSA',
@@ -183,7 +222,10 @@ describe('realm key boot integration (real Postgres)', () => {
     await bootOn(0, realmId, UPGRADE);
 
     const secrets = [
-      createPrivateKey(ED25519.privateKey).export({ type: 'pkcs8', format: 'der' }),
+      createPrivateKey(ED25519.privateKey).export({
+        type: 'pkcs8',
+        format: 'der',
+      }),
       createPrivateKey(RSA.privateKey).export({ type: 'pkcs8', format: 'der' }),
       Buffer.from(COOKIE_SECRET, 'utf8'),
     ];
@@ -191,7 +233,8 @@ describe('realm key boot integration (real Postgres)', () => {
     for (const row of await keyRows(realmId)) {
       for (const value of Object.values(row)) {
         if (Buffer.isBuffer(value)) {
-          for (const secret of secrets) expect(value.includes(secret)).toBe(false);
+          for (const secret of secrets)
+            expect(value.includes(secret)).toBe(false);
         } else if (typeof value === 'string') {
           for (const text of texts) expect(value).not.toContain(text);
         }
@@ -205,15 +248,25 @@ describe('realm key boot integration (real Postgres)', () => {
   it('replaces the stored cookie key with a changed secret, keeping the old one retired (#493)', async () => {
     const realmId = await seedRealm();
     const first = await bootOn(0, realmId, UPGRADE);
-    const firstKid = first.imported.find((key) => key.purpose === 'cookie_hmac')?.kid;
-    const changed = { value: `${COOKIE_SECRET}-changed`, variables: ['SESSION_COOKIE_SECRET'] };
+    const firstKid = first.imported.find(
+      (key) => key.purpose === 'cookie_hmac'
+    )?.kid;
+    const changed = {
+      value: `${COOKIE_SECRET}-changed`,
+      variables: ['SESSION_COOKIE_SECRET'],
+    };
 
     const second = await bootOn(1, realmId, { cookieSecret: changed });
     // The node that still has the old value finds it retired and changes nothing.
-    const third = await bootOn(0, realmId, { cookieSecret: UPGRADE.cookieSecret });
+    const third = await bootOn(0, realmId, {
+      cookieSecret: UPGRADE.cookieSecret,
+    });
 
     expect(second.replaced).toEqual([
-      expect.objectContaining({ purpose: 'cookie_hmac', retiredKids: [firstKid] }),
+      expect.objectContaining({
+        purpose: 'cookie_hmac',
+        retiredKids: [firstKid],
+      }),
     ]);
     expect(third.imported).toEqual([]);
     expect(third.inactive).toEqual([
@@ -223,7 +276,9 @@ describe('realm key boot integration (real Postgres)', () => {
         activeKid: defined(second.replaced[0]).kid,
       }),
     ]);
-    const cookieRows = (await keyRows(realmId)).filter((row) => row.purpose === 'cookie_hmac');
+    const cookieRows = (await keyRows(realmId)).filter(
+      (row) => row.purpose === 'cookie_hmac'
+    );
     expect(cookieRows.map((row) => [row.kid, row.status]).sort()).toEqual(
       [
         [firstKid, 'retired'],

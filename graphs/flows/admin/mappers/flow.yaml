@@ -157,14 +157,17 @@ guards:
 
 effects:
   openNew: { set: { editor: create, saidUnchanged: false, errorsShown: none } }
-  openMapper: { set: { editor: update, saidUnchanged: false, errorsShown: none } }
-  closeEditor: { set: { editor: closed, saidUnchanged: false, errorsShown: none } }
+  openMapper:
+    { set: { editor: update, saidUnchanged: false, errorsShown: none } }
+  closeEditor:
+    { set: { editor: closed, saidUnchanged: false, errorsShown: none } }
   fixEntry: { set: { entry: valid } }
   showReserved: { set: { errorsShown: reserved } }
   showInvalid: { set: { errorsShown: invalid } }
   sayUnchanged: { set: { saidUnchanged: true, errorsShown: none } }
   reviewNew: { set: { change: create, errorsShown: none } }
-  reviewMapper: { set: { change: update, saidUnchanged: false, errorsShown: none } }
+  reviewMapper:
+    { set: { change: update, saidUnchanged: false, errorsShown: none } }
   chooseDelete: { set: { change: delete, typed: false } }
   typePhrase: { set: { typed: true } }
   markMoved: { set: { moved: true } }

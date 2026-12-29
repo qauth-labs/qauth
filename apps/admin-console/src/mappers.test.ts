@@ -3,8 +3,15 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { csrfValue } from './server/csrf';
 import { MAPPER_PREVIEW_ACTION_PATH } from './server/mapper-preview-path';
-import { DEPARTMENT_MAPPER_ID, ROLES_MAPPER_ID, TIER_MAPPER_ID } from './testing/fake-mappers';
-import { OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import {
+  DEPARTMENT_MAPPER_ID,
+  ROLES_MAPPER_ID,
+  TIER_MAPPER_ID,
+} from './testing/fake-mappers';
+import {
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
 import { INVOICES_SCOPE_ID } from './testing/fake-scopes';
 import { CONSOLE_ORIGIN } from './testing/render';
 import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
@@ -19,7 +26,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * no approval filed.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -31,7 +40,10 @@ const MARY_USER_ID = 'e1000000-0000-4000-8000-000000000011';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 const groupMapper = {
   type: 'group',
@@ -42,7 +54,10 @@ const groupMapper = {
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
@@ -52,25 +67,39 @@ async function signedIn() {
     return (await response.json()) as Record<string, unknown>;
   };
   /** Start `operation`, approve its approval as the approval page would, and run it. */
-  const runApproved = async (operation: string, request: Record<string, unknown>) => {
+  const runApproved = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const started = await post({ action: 'start', operation, request });
     expect(started['kind'], JSON.stringify(started)).toBe('approval');
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return post({ action: 'continue', approvalId });
   };
   /** Start `operation`, expecting it refused at once, with no approval filed. */
-  const refusedAtOnce = async (operation: string, request: Record<string, unknown>) => {
+  const refusedAtOnce = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const asked = setup.realm.approvals().length;
     const answer = await post({ action: 'start', operation, request });
     expect(setup.realm.approvals(), operation).toHaveLength(asked);
     return answer;
   };
   /** The preview's action, from the console's own page unless `headers` say otherwise. */
-  const preview = async (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+  const preview = async (
+    body: Record<string, unknown>,
+    headers: Record<string, string> = {}
+  ) =>
     setup.browser.fetch(MAPPER_PREVIEW_ACTION_PATH, {
       method: 'POST',
-      headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json', ...headers },
+      headers: {
+        origin: CONSOLE_ORIGIN,
+        'content-type': 'application/json',
+        ...headers,
+      },
       body: JSON.stringify({ csrf, ...body }),
     });
   const page = async (path: string) => (await setup.browser.fetch(path)).text();
@@ -84,7 +113,9 @@ describe('the Mappers tab of a client’s page', () => {
     expect(html).toContain(en.t('admin.mappers.heading'));
     expect(html).toContain(`data-mapper="${DEPARTMENT_MAPPER_ID}"`);
     expect(html).toContain(`data-mapper="${ROLES_MAPPER_ID}"`);
-    expect(html.indexOf(DEPARTMENT_MAPPER_ID)).toBeLessThan(html.indexOf(ROLES_MAPPER_ID));
+    expect(html.indexOf(DEPARTMENT_MAPPER_ID)).toBeLessThan(
+      html.indexOf(ROLES_MAPPER_ID)
+    );
     expect(html).toContain(
       escaped(en.t('admin.mappers.entry', { count: 1, mapper: 'Department' }))
     );
@@ -96,23 +127,27 @@ describe('the Mappers tab of a client’s page', () => {
     expect(html).not.toContain(TIER_MAPPER_ID);
     // The tab is in the client's tabs, and the Settings tab shows no mapper.
     expect(html).toContain(`href="/clients/${DOCS_APP_ID}?tab=mappers"`);
-    expect(await page(`/clients/${DOCS_APP_ID}`)).not.toContain(DEPARTMENT_MAPPER_ID);
+    expect(await page(`/clients/${DOCS_APP_ID}`)).not.toContain(
+      DEPARTMENT_MAPPER_ID
+    );
   });
 
   it('says a client with no mapper has none', async () => {
     const { page } = await signedIn();
-    const html = await page(`/clients/${ACME_MOBILE_ID}?realm=${TENANT_REALM_ID}&tab=mappers`);
+    const html = await page(
+      `/clients/${ACME_MOBILE_ID}?realm=${TENANT_REALM_ID}&tab=mappers`
+    );
     expect(html).toContain(escaped(en.t('admin.mappers.none')));
   });
 
   it('says what the change before the page load did', async () => {
     const { page } = await signedIn();
-    expect(await page(`/clients/${DOCS_APP_ID}?tab=mappers&done=mapper-created`)).toContain(
-      en.t('admin.mappers.done.created')
-    );
-    expect(await page(`/clients/${DOCS_APP_ID}?tab=mappers&done=mapper-deleted`)).toContain(
-      en.t('admin.mappers.done.deleted')
-    );
+    expect(
+      await page(`/clients/${DOCS_APP_ID}?tab=mappers&done=mapper-created`)
+    ).toContain(en.t('admin.mappers.done.created'));
+    expect(
+      await page(`/clients/${DOCS_APP_ID}?tab=mappers&done=mapper-deleted`)
+    ).toContain(en.t('admin.mappers.done.deleted'));
   });
 });
 
@@ -121,12 +156,16 @@ describe('the Mappers tab of a scope’s page', () => {
     const { page } = await signedIn();
     const settings = await page(`/scopes/${INVOICES_SCOPE_ID}`);
     expect(settings).toContain(en.t('admin.scopes.tab.settings'));
-    expect(settings).toContain(`href="/scopes/${INVOICES_SCOPE_ID}?tab=mappers"`);
+    expect(settings).toContain(
+      `href="/scopes/${INVOICES_SCOPE_ID}?tab=mappers"`
+    );
     expect(settings).not.toContain(TIER_MAPPER_ID);
     const html = await page(`/scopes/${INVOICES_SCOPE_ID}?tab=mappers`);
     expect(html).toContain(`data-mapper="${TIER_MAPPER_ID}"`);
     expect(html).toContain('billing_tier');
-    expect(html).toContain(escaped(en.t('admin.mappers.body.scope', { scope: 'invoices:read' })));
+    expect(html).toContain(
+      escaped(en.t('admin.mappers.body.scope', { scope: 'invoices:read' }))
+    );
     // The form of the consent texts is the Settings tab's.
     expect(html).not.toContain(en.t('admin.scopes.update.heading'));
   });
@@ -140,18 +179,37 @@ describe('a mapper’s change', () => {
 
   it('adds a mapper only once approved, and refuses a name taken once approved', async () => {
     const { post, runApproved, page } = await signedIn();
-    const added = { client_id: 'docs-app', name: 'Groups', definition: groupMapper };
+    const added = {
+      client_id: 'docs-app',
+      name: 'Groups',
+      definition: groupMapper,
+    };
     expect(
-      await post({ action: 'start', operation: 'mappers.create', request: createRequest(added) })
+      await post({
+        action: 'start',
+        operation: 'mappers.create',
+        request: createRequest(added),
+      })
     ).toMatchObject({
       kind: 'approval',
-      approval: { title: 'Add a token mapper: a claim or an audience every matching token gets' },
+      approval: {
+        title:
+          'Add a token mapper: a claim or an audience every matching token gets',
+      },
     });
     const created = await runApproved('mappers.create', createRequest(added));
-    expect(created).toMatchObject({ kind: 'done', status: 201, data: { name: 'Groups' } });
+    expect(created).toMatchObject({
+      kind: 'done',
+      status: 201,
+      data: { name: 'Groups' },
+    });
     const id = (created['data'] as { id: string }).id;
-    expect(await page(`/clients/${DOCS_APP_ID}?tab=mappers`)).toContain(`data-mapper="${id}"`);
-    expect(await runApproved('mappers.create', createRequest(added))).toMatchObject({
+    expect(await page(`/clients/${DOCS_APP_ID}?tab=mappers`)).toContain(
+      `data-mapper="${id}"`
+    );
+    expect(
+      await runApproved('mappers.create', createRequest(added))
+    ).toMatchObject({
       kind: 'refused',
       status: 409,
     });
@@ -165,17 +223,27 @@ describe('a mapper’s change', () => {
         createRequest({
           scope: 'calendar:read',
           name: 'Calendar audience',
-          definition: { type: 'audience', resource: 'https://calendar.example.com/api' },
+          definition: {
+            type: 'audience',
+            resource: 'https://calendar.example.com/api',
+          },
         })
       )
-    ).toMatchObject({ kind: 'done', status: 201, data: { scope: 'calendar:read' } });
+    ).toMatchObject({
+      kind: 'done',
+      status: 201,
+      data: { scope: 'calendar:read' },
+    });
     expect(
       await runApproved(
         'mappers.create',
         createRequest({
           scope: 'calendar:read',
           name: 'Unknown audience',
-          definition: { type: 'audience', resource: 'https://unknown.example.com/api' },
+          definition: {
+            type: 'audience',
+            resource: 'https://unknown.example.com/api',
+          },
         })
       )
     ).toMatchObject({ kind: 'refused', status: 422 });
@@ -183,7 +251,13 @@ describe('a mapper’s change', () => {
 
   it('refuses a reserved claim at once, in any spelling, with no approval filed', async () => {
     const { refusedAtOnce } = await signedIn();
-    for (const claim of ['email', 'Email', 'auth-time', 'qauth_upstream', 'urn:qauth:x']) {
+    for (const claim of [
+      'email',
+      'Email',
+      'auth-time',
+      'qauth_upstream',
+      'urn:qauth:x',
+    ]) {
       expect(
         await refusedAtOnce(
           'mappers.create',
@@ -200,7 +274,10 @@ describe('a mapper’s change', () => {
 
   it('changes a mapper only once approved, naming the version its page read', async () => {
     const { runApproved, refusedAtOnce, page } = await signedIn();
-    const request = (headers: Record<string, string>, body: Record<string, unknown>) => ({
+    const request = (
+      headers: Record<string, string>,
+      body: Record<string, unknown>
+    ) => ({
       path: { realmId: OPERATOR_REALM_ID, mapperId: DEPARTMENT_MAPPER_ID },
       headers,
       body,
@@ -214,26 +291,42 @@ describe('a mapper’s change', () => {
         transform: 'lowercase',
       },
     };
-    expect(await refusedAtOnce('mappers.update', request({}, changed))).toMatchObject({
+    expect(
+      await refusedAtOnce('mappers.update', request({}, changed))
+    ).toMatchObject({
       kind: 'refused',
       status: 428,
     });
     expect(
-      await refusedAtOnce('mappers.update', request({ 'if-match': '"7"' }, changed))
+      await refusedAtOnce(
+        'mappers.update',
+        request({ 'if-match': '"7"' }, changed)
+      )
     ).toMatchObject({ kind: 'refused', status: 412 });
     expect(
       await refusedAtOnce(
         'mappers.update',
-        request({ 'if-match': '"1"' }, { definition: { ...changed.definition, claim: ['sub'] } })
+        request(
+          { 'if-match': '"1"' },
+          { definition: { ...changed.definition, claim: ['sub'] } }
+        )
       )
     ).toMatchObject({ kind: 'refused', status: 400 });
     expect(
-      await runApproved('mappers.update', request({ 'if-match': '"1"' }, changed))
+      await runApproved(
+        'mappers.update',
+        request({ 'if-match': '"1"' }, changed)
+      )
     ).toMatchObject({ kind: 'done', status: 200, data: { version: 2 } });
-    expect(await page(`/clients/${DOCS_APP_ID}?tab=mappers`)).toContain('org.department');
+    expect(await page(`/clients/${DOCS_APP_ID}?tab=mappers`)).toContain(
+      'org.department'
+    );
     // The name of a sibling is taken: refused once approved.
     expect(
-      await runApproved('mappers.update', request({ 'if-match': '"2"' }, { name: 'Realm roles' }))
+      await runApproved(
+        'mappers.update',
+        request({ 'if-match': '"2"' }, { name: 'Realm roles' })
+      )
     ).toMatchObject({ kind: 'refused', status: 409 });
   });
 
@@ -243,16 +336,26 @@ describe('a mapper’s change', () => {
       path: { realmId: OPERATOR_REALM_ID, mapperId: ROLES_MAPPER_ID },
       headers,
     });
-    expect(await refusedAtOnce('mappers.delete', request({}))).toMatchObject({ status: 428 });
-    expect(await refusedAtOnce('mappers.delete', request({ 'if-match': '"9"' }))).toMatchObject({
+    expect(await refusedAtOnce('mappers.delete', request({}))).toMatchObject({
+      status: 428,
+    });
+    expect(
+      await refusedAtOnce('mappers.delete', request({ 'if-match': '"9"' }))
+    ).toMatchObject({
       status: 412,
     });
-    expect(await runApproved('mappers.delete', request({ 'if-match': '"1"' }))).toMatchObject({
+    expect(
+      await runApproved('mappers.delete', request({ 'if-match': '"1"' }))
+    ).toMatchObject({
       kind: 'done',
       status: 204,
     });
-    expect(await page(`/clients/${DOCS_APP_ID}?tab=mappers`)).not.toContain(ROLES_MAPPER_ID);
-    expect(await refusedAtOnce('mappers.delete', request({ 'if-match': '"1"' }))).toMatchObject({
+    expect(await page(`/clients/${DOCS_APP_ID}?tab=mappers`)).not.toContain(
+      ROLES_MAPPER_ID
+    );
+    expect(
+      await refusedAtOnce('mappers.delete', request({ 'if-match': '"1"' }))
+    ).toMatchObject({
       status: 404,
     });
   });
@@ -268,14 +371,19 @@ describe('the mapper preview', () => {
       accounts: { id: string; name: string | null }[];
     };
     expect(accounts.kind).toBe('accounts');
-    expect(accounts.accounts.map((account) => account.id)).toContain(MARY_USER_ID);
+    expect(accounts.accounts.map((account) => account.id)).toContain(
+      MARY_USER_ID
+    );
 
     const ran = await preview({
       realmId: TENANT_REALM_ID,
       userId: MARY_USER_ID,
       definition: groupMapper,
     });
-    const answer = (await ran.json()) as { kind: string; claims: Record<string, unknown> };
+    const answer = (await ran.json()) as {
+      kind: string;
+      claims: Record<string, unknown>;
+    };
     expect(answer.kind).toBe('claims');
     expect(answer.claims).toMatchObject({
       accessToken: { groups: expect.arrayContaining(['Auditors']) },
@@ -295,7 +403,9 @@ describe('the mapper preview', () => {
     });
     expect(await roles.json()).toMatchObject({
       kind: 'claims',
-      claims: { userinfo: { roles: expect.arrayContaining(['billing', 'support']) } },
+      claims: {
+        userinfo: { roles: expect.arrayContaining(['billing', 'support']) },
+      },
     });
     const attribute = await preview({
       realmId: OPERATOR_REALM_ID,
@@ -321,7 +431,10 @@ describe('the mapper preview', () => {
       userId: GRACE_USER_ID,
       definition: { ...groupMapper, claim: ['sub'] },
     });
-    expect(await reserved.json()).toMatchObject({ kind: 'refused', status: 400 });
+    expect(await reserved.json()).toMatchObject({
+      kind: 'refused',
+      status: 400,
+    });
     const gone = await preview({
       realmId: OPERATOR_REALM_ID,
       userId: 'e1000000-0000-4000-8000-0000000000ff',
@@ -331,9 +444,15 @@ describe('the mapper preview', () => {
     const unapproved = await preview({
       realmId: OPERATOR_REALM_ID,
       userId: GRACE_USER_ID,
-      definition: { type: 'audience', resource: 'https://unknown.example.com/api' },
+      definition: {
+        type: 'audience',
+        resource: 'https://unknown.example.com/api',
+      },
     });
-    expect(await unapproved.json()).toMatchObject({ kind: 'refused', status: 422 });
+    expect(await unapproved.json()).toMatchObject({
+      kind: 'refused',
+      status: 422,
+    });
   });
 
   it('refuses a request that is not one, or comes from another origin or without the token', async () => {
@@ -348,7 +467,11 @@ describe('the mapper preview', () => {
     const unsigned = await browser.fetch(MAPPER_PREVIEW_ACTION_PATH, {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
-      body: JSON.stringify({ csrf: 'wrong', realmId: TENANT_REALM_ID, q: 'Mary' }),
+      body: JSON.stringify({
+        csrf: 'wrong',
+        realmId: TENANT_REALM_ID,
+        q: 'Mary',
+      }),
     });
     expect(unsigned.status).toBe(403);
   });

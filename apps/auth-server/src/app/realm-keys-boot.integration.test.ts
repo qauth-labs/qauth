@@ -1,6 +1,9 @@
 import { createPublicKey, generateKeyPairSync } from 'node:crypto';
 
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import { createLocalJWKSet, importPKCS8, jwtVerify, SignJWT } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -53,7 +56,9 @@ interface StoredKey {
 function publicMembers(jwk: object): Record<string, unknown> {
   const { kty, crv, x, n, e } = jwk as Record<string, unknown>;
   return Object.fromEntries(
-    Object.entries({ kty, crv, x, n, e }).filter(([, value]) => value !== undefined)
+    Object.entries({ kty, crv, x, n, e }).filter(
+      ([, value]) => value !== undefined
+    )
   );
 }
 
@@ -102,7 +107,9 @@ describe('key import at first boot, through the real auth-server', () => {
     lines: LogLine[] = []
   ): Promise<BootedAuthServer> {
     return bootAuthServer(environment, {
-      logStream: { write: (line: string) => lines.push(JSON.parse(line) as LogLine) },
+      logStream: {
+        write: (line: string) => lines.push(JSON.parse(line) as LogLine),
+      },
     });
   }
 
@@ -128,7 +135,10 @@ describe('key import at first boot, through the real auth-server', () => {
         'token_signing/RS256',
       ]);
 
-      const response = await server.app.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+      const response = await server.app.inject({
+        method: 'GET',
+        url: '/.well-known/jwks.json',
+      });
       expect(response.statusCode).toBe(200);
       const { keys } = response.json<{ keys: Record<string, unknown>[] }>();
       const edKid = stored.find(
@@ -139,7 +149,9 @@ describe('key import at first boot, through the real auth-server', () => {
       // order (purpose, publication, kid), which does not follow the
       // algorithm. A verifier picks a key by kid, so the order means nothing.
       expect(keys).toHaveLength(2);
-      const byKid = new Map(keys.map((key) => [key['kid'], publicMembers(key)]));
+      const byKid = new Map(
+        keys.map((key) => [key['kid'], publicMembers(key)])
+      );
       expect(byKid.get(edKid)).toEqual(
         publicMembers(createPublicKey(jwt.publicKey).export({ format: 'jwk' }))
       );
@@ -172,11 +184,17 @@ describe('key import at first boot, through the real auth-server', () => {
       const realm = await server.app.repositories.realms.findByName('master');
       // The token names no `kid`: the realm's EdDSA keys are tried (#491).
       await expect(
-        server.app.jwtUtils.verifyAccessToken({ id: realm?.id ?? '', issuer: ISSUER }, token)
+        server.app.jwtUtils.verifyAccessToken(
+          { id: realm?.id ?? '', issuer: ISSUER },
+          token
+        )
       ).resolves.toMatchObject({ clientId: 'client-1' });
 
       const jwks = (
-        await server.app.inject({ method: 'GET', url: '/.well-known/jwks.json' })
+        await server.app.inject({
+          method: 'GET',
+          url: '/.well-known/jwks.json',
+        })
       ).json<{
         keys: Parameters<typeof createLocalJWKSet>[0]['keys'];
       }>();
@@ -190,9 +208,13 @@ describe('key import at first boot, through the real auth-server', () => {
         'token_signing'
       );
       await expect(
-        jwtVerify(token, createLocalJWKSet({ keys: stored.map((key) => key.publicJwk) }), {
-          issuer: ISSUER,
-        })
+        jwtVerify(
+          token,
+          createLocalJWKSet({ keys: stored.map((key) => key.publicJwk) }),
+          {
+            issuer: ISSUER,
+          }
+        )
       ).resolves.toBeDefined();
     } finally {
       await server.close();
@@ -269,7 +291,10 @@ describe('key import at first boot, through the real auth-server', () => {
       try {
         imported = await storedRequestKeys(first);
         expect(imported).toHaveLength(1);
-        expect(imported[0]).toMatchObject({ algorithm: 'ES256', status: 'active' });
+        expect(imported[0]).toMatchObject({
+          algorithm: 'ES256',
+          status: 'active',
+        });
         expect(imported[0]?.public_jwk.x).toBe(leaf.x);
         expect(imported[0]?.public_jwk.y).toBe(leaf.y);
       } finally {
@@ -285,10 +310,13 @@ describe('key import at first boot, through the real auth-server', () => {
           .map((line) => line.variable);
         expect(warned).toContain('OID4VP_VERIFIER_SIGNING_KEY');
         expect(
-          lines.find((line) => line.variable === 'OID4VP_VERIFIER_SIGNING_KEY')?.msg
+          lines.find((line) => line.variable === 'OID4VP_VERIFIER_SIGNING_KEY')
+            ?.msg
         ).toContain('signs the OID4VP request objects');
         for (const line of lines) {
-          expect(JSON.stringify(line)).not.toContain(pki.signingKeyPem.slice(40, 80));
+          expect(JSON.stringify(line)).not.toContain(
+            pki.signingKeyPem.slice(40, 80)
+          );
         }
       } finally {
         await second.close();
@@ -300,7 +328,9 @@ describe('key import at first boot, through the real auth-server', () => {
       const third = await boot(verifierVariables(false), quiet);
       try {
         expect(await storedRequestKeys(third)).toEqual(imported);
-        expect(quiet.map((line) => line.variable)).not.toContain('OID4VP_VERIFIER_SIGNING_KEY');
+        expect(quiet.map((line) => line.variable)).not.toContain(
+          'OID4VP_VERIFIER_SIGNING_KEY'
+        );
       } finally {
         await third.close();
       }
@@ -318,7 +348,12 @@ describe('key import at first boot, through the real auth-server', () => {
       await first.close();
 
       await expect(
-        boot(verifierVariables(false, createMockVerifierPki({ name: 'other.example' })))
+        boot(
+          verifierVariables(
+            false,
+            createMockVerifierPki({ name: 'other.example' })
+          )
+        )
       ).rejects.toMatchObject({
         name: 'InvalidConfigurationError',
         message: expect.stringContaining('does not name'),
@@ -333,7 +368,9 @@ describe('key import at first boot, through the real auth-server', () => {
       boot({ ...oldVariables(), JWT_PUBLIC_KEY: other.publicKey })
     ).rejects.toMatchObject({
       name: 'InvalidConfigurationError',
-      message: expect.stringContaining('JWT_PUBLIC_KEY does not match JWT_PRIVATE_KEY'),
+      message: expect.stringContaining(
+        'JWT_PUBLIC_KEY does not match JWT_PRIVATE_KEY'
+      ),
     });
   });
 

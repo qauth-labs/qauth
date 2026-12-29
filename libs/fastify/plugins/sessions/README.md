@@ -28,7 +28,10 @@ await fastify.register(sessionServicePlugin, {
   },
 });
 
-const session = await fastify.sessionService.get({ realmId: request.realm.id, sid });
+const session = await fastify.sessionService.get({
+  realmId: request.realm.id,
+  sid,
+});
 ```
 
 The plugin only builds the service: nothing reaches Postgres or Redis until a session is created or

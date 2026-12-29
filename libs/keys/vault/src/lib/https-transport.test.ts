@@ -68,7 +68,11 @@ const servers: Server[] = [];
 async function serve(
   handler: (
     seen: Seen,
-    reply: (status: number, body?: string, headers?: Record<string, string>) => void
+    reply: (
+      status: number,
+      body?: string,
+      headers?: Record<string, string>
+    ) => void
   ) => void,
   identity: { key: string; cert: string; ecdhCurve?: string } = { key, cert }
 ): Promise<{ origin: string; seen: Seen[] }> {
@@ -92,7 +96,10 @@ async function serve(
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { origin: `https://localhost:${(server.address() as AddressInfo).port}`, seen };
+  return {
+    origin: `https://localhost:${(server.address() as AddressInfo).port}`,
+    seen,
+  };
 }
 
 const REQUEST: VaultHttpRequest = {
@@ -119,7 +126,10 @@ beforeAll(() => {
     '-subj',
     '/CN=localhost'
   );
-  writeFileSync(join(dir, 'leaf.ext'), 'subjectAltName=DNS:localhost,IP:127.0.0.1\n');
+  writeFileSync(
+    join(dir, 'leaf.ext'),
+    'subjectAltName=DNS:localhost,IP:127.0.0.1\n'
+  );
   openssl(
     'x509',
     '-req',
@@ -151,7 +161,10 @@ beforeAll(() => {
     '-subj',
     '/CN=vault.other.test'
   );
-  writeFileSync(join(dir, 'other-name.ext'), 'subjectAltName=DNS:vault.other.test\n');
+  writeFileSync(
+    join(dir, 'other-name.ext'),
+    'subjectAltName=DNS:vault.other.test\n'
+  );
   openssl(
     'x509',
     '-req',
@@ -178,19 +191,26 @@ beforeAll(() => {
 }, 30_000);
 
 afterAll(async () => {
-  await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
+  await Promise.all(
+    servers.map((server) => new Promise((resolve) => server.close(resolve)))
+  );
   rmSync(dir, { recursive: true, force: true });
 });
 
 describe('the HTTPS transport to Vault', () => {
   it('sends the method, the path, the headers and the JSON body, and parses the JSON answer', async () => {
     const { origin, seen } = await serve((_seen, reply) =>
-      reply(200, '{"data":{"ciphertext":"vault:v1:AAAA"}}', { 'content-type': 'application/json' })
+      reply(200, '{"data":{"ciphertext":"vault:v1:AAAA"}}', {
+        'content-type': 'application/json',
+      })
     );
 
     const answer = await createHttpsTransport({ origin, ca })(REQUEST);
 
-    expect(answer).toEqual({ status: 200, body: { data: { ciphertext: 'vault:v1:AAAA' } } });
+    expect(answer).toEqual({
+      status: 200,
+      body: { data: { ciphertext: 'vault:v1:AAAA' } },
+    });
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({
       method: 'POST',
@@ -254,12 +274,14 @@ describe('the HTTPS transport to Vault', () => {
   it('refuses a server whose certificate the configured CA did not sign, before sending anything', async () => {
     const { origin, seen } = await serve((_seen, reply) => reply(200, '{}'));
 
-    const error = await createHttpsTransport({ origin, ca: otherCa })(REQUEST).catch(
-      (reason: unknown) => reason
-    );
+    const error = await createHttpsTransport({ origin, ca: otherCa })(
+      REQUEST
+    ).catch((reason: unknown) => reason);
 
     expect(error).toMatchObject({
-      code: expect.stringMatching(/UNABLE_TO_VERIFY|SELF_SIGNED|UNABLE_TO_GET_ISSUER/),
+      code: expect.stringMatching(
+        /UNABLE_TO_VERIFY|SELF_SIGNED|UNABLE_TO_GET_ISSUER/
+      ),
     });
     expect(seen).toEqual([]);
   });
@@ -267,7 +289,9 @@ describe('the HTTPS transport to Vault', () => {
   it("refuses the same server with Node's default CA store", async () => {
     const { origin, seen } = await serve((_seen, reply) => reply(200, '{}'));
 
-    await expect(createHttpsTransport({ origin })(REQUEST)).rejects.toMatchObject({
+    await expect(
+      createHttpsTransport({ origin })(REQUEST)
+    ).rejects.toMatchObject({
       code: expect.any(String),
     });
     expect(seen).toEqual([]);
@@ -279,7 +303,9 @@ describe('the HTTPS transport to Vault', () => {
       cert: otherNameCert,
     });
 
-    await expect(createHttpsTransport({ origin, ca })(REQUEST)).rejects.toMatchObject({
+    await expect(
+      createHttpsTransport({ origin, ca })(REQUEST)
+    ).rejects.toMatchObject({
       code: 'ERR_TLS_CERT_ALTNAME_INVALID',
     });
     expect(seen).toEqual([]);
@@ -302,21 +328,30 @@ describe('the HTTPS transport to Vault', () => {
       reply(200, 'x'.repeat(MAX_RESPONSE_BYTES + 1))
     );
 
-    await expect(createHttpsTransport({ origin, ca })(REQUEST)).rejects.toMatchObject({
+    await expect(
+      createHttpsTransport({ origin, ca })(REQUEST)
+    ).rejects.toMatchObject({
       code: 'ERR_VAULT_RESPONSE_TOO_LARGE',
     });
   });
 
   it('reads a larger answer for a request that sets its own cap, and drops one above it', async () => {
-    const body = JSON.stringify({ data: { keys: 'x'.repeat(MAX_RESPONSE_BYTES * 4) } });
+    const body = JSON.stringify({
+      data: { keys: 'x'.repeat(MAX_RESPONSE_BYTES * 4) },
+    });
     const { origin } = await serve((_seen, reply) => reply(200, body));
     const transport = createHttpsTransport({ origin, ca });
 
-    const answer = await transport({ ...REQUEST, maxResponseBytes: MAX_KEY_READ_RESPONSE_BYTES });
+    const answer = await transport({
+      ...REQUEST,
+      maxResponseBytes: MAX_KEY_READ_RESPONSE_BYTES,
+    });
 
     expect(answer.status).toBe(200);
     expect(JSON.stringify(answer.body)).toBe(body);
-    await expect(transport({ ...REQUEST, maxResponseBytes: 1024 })).rejects.toMatchObject({
+    await expect(
+      transport({ ...REQUEST, maxResponseBytes: 1024 })
+    ).rejects.toMatchObject({
       code: 'ERR_VAULT_RESPONSE_TOO_LARGE',
     });
   });
@@ -324,7 +359,9 @@ describe('the HTTPS transport to Vault', () => {
   it('does not follow a redirect, so the token reaches no other host', async () => {
     const other = await serve((_seen, reply) => reply(200, '{}'));
     const { origin } = await serve((_seen, reply) =>
-      reply(307, '', { location: `${other.origin}/v1/transit/encrypt/qauth-kek` })
+      reply(307, '', {
+        location: `${other.origin}/v1/transit/encrypt/qauth-kek`,
+      })
     );
 
     const answer = await createHttpsTransport({ origin, ca })(REQUEST);
@@ -334,7 +371,9 @@ describe('the HTTPS transport to Vault', () => {
   });
 
   it('reads an answer that is not JSON as no body', async () => {
-    const { origin } = await serve((_seen, reply) => reply(502, '<html>Bad Gateway</html>'));
+    const { origin } = await serve((_seen, reply) =>
+      reply(502, '<html>Bad Gateway</html>')
+    );
 
     expect(await createHttpsTransport({ origin, ca })(REQUEST)).toEqual({
       status: 502,
@@ -343,6 +382,8 @@ describe('the HTTPS transport to Vault', () => {
   });
 
   it('speaks https only', () => {
-    expect(() => createHttpsTransport({ origin: 'http://localhost:8200' })).toThrow(TypeError);
+    expect(() =>
+      createHttpsTransport({ origin: 'http://localhost:8200' })
+    ).toThrow(TypeError);
   });
 });

@@ -15,7 +15,9 @@ import { readAccessToken } from './session.server';
 // List
 // ---------------------------------------------------------------------------
 
-export async function listClientsHandler(): Promise<Result<{ clients: OAuthClient[] }>> {
+export async function listClientsHandler(): Promise<
+  Result<{ clients: OAuthClient[] }>
+> {
   const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   // Client config is not secret, but it is per-developer; keep it out of any
@@ -67,7 +69,12 @@ export async function updateClientHandler({
 }): Promise<Result<OAuthClient>> {
   const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
-  return authServerClient.updateClient(token, data.id, data.patch, data.ifMatch);
+  return authServerClient.updateClient(
+    token,
+    data.id,
+    data.patch,
+    data.ifMatch
+  );
 }
 
 // ---------------------------------------------------------------------------

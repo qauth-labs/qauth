@@ -1,5 +1,8 @@
 import { buildReplacedPasswordHash } from '@qauth-labs/fastify-plugin-federation';
-import { PBKDF2_HASH_FORMATS, type Pbkdf2HashFormat } from '@qauth-labs/fastify-plugin-password';
+import {
+  PBKDF2_HASH_FORMATS,
+  type Pbkdf2HashFormat,
+} from '@qauth-labs/fastify-plugin-password';
 import type { FastifyInstance } from 'fastify';
 
 /**
@@ -38,7 +41,9 @@ export interface RetirementStore {
    * format of each hash it retired: a sign-in or a reset that replaced one in
    * between keeps its own.
    */
-  retire(accounts: readonly ImportedHashAccount[]): Promise<readonly Pbkdf2HashFormat[]>;
+  retire(
+    accounts: readonly ImportedHashAccount[]
+  ): Promise<readonly Pbkdf2HashFormat[]>;
 }
 
 /** Hashes per batch: one transaction holds the realm's event-chain lock for its last few of them. */
@@ -55,8 +60,11 @@ export interface Retirement {
 
 /** The PBKDF2 format a stored hash names, whether or not the rest of it can be read. */
 function formatOf({ passwordHash }: ImportedHashAccount): Pbkdf2HashFormat {
-  const format = PBKDF2_HASH_FORMATS.find((name) => passwordHash.startsWith(`$${name}$`));
-  if (format === undefined) throw new Error('a hash to retire is no PBKDF2 hash');
+  const format = PBKDF2_HASH_FORMATS.find((name) =>
+    passwordHash.startsWith(`$${name}$`)
+  );
+  if (format === undefined)
+    throw new Error('a hash to retire is no PBKDF2 hash');
   return format;
 }
 
@@ -76,8 +84,11 @@ export async function retireImportedHashes({
     });
     const last = accounts.at(-1);
     if (last === undefined) return counts;
-    const retired = dryRun ? accounts.map(formatOf) : await store.retire(accounts);
-    for (const format of retired) counts.set(format, (counts.get(format) ?? 0) + 1);
+    const retired = dryRun
+      ? accounts.map(formatOf)
+      : await store.retire(accounts);
+    for (const format of retired)
+      counts.set(format, (counts.get(format) ?? 0) + 1);
     progress?.(counts);
     after = last.id;
   }
@@ -86,8 +97,14 @@ export async function retireImportedHashes({
 /** The parts of the server the retirement works with. */
 export interface RetirementServer {
   readonly db: FastifyInstance['db'];
-  readonly passwordHasher: Pick<FastifyInstance['passwordHasher'], 'unmatchableHash'>;
-  readonly repositories: Pick<FastifyInstance['repositories'], 'userCredentials' | 'events'>;
+  readonly passwordHasher: Pick<
+    FastifyInstance['passwordHasher'],
+    'unmatchableHash'
+  >;
+  readonly repositories: Pick<
+    FastifyInstance['repositories'],
+    'userCredentials' | 'events'
+  >;
 }
 
 /** The retirement's database, in the realm `realmId`, as the operating-system user `operator`. */
@@ -98,7 +115,10 @@ export function createRetirementStore(
 ): RetirementStore {
   return {
     imported: (page) =>
-      server.repositories.userCredentials.listImportedPasswordHashes(realmId, page),
+      server.repositories.userCredentials.listImportedPasswordHashes(
+        realmId,
+        page
+      ),
 
     // READ COMMITTED whatever the server's default: a hash a sign-in replaced
     // is seen as replaced, and the event chain's head is read after its lock
@@ -106,16 +126,29 @@ export function createRetirementStore(
     retire: (accounts) =>
       server.db.transaction(
         async (tx) => {
-          const retired: { readonly userId: string; readonly format: Pbkdf2HashFormat }[] = [];
+          const retired: {
+            readonly userId: string;
+            readonly format: Pbkdf2HashFormat;
+          }[] = [];
           for (const account of accounts) {
-            const replaced = await server.repositories.userCredentials.replacePasswordHash(
-              realmId,
-              account.userId,
-              account.passwordHash,
-              { ...buildReplacedPasswordHash(server.passwordHasher.unmatchableHash(), 'nfc') },
-              tx
-            );
-            if (replaced) retired.push({ userId: account.userId, format: formatOf(account) });
+            const replaced =
+              await server.repositories.userCredentials.replacePasswordHash(
+                realmId,
+                account.userId,
+                account.passwordHash,
+                {
+                  ...buildReplacedPasswordHash(
+                    server.passwordHasher.unmatchableHash(),
+                    'nfc'
+                  ),
+                },
+                tx
+              );
+            if (replaced)
+              retired.push({
+                userId: account.userId,
+                format: formatOf(account),
+              });
           }
           // The events last: the first takes the realm's chain lock, which
           // every admin change of the realm waits for, until the commit.

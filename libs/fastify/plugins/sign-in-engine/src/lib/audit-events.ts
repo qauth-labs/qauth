@@ -4,7 +4,8 @@ import type { EventDataOf } from '@qauth-labs/shared-events';
 
 const STEP_PASSED = 'urn:qauth:event:user.sign_in_step_passed:v1-rc.0' as const;
 const SIGN_IN_FAILED = 'urn:qauth:event:user.sign_in_failed:v1-rc.0' as const;
-const BREACH_CHECK_FAILED = 'urn:qauth:event:user.password_breach_check_failed:v1-rc.0' as const;
+const BREACH_CHECK_FAILED =
+  'urn:qauth:event:user.password_breach_check_failed:v1-rc.0' as const;
 
 /** One audit record of the engine, as the event the transport emits for it. */
 export type SignInAuditEvent =
@@ -77,10 +78,11 @@ const STEP_METHODS: Readonly<
  * (`second_factor_failed`): the engine offers the TOTP step only once a first
  * factor was accepted.
  */
-export const WRONG_TOTP_CODE: Readonly<{ step: string; reason: string }> = Object.freeze({
-  step: STEP_URNS.totp,
-  reason: 'invalid_credentials',
-});
+export const WRONG_TOTP_CODE: Readonly<{ step: string; reason: string }> =
+  Object.freeze({
+    step: STEP_URNS.totp,
+    reason: 'invalid_credentials',
+  });
 
 /**
  * Map one of the engine's audit records onto a registered event: an accepted
@@ -97,7 +99,9 @@ export const WRONG_TOTP_CODE: Readonly<{ step: string; reason: string }> = Objec
  */
 export function signInAuditEvent(record: SignInAuditRecord): SignInAuditEvent {
   const identifierHmac =
-    record.identifierHmac === undefined ? {} : { identifierHmac: record.identifierHmac };
+    record.identifierHmac === undefined
+      ? {}
+      : { identifierHmac: record.identifierHmac };
   const userId = record.userId ?? null;
   if (record.outcome === 'passed') {
     return {
@@ -107,7 +111,8 @@ export function signInAuditEvent(record: SignInAuditRecord): SignInAuditEvent {
     };
   }
   if (record.outcome === 'unchecked') {
-    if (record.failure === undefined) throw new Error('an unchecked password without a failure');
+    if (record.failure === undefined)
+      throw new Error('an unchecked password without a failure');
     return {
       type: BREACH_CHECK_FAILED,
       data: { step: STEP_URNS[record.step], reason: record.failure },
@@ -115,14 +120,21 @@ export function signInAuditEvent(record: SignInAuditRecord): SignInAuditEvent {
     };
   }
   const method = STEP_METHODS[record.step];
-  if (method === undefined) throw new Error(`no sign-in method for the ${record.step} step`);
-  if (record.reason === undefined) throw new Error('a refused sign-in step without a reason');
+  if (method === undefined)
+    throw new Error(`no sign-in method for the ${record.step} step`);
+  if (record.reason === undefined)
+    throw new Error('a refused sign-in step without a reason');
   return {
     type: SIGN_IN_FAILED,
     // The step tells a refused second factor after an accepted password (a
     // wrong TOTP code) from a refused password: the security log shows only
     // the first (#689).
-    data: { method, reason: record.reason, ...identifierHmac, step: STEP_URNS[record.step] },
+    data: {
+      method,
+      reason: record.reason,
+      ...identifierHmac,
+      step: STEP_URNS[record.step],
+    },
     userId,
   };
 }

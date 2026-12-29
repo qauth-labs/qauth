@@ -8,7 +8,10 @@ import {
   resolveSubjectResolutionStrategyId,
   type SubjectResolutionEnvLike,
 } from './resolve-subject-resolution';
-import { deriveIssuerScopedSubject, deriveWalletBinding } from './subject-binding';
+import {
+  deriveIssuerScopedSubject,
+  deriveWalletBinding,
+} from './subject-binding';
 import type { SubjectAccountLookup } from './subject-resolution.types';
 import { createSubjectResolutionStrategy } from './subject-resolution-strategies';
 
@@ -23,7 +26,9 @@ import { createSubjectResolutionStrategy } from './subject-resolution-strategies
 const BASE = VERIFIER_PROFILES['oid4vp-1.0-base'];
 const BINDING_CLAIMS = ['family_name', 'given_name'];
 
-function envOf(overrides: SubjectResolutionEnvLike = {}): SubjectResolutionEnvLike {
+function envOf(
+  overrides: SubjectResolutionEnvLike = {}
+): SubjectResolutionEnvLike {
   return { OID4VP_SUBJECT_BINDING_CLAIMS: BINDING_CLAIMS, ...overrides };
 }
 
@@ -32,10 +37,16 @@ describe('resolveSubjectResolutionStrategyId (issue #300)', () => {
     // ADR-009 §1: `asserted-lookup` is the default, and BOTH shipped profiles
     // declare it — the EUDI-aligned one included, because the PID carries no
     // usable persistent identifier (Finding 1).
-    expect(resolveSubjectResolutionStrategyId(null, null, BASE)).toBe('asserted-lookup');
-    expect(resolveSubjectResolutionStrategyId(null, null, VERIFIER_PROFILES['haip-1.0'])).toBe(
+    expect(resolveSubjectResolutionStrategyId(null, null, BASE)).toBe(
       'asserted-lookup'
     );
+    expect(
+      resolveSubjectResolutionStrategyId(
+        null,
+        null,
+        VERIFIER_PROFILES['haip-1.0']
+      )
+    ).toBe('asserted-lookup');
   });
 
   it('lets the deployment override the profile default', () => {
@@ -72,7 +83,11 @@ describe('resolveSubjectResolutionStrategyId (issue #300)', () => {
 
   it('refuses an env value it does not recognise, and does NOT fall back to the profile', () => {
     expect(
-      resolveSubjectResolutionStrategyId(null, { OID4VP_SUBJECT_RESOLUTION: 'nonsense' }, BASE)
+      resolveSubjectResolutionStrategyId(
+        null,
+        { OID4VP_SUBJECT_RESOLUTION: 'nonsense' },
+        BASE
+      )
     ).toBeUndefined();
   });
 
@@ -83,7 +98,11 @@ describe('resolveSubjectResolutionStrategyId (issue #300)', () => {
       // and gets the gate explained, not a `undefined` that reads as "you
       // selected nothing".
       expect(() =>
-        resolveSubjectResolutionStrategyId(null, { OID4VP_SUBJECT_RESOLUTION: strategy }, BASE)
+        resolveSubjectResolutionStrategyId(
+          null,
+          { OID4VP_SUBJECT_RESOLUTION: strategy },
+          BASE
+        )
       ).toThrow(InvalidConfigurationError);
     }
   );
@@ -92,7 +111,9 @@ describe('resolveSubjectResolutionStrategyId (issue #300)', () => {
     // A future profile defaulting to a gated strategy must fail the boot, not be
     // honoured because the table said so.
     expect(() =>
-      resolveSubjectResolutionStrategyId(null, null, { defaultSubjectResolution: 'rp-pseudonym' })
+      resolveSubjectResolutionStrategyId(null, null, {
+        defaultSubjectResolution: 'rp-pseudonym',
+      })
     ).toThrow(InvalidConfigurationError);
   });
 
@@ -119,7 +140,9 @@ describe('resolveSubjectResolution — the fully-specified configuration', () =>
     // account, so its absence must be a refusal rather than a strategy that
     // authenticates everyone. Refused HERE, not at construction, so a
     // configuration this resolver returns is always buildable.
-    expect(() => resolveSubjectResolution(null, null, BASE)).toThrow(InvalidConfigurationError);
+    expect(() => resolveSubjectResolution(null, null, BASE)).toThrow(
+      InvalidConfigurationError
+    );
   });
 
   it('builds issuer-scoped-claim with the MANDATORY fallback wired in', () => {
@@ -218,7 +241,11 @@ describe('resolveSubjectResolution — the fully-specified configuration', () =>
 
   it('returns undefined — not a default — when the selection is unrecognised', () => {
     expect(
-      resolveSubjectResolution(null, envOf({ OID4VP_SUBJECT_RESOLUTION: 'nonsense' }), BASE)
+      resolveSubjectResolution(
+        null,
+        envOf({ OID4VP_SUBJECT_RESOLUTION: 'nonsense' }),
+        BASE
+      )
     ).toBeUndefined();
   });
 });
@@ -231,11 +258,21 @@ describe('switching the configured strategy changes resolution, with no protocol
     // resolvers are handed the same credential through the same interface.
     const credential = await validatedFixtureCredential({
       issuer: 'https://hr.example.com',
-      claims: { given_name: 'Alice', family_name: 'Doe', employee_number: 'E-1' },
+      claims: {
+        given_name: 'Alice',
+        family_name: 'Doe',
+        employee_number: 'E-1',
+      },
     });
 
-    const binding = deriveWalletBinding(credential, [...BINDING_CLAIMS].sort()) as string;
-    const subject = deriveIssuerScopedSubject(credential, 'employee_number') as string;
+    const binding = deriveWalletBinding(
+      credential,
+      [...BINDING_CLAIMS].sort()
+    ) as string;
+    const subject = deriveIssuerScopedSubject(
+      credential,
+      'employee_number'
+    ) as string;
 
     // The asserted identifier names both accounts: one holds a wallet row
     // bound on it, the other a credential with no binding. That is what lets

@@ -57,15 +57,23 @@ describe('the state file', () => {
   });
 
   it('refuses another format', () => {
-    expect(() => parseState('s.json', { ...STATE, format: 'qauth-upgrade-state/1' })).toThrow(
+    expect(() =>
+      parseState('s.json', { ...STATE, format: 'qauth-upgrade-state/1' })
+    ).toThrow(
       /has format "qauth-upgrade-state\/1", expected qauth-upgrade-state\/1-rc\.0/
     );
   });
 
   it.each([
-    ['tokens.refreshToken', { ...STATE, tokens: { ...STATE.tokens, refreshToken: '' } }],
+    [
+      'tokens.refreshToken',
+      { ...STATE, tokens: { ...STATE.tokens, refreshToken: '' } },
+    ],
     ['apiKey.key', { ...STATE, apiKey: { ...STATE.apiKey, key: undefined } }],
-    ['endUser.password', { ...STATE, endUser: { userId: 'u-2', email: 'user@example.com' } }],
+    [
+      'endUser.password',
+      { ...STATE, endUser: { userId: 'u-2', email: 'user@example.com' } },
+    ],
     [
       'tokens.accessTokenExpiresAt',
       { ...STATE, tokens: { ...STATE.tokens, accessTokenExpiresAt: '1' } },
@@ -77,12 +85,17 @@ describe('the state file', () => {
 
   it('refuses consent scopes that are not a list of strings', () => {
     expect(() =>
-      parseState('s.json', { ...STATE, consent: { clientId: 'app', scopes: 'openid' } })
+      parseState('s.json', {
+        ...STATE,
+        consent: { clientId: 'app', scopes: 'openid' },
+      })
     ).toThrow(/consent\.scopes/);
   });
 
   it('says the populate step may not have run when the file is missing', () => {
-    expect(() => readState(join(dir, 'missing.json'))).toThrow(/Did the populate step run\?/);
+    expect(() => readState(join(dir, 'missing.json'))).toThrow(
+      /Did the populate step run\?/
+    );
   });
 
   it('refuses a file that is not JSON', () => {

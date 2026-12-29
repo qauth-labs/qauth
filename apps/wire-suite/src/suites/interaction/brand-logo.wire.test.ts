@@ -16,13 +16,20 @@ import { expectProblem } from '../../helpers/error-shape';
 const { baseUrl } = wireConfig();
 
 const logo = (digest: string): Promise<Response> =>
-  fetch(serverPath(baseUrl, `/interaction/v1-rc.0/brand/logo/${digest}`), { redirect: 'manual' });
+  fetch(serverPath(baseUrl, `/interaction/v1-rc.0/brand/logo/${digest}`), {
+    redirect: 'manual',
+  });
 
 describe('[GET /interaction/v1-rc.0/brand/logo/{digest}] ADR-019 Decision 5 — a logo of the realm’s brand', () => {
   it('answers a logo the realm does not have with a problem that is not kept as the image would be', async () => {
     const response = await logo(randomBytes(32).toString('hex'));
-    expect(response.headers.get('cache-control') ?? '').not.toMatch(/public|immutable/);
-    expect(response.headers.get('set-cookie'), 'the logo sets no cookie').toBeNull();
+    expect(response.headers.get('cache-control') ?? '').not.toMatch(
+      /public|immutable/
+    );
+    expect(
+      response.headers.get('set-cookie'),
+      'the logo sets no cookie'
+    ).toBeNull();
     await expectProblem(response, { status: 404 });
   });
 

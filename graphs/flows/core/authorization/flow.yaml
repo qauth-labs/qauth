@@ -232,7 +232,14 @@ context:
   # The refusals of the decision run in a fixed order after the session: the agent cap, the QAuth API audiences, then,
   # what the consent step can show.
   refusal:
-    values: [none, overAgentCap, unlistedAudience, unshowableScopes, unshowableResources]
+    values:
+      [
+        none,
+        overAgentCap,
+        unlistedAudience,
+        unshowableScopes,
+        unshowableResources,
+      ]
     initial: any
     say:
       none: 'nothing in the request is refused after the session'
@@ -274,7 +281,8 @@ context:
   # prompt=create (#640; OpenID Connect Prompt Create 1.0), and what the endpoint makes of it, in the order it checks.
   # prompt holds one value, so a request with prompt=none carries none.
   create:
-    values: [absent, withoutOpenid, notOffered, clientNotAllowed, withMaxAge, allowed]
+    values:
+      [absent, withoutOpenid, notOffered, clientNotAllowed, withMaxAge, allowed]
     initial: any
     say:
       absent: 'the request carries no prompt=create'
@@ -422,10 +430,24 @@ failures:
     sessionEnded: [session_ended]
     consentWithdrawn: [consent_withdrawn]
     server: [5xx]
-  startingSignIn: { from: interactionStore, tooLarge: [invalid_request], server: [server_error] }
-  startingConsent: { from: interactionStore, tooLarge: [invalid_request], server: [server_error] }
+  startingSignIn:
+    {
+      from: interactionStore,
+      tooLarge: [invalid_request],
+      server: [server_error],
+    }
+  startingConsent:
+    {
+      from: interactionStore,
+      tooLarge: [invalid_request],
+      server: [server_error],
+    }
   startingRegistration:
-    { from: interactionStore, tooLarge: [invalid_request], server: [server_error] }
+    {
+      from: interactionStore,
+      tooLarge: [invalid_request],
+      server: [server_error],
+    }
   takingFinish:
     from: interactionStore
     expired: [interaction_expired]

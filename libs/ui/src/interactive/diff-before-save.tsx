@@ -153,12 +153,17 @@ export function DiffBeforeSave({
         <Text size="sm">{t('ui.diff-before-save.none')}</Text>
       ) : (
         <>
-          <Alert variant="info" data-save-class={security ? 'security' : 'write'}>
+          <Alert
+            variant="info"
+            data-save-class={security ? 'security' : 'write'}
+          >
             <p>
               {security
                 ? rich('ui.diff-before-save.security', {
                     scope: 'qauth:admin:security',
-                    code: (chunks) => <code className="font-mono">{chunks}</code>,
+                    code: (chunks) => (
+                      <code className="font-mono">{chunks}</code>
+                    ),
                   })
                 : t('ui.diff-before-save.write')}
             </p>
@@ -170,14 +175,19 @@ export function DiffBeforeSave({
               </p>
             ) : null}
             {security && preview.eligibleApprovers === 0 ? (
-              <p className="font-semibold">{t('ui.diff-before-save.single-admin')}</p>
+              <p className="font-semibold">
+                {t('ui.diff-before-save.single-admin')}
+              </p>
             ) : null}
           </Alert>
           <table
             aria-labelledby={captionId}
             className="w-full table-fixed border-collapse text-start text-sm"
           >
-            <caption id={captionId} className="text-foreground pb-2 text-start font-semibold">
+            <caption
+              id={captionId}
+              className="text-foreground pb-2 text-start font-semibold"
+            >
               {t('ui.diff-before-save.caption')}
             </caption>
             <thead>
@@ -199,10 +209,14 @@ export function DiffBeforeSave({
             <tbody>
               {preview.changes.map((change) => {
                 const label = labelOf?.(change.path);
-                const direction: ChangeDirection = Object.hasOwn(DIRECTION_TONES, change.direction)
+                const direction: ChangeDirection = Object.hasOwn(
+                  DIRECTION_TONES,
+                  change.direction
+                )
                   ? change.direction
                   : 'loosening';
-                const changeClass = change.class === 'write' ? 'write' : 'security';
+                const changeClass =
+                  change.class === 'write' ? 'write' : 'security';
                 return (
                   <tr
                     key={change.path}
@@ -215,7 +229,9 @@ export function DiffBeforeSave({
                       scope="row"
                       className="text-foreground py-2 pe-3 align-top font-medium wrap-anywhere"
                     >
-                      {label ?? <code className="font-mono">{change.path}</code>}
+                      {label ?? (
+                        <code className="font-mono">{change.path}</code>
+                      )}
                     </th>
                     <td className="text-body py-2 pe-3 align-top wrap-anywhere">
                       {formatSettingValue(t, change.before, change.secret)}
@@ -260,7 +276,12 @@ export function DiffBeforeSave({
       ) : null}
 
       <div className="flex flex-wrap justify-end gap-3">
-        <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          disabled={saving}
+        >
           {t('ui.diff-before-save.cancel')}
         </Button>
         <Button type="button" loading={saving} disabled={empty} onClick={save}>
@@ -270,7 +291,10 @@ export function DiffBeforeSave({
 
       {stepUpOpen && stepUp.state !== null ? (
         <StepUpDialog
-          approval={{ twoAdmin: preview.twoAdmin, eligibleApprovers: preview.eligibleApprovers }}
+          approval={{
+            twoAdmin: preview.twoAdmin,
+            eligibleApprovers: preview.eligibleApprovers,
+          }}
           state={stepUp.state}
           onStart={stepUp.onStart}
           onClose={() => {

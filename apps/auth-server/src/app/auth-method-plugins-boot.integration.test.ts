@@ -6,7 +6,10 @@ import {
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { fixturePluginMethod, fixturePluginPackages } from '../testing/auth-method-plugins';
+import {
+  fixturePluginMethod,
+  fixturePluginPackages,
+} from '../testing/auth-method-plugins';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -51,11 +54,16 @@ interface LogLine {
 
 const THIRD_PARTY = '@example/qauth-plugin-corp-sso';
 const FIRST_PARTY = '@qauth-labs/plugin-fixture';
-const PLUGIN_DOCS = 'https://docs.qauth.dev/reference/experimental-features/#plugin-api';
+const PLUGIN_DOCS =
+  'https://docs.qauth.dev/reference/experimental-features/#plugin-api';
 
 const MODULES = {
-  [THIRD_PARTY]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
-  [FIRST_PARTY]: { authMethod: fixturePluginMethod({ type: 'fixture_sso', id: 'fixture' }) },
+  [THIRD_PARTY]: {
+    authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
+  },
+  [FIRST_PARTY]: {
+    authMethod: fixturePluginMethod({ type: 'fixture_sso', id: 'fixture' }),
+  },
 };
 
 describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => {
@@ -99,7 +107,8 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
       ...fixturePluginPackages(MODULES),
     }
   ): Promise<Booted> {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     const log: LogLine[] = [];
     let booted: BootedAuthServer | undefined;
     try {
@@ -111,13 +120,27 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
         }
       );
       const app = booted.app;
-      const methods = app.providerRegistry.authMethods().map((method) => method.type);
+      const methods = app.providerRegistry
+        .authMethods()
+        .map((method) => method.type);
       const statuses = new Map<string, number>();
-      for (const type of ['corp_sso', 'fixture_sso', INSTALLED_PLUGIN_TYPE, EXAMPLE_PRESET_TYPE]) {
-        const response = await app.inject({ method: 'GET', url: `/upstream/${type}/callback` });
+      for (const type of [
+        'corp_sso',
+        'fixture_sso',
+        INSTALLED_PLUGIN_TYPE,
+        EXAMPLE_PRESET_TYPE,
+      ]) {
+        const response = await app.inject({
+          method: 'GET',
+          url: `/upstream/${type}/callback`,
+        });
         statuses.set(type, response.statusCode);
       }
-      return { log, methods, callbackStatus: async (type) => statuses.get(type) ?? 0 };
+      return {
+        log,
+        methods,
+        callbackStatus: async (type) => statuses.get(type) ?? 0,
+      };
     } finally {
       await booted?.close();
     }
@@ -125,7 +148,8 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
 
   /** The npm name of the plugin package the suite installed. */
   const installedPackage = (): string => {
-    if (installed === undefined) throw new Error('the fixture package is not installed');
+    if (installed === undefined)
+      throw new Error('the fixture package is not installed');
     return installed.packageName;
   };
   const pluginLines = (log: readonly LogLine[]) =>
@@ -155,7 +179,10 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
   // Acceptance criterion: with the switch on, boot logs a warning and the
   // plugin loads.
   it('loads a third-party plugin with the switch on, and warns that the plugin API is experimental and runs beside the keys', async () => {
-    const booted = await boot({ AUTH_METHOD_PLUGINS: THIRD_PARTY, PLUGIN_API_ENABLED: 'true' });
+    const booted = await boot({
+      AUTH_METHOD_PLUGINS: THIRD_PARTY,
+      PLUGIN_API_ENABLED: 'true',
+    });
 
     expect(booted.methods).toEqual(['corp_sso']);
     expect(experimentalLines(booted.log)).toEqual([
@@ -191,7 +218,10 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
 
     expect(booted.methods).toEqual(['fixture_sso']);
     expect(
-      pluginLines(booted.log).map((line) => [line['authMethodPlugin'], line['reason']])
+      pluginLines(booted.log).map((line) => [
+        line['authMethodPlugin'],
+        line['reason'],
+      ])
     ).toEqual([[THIRD_PARTY, 'plugin-api-off']]);
     expect(experimentalLines(booted.log)).toEqual([]);
   });
@@ -202,7 +232,9 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
     const booted = await boot(
       { AUTH_METHOD_PLUGINS: EXAMPLE_PRESET_PACKAGE },
       {
-        ...fixturePluginPackages({ [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage() }),
+        ...fixturePluginPackages({
+          [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage(),
+        }),
         firstParty: [EXAMPLE_PRESET_PACKAGE],
       }
     );
@@ -220,14 +252,16 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
   // workspace project, loads at boot with the switch on.
   it('loads a plugin installed as a package, imported by its name, with the switch on', async () => {
     const name = installedPackage();
-    const booted = await boot({ AUTH_METHOD_PLUGINS: name, PLUGIN_API_ENABLED: 'true' }, null);
+    const booted = await boot(
+      { AUTH_METHOD_PLUGINS: name, PLUGIN_API_ENABLED: 'true' },
+      null
+    );
 
     expect(booted.methods).toEqual([INSTALLED_PLUGIN_TYPE]);
     expect(pluginLines(booted.log)).toEqual([]);
-    expect(experimentalLines(booted.log).map((line) => line['experimentalFeature'])).toEqual([
-      'plugin-api',
-      'plugin-api',
-    ]);
+    expect(
+      experimentalLines(booted.log).map((line) => line['experimentalFeature'])
+    ).toEqual(['plugin-api', 'plugin-api']);
     // Mounted, and off in the realm until an admin enables it: 404.
     expect(await booted.callbackStatus(INSTALLED_PLUGIN_TYPE)).toBe(404);
   });
@@ -277,11 +311,21 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
   it('fails the boot for two plugins with the same id, and for a package that is not installed', async () => {
     await expect(
       boot(
-        { AUTH_METHOD_PLUGINS: `${FIRST_PARTY},${THIRD_PARTY}`, PLUGIN_API_ENABLED: 'true' },
+        {
+          AUTH_METHOD_PLUGINS: `${FIRST_PARTY},${THIRD_PARTY}`,
+          PLUGIN_API_ENABLED: 'true',
+        },
         {
           ...fixturePluginPackages({
-            [FIRST_PARTY]: { authMethod: fixturePluginMethod({ type: 'fixture_sso', id: 'corp' }) },
-            [THIRD_PARTY]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
+            [FIRST_PARTY]: {
+              authMethod: fixturePluginMethod({
+                type: 'fixture_sso',
+                id: 'corp',
+              }),
+            },
+            [THIRD_PARTY]: {
+              authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
+            },
           }),
         }
       )
@@ -289,14 +333,21 @@ describe('the AuthMethod plugin runtime at boot (#600, real containers)', () => 
 
     await expect(
       boot(
-        { AUTH_METHOD_PLUGINS: '@example/not-installed', PLUGIN_API_ENABLED: 'true' },
+        {
+          AUTH_METHOD_PLUGINS: '@example/not-installed',
+          PLUGIN_API_ENABLED: 'true',
+        },
         fixturePluginPackages({})
       )
-    ).rejects.toThrow(/@example\/not-installed cannot be loaded:\n- it is not installed/);
+    ).rejects.toThrow(
+      /@example\/not-installed cannot be loaded:\n- it is not installed/
+    );
   });
 
   it('fails the boot for a value of AUTH_METHOD_PLUGINS that is not a package name', async () => {
-    await expect(boot({ AUTH_METHOD_PLUGINS: './plugins/corp-sso.js' })).rejects.toMatchObject({
+    await expect(
+      boot({ AUTH_METHOD_PLUGINS: './plugins/corp-sso.js' })
+    ).rejects.toMatchObject({
       issues: [expect.objectContaining({ path: ['AUTH_METHOD_PLUGINS'] })],
     });
     delete process.env['AUTH_METHOD_PLUGINS'];

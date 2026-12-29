@@ -11,7 +11,11 @@ function fastifyStub() {
     },
     log: { error: vi.fn() },
   };
-  return { fastify: fastify as unknown as FastifyInstance, hooks, log: fastify.log };
+  return {
+    fastify: fastify as unknown as FastifyInstance,
+    hooks,
+    log: fastify.log,
+  };
 }
 
 /** A task the test settles by hand, like a slow mail provider. */
@@ -75,7 +79,10 @@ describe('createBackgroundTasks', () => {
     control.reject?.(new Error('smtp down'));
 
     await expect(closing).resolves.toBeUndefined();
-    expect(log.error).toHaveBeenCalledWith(expect.any(Error), 'Failed to send mail');
+    expect(log.error).toHaveBeenCalledWith(
+      expect.any(Error),
+      'Failed to send mail'
+    );
   });
 
   it('forgets a settled task, so onClose has nothing left to wait for', async () => {

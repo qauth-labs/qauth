@@ -70,15 +70,28 @@ export interface DataTableProps<Row> {
   /** `ready` (default), `loading` while the rows load, `failed` when they could not be. */
   state?: 'ready' | 'loading' | 'failed';
   /** Why the rows could not be loaded, and where to try again. */
-  error?: { readonly message: string; readonly traceId?: string; readonly retryHref?: string };
+  error?: {
+    readonly message: string;
+    readonly traceId?: string;
+    readonly retryHref?: string;
+  };
   /** What an empty list says; "Nothing to show." by default. */
   emptyText?: string;
   className?: string;
 }
 
-function SortIcon({ direction }: { direction: DataTableSort['direction'] | undefined }) {
+function SortIcon({
+  direction,
+}: {
+  direction: DataTableSort['direction'] | undefined;
+}) {
   return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-3.5 shrink-0">
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className="size-3.5 shrink-0"
+    >
       {direction === 'descending' ? null : (
         <path d="M4 7l4-4 4 4" stroke="currentColor" strokeWidth="1.5" />
       )}
@@ -143,12 +156,19 @@ export function DataTable<Row>({
         <form
           role="search"
           method="get"
-          action={filter.action === undefined ? undefined : safeHref(filter.action)}
+          action={
+            filter.action === undefined ? undefined : safeHref(filter.action)
+          }
           className="flex flex-wrap items-end gap-2"
         >
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <Label htmlFor={filterId}>{filter.label}</Label>
-            <Input id={filterId} type="search" name={filter.name} defaultValue={filter.value} />
+            <Input
+              id={filterId}
+              type="search"
+              name={filter.name}
+              defaultValue={filter.value}
+            />
           </div>
           {Object.entries(filter.keep ?? {}).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
@@ -179,18 +199,24 @@ export function DataTable<Row>({
           aria-busy={loading || undefined}
           className="w-full table-fixed border-collapse text-start text-sm"
         >
-          <caption id={captionId} className="text-foreground pb-2 text-start font-semibold">
+          <caption
+            id={captionId}
+            className="text-foreground pb-2 text-start font-semibold"
+          >
             {caption}
           </caption>
           <thead>
             <tr className="border-border border-b">
               {columns.map((column) => {
-                const sorted = sort?.column === column.key ? sort.direction : undefined;
+                const sorted =
+                  sort?.column === column.key ? sort.direction : undefined;
                 const then: DataTableSort['direction'] =
                   sorted === 'ascending' ? 'descending' : 'ascending';
                 const href =
                   column.sortable && sortHref
-                    ? safeHref(sortHref({ column: column.key, direction: then }))
+                    ? safeHref(
+                        sortHref({ column: column.key, direction: then })
+                      )
                     : undefined;
                 return (
                   <th
@@ -204,8 +230,12 @@ export function DataTable<Row>({
                         href={href}
                         aria-label={
                           then === 'ascending'
-                            ? t('ui.data-table.sort-ascending', { column: column.header })
-                            : t('ui.data-table.sort-descending', { column: column.header })
+                            ? t('ui.data-table.sort-ascending', {
+                                column: column.header,
+                              })
+                            : t('ui.data-table.sort-descending', {
+                                column: column.header,
+                              })
                         }
                         className="text-foreground inline-flex min-h-6 items-center gap-1 underline-offset-4 hover:underline"
                       >
@@ -223,13 +253,19 @@ export function DataTable<Row>({
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={columns.length} className="text-muted-foreground py-3">
+                <td
+                  colSpan={columns.length}
+                  className="text-muted-foreground py-3"
+                >
                   <span role="status">{t('ui.data-table.loading')}</span>
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="text-muted-foreground py-3">
+                <td
+                  colSpan={columns.length}
+                  className="text-muted-foreground py-3"
+                >
                   {emptyText ?? t('ui.data-table.empty')}
                 </td>
               </tr>
@@ -246,7 +282,10 @@ export function DataTable<Row>({
                         {cellOf(column, row)}
                       </th>
                     ) : (
-                      <td key={column.key} className="text-body py-2 pe-3 align-top wrap-anywhere">
+                      <td
+                        key={column.key}
+                        className="text-body py-2 pe-3 align-top wrap-anywhere"
+                      >
                         {cellOf(column, row)}
                       </td>
                     )
@@ -259,8 +298,13 @@ export function DataTable<Row>({
       )}
 
       {previous || next ? (
-        <nav aria-label={t('ui.data-table.pages')} className="flex flex-wrap gap-4 text-sm">
-          {previous ? <Link href={previous}>{t('ui.data-table.previous')}</Link> : null}
+        <nav
+          aria-label={t('ui.data-table.pages')}
+          className="flex flex-wrap gap-4 text-sm"
+        >
+          {previous ? (
+            <Link href={previous}>{t('ui.data-table.previous')}</Link>
+          ) : null}
           {next ? <Link href={next}>{t('ui.data-table.next')}</Link> : null}
         </nav>
       ) : null}

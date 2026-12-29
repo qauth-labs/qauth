@@ -1,9 +1,20 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { sessionTombstoneKey } from '@qauth-labs/fastify-plugin-sessions';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -54,7 +65,8 @@ const SECURITY_SCOPES = 'qauth:admin:read qauth:admin:security';
 const STEP_MS = 30_000;
 
 const SESSION_REVOKED = 'urn:qauth:event:user.session_revoked:v1-rc.0';
-const CLIENT_SESSION_ENDED = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
+const CLIENT_SESSION_ENDED =
+  'urn:qauth:event:user.client_session_ended:v1-rc.0';
 const CONSENT_REVOKED = 'urn:qauth:event:consent.revoked:v1-rc.0';
 
 /** A passkey's `credential_data`, as an enrolment stores it. */
@@ -80,7 +92,8 @@ function passkeyData(handle: string): Record<string, unknown> {
 function stringsOf(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (Array.isArray(value)) return value.flatMap(stringsOf);
-  if (value !== null && typeof value === 'object') return Object.values(value).flatMap(stringsOf);
+  if (value !== null && typeof value === 'object')
+    return Object.values(value).flatMap(stringsOf);
   return [];
 }
 
@@ -130,7 +143,8 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -153,10 +167,16 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
   type Admin = Awaited<ReturnType<typeof adminWith>>;
 
   /** An admin of the default realm with `role` on it: its token and its account as an approver. */
-  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope: string) {
+  async function adminWith(
+    role: 'viewer' | 'editor' | 'security-admin',
+    scope: string
+  ) {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -170,7 +190,11 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   const accountPath = (realmId: string, userId: string) =>
@@ -188,8 +212,13 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     return admin().inject({
       method,
       url,
-      headers: { ...(await adminCallHeaders(token, method, proofUrl)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      headers: {
+        ...(await adminCallHeaders(token, method, proofUrl)),
+        ...headers,
+      },
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -209,7 +238,8 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
         operation,
         params,
         ...(body === undefined ? {} : { body }),
-        reason: 'The person reported a stolen laptop on a call to the help desk, ticket OPS-699.',
+        reason:
+          'The person reported a stolen laptop on a call to the help desk, ticket OPS-699.',
       }
     );
     expect(filed.statusCode, filed.body).toBe(201);
@@ -221,7 +251,11 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     const done = await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -234,7 +268,10 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
 
   /** A verified password account of the default realm. */
   async function passwordAccount(): Promise<string> {
-    return registerPasswordAccount(app(), `person-${randomUUID().slice(0, 8)}@example.com`);
+    return registerPasswordAccount(
+      app(),
+      `person-${randomUUID().slice(0, 8)}@example.com`
+    );
   }
 
   /** A public authorization-code client of the realm, with a back-channel logout URI. */
@@ -252,11 +289,17 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       tokenEndpointAuthMethod: 'none',
       backchannelLogoutUri: 'https://reports.example.com/backchannel',
       enabled: true,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
   }
 
   /** A live browser session of `userId` that signed them in to each of `clients`. */
-  async function session(realmId: string, userId: string, clients: readonly string[]) {
+  async function session(
+    realmId: string,
+    userId: string,
+    clients: readonly string[]
+  ) {
     const row = await app().repositories.sessions.create({
       realmId,
       userId,
@@ -269,14 +312,25 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     });
     for (const id of clients) {
       await app().db.transaction(async (tx) => {
-        expect(await app().repositories.sessions.recordClient(realmId, row.id, id, tx)).toBe(true);
+        expect(
+          await app().repositories.sessions.recordClient(
+            realmId,
+            row.id,
+            id,
+            tx
+          )
+        ).toBe(true);
       });
     }
     return row;
   }
 
   /** A live refresh token of `userId` for `oauthClientId`, in a family of its own. */
-  async function family(userId: string, oauthClientId: string, authTime: number | null = null) {
+  async function family(
+    userId: string,
+    oauthClientId: string,
+    authTime: number | null = null
+  ) {
     const value = randomBytes(32).toString('hex');
     const row = await app().repositories.refreshTokens.create({
       userId,
@@ -290,11 +344,17 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       amr: null,
       upstream: null,
       expiresAt: Date.now() + 3_600_000,
-    } as Parameters<FastifyInstance['repositories']['refreshTokens']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['refreshTokens']['create']
+    >[0]);
     return row.familyId;
   }
 
-  async function consent(realmId: string, userId: string, oauthClientId: string) {
+  async function consent(
+    realmId: string,
+    userId: string,
+    oauthClientId: string
+  ) {
     return app().repositories.oauthConsents.create({
       userId,
       oauthClientId,
@@ -324,19 +384,29 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     const bound = await app().repositories.userCredentials.upsertTotp({
       realmId,
       userId,
-      credentialData: { secret: sealed, last_step: Math.floor(Date.now() / STEP_MS) - 2 },
+      credentialData: {
+        secret: sealed,
+        last_step: Math.floor(Date.now() / STEP_MS) - 2,
+      },
       at: Date.now(),
     });
     expect(bound).toBeDefined();
   }
 
-  async function bindUpstream(realmId: string, userId: string): Promise<string> {
+  async function bindUpstream(
+    realmId: string,
+    userId: string
+  ): Promise<string> {
     const row = await app().repositories.userCredentials.create({
       userId,
       realmId,
       providerType: 'oidc_acme',
       externalSub: `upstream-${randomUUID()}`,
-      credentialData: { kind: 'upstream', iss: 'https://idp.acme.example', verified: true },
+      credentialData: {
+        kind: 'upstream',
+        iss: 'https://idp.acme.example',
+        verified: true,
+      },
     });
     return row.id;
   }
@@ -359,8 +429,14 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     return row.id;
   }
 
-  async function recoveryCodeHashes(realmId: string, userId: string): Promise<string[]> {
-    const codeHashes = Array.from({ length: 10 }, (_, i) => `hash-${i}-${randomUUID()}`);
+  async function recoveryCodeHashes(
+    realmId: string,
+    userId: string
+  ): Promise<string[]> {
+    const codeHashes = Array.from(
+      { length: 10 },
+      (_, i) => `hash-${i}-${randomUUID()}`
+    );
     await app().repositories.userRecoveryCodes.replaceSet({
       realmId,
       userId,
@@ -372,7 +448,11 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
 
   // ── Reading ────────────────────────────────────────────────────────────
 
-  async function eventsOf(realmId: string, userId: string, types: string[]): Promise<EventRow[]> {
+  async function eventsOf(
+    realmId: string,
+    userId: string,
+    types: string[]
+  ): Promise<EventRow[]> {
     const { rows } = await app().dbPool.query<EventRow>(
       `SELECT type, actor_id, client_id, data FROM events
         WHERE realm_id = $1 AND subject_id = $2 AND type = ANY($3::text[])
@@ -391,7 +471,10 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
   }
 
   async function familyState(familyId: string) {
-    const { rows } = await app().dbPool.query<{ revoked: boolean; revoked_reason: string | null }>(
+    const { rows } = await app().dbPool.query<{
+      revoked: boolean;
+      revoked_reason: string | null;
+    }>(
       'SELECT revoked, revoked_reason FROM refresh_tokens WHERE family_id = $1',
       [familyId]
     );
@@ -402,7 +485,8 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
   async function tombstoned(realmId: string, sid: string): Promise<boolean> {
     const deadline = Date.now() + 5_000;
     for (;;) {
-      if ((await app().redis.get(sessionTombstoneKey(realmId, sid))) !== null) return true;
+      if ((await app().redis.get(sessionTombstoneKey(realmId, sid))) !== null)
+        return true;
       if (Date.now() > deadline) return false;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
@@ -425,8 +509,12 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     const listed = await send('GET', `${base}/sessions`, editor.token);
     expect(listed.statusCode, listed.body).toBe(200);
     expect(listed.headers['cache-control']).toBe('no-store');
-    const items = listed.json<{ items: { sessionId: string; clients: unknown[] }[] }>().items;
-    expect(items.map((item) => item.sessionId).sort()).toEqual([ended.id, kept.id].sort());
+    const items = listed.json<{
+      items: { sessionId: string; clients: unknown[] }[];
+    }>().items;
+    expect(items.map((item) => item.sessionId).sort()).toEqual(
+      [ended.id, kept.id].sort()
+    );
     // Each client named by the display rules: what the server verified first.
     expect(items.find((item) => item.sessionId === ended.id)?.clients).toEqual(
       expect.arrayContaining([
@@ -438,22 +526,31 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       ])
     );
 
-    const done = await send('DELETE', `${base}/sessions/${ended.id}`, editor.token);
+    const done = await send(
+      'DELETE',
+      `${base}/sessions/${ended.id}`,
+      editor.token
+    );
     expect(done.statusCode, done.body).toBe(204);
 
-    expect(await sessionRow(ended.id)).toMatchObject({ revoked_reason: 'admin' });
+    expect(await sessionRow(ended.id)).toMatchObject({
+      revoked_reason: 'admin',
+    });
     expect((await sessionRow(ended.id))?.revoked_at).not.toBeNull();
     expect(await sessionRow(kept.id)).toMatchObject({ revoked_at: null });
     expect(await familyState(ofEnded)).toEqual([
       { revoked: true, revoked_reason: 'session_ended' },
     ]);
-    expect(await familyState(ofKept)).toEqual([{ revoked: false, revoked_reason: null }]);
+    expect(await familyState(ofKept)).toEqual([
+      { revoked: false, revoked_reason: null },
+    ]);
     // A logout token queued for each client the session signed in to.
     const notices = await eventsOf(realm.id, userId, [CLIENT_SESSION_ENDED]);
     expect(notices.map((row) => row.client_id).sort()).toEqual(
       [reports.clientId, mail.clientId].sort()
     );
-    for (const notice of notices) expect(notice.data).toEqual({ sid: ended.id, reason: 'admin' });
+    for (const notice of notices)
+      expect(notice.data).toEqual({ sid: ended.id, reason: 'admin' });
     expect(await eventsOf(realm.id, userId, [SESSION_REVOKED])).toEqual([
       expect.objectContaining({
         actor_id: editor.userId,
@@ -468,7 +565,11 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       expect.objectContaining({ sessionId: kept.id }),
     ]);
     // Ended already: not found.
-    const again = await send('DELETE', `${base}/sessions/${ended.id}`, editor.token);
+    const again = await send(
+      'DELETE',
+      `${base}/sessions/${ended.id}`,
+      editor.token
+    );
     expect(again.statusCode).toBe(404);
   });
 
@@ -482,14 +583,22 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     const base = accountPath(realm.id, userId);
 
     const reader = await adminWith('security-admin', READ_SCOPES);
-    const unread = await send('DELETE', `${base}/sessions/${one.id}`, reader.token);
+    const unread = await send(
+      'DELETE',
+      `${base}/sessions/${one.id}`,
+      reader.token
+    );
     expect(unread.statusCode, unread.body).toBe(403);
     expect(unread.headers['www-authenticate']).toContain('qauth:admin:write');
     expect(await sessionRow(one.id)).toMatchObject({ revoked_at: null });
 
     // A security admin's role holds every permission; its token's scopes stop at write.
     const writer = await adminWith('security-admin', WRITE_SCOPES);
-    const single = await send('DELETE', `${base}/sessions/${one.id}`, writer.token);
+    const single = await send(
+      'DELETE',
+      `${base}/sessions/${one.id}`,
+      writer.token
+    );
     expect(single.statusCode, single.body).toBe(204);
 
     const account = await send('GET', base, writer.token);
@@ -502,8 +611,12 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       { 'if-match': etag }
     );
     expect(refused.statusCode, refused.body).toBe(403);
-    expect(refused.headers['www-authenticate']).toContain('error="insufficient_scope"');
-    expect(refused.headers['www-authenticate']).toContain('qauth:admin:security');
+    expect(refused.headers['www-authenticate']).toContain(
+      'error="insufficient_scope"'
+    );
+    expect(refused.headers['www-authenticate']).toContain(
+      'qauth:admin:security'
+    );
     expect(await sessionRow(other.id)).toMatchObject({ revoked_at: null });
   });
 
@@ -516,15 +629,23 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     const writer = await adminWith('security-admin', WRITE_SCOPES);
     const base = accountPath(realm.id, target.userId);
 
-    const ended = await send('DELETE', `${base}/sessions/${live.id}`, writer.token);
+    const ended = await send(
+      'DELETE',
+      `${base}/sessions/${live.id}`,
+      writer.token
+    );
     expect(ended.statusCode, ended.body).toBe(409);
     expect(await sessionRow(live.id)).toMatchObject({ revoked_at: null });
-    const revoked = await send('DELETE', `${base}/consents/${granted.id}`, writer.token);
+    const revoked = await send(
+      'DELETE',
+      `${base}/consents/${granted.id}`,
+      writer.token
+    );
     expect(revoked.statusCode, revoked.body).toBe(409);
     const listed = await send('GET', `${base}/consents`, writer.token);
-    expect(listed.json<{ items: { id: string }[] }>().items.map((item) => item.id)).toEqual([
-      granted.id,
-    ]);
+    expect(
+      listed.json<{ items: { id: string }[] }>().items.map((item) => item.id)
+    ).toEqual([granted.id]);
   });
 
   it('signs an account out everywhere with qauth:admin:security once approved, against the account’s version', async () => {
@@ -541,11 +662,21 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     // Without the account's version, and without an approval, it does not run.
     const unconditional = await send('POST', path, securityAdmin.token, {});
     expect(unconditional.statusCode).toBe(428);
-    const etag = String((await send('GET', base, securityAdmin.token)).headers['etag']);
-    const unapproved = await send('POST', path, securityAdmin.token, {}, { 'if-match': etag });
+    const etag = String(
+      (await send('GET', base, securityAdmin.token)).headers['etag']
+    );
+    const unapproved = await send(
+      'POST',
+      path,
+      securityAdmin.token,
+      {},
+      { 'if-match': etag }
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
-    expect(await familyState(held)).toEqual([{ revoked: false, revoked_reason: null }]);
+    expect(await familyState(held)).toEqual([
+      { revoked: false, revoked_reason: null },
+    ]);
 
     const approvalId = await fileAndApprove(
       realm.id,
@@ -578,7 +709,9 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       }),
     ]);
     const revoked = await eventsOf(realm.id, userId, [SESSION_REVOKED]);
-    expect(revoked.map((row) => row.data['sid']).sort()).toEqual([first.id, second.id].sort());
+    expect(revoked.map((row) => row.data['sid']).sort()).toEqual(
+      [first.id, second.id].sort()
+    );
     for (const row of revoked) {
       expect(row).toMatchObject({
         actor_id: securityAdmin.userId,
@@ -597,7 +730,9 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     await session(realm.id, userId, []);
     const securityAdmin = await adminWith('security-admin', SECURITY_SCOPES);
     const base = accountPath(realm.id, userId);
-    const etag = String((await send('GET', base, securityAdmin.token)).headers['etag']);
+    const etag = String(
+      (await send('GET', base, securityAdmin.token)).headers['etag']
+    );
     const approvalId = await fileAndApprove(
       realm.id,
       securityAdmin,
@@ -608,10 +743,12 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     const { sessions } = app().repositories;
     const revoke = sessions.revokeForUser.bind(sessions);
     let late = '';
-    const spy = vi.spyOn(sessions, 'revokeForUser').mockImplementationOnce(async (...args) => {
-      late = await family(userId, reports.id);
-      return revoke(...args);
-    });
+    const spy = vi
+      .spyOn(sessions, 'revokeForUser')
+      .mockImplementationOnce(async (...args) => {
+        late = await family(userId, reports.id);
+        return revoke(...args);
+      });
     try {
       const done = await send(
         'POST',
@@ -643,7 +780,11 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     const given = await consent(realm.id, userId, reports.id);
     const reader = await adminWith('viewer', READ_SCOPES);
 
-    const exported = await send('GET', `${accountPath(realm.id, userId)}/export`, reader.token);
+    const exported = await send(
+      'GET',
+      `${accountPath(realm.id, userId)}/export`,
+      reader.token
+    );
     expect(exported.statusCode, exported.body).toBe(200);
     expect(exported.headers['cache-control']).toBe('no-store');
     expect(exported.json()).toMatchObject({
@@ -662,22 +803,39 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
         }),
       ],
       linkedAccounts: expect.arrayContaining([
-        expect.objectContaining({ id: upstream, kind: 'upstream', provider: 'oidc_acme' }),
-        expect.objectContaining({ id: wallet, kind: 'wallet', provider: 'wallet' }),
+        expect.objectContaining({
+          id: upstream,
+          kind: 'upstream',
+          provider: 'oidc_acme',
+        }),
+        expect.objectContaining({
+          id: wallet,
+          kind: 'wallet',
+          provider: 'wallet',
+        }),
       ]),
     });
     const types = exported
       .json<{ account: { credentials: { type: string }[] } }>()
       .account.credentials.map((credential) => credential.type);
     expect(types).toEqual(
-      expect.arrayContaining(['password', 'webauthn', 'totp', 'oidc_acme', 'wallet'])
+      expect.arrayContaining([
+        'password',
+        'webauthn',
+        'totp',
+        'oidc_acme',
+        'wallet',
+      ])
     );
 
     // Not one value a credential stores, nor a recovery code's hash.
     const { rows } = await app().dbPool.query<{
       provider_type: string;
       credential_data: Record<string, unknown>;
-    }>('SELECT provider_type, credential_data FROM user_credentials WHERE user_id = $1', [userId]);
+    }>(
+      'SELECT provider_type, credential_data FROM user_credentials WHERE user_id = $1',
+      [userId]
+    );
     const stored = (type: string, member: string) =>
       rows
         .filter((row) => row.provider_type === type)
@@ -703,16 +861,30 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
   it('answers 404 for another realm’s account on every operation, and changes nothing', async () => {
     const realm = await defaultRealm();
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
-    const { realm: other } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
-      host
-    );
+    const { realm: other } =
+      await app().repositories.realms.createWithPrimaryHost(
+        {
+          name: `other-${randomUUID()}`,
+          issuer: `https://${host}`,
+          enabled: true,
+        },
+        host
+      );
     const foreignUser = (
-      await app().repositories.users.create({ realmId: other.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: other.id },
+        testPrimaryCredential()
+      )
     ).id;
     const foreignClient = await client(other.id, 'Foreign');
-    const foreignSession = await session(other.id, foreignUser, [foreignClient.id]);
-    const foreignConsent = await consent(other.id, foreignUser, foreignClient.id);
+    const foreignSession = await session(other.id, foreignUser, [
+      foreignClient.id,
+    ]);
+    const foreignConsent = await consent(
+      other.id,
+      foreignUser,
+      foreignClient.id
+    );
     const editor = await adminWith('editor', WRITE_SCOPES);
     const base = accountPath(realm.id, foreignUser);
 
@@ -725,7 +897,9 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       ['GET', `${base}/export`],
     ] as const) {
       const response = await send(method, url, editor.token);
-      expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(404);
+      expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(
+        404
+      );
     }
     // The sign-out everywhere, with the permission it needs: not found before any approval.
     const security = await adminWith('security-admin', SECURITY_SCOPES);
@@ -741,13 +915,27 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     const ownUser = await passwordAccount();
     const ownBase = accountPath(realm.id, ownUser);
     expect(
-      (await send('DELETE', `${ownBase}/sessions/${foreignSession.id}`, editor.token)).statusCode
+      (
+        await send(
+          'DELETE',
+          `${ownBase}/sessions/${foreignSession.id}`,
+          editor.token
+        )
+      ).statusCode
     ).toBe(404);
     expect(
-      (await send('DELETE', `${ownBase}/consents/${foreignConsent.id}`, editor.token)).statusCode
+      (
+        await send(
+          'DELETE',
+          `${ownBase}/consents/${foreignConsent.id}`,
+          editor.token
+        )
+      ).statusCode
     ).toBe(404);
 
-    expect(await sessionRow(foreignSession.id)).toMatchObject({ revoked_at: null });
+    expect(await sessionRow(foreignSession.id)).toMatchObject({
+      revoked_at: null,
+    });
     const { rows } = await app().dbPool.query<{ revoked_at: string | null }>(
       'SELECT revoked_at FROM oauth_consents WHERE id = $1',
       [foreignConsent.id]
@@ -778,10 +966,18 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
         .sort()
     ).toEqual([revoked.id, kept.id].sort());
 
-    const done = await send('DELETE', `${base}/consents/${revoked.id}`, editor.token);
+    const done = await send(
+      'DELETE',
+      `${base}/consents/${revoked.id}`,
+      editor.token
+    );
     expect(done.statusCode, done.body).toBe(204);
-    expect(await familyState(ofReports)).toEqual([expect.objectContaining({ revoked: true })]);
-    expect(await familyState(ofMail)).toEqual([{ revoked: false, revoked_reason: null }]);
+    expect(await familyState(ofReports)).toEqual([
+      expect.objectContaining({ revoked: true }),
+    ]);
+    expect(await familyState(ofMail)).toEqual([
+      { revoked: false, revoked_reason: null },
+    ]);
     expect(await eventsOf(realm.id, userId, [CONSENT_REVOKED])).toEqual([
       expect.objectContaining({
         actor_id: editor.userId,
@@ -789,13 +985,14 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       }),
     ]);
     const after = await send('GET', `${base}/consents`, editor.token);
-    expect(after.json<{ items: { id: string }[] }>().items.map((item) => item.id)).toEqual([
-      kept.id,
-    ]);
+    expect(
+      after.json<{ items: { id: string }[] }>().items.map((item) => item.id)
+    ).toEqual([kept.id]);
     // Revoked already: not found.
-    expect((await send('DELETE', `${base}/consents/${revoked.id}`, editor.token)).statusCode).toBe(
-      404
-    );
+    expect(
+      (await send('DELETE', `${base}/consents/${revoked.id}`, editor.token))
+        .statusCode
+    ).toBe(404);
   });
 
   it('lists the upstream and wallet accounts alone as linked, and a reader reads every list', async () => {
@@ -809,16 +1006,20 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
 
     const linked = await send('GET', `${base}/linked-accounts`, reader.token);
     expect(linked.statusCode, linked.body).toBe(200);
-    const items = linked.json<{ items: { id: string; kind: string }[] }>().items;
-    expect(items.map((item) => item.id).sort()).toEqual([upstream, wallet].sort());
+    const items = linked.json<{ items: { id: string; kind: string }[] }>()
+      .items;
+    expect(items.map((item) => item.id).sort()).toEqual(
+      [upstream, wallet].sort()
+    );
     for (const path of ['sessions', 'consents']) {
       const response = await send('GET', `${base}/${path}`, reader.token);
       expect(response.statusCode, `${path}: ${response.body}`).toBe(200);
     }
     // A reader ends nothing.
     const session1 = await session(realm.id, userId, []);
-    expect((await send('DELETE', `${base}/sessions/${session1.id}`, reader.token)).statusCode).toBe(
-      403
-    );
+    expect(
+      (await send('DELETE', `${base}/sessions/${session1.id}`, reader.token))
+        .statusCode
+    ).toBe(403);
   });
 });

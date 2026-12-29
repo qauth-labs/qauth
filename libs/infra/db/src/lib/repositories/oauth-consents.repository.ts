@@ -1,5 +1,15 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, count, desc, eq, getTableColumns, inArray, isNull, lt, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  lt,
+  sql,
+} from 'drizzle-orm';
 
 import type {
   KeysetPage,
@@ -20,7 +30,11 @@ import { returnedRow } from './returned-row';
  * The active consent of one (user, client) pair in one realm. The realm is
  * part of every read (#489): a consent of another realm is no consent.
  */
-function activeConsentOf(realmId: string, userId: string, oauthClientId: string) {
+function activeConsentOf(
+  realmId: string,
+  userId: string,
+  oauthClientId: string
+) {
   return and(
     eq(oauthConsents.realmId, realmId),
     eq(oauthConsents.userId, userId),
@@ -92,7 +106,10 @@ function mergeResourceScopes(
     bytes += jsonBytes(resource) + jsonBytes(granted) + 2;
   };
   for (const resource of new Set(resources)) {
-    keep(resource, [...new Set([...(before.get(resource) ?? []), ...scopes])].sort());
+    keep(
+      resource,
+      [...new Set([...(before.get(resource) ?? []), ...scopes])].sort()
+    );
   }
   for (const [resource, granted] of before) {
     if (merged.has(resource)) continue;
@@ -117,7 +134,9 @@ function mergeResourceScopes(
  * revoked one. This preserves history for audit while keeping a partial
  * unique index enforceable on the active row.
  */
-export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsentsRepository {
+export function createOAuthConsentsRepository(
+  defaultDb: DbClient
+): OAuthConsentsRepository {
   return {
     async create(data: NewOAuthConsent, tx?: DbClient): Promise<OAuthConsent> {
       const invoker = tx ?? defaultDb;
@@ -195,19 +214,30 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
         .orderBy(desc(oauthConsents.grantedAt));
     },
 
-    async listActiveForUserWithClient(realmId: string, userId: string, tx?: DbClient) {
+    async listActiveForUserWithClient(
+      realmId: string,
+      userId: string,
+      tx?: DbClient
+    ) {
       const invoker = tx ?? defaultDb;
       const rows = await invoker
         .select({ consent: oauthConsents, ...CONSENT_CLIENT_COLUMNS })
         .from(oauthConsents)
-        .innerJoin(oauthClients, eq(oauthConsents.oauthClientId, oauthClients.id))
+        .innerJoin(
+          oauthClients,
+          eq(oauthConsents.oauthClientId, oauthClients.id)
+        )
         .where(activeConsentsOf(realmId, userId))
         .orderBy(desc(oauthConsents.grantedAt));
 
       return rows.map(({ consent, ...client }) => ({ ...consent, ...client }));
     },
 
-    async countActiveForUser(realmId: string, userId: string, tx?: DbClient): Promise<number> {
+    async countActiveForUser(
+      realmId: string,
+      userId: string,
+      tx?: DbClient
+    ): Promise<number> {
       const [row] = await (tx ?? defaultDb)
         .select({ value: count() })
         .from(oauthConsents)
@@ -235,7 +265,10 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
       const rows = await invoker
         .select({ consent: oauthConsents, ...CONSENT_CLIENT_COLUMNS })
         .from(oauthConsents)
-        .innerJoin(oauthClients, eq(oauthConsents.oauthClientId, oauthClients.id))
+        .innerJoin(
+          oauthClients,
+          eq(oauthConsents.oauthClientId, oauthClients.id)
+        )
         .where(
           and(
             activeConsentsOf(realmId, userId),
@@ -258,7 +291,10 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
       return (tx ?? defaultDb)
         .select({ ...CONSENT_SUMMARY_COLUMNS, ...CONSENT_CLIENT_COLUMNS })
         .from(oauthConsents)
-        .innerJoin(oauthClients, eq(oauthConsents.oauthClientId, oauthClients.id))
+        .innerJoin(
+          oauthClients,
+          eq(oauthConsents.oauthClientId, oauthClients.id)
+        )
         .where(
           and(
             activeConsentsOf(realmId, userId),
@@ -269,12 +305,22 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
         .limit(page.limit);
     },
 
-    async findActiveSummaryForUser(realmId: string, userId: string, id: string, tx?: DbClient) {
+    async findActiveSummaryForUser(
+      realmId: string,
+      userId: string,
+      id: string,
+      tx?: DbClient
+    ) {
       const [row] = await (tx ?? defaultDb)
         .select({ ...CONSENT_SUMMARY_COLUMNS, ...CONSENT_CLIENT_COLUMNS })
         .from(oauthConsents)
-        .innerJoin(oauthClients, eq(oauthConsents.oauthClientId, oauthClients.id))
-        .where(and(activeConsentsOf(realmId, userId), eq(oauthConsents.id, id)));
+        .innerJoin(
+          oauthClients,
+          eq(oauthConsents.oauthClientId, oauthClients.id)
+        )
+        .where(
+          and(activeConsentsOf(realmId, userId), eq(oauthConsents.id, id))
+        );
       return row;
     },
 
@@ -308,8 +354,14 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
           // Union the scope sets so a narrower subsequent grant cannot silently
           // remove previously-granted scopes. Callers rely on this to detect
           // "already consented" for scope-subset checks.
-          const union = Array.from(new Set([...existing.scopes, ...scopes])).sort();
-          const resourceScopes = mergeResourceScopes(existing.resourceScopes, resources, scopes);
+          const union = Array.from(
+            new Set([...existing.scopes, ...scopes])
+          ).sort();
+          const resourceScopes = mergeResourceScopes(
+            existing.resourceScopes,
+            resources,
+            scopes
+          );
           const updated = await invoker
             .update(oauthConsents)
             .set({ scopes: union, resourceScopes, grantedAt: now })
@@ -335,7 +387,11 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
     },
 
-    async revoke(realmId: string, id: string, tx?: DbClient): Promise<OAuthConsent> {
+    async revoke(
+      realmId: string,
+      id: string,
+      tx?: DbClient
+    ): Promise<OAuthConsent> {
       const invoker = tx ?? defaultDb;
       const now = Date.now();
 

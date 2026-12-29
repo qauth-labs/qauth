@@ -40,9 +40,13 @@ describe('migration 0051 (oauth_clients.client_credentials_scopes)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0050', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0050_realm_auth_method_plugins');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0050_realm_auth_method_plugins'
+    );
   });
 
   it('only adds: one nullable column with no default and one CHECK, and rewrites no row', () => {
@@ -50,6 +54,8 @@ describe('migration 0051 (oauth_clients.client_credentials_scopes)', () => {
       'ALTER TABLE "oauth_clients" ADD COLUMN "client_credentials_scopes" jsonb;',
       `ALTER TABLE "oauth_clients" ADD CONSTRAINT "oauth_clients_client_credentials_scopes_is_array" CHECK ("oauth_clients"."client_credentials_scopes" IS NULL OR jsonb_typeof("oauth_clients"."client_credentials_scopes") = 'array');`,
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|NOT NULL|DEFAULT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|NOT NULL|DEFAULT)\b/
+    );
   });
 });

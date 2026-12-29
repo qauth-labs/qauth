@@ -1,7 +1,10 @@
 import { isIP } from 'node:net';
 import { isDeepStrictEqual } from 'node:util';
 
-import { isCloudMetadataAddress, isPublicUnicastAddress } from '@qauth-labs/server-egress';
+import {
+  isCloudMetadataAddress,
+  isPublicUnicastAddress,
+} from '@qauth-labs/server-egress';
 import { z } from 'zod';
 
 import { groupDocsLink } from '../docs';
@@ -50,7 +53,8 @@ export const MAIL_POLICY_GROUP = {
     secret: false,
     environmentBound: true,
     doc: {
-      summary: 'Which transport sends the realm mail: mock (delivers nothing), resend or smtp.',
+      summary:
+        'Which transport sends the realm mail: mock (delivers nothing), resend or smtp.',
       link,
     },
   }),
@@ -128,19 +132,22 @@ export const MAIL_POLICY_GROUP = {
         link,
       },
     }),
-    user: policyField(z.string().min(1).max(255).regex(SINGLE_LINE).nullable(), {
-      seedEnv: 'SMTP_USER',
-      default: null,
-      direction: 'opaque',
-      securityWhen: 'any-change',
-      effects: ['credential-path'],
-      secret: false,
-      environmentBound: true,
-      doc: {
-        summary: 'The user name the smtp transport signs in with.',
-        link,
-      },
-    }),
+    user: policyField(
+      z.string().min(1).max(255).regex(SINGLE_LINE).nullable(),
+      {
+        seedEnv: 'SMTP_USER',
+        default: null,
+        direction: 'opaque',
+        securityWhen: 'any-change',
+        effects: ['credential-path'],
+        secret: false,
+        environmentBound: true,
+        doc: {
+          summary: 'The user name the smtp transport signs in with.',
+          link,
+        },
+      }
+    ),
     password: policyField(z.string().min(1).max(1024), {
       seedEnv: 'SMTP_PASSWORD',
       default: null,
@@ -229,9 +236,13 @@ export function smtpHostRefusal(
 ): string | undefined {
   const normalized = normalizeSmtpHost(host);
   const literal = isIP(normalized) !== 0;
-  if (literal && isCloudMetadataAddress(normalized)) return 'must not be a cloud metadata address';
+  if (literal && isCloudMetadataAddress(normalized))
+    return 'must not be a cloud metadata address';
   if (allowedHosts.has(normalized)) return undefined;
-  if (isLocalhostName(normalized) || (literal && !isPublicUnicastAddress(normalized))) {
+  if (
+    isLocalhostName(normalized) ||
+    (literal && !isPublicUnicastAddress(normalized))
+  ) {
     return 'must be a public host: localhost and loopback, private, link-local and unique-local addresses are refused unless SMTP_ALLOWED_HOSTS names the host';
   }
   return undefined;
@@ -274,11 +285,15 @@ export function mailTransportGaps(
   if (mail === undefined || mail.provider === 'mock') return [];
   const why = `is required when mail.provider is ${mail.provider}`;
   const issues: PolicyIssue[] = [];
-  if (mail.fromAddress === null) issues.push({ path: 'mail.fromAddress', message: why });
+  if (mail.fromAddress === null)
+    issues.push({ path: 'mail.fromAddress', message: why });
   if (mail.provider === 'smtp') {
-    if (mail.smtp.host === null) issues.push({ path: 'mail.smtp.host', message: why });
-    if (mail.smtp.port === null) issues.push({ path: 'mail.smtp.port', message: why });
-    if (mail.smtp.user === null) issues.push({ path: 'mail.smtp.user', message: why });
+    if (mail.smtp.host === null)
+      issues.push({ path: 'mail.smtp.host', message: why });
+    if (mail.smtp.port === null)
+      issues.push({ path: 'mail.smtp.port', message: why });
+    if (mail.smtp.user === null)
+      issues.push({ path: 'mail.smtp.user', message: why });
     if (!isSet('mail.smtp.password')) {
       issues.push({
         path: 'mail.smtp.password',
@@ -299,13 +314,17 @@ export function mailTransportGaps(
  * change of any of them, or a move to smtp, sends the stored password to a
  * server it was not given for, unless the same update gives it again.
  */
-function smtpDestinationChanges(before: MailTransportFields, after: MailTransportFields): string[] {
+function smtpDestinationChanges(
+  before: MailTransportFields,
+  after: MailTransportFields
+): string[] {
   if (after.provider !== 'smtp') return [];
   const changed: string[] = [];
   if (before.provider !== 'smtp') changed.push('mail.provider');
   if (before.smtp.host !== after.smtp.host) changed.push('mail.smtp.host');
   if (before.smtp.port !== after.smtp.port) changed.push('mail.smtp.port');
-  if (before.smtp.secure !== after.smtp.secure) changed.push('mail.smtp.secure');
+  if (before.smtp.secure !== after.smtp.secure)
+    changed.push('mail.smtp.secure');
   return changed;
 }
 
@@ -332,24 +351,35 @@ function smtpDestinationChanges(before: MailTransportFields, after: MailTranspor
  * the update, since the realm row holds the transport now. The issues name
  * paths, never a value.
  */
-export function createMailTransportRule(options: MailTransportRuleOptions = {}): PolicyRule {
-  const allowedSmtpHosts = new Set([...(options.allowedSmtpHosts ?? [])].map(normalizeSmtpHost));
+export function createMailTransportRule(
+  options: MailTransportRuleOptions = {}
+): PolicyRule {
+  const allowedSmtpHosts = new Set(
+    [...(options.allowedSmtpHosts ?? [])].map(normalizeSmtpHost)
+  );
   return (policies, context) => {
     const after = policies['mail'] as MailTransportFields | undefined;
     const before = context.previous['mail'] as MailTransportFields | undefined;
     if (after === undefined) return [];
-    const writesSecret = MAIL_SECRET_PATHS.some((path) => context.written(path) !== undefined);
+    const writesSecret = MAIL_SECRET_PATHS.some(
+      (path) => context.written(path) !== undefined
+    );
     if (!writesSecret && isDeepStrictEqual(before, after)) return [];
 
     const known = (issue: PolicyIssue, list: readonly PolicyIssue[]) =>
-      list.some((other) => other.path === issue.path && other.message === issue.message);
+      list.some(
+        (other) => other.path === issue.path && other.message === issue.message
+      );
     const previousGaps =
-      before === undefined ? [] : mailTransportGaps(context.previous, context.wasSet);
+      before === undefined
+        ? []
+        : mailTransportGaps(context.previous, context.wasSet);
     const issues = mailTransportGaps(policies, context.isSet).filter(
       (issue) => !known(issue, previousGaps)
     );
 
-    const changed = before === undefined ? [] : smtpDestinationChanges(before, after);
+    const changed =
+      before === undefined ? [] : smtpDestinationChanges(before, after);
     // Only a password the update carries over can reach the new server: one
     // the realm lacks is the gap above.
     if (
@@ -369,10 +399,13 @@ export function createMailTransportRule(options: MailTransportRuleOptions = {}):
     if (
       after.provider === 'smtp' &&
       after.smtp.host !== null &&
-      (before === undefined || before.provider !== 'smtp' || before.smtp.host !== after.smtp.host)
+      (before === undefined ||
+        before.provider !== 'smtp' ||
+        before.smtp.host !== after.smtp.host)
     ) {
       const refusal = smtpHostRefusal(after.smtp.host, allowedSmtpHosts);
-      if (refusal !== undefined) issues.push({ path: 'mail.smtp.host', message: refusal });
+      if (refusal !== undefined)
+        issues.push({ path: 'mail.smtp.host', message: refusal });
     }
     return issues;
   };

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildIssueStatesQuery, parseIssueStatesResponse } from './issue-state-resolution';
+import {
+  buildIssueStatesQuery,
+  parseIssueStatesResponse,
+} from './issue-state-resolution';
 
 /**
  * The resolution half of the issue-state guard (#399).
@@ -71,14 +74,23 @@ describe('parseIssueStatesResponse', () => {
 
   it('fails on a GraphQL errors array', () => {
     expect(() =>
-      parseIssueStatesResponse({ errors: [{ message: 'Bad credentials' }] }, thrower)
+      parseIssueStatesResponse(
+        { errors: [{ message: 'Bad credentials' }] },
+        thrower
+      )
     ).toThrow(/\[2\].*Bad credentials/);
   });
 
   it('fails on a response with no repository — a changed shape must not read as clean', () => {
-    expect(() => parseIssueStatesResponse({ data: {} }, thrower)).toThrow(/\[2\].*repository/);
-    expect(() => parseIssueStatesResponse(null, thrower)).toThrow(/\[2\].*repository/);
-    expect(() => parseIssueStatesResponse('not json at all', thrower)).toThrow(/\[2\]/);
+    expect(() => parseIssueStatesResponse({ data: {} }, thrower)).toThrow(
+      /\[2\].*repository/
+    );
+    expect(() => parseIssueStatesResponse(null, thrower)).toThrow(
+      /\[2\].*repository/
+    );
+    expect(() => parseIssueStatesResponse('not json at all', thrower)).toThrow(
+      /\[2\]/
+    );
   });
 
   it('fails when NOTHING resolved, rather than reporting a clean tree', () => {
@@ -86,8 +98,8 @@ describe('parseIssueStatesResponse', () => {
     // well-formed response resolving nothing. An empty map would make every
     // reference "unresolved" — which is caught downstream — but failing here
     // names the actual cause instead of listing every reference as suspect.
-    expect(() => parseIssueStatesResponse(payload({ i377: {}, i379: null }), thrower)).toThrow(
-      /\[2\].*resolved no issues/
-    );
+    expect(() =>
+      parseIssueStatesResponse(payload({ i377: {}, i379: null }), thrower)
+    ).toThrow(/\[2\].*resolved no issues/);
   });
 });

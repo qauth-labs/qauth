@@ -51,7 +51,9 @@ let resolved: { readonly secret: Uint8Array | undefined } | undefined;
  * exactly 32 bytes once decoded. Refused rather than stretched or truncated: a
  * silently derived key would not open the rows written under the real one.
  */
-export function resolveOid4vpResponseKeySecret(secret: string | undefined): Uint8Array | undefined {
+export function resolveOid4vpResponseKeySecret(
+  secret: string | undefined
+): Uint8Array | undefined {
   if (secret === undefined) return undefined;
 
   // base64url is accepted alongside base64 because that is what every other
@@ -78,7 +80,9 @@ export function resolveOid4vpResponseKeySecret(secret: string | undefined): Uint
  * than on a user whose sign-in started before the upgrade.
  */
 export function oid4vpResponseKeySecret(): Uint8Array | undefined {
-  resolved ??= { secret: resolveOid4vpResponseKeySecret(env.OID4VP_RESPONSE_KEY_SECRET) };
+  resolved ??= {
+    secret: resolveOid4vpResponseKeySecret(env.OID4VP_RESPONSE_KEY_SECRET),
+  };
   return resolved.secret;
 }
 
@@ -138,7 +142,9 @@ export async function sealOid4vpResponseKey(
   }
   const sealingKid = dataAtRestKidOf(value);
   if (sealingKid === undefined) {
-    throw new Error('The signer returned a ciphertext that names no data_at_rest key');
+    throw new Error(
+      'The signer returned a ciphertext that names no data_at_rest key'
+    );
   }
   return { value, sealingKid };
 }
@@ -173,10 +179,14 @@ export async function openOid4vpResponseKey(
 ): Promise<JWK> {
   if (stored.sealingKid !== null) {
     if (stored.protection !== null) {
-      throw new Error('Request state records both a sealing key and a protection marker');
+      throw new Error(
+        'Request state records both a sealing key and a protection marker'
+      );
     }
     if (dataAtRestKidOf(stored.value) !== stored.sealingKid) {
-      throw new Error('Request state names another sealing key than its ciphertext does');
+      throw new Error(
+        'Request state names another sealing key than its ciphertext does'
+      );
     }
     const plaintext = await signer.decrypt('api', {
       realmId: stored.realmId,

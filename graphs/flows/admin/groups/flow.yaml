@@ -132,7 +132,17 @@ context:
         the last Review the change found the settings as they are: under the form, a status says nothing changed,
         until a Review the change opens a review or the page loads again
   change:
-    values: [none, create, update, carry, stopCarrying, addMember, removeMember, delete]
+    values:
+      [
+        none,
+        create,
+        update,
+        carry,
+        stopCarrying,
+        addMember,
+        removeMember,
+        delete,
+      ]
     initial: none
     say:
       none: 'no change is chosen yet'
@@ -180,7 +190,16 @@ effects:
   markMoved: { set: { moved: true } }
   searchAgain: { havoc: [search] }
   readAgain:
-    { set: { moved: false, change: none, typed: false, search: notSearched, saidUnchanged: false } }
+    {
+      set:
+        {
+          moved: false,
+          change: none,
+          typed: false,
+          search: notSearched,
+          saidUnchanged: false,
+        },
+    }
   sayUnchanged: { set: { saidUnchanged: true } }
 
 failures:

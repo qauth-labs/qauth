@@ -42,7 +42,16 @@ nodes:
   accountPage:
     type: page
     component: Page
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     frame: never
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:104
   # The way back to the list.
@@ -53,7 +62,16 @@ nodes:
     name: { key: UserCredentialRemove.back }
     text: { key: UserCredentialRemove.back }
     emits: NAVIGATE
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:107
   # The tabs: links that load the page again, the current one marked aria-current="page".
   tabOverview:
@@ -63,7 +81,16 @@ nodes:
     name: { key: UserCredentialRemove.tabOverview }
     text: { key: UserCredentialRemove.tabOverview }
     emits: NAVIGATE
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:336
   tabCredentials:
     type: action
@@ -72,7 +99,16 @@ nodes:
     name: { key: UserCredentialRemove.tabCredentials }
     text: { key: UserCredentialRemove.tabCredentials }
     emits: NAVIGATE
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:336
   # What the removal before this page load did: a success alert that takes the focus.
   doneNotice:
@@ -119,14 +155,32 @@ nodes:
     component: Heading
     role: heading
     text: { key: UserCredentialRemove.methodsHeading }
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:388
   methodsBody:
     type: text
     component: Text
     text: { key: UserCredentialRemove.methodsBody }
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:390
   # Disabled while a review is open, and while the page holds no current version.
   removePasskey:
@@ -134,11 +188,21 @@ nodes:
     component: Button
     role: button
     intent: destructive
-    name: { key: UserCredentialRemove.removePasskeyLabel, params: { time: time } }
+    name:
+      { key: UserCredentialRemove.removePasskeyLabel, params: { time: time } }
     text: { key: UserCredentialRemove.remove }
     emits: REMOVE_PASSKEY
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/components/user-credentials.tsx:422
@@ -151,7 +215,16 @@ nodes:
     text: { key: UserCredentialRemove.remove }
     emits: REMOVE_TOTP
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/components/user-credentials.tsx:422
@@ -160,11 +233,21 @@ nodes:
     component: Button
     role: button
     intent: destructive
-    name: { key: UserCredentialRemove.unlinkLinkedLabel, params: { label: label } }
+    name:
+      { key: UserCredentialRemove.unlinkLinkedLabel, params: { label: label } }
     text: { key: UserCredentialRemove.unlink }
     emits: UNLINK_ACCOUNT
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/components/user-credentials.tsx:422
@@ -175,7 +258,16 @@ nodes:
     component: Heading
     role: heading
     text: { key: UserCredentialRemove.codesHeading }
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:443
   removeCodes:
     type: action
@@ -186,7 +278,16 @@ nodes:
     text: { key: UserCredentialRemove.removeCodes }
     emits: REMOVE_CODES
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/components/user-credentials.tsx:457
@@ -197,7 +298,16 @@ nodes:
     component: Heading
     role: heading
     text: { key: UserCredentialRemove.subjectsHeading }
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     source: apps/admin-console/src/components/user-credentials.tsx:498
   unlinkSubject:
     type: action
@@ -205,11 +315,23 @@ nodes:
     role: button
     intent: destructive
     name:
-      { key: UserCredentialRemove.unlinkSubjectLabel, params: { subject: subject, issuer: issuer } }
+      {
+        key: UserCredentialRemove.unlinkSubjectLabel,
+        params: { subject: subject, issuer: issuer },
+      }
     text: { key: UserCredentialRemove.unlink }
     emits: UNLINK_SUBJECT
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/components/user-credentials.tsx:520

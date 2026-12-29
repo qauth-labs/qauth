@@ -202,7 +202,15 @@ nodes:
     component: Alert
     role: alert
     tone: danger
-    text: { oneOf: [ClientSettings.lost, ClientSettings.signedOut, ClientSettings.previewRefused] }
+    text:
+      {
+        oneOf:
+          [
+            ClientSettings.lost,
+            ClientSettings.signedOut,
+            ClientSettings.previewRefused,
+          ],
+      }
     in: [previewFailed]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:291
   factsHeading:
@@ -332,7 +340,8 @@ nodes:
         clientMoved,
         updated,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledIn:
+      [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
     source: apps/admin-console/src/components/clients.tsx:858
   accessLifetimeField:
@@ -355,7 +364,8 @@ nodes:
         clientMoved,
         updated,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledIn:
+      [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
     source: apps/admin-console/src/components/clients.tsx:947
   # The realm's lifetime the field may not exceed, or that it is the realm's to say.
@@ -424,7 +434,8 @@ nodes:
         clientMoved,
         updated,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledIn:
+      [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
     source: apps/admin-console/src/components/client-sign-in.tsx:327
   redirectUrisField:
@@ -446,7 +457,8 @@ nodes:
         clientMoved,
         updated,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledIn:
+      [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
     source: apps/admin-console/src/components/clients.tsx:1195
   authMethodSelect:
@@ -469,7 +481,8 @@ nodes:
         clientMoved,
         updated,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledIn:
+      [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
     source: apps/admin-console/src/components/clients.tsx:1725
   reviewButton:
@@ -493,7 +506,8 @@ nodes:
         clientMoved,
         updated,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
+    disabledIn:
+      [previewing, reviewing, saving, steppingUp, notMade, clientMoved]
     disabledWhen: "cimd or version == 'none'"
     source: apps/admin-console/src/components/clients.tsx:798
 

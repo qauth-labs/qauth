@@ -60,7 +60,11 @@ const SESSION = 'portal-session-1';
 const DEVELOPER = '/developer/v1-rc.1';
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
-type Logger = (level: string, message: string, fields?: Record<string, unknown>) => void;
+type Logger = (
+  level: string,
+  message: string,
+  fields?: Record<string, unknown>
+) => void;
 
 interface FlowTestFailure {
   readonly stage: string;
@@ -91,8 +95,14 @@ type ExchangeAnswer =
   | { readonly kind: 'unauthenticated' | 'forbidden' };
 
 interface DeveloperApi {
-  realm(): Promise<{ ok: boolean; data?: Record<string, unknown>; reason?: string }>;
-  client(id: string): Promise<{ ok: boolean; data?: Record<string, unknown>; reason?: string }>;
+  realm(): Promise<{
+    ok: boolean;
+    data?: Record<string, unknown>;
+    reason?: string;
+  }>;
+  client(
+    id: string
+  ): Promise<{ ok: boolean; data?: Record<string, unknown>; reason?: string }>;
 }
 
 interface FlowTestConsole {
@@ -132,17 +142,21 @@ interface RunsModule {
 }
 
 interface DecodeModule {
-  decodeToken(
-    token: string
-  ):
-    | { kind: 'jws'; header: Record<string, unknown>; payload: Record<string, unknown> }
+  decodeToken(token: string):
+    | {
+        kind: 'jws';
+        header: Record<string, unknown>;
+        payload: Record<string, unknown>;
+      }
     | { kind: 'jwe'; header: Record<string, unknown> }
     | { kind: 'opaque' };
 }
 
 /** A module of the repository, by its path from the root. */
 async function loadByPath<T>(relative: string): Promise<T> {
-  return (await import(/* @vite-ignore */ pathToFileURL(path.join(REPO_ROOT, relative)).href)) as T;
+  return (await import(
+    /* @vite-ignore */ pathToFileURL(path.join(REPO_ROOT, relative)).href
+  )) as T;
 }
 
 describe("the developer portal's flow test console (#715, real containers)", () => {
@@ -160,12 +174,20 @@ describe("the developer portal's flow test console (#715, real containers)", () 
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
     const { app } = booted;
     await resetE2eState(app);
-    flowTest = await loadByPath<FlowTestModule>('apps/developer-portal/src/server/flow-test.ts');
-    runsModule = await loadByPath<RunsModule>('apps/developer-portal/src/server/flow-test-runs.ts');
-    decode = await loadByPath<DecodeModule>('apps/developer-portal/src/components/jwt-decode.ts');
+    flowTest = await loadByPath<FlowTestModule>(
+      'apps/developer-portal/src/server/flow-test.ts'
+    );
+    runsModule = await loadByPath<RunsModule>(
+      'apps/developer-portal/src/server/flow-test-runs.ts'
+    );
+    decode = await loadByPath<DecodeModule>(
+      'apps/developer-portal/src/components/jwt-decode.ts'
+    );
 
     const { realm: live } = await app.repositories.realms.createWithPrimaryHost(
       { name: 'live', issuer: LIVE_ISSUER, enabled: true },
@@ -220,7 +242,10 @@ describe("the developer portal's flow test console (#715, real containers)", () 
       const response = await app().inject({
         method: method === 'POST' ? 'POST' : 'GET',
         url: `${url.pathname}${url.search}`,
-        headers: { ...Object.fromEntries(new Headers(init.headers)), host: url.host },
+        headers: {
+          ...Object.fromEntries(new Headers(init.headers)),
+          host: url.host,
+        },
         ...(typeof init.body === 'string' ? { payload: init.body } : {}),
       });
       const headers = new Headers();
@@ -265,11 +290,15 @@ describe("the developer portal's flow test console (#715, real containers)", () 
   /** A verified account of the realm at `host`, signed in as the portal and as a browser. */
   async function signUp(host: string): Promise<Developer> {
     const email = `flow-test-${++accounts}@example.com`;
-    const userId = await registerPasswordAccount(app(), email, E2E_PASSWORD, { host });
+    const userId = await registerPasswordAccount(app(), email, E2E_PASSWORD, {
+      host,
+    });
 
     // The browser's session, as a password sign-in of the realm starts it.
-    const { signSessionCookie, SESSION_COOKIE_NAME } = await import('./helpers/session-cookie');
-    const realmId = (await app().repositories.realms.findByHost(host))?.realm.id;
+    const { signSessionCookie, SESSION_COOKIE_NAME } =
+      await import('./helpers/session-cookie');
+    const realmId = (await app().repositories.realms.findByHost(host))?.realm
+      .id;
     if (realmId === undefined) throw new Error(`no realm answers at ${host}`);
     const { sid } = await app().sessionService.create({
       realmId,
@@ -280,8 +309,14 @@ describe("the developer portal's flow test console (#715, real containers)", () 
       userAgent: 'Browser/1',
     });
     const jar = new CookieJar();
-    jar.absorb(`${SESSION_COOKIE_NAME}=${await signSessionCookie(app(), { sid, realmId })}`);
-    return { userId, token: await developerPortalToken(app(), userId, { host }), jar };
+    jar.absorb(
+      `${SESSION_COOKIE_NAME}=${await signSessionCookie(app(), { sid, realmId })}`
+    );
+    return {
+      userId,
+      token: await developerPortalToken(app(), userId, { host }),
+      jar,
+    };
   }
 
   interface Client {
@@ -314,16 +349,27 @@ describe("the developer portal's flow test console (#715, real containers)", () 
       },
     });
     expect(created.statusCode, created.body).toBe(201);
-    const body = created.json<{ id: string; client_id: string; client_secret?: string }>();
-    await app().dbPool.query(`UPDATE oauth_clients SET environment = $2 WHERE id = $1`, [
+    const body = created.json<{
+      id: string;
+      client_id: string;
+      client_secret?: string;
+    }>();
+    await app().dbPool.query(
+      `UPDATE oauth_clients SET environment = $2 WHERE id = $1`,
+      [body.id, options.environment]
+    );
+    await app().repositories.oauthConsents.upsertGrant(
+      realmId,
+      dev.userId,
       body.id,
-      options.environment,
-    ]);
-    await app().repositories.oauthConsents.upsertGrant(realmId, dev.userId, body.id, ['openid']);
+      ['openid']
+    );
     return {
       id: body.id,
       clientId: body.client_id,
-      ...(body.client_secret === undefined ? {} : { secret: body.client_secret }),
+      ...(body.client_secret === undefined
+        ? {}
+        : { secret: body.client_secret }),
     };
   }
 
@@ -346,13 +392,20 @@ describe("the developer portal's flow test console (#715, real containers)", () 
     const console = flowTest.createFlowTestConsole({
       issuer,
       publicOrigin: PORTAL,
-      metadata: async () => (await send(`${issuer}/.well-known/oauth-authorization-server`)).json(),
+      metadata: async () =>
+        (await send(`${issuer}/.well-known/oauth-authorization-server`)).json(),
       sessionId: async () => SESSION,
       runs,
       fetch: send,
       log,
     });
-    return { console, runs, api: flowTest.developerApiOver(send, issuer, dev.token), logged, sent };
+    return {
+      console,
+      runs,
+      api: flowTest.developerApiOver(send, issuer, dev.token),
+      logged,
+      sent,
+    };
   }
 
   /** A POST of the console's page. */
@@ -389,7 +442,10 @@ describe("the developer portal's flow test console (#715, real containers)", () 
     c: Client,
     dev: Developer
   ): Promise<string> {
-    const started = await p.console.start(post(), p.api, { clientId: c.id, scopes: ['openid'] });
+    const started = await p.console.start(post(), p.api, {
+      clientId: c.id,
+      scopes: ['openid'],
+    });
     expect(started.kind, JSON.stringify(started)).toBe('started');
     if (started.kind !== 'started') throw new Error('not started');
     return authorize(host, started.run.authorizationUrl, dev);
@@ -421,7 +477,9 @@ describe("the developer portal's flow test console (#715, real containers)", () 
 
   it('refuses a production client in the live realm on the server, and keeps no run', async () => {
     const dev = await developer(HOST_LIVE);
-    const production = await client(HOST_LIVE, liveId, dev, { environment: 'production' });
+    const production = await client(HOST_LIVE, liveId, dev, {
+      environment: 'production',
+    });
     const p = portal(LIVE_ISSUER, dev);
     const answer = await p.console.start(post(), p.api, {
       clientId: production.id,
@@ -437,26 +495,33 @@ describe("the developer portal's flow test console (#715, real containers)", () 
 
   it('refuses at the exchange a client that became production in the live realm, and never calls the token endpoint', async () => {
     const dev = await developer(HOST_LIVE);
-    const c = await client(HOST_LIVE, liveId, dev, { environment: 'development' });
+    const c = await client(HOST_LIVE, liveId, dev, {
+      environment: 'development',
+    });
     const p = portal(LIVE_ISSUER, dev);
     const back = await startAndAuthorize(p, HOST_LIVE, c, dev);
     expect((await p.console.callback(new Request(back))).status).toBe(303);
 
-    await app().dbPool.query(`UPDATE oauth_clients SET environment = 'production' WHERE id = $1`, [
-      c.id,
-    ]);
+    await app().dbPool.query(
+      `UPDATE oauth_clients SET environment = 'production' WHERE id = $1`,
+      [c.id]
+    );
     const answer = await p.console.exchange(post(), p.api, undefined);
     expect(answer.kind).toBe('failed');
     expect((await p.console.view(post()))?.failure).toEqual({
       stage: 'console',
       error: 'environment_refused',
     });
-    expect(p.sent.filter((request) => request.endsWith('/oauth/token'))).toEqual([]);
+    expect(
+      p.sent.filter((request) => request.endsWith('/oauth/token'))
+    ).toEqual([]);
   });
 
   it('runs the same production client in the sandbox realm, to its tokens', async () => {
     const dev = await developer(HOST_SANDBOX);
-    const production = await client(HOST_SANDBOX, sandboxId, dev, { environment: 'production' });
+    const production = await client(HOST_SANDBOX, sandboxId, dev, {
+      environment: 'production',
+    });
     const p = portal(SANDBOX_ISSUER, dev);
     const back = await startAndAuthorize(p, HOST_SANDBOX, production, dev);
     expect(new URL(back).searchParams.get('iss')).toBe(SANDBOX_ISSUER);
@@ -474,7 +539,9 @@ describe("the developer portal's flow test console (#715, real containers)", () 
 
   it('stops the run on a wrong state, and its code is never used', async () => {
     const dev = await developer(HOST_LIVE);
-    const c = await client(HOST_LIVE, liveId, dev, { environment: 'development' });
+    const c = await client(HOST_LIVE, liveId, dev, {
+      environment: 'development',
+    });
     const p = portal(LIVE_ISSUER, dev);
     const back = new URL(await startAndAuthorize(p, HOST_LIVE, c, dev));
     back.searchParams.set('state', 'forged');
@@ -484,13 +551,19 @@ describe("the developer portal's flow test console (#715, real containers)", () 
       stage: 'callback',
       error: 'state_mismatch',
     });
-    expect((await p.console.exchange(post(), p.api, undefined)).kind).toBe('no-code');
-    expect(p.sent.filter((request) => request.endsWith('/oauth/token'))).toEqual([]);
+    expect((await p.console.exchange(post(), p.api, undefined)).kind).toBe(
+      'no-code'
+    );
+    expect(
+      p.sent.filter((request) => request.endsWith('/oauth/token'))
+    ).toEqual([]);
   });
 
   it('stops the run on a wrong iss, and its code is never used', async () => {
     const dev = await developer(HOST_LIVE);
-    const c = await client(HOST_LIVE, liveId, dev, { environment: 'development' });
+    const c = await client(HOST_LIVE, liveId, dev, {
+      environment: 'development',
+    });
     const p = portal(LIVE_ISSUER, dev);
     const back = new URL(await startAndAuthorize(p, HOST_LIVE, c, dev));
     expect(back.searchParams.get('iss')).toBe(LIVE_ISSUER);
@@ -500,15 +573,24 @@ describe("the developer portal's flow test console (#715, real containers)", () 
       stage: 'callback',
       error: 'iss_mismatch',
     });
-    expect((await p.console.exchange(post(), p.api, undefined)).kind).toBe('no-code');
-    expect(p.sent.filter((request) => request.endsWith('/oauth/token'))).toEqual([]);
+    expect((await p.console.exchange(post(), p.api, undefined)).kind).toBe(
+      'no-code'
+    );
+    expect(
+      p.sent.filter((request) => request.endsWith('/oauth/token'))
+    ).toEqual([]);
   });
 
   it('runs the whole code + PKCE flow against a development client, ending with its tokens decoded', async () => {
     const dev = await developer(HOST_LIVE);
-    const c = await client(HOST_LIVE, liveId, dev, { environment: 'development' });
+    const c = await client(HOST_LIVE, liveId, dev, {
+      environment: 'development',
+    });
     const p = portal(LIVE_ISSUER, dev);
-    const started = await p.console.start(post(), p.api, { clientId: c.id, scopes: ['openid'] });
+    const started = await p.console.start(post(), p.api, {
+      clientId: c.id,
+      scopes: ['openid'],
+    });
     if (started.kind !== 'started') throw new Error(JSON.stringify(started));
     const request = new URL(started.run.authorizationUrl).searchParams;
     expect(request.get('code_challenge_method')).toBe('S256');
@@ -517,7 +599,10 @@ describe("the developer portal's flow test console (#715, real containers)", () 
 
     const back = await authorize(HOST_LIVE, started.run.authorizationUrl, dev);
     await p.console.callback(new Request(back));
-    expect((await p.console.view(post()))?.checks).toEqual({ state: 'matched', iss: 'matched' });
+    expect((await p.console.view(post()))?.checks).toEqual({
+      state: 'matched',
+      iss: 'matched',
+    });
 
     const answer = await p.console.exchange(post(), p.api, undefined);
     expect(answer.kind, JSON.stringify(answer)).toBe('exchanged');
@@ -539,8 +624,12 @@ describe("the developer portal's flow test console (#715, real containers)", () 
     expect([id.payload['aud']].flat()).toContain(c.clientId);
 
     // The code was used once: a second exchange has none to send.
-    expect((await p.console.exchange(post(), p.api, undefined)).kind).toBe('no-code');
-    expect(p.sent.filter((line) => line.endsWith('/oauth/token'))).toHaveLength(1);
+    expect((await p.console.exchange(post(), p.api, undefined)).kind).toBe(
+      'no-code'
+    );
+    expect(p.sent.filter((line) => line.endsWith('/oauth/token'))).toHaveLength(
+      1
+    );
   });
 
   it('logs and keeps no secret, code verifier, code or token, and the run ends with the session', async () => {
@@ -559,11 +648,16 @@ describe("the developer portal's flow test console (#715, real containers)", () 
     await p.console.callback(new Request(back));
 
     // A confidential client's run asks for the secret, and keeps its code meanwhile.
-    expect((await p.console.exchange(post(), p.api, undefined)).kind).toBe('needs-secret');
+    expect((await p.console.exchange(post(), p.api, undefined)).kind).toBe(
+      'needs-secret'
+    );
     const answer = await p.console.exchange(post(), p.api, c.secret);
     expect(answer.kind, JSON.stringify(answer)).toBe('exchanged');
     if (answer.kind !== 'exchanged') return;
-    const tokens = [answer.response['access_token'], answer.response['id_token']].map(String);
+    const tokens = [
+      answer.response['access_token'],
+      answer.response['id_token'],
+    ].map(String);
     // The finished run, read before anything replaces it.
     const finished = JSON.stringify(p.runs.get(SESSION));
     expect(finished).toContain('"finished"');

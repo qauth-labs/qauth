@@ -3,9 +3,21 @@ import { createRequire } from 'node:module';
 import * as net from 'node:net';
 
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -87,14 +99,18 @@ describe('the break-glass CLI (#602)', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
-    await Promise.all(commandDatabases.splice(0).map(async (database) => database.close()));
+    await Promise.all(
+      commandDatabases.splice(0).map(async (database) => database.close())
+    );
     await Promise.all(booted.splice(0).map(async (server) => server.close()));
   });
 
   /** A deployment with no key variable: the store holds the keys, which a retirement changes. */
   function variables(): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
-    const environment: Record<string, string> = { ...baseEnvironment(infra, jwt) };
+    const environment: Record<string, string> = {
+      ...baseEnvironment(infra, jwt),
+    };
     delete environment['JWT_PRIVATE_KEY'];
     delete environment['JWT_PUBLIC_KEY'];
     return environment;
@@ -118,14 +134,19 @@ describe('the break-glass CLI (#602)', () => {
    * the booted server's Redis and session service.
    */
   async function cli(app: FastifyInstance) {
-    const { breakGlassDependencies } = await import('./helpers/break-glass-host');
-    const { parseBreakGlassArguments, runBreakGlass } = await import('./helpers/break-glass');
+    const { breakGlassDependencies } =
+      await import('./helpers/break-glass-host');
+    const { parseBreakGlassArguments, runBreakGlass } =
+      await import('./helpers/break-glass');
     const { ADMIN_ROLE_CATALOG } = await import('./helpers/admin-roles');
     const { env } = await import('../config/env');
     const database = Fastify({ logger: false });
     commandDatabases.push(database);
     await database.register(databasePlugin, {
-      config: { connectionString: variables()['DATABASE_URL'] ?? '', pool: { max: 2, min: 0 } },
+      config: {
+        connectionString: variables()['DATABASE_URL'] ?? '',
+        pool: { max: 2, min: 0 },
+      },
       adminRoleCatalog: ADMIN_ROLE_CATALOG,
     });
     await database.ready();
@@ -179,7 +200,11 @@ describe('the break-glass CLI (#602)', () => {
     return rows[0].kid;
   }
 
-  async function count(app: FastifyInstance, sql: string, params: unknown[] = []): Promise<number> {
+  async function count(
+    app: FastifyInstance,
+    sql: string,
+    params: unknown[] = []
+  ): Promise<number> {
     const { rows } = await app.dbPool.query<{ n: number }>(sql, params);
     return rows[0]?.n ?? 0;
   }
@@ -190,14 +215,21 @@ describe('the break-glass CLI (#602)', () => {
     return {
       users: await count(app, 'SELECT count(*)::int AS n FROM users'),
       grants: await count(app, 'SELECT count(*)::int AS n FROM admin_grants'),
-      enrolments: await count(app, 'SELECT count(*)::int AS n FROM admin_enrolments'),
+      enrolments: await count(
+        app,
+        'SELECT count(*)::int AS n FROM admin_enrolments'
+      ),
       compromised: await count(
         app,
         `SELECT count(*)::int AS n FROM realm_keys WHERE realm_id = $1 AND status = 'compromised'`,
         [realm]
       ),
       audit: await count(app, 'SELECT count(*)::int AS n FROM admin_audit_log'),
-      announced: await count(app, 'SELECT count(*)::int AS n FROM events WHERE type = $1', [USED]),
+      announced: await count(
+        app,
+        'SELECT count(*)::int AS n FROM events WHERE type = $1',
+        [USED]
+      ),
     };
   }
 
@@ -221,10 +253,20 @@ describe('the break-glass CLI (#602)', () => {
     const realm = await realmOf(app);
     const { run, out, err, enrolments: enrolled } = await cli(app);
 
-    expect(await run('enrol-admin', '--realm', E2E_REALM_NAME, '--role', 'security-admin')).toBe(0);
+    expect(
+      await run(
+        'enrol-admin',
+        '--realm',
+        E2E_REALM_NAME,
+        '--role',
+        'security-admin'
+      )
+    ).toBe(0);
     expect(err).toEqual([]);
     const { url, token } = printedUrl(out);
-    expect(url.startsWith(`${realm.issuer}/ui/admin-enrolment#token=`)).toBe(true);
+    expect(url.startsWith(`${realm.issuer}/ui/admin-enrolment#token=`)).toBe(
+      true
+    );
     expect(Buffer.from(token, 'base64url')).toHaveLength(32);
 
     const { rows: enrolments } = await app.dbPool.query(
@@ -233,21 +275,29 @@ describe('the break-glass CLI (#602)', () => {
     expect(enrolments).toHaveLength(1);
     const enrolment = enrolments[0];
     expect(enrolment.realm_id).toBe(realm.id);
-    expect(Number(enrolment.expires_at) - Number(enrolment.created_at)).toBe(60 * 60_000);
+    expect(Number(enrolment.expires_at) - Number(enrolment.created_at)).toBe(
+      60 * 60_000
+    );
     expect(enrolment.used_at).toBeNull();
     const accountId: string = enrolment.user_id;
-    expect(out[0]).toContain(`Enrolled admin account ${accountId} in realm ${E2E_REALM_NAME}`);
+    expect(out[0]).toContain(
+      `Enrolled admin account ${accountId} in realm ${E2E_REALM_NAME}`
+    );
 
     // The account: a user of the realm with no password and no credential.
     const { rows: users } = await app.dbPool.query(
       'SELECT realm_id, enabled, is_service_account FROM users WHERE id = $1',
       [accountId]
     );
-    expect(users).toEqual([{ realm_id: realm.id, enabled: true, is_service_account: false }]);
+    expect(users).toEqual([
+      { realm_id: realm.id, enabled: true, is_service_account: false },
+    ]);
     expect(
-      await count(app, 'SELECT count(*)::int AS n FROM user_credentials WHERE user_id = $1', [
-        accountId,
-      ])
+      await count(
+        app,
+        'SELECT count(*)::int AS n FROM user_credentials WHERE user_id = $1',
+        [accountId]
+      )
     ).toBe(0);
     // Its grant, on its own realm, created by no account.
     const { rows: grants } = await app.dbPool.query(
@@ -271,7 +321,9 @@ describe('the break-glass CLI (#602)', () => {
       'SELECT row_to_json(e)::text AS row FROM admin_enrolments e'
     );
     expect(stored[0]?.row).not.toContain(token);
-    expect(stored[0]?.row).not.toContain(Buffer.from(token, 'base64url').toString('hex'));
+    expect(stored[0]?.row).not.toContain(
+      Buffer.from(token, 'base64url').toString('hex')
+    );
     // Nor in the record of the run.
     // The admin audit log outlives every test (no role may empty it): read
     // this test's realm, which each test seeds anew.
@@ -297,20 +349,37 @@ describe('the break-glass CLI (#602)', () => {
     const { run, out, enrolments: enrolled } = await cli(app);
 
     expect(
-      await run('enrol-admin', '--realm', E2E_REALM_NAME, '--role', 'viewer', '--expires-in', '1')
+      await run(
+        'enrol-admin',
+        '--realm',
+        E2E_REALM_NAME,
+        '--role',
+        'viewer',
+        '--expires-in',
+        '1'
+      )
     ).toBe(0);
     const { token } = printedUrl(out);
-    const { rows } = await app.dbPool.query<{ created_at: string; expires_at: string }>(
-      'SELECT created_at, expires_at FROM admin_enrolments'
-    );
+    const { rows } = await app.dbPool.query<{
+      created_at: string;
+      expires_at: string;
+    }>('SELECT created_at, expires_at FROM admin_enrolments');
     const createdAt = Number(rows[0]?.created_at);
     expect(Number(rows[0]?.expires_at)).toBe(createdAt + 60_000);
 
-    expect(await enrolled.redeem(realm.id, token, createdAt + 60_000)).toBeUndefined();
-    expect(await enrolled.redeem(realm.id, token, createdAt + DAY)).toBeUndefined();
+    expect(
+      await enrolled.redeem(realm.id, token, createdAt + 60_000)
+    ).toBeUndefined();
+    expect(
+      await enrolled.redeem(realm.id, token, createdAt + DAY)
+    ).toBeUndefined();
     // Before it expires it works, once.
-    expect(await enrolled.redeem(realm.id, token, createdAt + 59_000)).toBeDefined();
-    expect(await enrolled.redeem(realm.id, token, createdAt + 59_500)).toBeUndefined();
+    expect(
+      await enrolled.redeem(realm.id, token, createdAt + 59_000)
+    ).toBeDefined();
+    expect(
+      await enrolled.redeem(realm.id, token, createdAt + 59_500)
+    ).toBeUndefined();
   }, 180_000);
 
   it('writes the audit row and the event before it changes anything, for each command', async () => {
@@ -350,10 +419,25 @@ describe('the break-glass CLI (#602)', () => {
       `${guarded.map(([table]) => `DROP TRIGGER break_glass_test_${table} ON ${table};`).join('\n')}
        DROP FUNCTION break_glass_test_recorded_first();`,
       async () => {
-        expect(await run('enrol-admin', '--realm', E2E_REALM_NAME, '--role', 'editor')).toBe(0);
-        expect(await run('retire-key', '--realm', E2E_REALM_NAME, '--kid', kid, '--confirm')).toBe(
-          0
-        );
+        expect(
+          await run(
+            'enrol-admin',
+            '--realm',
+            E2E_REALM_NAME,
+            '--role',
+            'editor'
+          )
+        ).toBe(0);
+        expect(
+          await run(
+            'retire-key',
+            '--realm',
+            E2E_REALM_NAME,
+            '--kid',
+            kid,
+            '--confirm'
+          )
+        ).toBe(0);
       }
     );
     expect(err).toEqual([]);
@@ -436,7 +520,11 @@ describe('the break-glass CLI (#602)', () => {
   }, 180_000);
 
   for (const [what, table, condition] of [
-    ['the audit row', 'admin_audit_log', `NEW.operation_id LIKE 'breakGlass.%'`],
+    [
+      'the audit row',
+      'admin_audit_log',
+      `NEW.operation_id LIKE 'breakGlass.%'`,
+    ],
     ['the event', 'events', `NEW.type = '${USED}'`],
   ] as const) {
     it(`changes nothing when ${what} cannot be written`, async () => {
@@ -457,9 +545,24 @@ describe('the break-glass CLI (#602)', () => {
         `DROP TRIGGER break_glass_test_refuse ON ${table};
          DROP FUNCTION break_glass_test_refuse();`,
         async () => {
-          expect(await run('enrol-admin', '--realm', E2E_REALM_NAME, '--role', 'viewer')).toBe(1);
           expect(
-            await run('retire-key', '--realm', E2E_REALM_NAME, '--kid', kid, '--confirm')
+            await run(
+              'enrol-admin',
+              '--realm',
+              E2E_REALM_NAME,
+              '--role',
+              'viewer'
+            )
+          ).toBe(1);
+          expect(
+            await run(
+              'retire-key',
+              '--realm',
+              E2E_REALM_NAME,
+              '--kid',
+              kid,
+              '--confirm'
+            )
           ).toBe(1);
         }
       );
@@ -467,8 +570,12 @@ describe('the break-glass CLI (#602)', () => {
       expect(await activeKid(app)).toBe(kid);
       expect(out.some((line) => line.includes('#token='))).toBe(false);
       expect(err).toEqual([
-        expect.stringMatching(/^break-glass enrol-admin: .*Nothing was changed\.$/),
-        expect.stringMatching(/^break-glass retire-key: .*Nothing was changed\.$/),
+        expect.stringMatching(
+          /^break-glass enrol-admin: .*Nothing was changed\.$/
+        ),
+        expect.stringMatching(
+          /^break-glass retire-key: .*Nothing was changed\.$/
+        ),
       ]);
     }, 180_000);
   }
@@ -481,7 +588,9 @@ describe('the break-glass CLI (#602)', () => {
     await Promise.all(booted.splice(0).map(async (server) => server.close()));
 
     const servers = () =>
-      process.getActiveResourcesInfo().filter((resource) => resource === 'TCPServerWrap').length;
+      process
+        .getActiveResourcesInfo()
+        .filter((resource) => resource === 'TCPServerWrap').length;
     const require = createRequire(__filename);
     const http = require('node:http') as typeof import('node:http');
     const https = require('node:https') as typeof import('node:https');
@@ -491,11 +600,14 @@ describe('the break-glass CLI (#602)', () => {
     const fetch = vi.spyOn(globalThis, 'fetch');
     const baseline = servers();
 
-    const { hostOperator, runBreakGlassProcess } = await import('./helpers/break-glass-host');
+    const { hostOperator, runBreakGlassProcess } =
+      await import('./helpers/break-glass-host');
     // The process's environment, without the variables of the Nx task the
     // suite itself may run as, under which enrol-admin refuses to run.
     const environ = Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !name.startsWith('NX_TASK_'))
+      Object.entries(process.env).filter(
+        ([name]) => !name.startsWith('NX_TASK_')
+      )
     );
     const runProcess = async (argv: string[]) => {
       const out: string[] = [];
@@ -521,9 +633,11 @@ describe('the break-glass CLI (#602)', () => {
     ]);
     expect(enrol.err).toEqual([]);
     expect(enrol.code).toBe(0);
-    expect(printedUrl(enrol.out).url.startsWith(`${realm.issuer}/ui/admin-enrolment#token=`)).toBe(
-      true
-    );
+    expect(
+      printedUrl(enrol.out).url.startsWith(
+        `${realm.issuer}/ui/admin-enrolment#token=`
+      )
+    ).toBe(true);
     const retire = await runProcess([
       'retire-key',
       '--realm',
@@ -534,7 +648,9 @@ describe('the break-glass CLI (#602)', () => {
     ]);
     expect(retire.err).toEqual([]);
     expect(retire.code).toBe(0);
-    expect(retire.out).toContain(`Retired ${kid} (ES384, was active): compromised.`);
+    expect(retire.out).toContain(
+      `Retired ${kid} (ES384, was active): compromised.`
+    );
 
     for (const run of [enrol, retire]) {
       expect(run.during.length).toBeGreaterThan(0);
@@ -590,24 +706,55 @@ describe('the break-glass CLI (#602)', () => {
     const app = await boot();
     const realm = await realmOf(app);
     const { run } = await cli(app);
-    expect(await run('enrol-admin', '--realm', E2E_REALM_NAME, '--role', 'security-admin')).toBe(0);
+    expect(
+      await run(
+        'enrol-admin',
+        '--realm',
+        E2E_REALM_NAME,
+        '--role',
+        'security-admin'
+      )
+    ).toBe(0);
     const { rows } = await app.dbPool.query<{ user_id: string }>(
       'SELECT user_id FROM admin_enrolments'
     );
     const accountId = rows[0]?.user_id as string;
 
-    const { approverRefusal, loadApprover } = await import('./admin/approvals/two-admin');
-    const loaded = await loadApprover(app, { realmId: realm.id, accountId, kind: 'human' }, realm);
-    if (loaded === undefined) throw new Error('the enrolled account is not found');
+    const { approverRefusal, loadApprover } =
+      await import('./admin/approvals/two-admin');
+    const loaded = await loadApprover(
+      app,
+      { realmId: realm.id, accountId, kind: 'human' },
+      realm
+    );
+    if (loaded === undefined)
+      throw new Error('the enrolled account is not found');
     const { record } = loaded;
     expect(loaded.createdBy).toBeNull();
-    const made = Math.max(record.createdAt, ...record.grants.map((grant) => grant.createdAt));
+    const made = Math.max(
+      record.createdAt,
+      ...record.grants.map((grant) => grant.createdAt)
+    );
     // Another admin of the realm asks; the enrolled one would approve.
-    const requester = { realmId: realm.id, accountId: randomUUID(), kind: 'human' as const };
+    const requester = {
+      realmId: realm.id,
+      accountId: randomUUID(),
+      kind: 'human' as const,
+    };
     const refusalAt = (at: number) =>
-      approverRefusal(record, { realmId: realm.id, requester, createdAt: at }, realm, at);
+      approverRefusal(
+        record,
+        { realmId: realm.id, requester, createdAt: at },
+        realm,
+        at
+      );
 
-    for (const at of [made + 1, made + DAY, made + WINDOW - 60_000, made + WINDOW - 1]) {
+    for (const at of [
+      made + 1,
+      made + DAY,
+      made + WINDOW - 60_000,
+      made + WINDOW - 1,
+    ]) {
       expect(['new-account', 'new-grant']).toContain(refusalAt(at));
     }
     // From the end of the window it may approve: the security-admin role

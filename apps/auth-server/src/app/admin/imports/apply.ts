@@ -2,12 +2,20 @@ import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { RealmPolicyChange } from '@qauth-labs/fastify-plugin-realm-policy';
-import { mapperKeyOf, realmFileResourceSchema, roleKeyOf } from '@qauth-labs/realm-file';
+import {
+  mapperKeyOf,
+  realmFileResourceSchema,
+  roleKeyOf,
+} from '@qauth-labs/realm-file';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
 import type { ClientCheckContext } from '../clients/operations';
-import { assertNoCredentials, changesByKey, comparableChanges } from './apply-changes';
+import {
+  assertNoCredentials,
+  changesByKey,
+  comparableChanges,
+} from './apply-changes';
 import {
   applyIdentityProviders,
   type ImportUnlinkEvent,
@@ -191,7 +199,10 @@ export type ImportClientEvent =
   | {
       readonly type: 'urn:qauth:event:client.verified_domain_changed:v1-rc.0';
       readonly clientId: string;
-      readonly data: { readonly from: string | null; readonly to: string | null };
+      readonly data: {
+        readonly from: string | null;
+        readonly to: string | null;
+      };
     };
 
 /** An event the import records. */
@@ -214,11 +225,18 @@ export interface ApplyPlanDependencies {
   >;
   readonly policyStore: Pick<FastifyInstance['policyStore'], 'update'>;
   /** The names of the realm's profile fields, read in `tx`: what a provider's mapper writes to. */
-  profileFields(tx: ImportTransaction, realmId: string): Promise<ReadonlySet<string>>;
+  profileFields(
+    tx: ImportTransaction,
+    realmId: string
+  ): Promise<ReadonlySet<string>>;
   /** The stored hash of a client secret: Argon2id, as the server verifies it. */
   hashSecret(secret: string): Promise<string>;
   /** Record `event` in `tx`, as `actor`'s. */
-  emit(tx: ImportTransaction, event: ImportEvent, actor: ImportActor): Promise<void>;
+  emit(
+    tx: ImportTransaction,
+    event: ImportEvent,
+    actor: ImportActor
+  ): Promise<void>;
   /**
    * The context of the checks `clients.update` makes, which each changed
    * client passes again as it will be stored, read under its lock: the admin
@@ -244,13 +262,19 @@ export interface AppliedImport {
 }
 
 /** A JSON value's members that would reach an object's prototype. */
-const UNSAFE_SEGMENTS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const UNSAFE_SEGMENTS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The merge patch of the policies a plan's policy changes make. */
-function policyPatchOf(changes: readonly ImportChange[]): Record<string, unknown> {
+function policyPatchOf(
+  changes: readonly ImportChange[]
+): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   for (const change of changes) {
     const segments = change.path.split('.');
@@ -259,7 +283,9 @@ function policyPatchOf(changes: readonly ImportChange[]): Record<string, unknown
       last === undefined ||
       segments.some((segment) => segment === '' || UNSAFE_SEGMENTS.has(segment))
     ) {
-      throw new ImportApplyError(`The policy change at ${change.path} names no policy field`);
+      throw new ImportApplyError(
+        `The policy change at ${change.path} names no policy field`
+      );
     }
     let node = patch;
     for (const segment of segments.slice(0, -1)) {
@@ -271,7 +297,9 @@ function policyPatchOf(changes: readonly ImportChange[]): Record<string, unknown
       } else if (isRecord(next)) {
         node = next;
       } else {
-        throw new ImportApplyError(`The policy changes at ${change.path} overlap`);
+        throw new ImportApplyError(
+          `The policy changes at ${change.path} overlap`
+        );
       }
     }
     node[last] = structuredClone(change.after);
@@ -283,8 +311,13 @@ function policyPatchOf(changes: readonly ImportChange[]): Record<string, unknown
  * The store's guard: the change it is about to store is exactly the plan's,
  * the same fields to the same values, and sets no secret.
  */
-function assertPlannedPolicies(change: RealmPolicyChange, planned: readonly ImportChange[]): void {
-  const stored = new Map(change.diff.changes.map((entry) => [entry.path, entry] as const));
+function assertPlannedPolicies(
+  change: RealmPolicyChange,
+  planned: readonly ImportChange[]
+): void {
+  const stored = new Map(
+    change.diff.changes.map((entry) => [entry.path, entry] as const)
+  );
   const same =
     stored.size === planned.length &&
     planned.every((entry) => {
@@ -296,7 +329,9 @@ function assertPlannedPolicies(change: RealmPolicyChange, planned: readonly Impo
       );
     });
   if (!same) {
-    throw new PlanChangedError('the policies would change otherwise than the plan says');
+    throw new PlanChangedError(
+      'the policies would change otherwise than the plan says'
+    );
   }
 }
 
@@ -305,7 +340,8 @@ function clientChangesOf(plan: ImportPlan): Map<string, ImportChange[]> {
   const byKey = new Map<string, ImportChange[]>();
   for (const change of plan.changes) {
     if (change.section !== 'clients') continue;
-    if (change.key === null) throw new ImportApplyError('A client change names no client_id');
+    if (change.key === null)
+      throw new ImportApplyError('A client change names no client_id');
     const changes = byKey.get(change.key) ?? [];
     changes.push(change);
     byKey.set(change.key, changes);
@@ -322,14 +358,18 @@ function columnsOf(client: StoredClient) {
     grantTypes: client.grant_types as never,
     responseTypes: client.response_types as never,
     scopes: client.scopes as string[],
-    clientCredentialsScopes: client.client_credentials_scopes as string[] | null,
+    clientCredentialsScopes: client.client_credentials_scopes as
+      | string[]
+      | null,
     audience: client.audience as string[] | null,
     redirectUris: client.redirect_uris as string[],
     postLogoutRedirectUris: client.post_logout_redirect_uris as string[],
     backchannelLogoutUri,
     // The operator wrote it, as the seed manifest's entry does (#624).
-    backchannelLogoutUriSource: backchannelLogoutUri === null ? null : ('admin' as const),
-    backchannelLogoutSessionRequired: client.backchannel_logout_session_required as boolean,
+    backchannelLogoutUriSource:
+      backchannelLogoutUri === null ? null : ('admin' as const),
+    backchannelLogoutSessionRequired:
+      client.backchannel_logout_session_required as boolean,
     idTokenSignedResponseAlg: client.id_token_signed_response_alg as never,
     requirePkce: client.require_pkce as boolean,
     tokenEndpointAuthMethod: client.token_endpoint_auth_method as never,
@@ -365,7 +405,9 @@ function changedColumns(before: StoredClient, after: StoredClient) {
 }
 
 type ClientRow = NonNullable<
-  Awaited<ReturnType<FastifyInstance['repositories']['oauthClients']['findById']>>
+  Awaited<
+    ReturnType<FastifyInstance['repositories']['oauthClients']['findById']>
+  >
 >;
 
 /**
@@ -384,17 +426,23 @@ const storedOfRow = (
 const SERVICE_ACCOUNT_ROLES: ImportClientFieldName = 'service_account_roles';
 
 /** The roles a plan's value lists for a client that holds them as itself. */
-function plannedServiceAccountRoles(clientId: string, value: unknown): StoredServiceAccountRole[] {
+function plannedServiceAccountRoles(
+  clientId: string,
+  value: unknown
+): StoredServiceAccountRole[] {
   if (
     !Array.isArray(value) ||
     !value.every(
       (role) =>
         isRecord(role) &&
         typeof role['role'] === 'string' &&
-        (role['client_id'] === undefined || typeof role['client_id'] === 'string')
+        (role['client_id'] === undefined ||
+          typeof role['client_id'] === 'string')
     )
   ) {
-    throw new ImportApplyError(`The plan names no roles that ${clientId} holds as itself`);
+    throw new ImportApplyError(
+      `The plan names no roles that ${clientId} holds as itself`
+    );
   }
   return value as StoredServiceAccountRole[];
 }
@@ -421,7 +469,10 @@ function eventFieldOf(path: string): string {
   const field = IMPORT_CLIENT_FIELDS[path as ImportClientFieldName] as
     | { readonly admin?: string }
     | undefined;
-  return field?.admin ?? path.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  return (
+    field?.admin ??
+    path.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
+  );
 }
 
 const newSecret = (): string => randomBytes(32).toString('hex');
@@ -436,23 +487,29 @@ type GroupRow = Awaited<
   ReturnType<ApplyPlanDependencies['repositories']['groups']['listByRealm']>
 >[number];
 
-const storedRoleOfRow = (row: RoleRow): StoredRole => storedRoleOf(realmFileRoleOf(row));
+const storedRoleOfRow = (row: RoleRow): StoredRole =>
+  storedRoleOf(realmFileRoleOf(row));
 
 /** A catalog scope row as the plan compares it. */
 type ScopeRow = Awaited<
-  ReturnType<ApplyPlanDependencies['repositories']['realmScopes']['listByRealm']>
+  ReturnType<
+    ApplyPlanDependencies['repositories']['realmScopes']['listByRealm']
+  >
 >[number];
 
-const storedScopeOfRow = (row: ScopeRow): StoredScope => storedScopeOf(realmFileScopeOf(row));
+const storedScopeOfRow = (row: ScopeRow): StoredScope =>
+  storedScopeOf(realmFileScopeOf(row));
 
 /** Whether `value` is a scope's clients as the plan holds them: `any_client` or a list. */
 const isScopeClients = (value: unknown): value is StoredScope['clients'] =>
   value === 'any_client' ||
-  (Array.isArray(value) && value.every((clientId) => typeof clientId === 'string'));
+  (Array.isArray(value) &&
+    value.every((clientId) => typeof clientId === 'string'));
 
 /** Whether `value` is a scope's texts as the plan holds them: text by locale. */
 const isScopeText = (value: unknown): value is StoredScope['text'] =>
-  isRecord(value) && Object.values(value).every((text) => typeof text === 'string');
+  isRecord(value) &&
+  Object.values(value).every((text) => typeof text === 'string');
 
 /** A stored scope of the plan's `after`, as a create gives it. */
 function plannedScope(key: string, value: unknown): StoredScope {
@@ -463,7 +520,9 @@ function plannedScope(key: string, value: unknown): StoredScope {
     typeof value['sensitive'] !== 'boolean' ||
     !isScopeClients(value['clients'])
   ) {
-    throw new ImportApplyError(`The plan adds the scope ${key} with no scope to store`);
+    throw new ImportApplyError(
+      `The plan adds the scope ${key} with no scope to store`
+    );
   }
   return value as unknown as StoredScope;
 }
@@ -478,7 +537,9 @@ const scopeColumnsOf = (scope: StoredScope) => ({
 
 /** A protected resource row as the plan compares it. */
 type ResourceRow = Awaited<
-  ReturnType<ApplyPlanDependencies['repositories']['protectedResources']['listByRealm']>
+  ReturnType<
+    ApplyPlanDependencies['repositories']['protectedResources']['listByRealm']
+  >
 >[number];
 
 const storedResourceOfRow = (row: ResourceRow): StoredResource =>
@@ -488,7 +549,10 @@ const storedResourceOfRow = (row: ResourceRow): StoredResource =>
  * The resource `key` the plan's `after` describes, as the format takes it:
  * `undefined` when it is no resource the format accepts.
  */
-function plannedResource(key: string, value: unknown): StoredResource | undefined {
+function plannedResource(
+  key: string,
+  value: unknown
+): StoredResource | undefined {
   if (!isRecord(value) || value['resource'] !== key) return undefined;
   let entry: ReturnType<typeof realmFileResourceOfStored>;
   try {
@@ -502,10 +566,14 @@ function plannedResource(key: string, value: unknown): StoredResource | undefine
 
 /** The settings of `protected_resources` a resource is stored with. */
 const resourceSettingsOf = (resource: StoredResource) => ({
-  scopes: resource.scopes.map((entry) => ({ ...entry, text: { ...entry.text } })),
+  scopes: resource.scopes.map((entry) => ({
+    ...entry,
+    text: { ...entry.text },
+  })),
   anyClient: resource.clients === 'any_client',
   clientIds: resource.clients === 'any_client' ? [] : [...resource.clients],
-  accessTokenSigningAlg: resource.access_token_signing_alg as ResourceRow['accessTokenSigningAlg'],
+  accessTokenSigningAlg:
+    resource.access_token_signing_alg as ResourceRow['accessTokenSigningAlg'],
   name: resource.name,
   status: resource.status,
   // An admin's word stands behind what an admin's write leaves in force.
@@ -520,11 +588,15 @@ function plannedRole(key: string, value: unknown): StoredRole {
     !(value['client_id'] === null || typeof value['client_id'] === 'string') ||
     !(value['description'] === null || typeof value['description'] === 'string')
   ) {
-    throw new ImportApplyError(`The plan creates the role ${key} with no role to store`);
+    throw new ImportApplyError(
+      `The plan creates the role ${key} with no role to store`
+    );
   }
   const role = value as unknown as StoredRole;
   if (storedRoleKey(role) !== key) {
-    throw new ImportApplyError(`The plan creates the role ${key} under another key`);
+    throw new ImportApplyError(
+      `The plan creates the role ${key} under another key`
+    );
   }
   return role;
 }
@@ -534,13 +606,19 @@ function plannedGroup(key: string, value: unknown): StoredGroup {
   if (
     !isRecord(value) ||
     value['group'] !== key ||
-    !(value['description'] === null || typeof value['description'] === 'string') ||
+    !(
+      value['description'] === null || typeof value['description'] === 'string'
+    ) ||
     typeof value['default'] !== 'boolean' ||
     !isRecord(value['attributes']) ||
-    !Object.values(value['attributes']).every((text) => typeof text === 'string') ||
+    !Object.values(value['attributes']).every(
+      (text) => typeof text === 'string'
+    ) ||
     !Array.isArray(value['roles'])
   ) {
-    throw new ImportApplyError(`The plan creates the group ${key} with no group to store`);
+    throw new ImportApplyError(
+      `The plan creates the group ${key} with no group to store`
+    );
   }
   return value as unknown as StoredGroup;
 }
@@ -560,7 +638,9 @@ function deletedBefore(plan: ImportPlan): (role: StoredGroupRole) => boolean {
   );
   const clients = new Set(
     plan.changes
-      .filter((change) => change.section === 'clients' && change.op === 'delete')
+      .filter(
+        (change) => change.section === 'clients' && change.op === 'delete'
+      )
       .map((change) => change.key)
   );
   return (role) =>
@@ -581,31 +661,43 @@ function plannedMapper(key: string, value: unknown): PlannedMapper {
   if (
     !isRecord(value) ||
     typeof value['name'] !== 'string' ||
-    (typeof value['client_id'] === 'string') === (typeof value['scope'] === 'string') ||
+    (typeof value['client_id'] === 'string') ===
+      (typeof value['scope'] === 'string') ||
     !isRecord(value['definition'])
   ) {
-    throw new ImportApplyError(`The plan names the mapper ${key} with no mapper to store`);
+    throw new ImportApplyError(
+      `The plan names the mapper ${key} with no mapper to store`
+    );
   }
   const mapper = value as unknown as PlannedMapper;
   if (mapperKeyOf(mapper) !== key) {
-    throw new ImportApplyError(`The plan names the mapper ${key} under another key`);
+    throw new ImportApplyError(
+      `The plan names the mapper ${key} under another key`
+    );
   }
   return mapper;
 }
 
 /** What a mapper's attachment and name are, from its key, as a change that only names it holds them. */
-function mapperOfKey(key: string): Pick<PlannedMapper, 'client_id' | 'scope' | 'name'> {
-  const [, kind, encoded, name] = /^(client|scope):([^/]*)\/(.*)$/su.exec(key) ?? [];
+function mapperOfKey(
+  key: string
+): Pick<PlannedMapper, 'client_id' | 'scope' | 'name'> {
+  const [, kind, encoded, name] =
+    /^(client|scope):([^/]*)\/(.*)$/su.exec(key) ?? [];
   if (encoded === undefined || name === undefined) {
     throw new ImportApplyError(`The plan names no mapper by ${key}`);
   }
   const value = encoded.replaceAll('~1', '/').replaceAll('~0', '~');
-  return kind === 'client' ? { client_id: value, name } : { scope: value, name };
+  return kind === 'client'
+    ? { client_id: value, name }
+    : { scope: value, name };
 }
 
 /** A token mapper row as the apply reads it. */
 type MapperRow = Awaited<
-  ReturnType<ApplyPlanDependencies['repositories']['tokenMappers']['listByAttachment']>
+  ReturnType<
+    ApplyPlanDependencies['repositories']['tokenMappers']['listByAttachment']
+  >
 >[number];
 
 /** Applies one plan: the steps of {@link applyPlan}, each with what it needs. */
@@ -659,11 +751,15 @@ class PlanApplication {
   }
 
   async policies(): Promise<void> {
-    const changes = this.plan.changes.filter((change) => change.section === 'policies');
+    const changes = this.plan.changes.filter(
+      (change) => change.section === 'policies'
+    );
     if (changes.length === 0) return;
     for (const change of changes) {
       if (change.op !== 'update' || change.key !== null) {
-        throw new ImportApplyError(`The policy change at ${change.path} is not a field update`);
+        throw new ImportApplyError(
+          `The policy change at ${change.path} is not a field update`
+        );
       }
       if (change.secret) {
         throw new ImportApplyError(
@@ -683,7 +779,9 @@ class PlanApplication {
     for (const [clientId, changes] of clientChangesOf(this.plan)) {
       const whole = changes.filter((change) => change.op !== 'update');
       if (whole.length > 0 && changes.length > 1) {
-        throw new ImportApplyError(`The plan creates or deletes ${clientId} and changes it too`);
+        throw new ImportApplyError(
+          `The plan creates or deletes ${clientId} and changes it too`
+        );
       }
       if (whole[0]?.op === 'create') await this.create(clientId, whole[0]);
       else if (whole[0]?.op === 'delete') await this.delete(clientId, whole[0]);
@@ -717,7 +815,9 @@ class PlanApplication {
           this.tx
         );
         if (row === undefined) {
-          throw new PlanChangedError(`a resource ${key} was registered meanwhile`);
+          throw new PlanChangedError(
+            `a resource ${key} was registered meanwhile`
+          );
         }
         continue;
       }
@@ -726,16 +826,21 @@ class PlanApplication {
         found === undefined
           ? undefined
           : await repository.findByIdForUpdate(this.realmId, found.id, this.tx);
-      if (row === undefined) throw new PlanChangedError(`the resource ${key} is not registered`);
+      if (row === undefined)
+        throw new PlanChangedError(`the resource ${key} is not registered`);
       if (row.ownerUserId !== null) {
-        throw new PlanChangedError(`the resource ${key} is a developer's resource server`);
+        throw new PlanChangedError(
+          `the resource ${key} is a developer's resource server`
+        );
       }
       const current = storedResourceOfRow(row);
       if (whole[0]?.op === 'delete') {
         if (!isDeepStrictEqual(maskUrlCredentials(current), whole[0].before)) {
           throw new PlanChangedError(`the resource ${key} changed`);
         }
-        if (!(await repository.delete(this.realmId, row.id, row.version, this.tx))) {
+        if (
+          !(await repository.delete(this.realmId, row.id, row.version, this.tx))
+        ) {
           throw new PlanChangedError(`the resource ${key} changed`);
         }
         continue;
@@ -748,21 +853,30 @@ class PlanApplication {
         status: current.status,
       };
       for (const change of changes) {
-        const member = RESOURCE_CHANGE_MEMBERS.find((name) => name === change.path);
+        const member = RESOURCE_CHANGE_MEMBERS.find(
+          (name) => name === change.path
+        );
         if (member === undefined) {
           throw new ImportApplyError(
             `The plan changes the resource ${key}'s ${change.path}, no resource field`
           );
         }
-        if (!isDeepStrictEqual(maskUrlCredentials(current[member]), change.before)) {
+        if (
+          !isDeepStrictEqual(maskUrlCredentials(current[member]), change.before)
+        ) {
           throw new PlanChangedError(`the resource ${key}'s ${member} changed`);
         }
-        assertNoCredentials(change.after, `The change of the resource ${key}'s ${member}`);
+        assertNoCredentials(
+          change.after,
+          `The change of the resource ${key}'s ${member}`
+        );
         next[member] = change.after;
       }
       const resource = plannedResource(key, { resource: key, ...next });
       if (resource === undefined) {
-        throw new ImportApplyError(`The plan gives the resource ${key} a value it cannot store`);
+        throw new ImportApplyError(
+          `The plan gives the resource ${key} a value it cannot store`
+        );
       }
       const updated = await repository.update(
         this.realmId,
@@ -771,19 +885,25 @@ class PlanApplication {
         row.version,
         this.tx
       );
-      if (updated === undefined) throw new PlanChangedError(`the resource ${key} changed`);
+      if (updated === undefined)
+        throw new PlanChangedError(`the resource ${key} changed`);
     }
   }
 
   async scopes(): Promise<void> {
     const byKey = changesByKey(this.plan, 'scopes');
     if (byKey.size === 0) return;
-    const rows = await this.deps.repositories.realmScopes.listByRealm(this.realmId, this.tx);
+    const rows = await this.deps.repositories.realmScopes.listByRealm(
+      this.realmId,
+      this.tx
+    );
     const stored = new Map(rows.map((row) => [row.scope, row] as const));
     for (const [key, changes] of byKey) {
       const whole = changes.filter((change) => change.op !== 'update');
       if (whole.length > 0 && changes.length > 1) {
-        throw new ImportApplyError(`The plan adds or removes the scope ${key} and changes it too`);
+        throw new ImportApplyError(
+          `The plan adds or removes the scope ${key} and changes it too`
+        );
       }
       if (whole[0]?.op === 'create') {
         const scope = plannedScope(key, whole[0].after);
@@ -794,7 +914,8 @@ class PlanApplication {
           scopeColumnsOf(scope),
           this.tx
         );
-        if (row === undefined) throw new PlanChangedError(`a scope ${key} was added meanwhile`);
+        if (row === undefined)
+          throw new PlanChangedError(`a scope ${key} was added meanwhile`);
         continue;
       }
       const found = stored.get(key);
@@ -806,11 +927,14 @@ class PlanApplication {
               found.id,
               this.tx
             );
-      if (row === undefined) throw new PlanChangedError(`the scope ${key} is gone`);
+      if (row === undefined)
+        throw new PlanChangedError(`the scope ${key} is gone`);
       const current = storedScopeOfRow(row);
       if (whole[0]?.op === 'delete') {
         if (row.system) {
-          throw new ImportApplyError(`The plan removes ${key}, a system scope, which stays`);
+          throw new ImportApplyError(
+            `The plan removes ${key}, a system scope, which stays`
+          );
         }
         if (!isDeepStrictEqual(maskUrlCredentials(current), whole[0].before)) {
           throw new PlanChangedError(`the scope ${key} changed`);
@@ -833,16 +957,23 @@ class PlanApplication {
         clients: current.clients,
       };
       for (const change of changes) {
-        const member = SCOPE_CHANGE_MEMBERS.find((name) => name === change.path);
+        const member = SCOPE_CHANGE_MEMBERS.find(
+          (name) => name === change.path
+        );
         if (member === undefined) {
           throw new ImportApplyError(
             `The plan changes the scope ${key}'s ${change.path}, no scope field`
           );
         }
-        if (!isDeepStrictEqual(maskUrlCredentials(current[member]), change.before)) {
+        if (
+          !isDeepStrictEqual(maskUrlCredentials(current[member]), change.before)
+        ) {
           throw new PlanChangedError(`the scope ${key}'s ${member} changed`);
         }
-        assertNoCredentials(change.after, `The change of the scope ${key}'s ${member}`);
+        assertNoCredentials(
+          change.after,
+          `The change of the scope ${key}'s ${member}`
+        );
         next[member] = change.after;
       }
       if (
@@ -850,7 +981,9 @@ class PlanApplication {
         typeof next.sensitive !== 'boolean' ||
         !isScopeClients(next.clients)
       ) {
-        throw new ImportApplyError(`The plan gives the scope ${key} a value it cannot store`);
+        throw new ImportApplyError(
+          `The plan gives the scope ${key} a value it cannot store`
+        );
       }
       if (row.system && (next.sensitive || next.clients !== 'any_client')) {
         throw new ImportApplyError(
@@ -869,15 +1002,21 @@ class PlanApplication {
         row.version,
         this.tx
       );
-      if (updated === undefined) throw new PlanChangedError(`the scope ${key} changed`);
+      if (updated === undefined)
+        throw new PlanChangedError(`the scope ${key} changed`);
     }
   }
 
   async roles(): Promise<void> {
     const byKey = changesByKey(this.plan, 'roles');
     if (byKey.size === 0) return;
-    const rows = await this.deps.repositories.roles.listByRealm(this.realmId, this.tx);
-    const stored = new Map(rows.map((row) => [storedRoleKey(storedRoleOfRow(row)), row] as const));
+    const rows = await this.deps.repositories.roles.listByRealm(
+      this.realmId,
+      this.tx
+    );
+    const stored = new Map(
+      rows.map((row) => [storedRoleKey(storedRoleOfRow(row)), row] as const)
+    );
     for (const [key, changes] of byKey) {
       const whole = changes.filter((change) => change.op !== 'update');
       if (whole.length > 0 && changes.length > 1) {
@@ -896,7 +1035,12 @@ class PlanApplication {
           throw new PlanChangedError(`the role ${key} changed`);
         }
         if (
-          !(await this.deps.repositories.roles.delete(this.realmId, row.id, row.version, this.tx))
+          !(await this.deps.repositories.roles.delete(
+            this.realmId,
+            row.id,
+            row.version,
+            this.tx
+          ))
         ) {
           throw new PlanChangedError(`the role ${key} changed`);
         }
@@ -917,7 +1061,10 @@ class PlanApplication {
             `The plan gives the role ${key} a description that is no text`
           );
         }
-        assertNoCredentials(change.after, `The change of the role ${key}'s description`);
+        assertNoCredentials(
+          change.after,
+          `The change of the role ${key}'s description`
+        );
         description = change.after;
       }
       const updated = await this.deps.repositories.roles.update(
@@ -940,13 +1087,19 @@ class PlanApplication {
     for (const [key, changes] of byKey) {
       const [change] = changes;
       if (change === undefined || changes.length > 1) {
-        throw new ImportApplyError(`The plan changes the mapper ${key} more than once`);
+        throw new ImportApplyError(
+          `The plan changes the mapper ${key} more than once`
+        );
       }
       steps.push({ key, change });
     }
     // Removed first, then changed, then added: a client or a scope at its
     // limit takes a mapper in place of one the plan removes.
-    const order: Readonly<Record<ImportChange['op'], number>> = { delete: 0, update: 1, create: 2 };
+    const order: Readonly<Record<ImportChange['op'], number>> = {
+      delete: 0,
+      update: 1,
+      create: 2,
+    };
     steps.sort((a, b) => order[a.change.op] - order[b.change.op]);
     for (const { key, change } of steps) {
       if (change.op === 'create') await this.createMapper(key, change);
@@ -974,7 +1127,8 @@ class PlanApplication {
       mapper.scope ?? '',
       this.tx
     );
-    if (scope === undefined) throw new PlanChangedError(`the scope ${mapper.scope} is gone`);
+    if (scope === undefined)
+      throw new PlanChangedError(`the scope ${mapper.scope} is gone`);
     return { realmScopeId: scope.id };
   }
 
@@ -987,14 +1141,18 @@ class PlanApplication {
       this.tx
     );
     const row = rows.find((candidate) => candidate.name === named.name);
-    if (row === undefined) throw new PlanChangedError(`the mapper ${key} is gone`);
+    if (row === undefined)
+      throw new PlanChangedError(`the mapper ${key} is gone`);
     return row;
   }
 
   /** A write the repository refused, as the apply says it. */
   private refusedMapper(
     key: string,
-    result: { readonly reason: string; readonly problems: readonly { readonly message: string }[] }
+    result: {
+      readonly reason: string;
+      readonly problems: readonly { readonly message: string }[];
+    }
   ): never {
     if (result.reason === 'invalid') {
       throw new ImportApplyError(
@@ -1024,10 +1182,15 @@ class PlanApplication {
 
   private async deleteMapper(key: string, change: ImportChange): Promise<void> {
     if (change.path !== '') {
-      throw new ImportApplyError(`The plan removes the mapper ${key}'s ${change.path}`);
+      throw new ImportApplyError(
+        `The plan removes the mapper ${key}'s ${change.path}`
+      );
     }
     const row = await this.storedMapper(key);
-    const current = { ...mapperOfKey(key), definition: canonicalDefinition(row.definition) };
+    const current = {
+      ...mapperOfKey(key),
+      definition: canonicalDefinition(row.definition),
+    };
     if (!isDeepStrictEqual(maskUrlCredentials(current), change.before)) {
       throw new PlanChangedError(`the mapper ${key} changed`);
     }
@@ -1051,14 +1214,22 @@ class PlanApplication {
     }
     const row = await this.storedMapper(key);
     if (
-      !isDeepStrictEqual(maskUrlCredentials(canonicalDefinition(row.definition)), change.before)
+      !isDeepStrictEqual(
+        maskUrlCredentials(canonicalDefinition(row.definition)),
+        change.before
+      )
     ) {
       throw new PlanChangedError(`the mapper ${key}'s definition changed`);
     }
     if (!isRecord(change.after)) {
-      throw new ImportApplyError(`The plan gives the mapper ${key} a definition that is no mapper`);
+      throw new ImportApplyError(
+        `The plan gives the mapper ${key} a definition that is no mapper`
+      );
     }
-    assertNoCredentials(change.after, `The change of the mapper ${key}'s definition`);
+    assertNoCredentials(
+      change.after,
+      `The change of the mapper ${key}'s definition`
+    );
     const result = await this.deps.repositories.tokenMappers.update(
       this.realmId,
       row.id,
@@ -1070,12 +1241,20 @@ class PlanApplication {
   }
 
   /** The role `key` the realm held when the step began, locked for the transaction. */
-  private async lockedRole(key: string, row: RoleRow | undefined): Promise<RoleRow> {
+  private async lockedRole(
+    key: string,
+    row: RoleRow | undefined
+  ): Promise<RoleRow> {
     const locked =
       row === undefined
         ? undefined
-        : await this.deps.repositories.roles.findByIdForUpdate(this.realmId, row.id, this.tx);
-    if (locked === undefined) throw new PlanChangedError(`the role ${key} is gone`);
+        : await this.deps.repositories.roles.findByIdForUpdate(
+            this.realmId,
+            row.id,
+            this.tx
+          );
+    if (locked === undefined)
+      throw new PlanChangedError(`the role ${key} is gone`);
     return locked;
   }
 
@@ -1089,7 +1268,8 @@ class PlanApplication {
         role.client_id,
         this.tx
       );
-      if (client === undefined) throw new PlanChangedError(`the client ${role.client_id} is gone`);
+      if (client === undefined)
+        throw new PlanChangedError(`the client ${role.client_id} is gone`);
       oauthClientId = client.id;
     }
     const row = await this.deps.repositories.roles.create(
@@ -1097,18 +1277,25 @@ class PlanApplication {
       { name: role.role, description: role.description, oauthClientId },
       this.tx
     );
-    if (row === undefined) throw new PlanChangedError(`a role ${key} was created meanwhile`);
+    if (row === undefined)
+      throw new PlanChangedError(`a role ${key} was created meanwhile`);
   }
 
   async groups(): Promise<void> {
     const byKey = changesByKey(this.plan, 'groups');
     if (byKey.size === 0) return;
     // Read after the roles step: a group carries the roles the realm holds now.
-    const roleRows = await this.deps.repositories.roles.listByRealm(this.realmId, this.tx);
+    const roleRows = await this.deps.repositories.roles.listByRealm(
+      this.realmId,
+      this.tx
+    );
     const roles = new Map(
       roleRows.map((row) => [storedRoleKey(storedRoleOfRow(row)), row] as const)
     );
-    const rows = await this.deps.repositories.groups.listByRealm(this.realmId, this.tx);
+    const rows = await this.deps.repositories.groups.listByRealm(
+      this.realmId,
+      this.tx
+    );
     const stored = new Map(rows.map((row) => [row.name, row] as const));
     for (const [key, changes] of byKey) {
       const whole = changes.filter((change) => change.op !== 'update');
@@ -1125,9 +1312,18 @@ class PlanApplication {
       const locked =
         row === undefined
           ? undefined
-          : await this.deps.repositories.groups.findByIdForUpdate(this.realmId, row.id, this.tx);
-      if (locked === undefined) throw new PlanChangedError(`the group ${key} is gone`);
-      const carried = await this.deps.repositories.groups.rolesOf(this.realmId, locked.id, this.tx);
+          : await this.deps.repositories.groups.findByIdForUpdate(
+              this.realmId,
+              row.id,
+              this.tx
+            );
+      if (locked === undefined)
+        throw new PlanChangedError(`the group ${key} is gone`);
+      const carried = await this.deps.repositories.groups.rolesOf(
+        this.realmId,
+        locked.id,
+        this.tx
+      );
       const current = this.asPlanned(
         key,
         storedGroupOf(realmFileGroupOf(locked, carried)),
@@ -1162,12 +1358,17 @@ class PlanApplication {
     current: StoredGroup,
     changes: readonly ImportChange[]
   ): StoredGroup {
-    const planned = changes.find((change) => change.op === 'delete' || change.path === 'roles');
+    const planned = changes.find(
+      (change) => change.op === 'delete' || change.path === 'roles'
+    );
     if (planned === undefined) return current;
-    const before = planned.op === 'delete' ? planned.before : { roles: planned.before };
+    const before =
+      planned.op === 'delete' ? planned.before : { roles: planned.before };
     const roles = isRecord(before) ? before['roles'] : undefined;
     if (!Array.isArray(roles)) {
-      throw new ImportApplyError(`The plan gives the group ${key} no roles it carried`);
+      throw new ImportApplyError(
+        `The plan gives the group ${key} no roles it carried`
+      );
     }
     const deleted = deletedBefore(this.plan);
     const left = (roles as StoredGroupRole[]).filter((role) => !deleted(role));
@@ -1194,11 +1395,18 @@ class PlanApplication {
       },
       this.tx
     );
-    if (row === undefined) throw new PlanChangedError(`a group ${key} was created meanwhile`);
+    if (row === undefined)
+      throw new PlanChangedError(`a group ${key} was created meanwhile`);
     for (const roleKey of groupRoleKeys(group.roles)) {
       const role = roles.get(roleKey);
-      if (role === undefined) throw new PlanChangedError(`the role ${roleKey} is gone`);
-      await this.deps.repositories.groups.addRole(this.realmId, row.id, role.id, this.tx);
+      if (role === undefined)
+        throw new PlanChangedError(`the role ${roleKey} is gone`);
+      await this.deps.repositories.groups.addRole(
+        this.realmId,
+        row.id,
+        role.id,
+        this.tx
+      );
     }
   }
 
@@ -1218,17 +1426,27 @@ class PlanApplication {
         );
       }
       const member = change.path as GroupChangeMember;
-      if (!isDeepStrictEqual(maskUrlCredentials(current[member]), change.before)) {
+      if (
+        !isDeepStrictEqual(maskUrlCredentials(current[member]), change.before)
+      ) {
         throw new PlanChangedError(`the group ${key}'s ${member} changed`);
       }
-      assertNoCredentials(change.after, `The change of the group ${key}'s ${member}`);
+      assertNoCredentials(
+        change.after,
+        `The change of the group ${key}'s ${member}`
+      );
       next[member] = structuredClone(change.after);
     }
     const after = plannedGroup(key, next);
     // Made again from the locked group, the changes must be the plan's, each
     // as the plan classified it.
     const replanned = groupUpdateDrafts(key, current, after);
-    if (!isDeepStrictEqual(comparableChanges(replanned), comparableChanges(changes))) {
+    if (
+      !isDeepStrictEqual(
+        comparableChanges(replanned),
+        comparableChanges(changes)
+      )
+    ) {
       throw new PlanChangedError(`the group ${key} changed`);
     }
     const settingsChanged = changes.some((change) => change.path !== 'roles');
@@ -1251,18 +1469,31 @@ class PlanApplication {
     }
     if (!changes.some((change) => change.path === 'roles')) return;
     const had = new Map(
-      carried.map((role) => [storedRoleKey(storedRoleOfRow(role)), role] as const)
+      carried.map(
+        (role) => [storedRoleKey(storedRoleOfRow(role)), role] as const
+      )
     );
     const wanted = new Set(groupRoleKeys(after.roles));
     for (const [roleKey, role] of had) {
       if (wanted.has(roleKey)) continue;
-      await this.deps.repositories.groups.removeRole(this.realmId, locked.id, role.id, this.tx);
+      await this.deps.repositories.groups.removeRole(
+        this.realmId,
+        locked.id,
+        role.id,
+        this.tx
+      );
     }
     for (const roleKey of wanted) {
       if (had.has(roleKey)) continue;
       const role = roles.get(roleKey);
-      if (role === undefined) throw new PlanChangedError(`the role ${roleKey} is gone`);
-      await this.deps.repositories.groups.addRole(this.realmId, locked.id, role.id, this.tx);
+      if (role === undefined)
+        throw new PlanChangedError(`the role ${roleKey} is gone`);
+      await this.deps.repositories.groups.addRole(
+        this.realmId,
+        locked.id,
+        role.id,
+        this.tx
+      );
     }
   }
 
@@ -1275,7 +1506,9 @@ class PlanApplication {
     if (this.serviceAccountRoles.length === 0) return;
     const repository = this.deps.repositories.roles;
     const rows = await repository.listByRealm(this.realmId, this.tx);
-    const roles = new Map(rows.map((row) => [storedRoleKey(storedRoleOfRow(row)), row] as const));
+    const roles = new Map(
+      rows.map((row) => [storedRoleKey(storedRoleOfRow(row)), row] as const)
+    );
     for (const { id, roles: planned } of this.serviceAccountRoles) {
       const wanted = new Set(planned.map(roleKeyOf));
       const held = new Map(
@@ -1290,7 +1523,8 @@ class PlanApplication {
       for (const key of wanted) {
         if (held.has(key)) continue;
         const role = roles.get(key);
-        if (role === undefined) throw new PlanChangedError(`the role ${key} is gone`);
+        if (role === undefined)
+          throw new PlanChangedError(`the role ${key} is gone`);
         await repository.assignToClient(this.realmId, id, role.id, this.tx);
       }
     }
@@ -1306,12 +1540,19 @@ class PlanApplication {
     planned: unknown
   ): Promise<StoredServiceAccountRole[]> {
     const held = roleReferencesOf(
-      await this.deps.repositories.roles.listOfClient(this.realmId, row.id, this.tx)
+      await this.deps.repositories.roles.listOfClient(
+        this.realmId,
+        row.id,
+        this.tx
+      )
     );
     const keys = new Set(held.map(roleKeyOf));
     const deleted = deletedBefore(this.plan);
     const gone = plannedServiceAccountRoles(row.clientId, planned).filter(
-      (role) => !keys.has(roleKeyOf(role)) && role.client_id !== undefined && deleted(role)
+      (role) =>
+        !keys.has(roleKeyOf(role)) &&
+        role.client_id !== undefined &&
+        deleted(role)
     );
     return storedServiceAccountRoles([...held, ...gone]);
   }
@@ -1324,7 +1565,8 @@ class PlanApplication {
       found === undefined
         ? undefined
         : await clients.findByIdForAdminUpdate(this.realmId, found.id, this.tx);
-    if (row === undefined) throw new PlanChangedError(`the client ${clientId} is gone`);
+    if (row === undefined)
+      throw new PlanChangedError(`the client ${clientId} is gone`);
     return row;
   }
 
@@ -1334,7 +1576,9 @@ class PlanApplication {
 
   private async create(clientId: string, change: ImportChange): Promise<void> {
     if (!isRecord(change.after) || change.after['client_id'] !== clientId) {
-      throw new ImportApplyError(`The plan creates ${clientId} with no client to store`);
+      throw new ImportApplyError(
+        `The plan creates ${clientId} with no client to store`
+      );
     }
     const client = change.after as StoredClient;
     assertNoCredentials(client, `The client ${clientId}`);
@@ -1361,16 +1605,24 @@ class PlanApplication {
       );
     } catch (error) {
       if (error instanceof UniqueConstraintError) {
-        throw new PlanChangedError(`a client ${clientId} was created meanwhile`);
+        throw new PlanChangedError(
+          `a client ${clientId} was created meanwhile`
+        );
       }
       throw error;
     }
-    const roles = plannedServiceAccountRoles(clientId, serviceAccountRolesOf(client));
+    const roles = plannedServiceAccountRoles(
+      clientId,
+      serviceAccountRolesOf(client)
+    );
     if (!isDeepStrictEqual(storedOfRow(row, roles), client)) {
-      throw new ImportApplyError(`The client ${clientId} cannot be stored as the plan gives it`);
+      throw new ImportApplyError(
+        `The client ${clientId} cannot be stored as the plan gives it`
+      );
     }
     if (roles.length > 0) this.serviceAccountRoles.push({ id: row.id, roles });
-    if (secret !== undefined) this.secrets.push({ id: row.id, clientId, clientSecret: secret });
+    if (secret !== undefined)
+      this.secrets.push({ id: row.id, clientId, clientSecret: secret });
     await this.emit({
       type: 'urn:qauth:event:client.created:v1-rc.0',
       clientId,
@@ -1388,23 +1640,45 @@ class PlanApplication {
 
   private async delete(clientId: string, change: ImportChange): Promise<void> {
     const row = await this.locked(clientId);
-    const planned = isRecord(change.before) ? change.before[SERVICE_ACCOUNT_ROLES] : undefined;
+    const planned = isRecord(change.before)
+      ? change.before[SERVICE_ACCOUNT_ROLES]
+      : undefined;
     const roles = await this.rolesAsPlanned(row, planned);
-    if (!isDeepStrictEqual(maskUrlCredentials(storedOfRow(row, roles)), change.before)) {
+    if (
+      !isDeepStrictEqual(
+        maskUrlCredentials(storedOfRow(row, roles)),
+        change.before
+      )
+    ) {
       throw new PlanChangedError(`the client ${clientId} changed`);
     }
-    await this.deps.repositories.oauthClients.delete(this.realmId, row.id, this.tx);
-    await this.emit({ type: 'urn:qauth:event:client.deleted:v1-rc.0', clientId, data: {} });
+    await this.deps.repositories.oauthClients.delete(
+      this.realmId,
+      row.id,
+      this.tx
+    );
+    await this.emit({
+      type: 'urn:qauth:event:client.deleted:v1-rc.0',
+      clientId,
+      data: {},
+    });
   }
 
-  private async update(clientId: string, changes: readonly ImportChange[]): Promise<void> {
+  private async update(
+    clientId: string,
+    changes: readonly ImportChange[]
+  ): Promise<void> {
     const row = await this.locked(clientId);
     // Read only for a change of them: no other change turns on what the client
     // holds, and the seed, which plans none, reads none.
-    const roleChange = changes.find((change) => change.path === SERVICE_ACCOUNT_ROLES);
+    const roleChange = changes.find(
+      (change) => change.path === SERVICE_ACCOUNT_ROLES
+    );
     const before = storedOfRow(
       row,
-      roleChange === undefined ? [] : await this.rolesAsPlanned(row, roleChange.before)
+      roleChange === undefined
+        ? []
+        : await this.rolesAsPlanned(row, roleChange.before)
     );
     const next: Record<string, unknown> = { ...before };
     for (const change of changes) {
@@ -1419,9 +1693,14 @@ class PlanApplication {
           change.before
         )
       ) {
-        throw new PlanChangedError(`the client ${clientId}'s ${change.path} changed`);
+        throw new PlanChangedError(
+          `the client ${clientId}'s ${change.path} changed`
+        );
       }
-      assertNoCredentials(change.after, `The change of ${clientId}'s ${change.path}`);
+      assertNoCredentials(
+        change.after,
+        `The change of ${clientId}'s ${change.path}`
+      );
       next[change.path] = structuredClone(change.after);
     }
     const after = next as StoredClient;
@@ -1429,12 +1708,19 @@ class PlanApplication {
     // it does not change can still decide what a change needs (an admin
     // scope makes any change a security one). Made again from the locked
     // row, the changes must be the plan's, each as the plan classified it.
-    const replanned = clientUpdateDrafts(clientId, before, after).map((draft) => ({
-      ...draft,
-      before: maskUrlCredentials(draft.before),
-      after: maskUrlCredentials(draft.after),
-    }));
-    if (!isDeepStrictEqual(comparableChanges(replanned), comparableChanges(changes))) {
+    const replanned = clientUpdateDrafts(clientId, before, after).map(
+      (draft) => ({
+        ...draft,
+        before: maskUrlCredentials(draft.before),
+        after: maskUrlCredentials(draft.after),
+      })
+    );
+    if (
+      !isDeepStrictEqual(
+        comparableChanges(replanned),
+        comparableChanges(changes)
+      )
+    ) {
       throw new PlanChangedError(`the client ${clientId} changed`);
     }
     // The plan's check read the row outside this lock, and a member no
@@ -1443,7 +1729,12 @@ class PlanApplication {
     // checks clients.update makes, or nothing is written.
     if (this.deps.clientChecks !== undefined) {
       const named = adminMembersOf(changes.map((change) => change.path));
-      const problems = changedClientProblems(after, row, named, this.deps.clientChecks);
+      const problems = changedClientProblems(
+        after,
+        row,
+        named,
+        this.deps.clientChecks
+      );
       if (problems.length > 0) {
         throw new ImportApplyError(
           `The client ${clientId} fails the checks clients.update makes: ${problems
@@ -1465,8 +1756,15 @@ class PlanApplication {
       changedColumns(before, after),
       this.tx
     );
-    if (!isDeepStrictEqual(storedOfRow(updated, serviceAccountRolesOf(after)), after)) {
-      throw new ImportApplyError(`The client ${clientId} cannot be stored as the plan gives it`);
+    if (
+      !isDeepStrictEqual(
+        storedOfRow(updated, serviceAccountRolesOf(after)),
+        after
+      )
+    ) {
+      throw new ImportApplyError(
+        `The client ${clientId} cannot be stored as the plan gives it`
+      );
     }
     await this.trustChanges(updated, before, after);
     await this.emit({
@@ -1479,7 +1777,8 @@ class PlanApplication {
           .filter(({ path }) => {
             const member = path as keyof StoredClient;
             return (
-              path !== SERVICE_ACCOUNT_ROLES && !isDeepStrictEqual(before[member], after[member])
+              path !== SERVICE_ACCOUNT_ROLES &&
+              !isDeepStrictEqual(before[member], after[member])
             );
           })
           .map((change) => eventFieldOf(change.path)),
@@ -1526,7 +1825,9 @@ class PlanApplication {
                 dpopBound: now.dpopBound === true,
               }
             : {}),
-          ...(now.profile !== null && now.reason !== null ? { writtenReason: now.reason } : {}),
+          ...(now.profile !== null && now.reason !== null
+            ? { writtenReason: now.reason }
+            : {}),
           revokedTokenCount,
         },
       });

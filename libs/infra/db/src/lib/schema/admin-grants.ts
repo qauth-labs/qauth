@@ -68,15 +68,25 @@ export const adminRoles = pgTable(
     /** Unique in its realm; never a built-in role's name (the repository refuses one). */
     name: varchar('name', { length: ADMIN_ROLE_NAME_MAX_LENGTH }).notNull(),
     /** Permission catalog ids, in catalog order. */
-    permissionIds: jsonb('permission_ids').notNull().default(JSONB_EMPTY_ARRAY).$type<string[]>(),
+    permissionIds: jsonb('permission_ids')
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY)
+      .$type<string[]>(),
     /** When the role was disabled, in epoch ms; NULL while it grants its permissions. */
     disabledAt: bigint('disabled_at', { mode: 'number' }),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     unique('admin_roles_realm_name_unique').on(t.realmId, t.name),
-    check('admin_roles_name_grammar', sql`${t.name} ~ ${sql.raw(`'${ADMIN_ROLE_NAME_SQL}'`)}`),
+    check(
+      'admin_roles_name_grammar',
+      sql`${t.name} ~ ${sql.raw(`'${ADMIN_ROLE_NAME_SQL}'`)}`
+    ),
     check(
       'admin_roles_permission_ids_strings',
       sql`jsonb_typeof(${t.permissionIds}) = 'array' AND NOT jsonb_path_exists(${t.permissionIds}, '$[*] ? (@.type() != "string")')`
@@ -133,18 +143,28 @@ export const adminGrants = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     /** A built-in role's name; NULL when the grant names a custom role. */
-    builtInRole: varchar('built_in_role', { length: ADMIN_ROLE_NAME_MAX_LENGTH }),
+    builtInRole: varchar('built_in_role', {
+      length: ADMIN_ROLE_NAME_MAX_LENGTH,
+    }),
     /** A custom role; NULL when the grant names a built-in role. */
-    roleId: uuid('role_id').references(() => adminRoles.id, { onDelete: 'no action' }),
+    roleId: uuid('role_id').references(() => adminRoles.id, {
+      onDelete: 'no action',
+    }),
     /** The realm the grant covers; NULL for every realm. */
-    targetRealmId: uuid('target_realm_id').references(() => realms.id, { onDelete: 'cascade' }),
+    targetRealmId: uuid('target_realm_id').references(() => realms.id, {
+      onDelete: 'cascade',
+    }),
     /**
      * The admin who created the grant. NULL when the operator CLI or QAuth
      * itself created it, or when that admin's account was deleted since; the
      * admin events keep who it was.
      */
-    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdBy: uuid('created_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /** When the grant was revoked, in epoch ms; NULL while it is live. */
     revokedAt: bigint('revoked_at', { mode: 'number' }),
     lastSecurityChangeAt: bigint('last_security_change_at', { mode: 'number' })
@@ -164,7 +184,10 @@ export const adminGrants = pgTable(
     index('idx_admin_grants_user_id').on(t.userId),
     index('idx_admin_grants_role_id').on(t.roleId),
     index('idx_admin_grants_target_realm_id').on(t.targetRealmId),
-    check('admin_grants_one_role', sql`(${t.builtInRole} IS NULL) <> (${t.roleId} IS NULL)`),
+    check(
+      'admin_grants_one_role',
+      sql`(${t.builtInRole} IS NULL) <> (${t.roleId} IS NULL)`
+    ),
     check(
       'admin_grants_built_in_role_grammar',
       sql`${t.builtInRole} ~ ${sql.raw(`'${ADMIN_ROLE_NAME_SQL}'`)}`

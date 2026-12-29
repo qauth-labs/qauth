@@ -96,7 +96,10 @@ nodes:
     type: text
     component: Text
     text:
-      { oneOf: [Mappers.bodyClient, Mappers.bodyScope], params: { client: client, scope: scope } }
+      {
+        oneOf: [Mappers.bodyClient, Mappers.bodyScope],
+        params: { client: client, scope: scope },
+      }
     in:
       [
         listShown,
@@ -120,7 +123,8 @@ nodes:
     component: Status
     role: status
     tone: success
-    text: { oneOf: [Mappers.doneCreated, Mappers.doneUpdated, Mappers.doneDeleted] }
+    text:
+      { oneOf: [Mappers.doneCreated, Mappers.doneUpdated, Mappers.doneDeleted] }
     in: [created, updated, deleted]
     source: apps/admin-console/src/components/mappers.tsx:694
   # A change was refused because a mapper changed or went since the tab loaded (412 or 404).
@@ -267,7 +271,16 @@ nodes:
     text: { key: Mappers.addOpen }
     emits: ADD
     when: "editor == 'closed'"
-    in: [listShown, confirmingDelete, reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
+    in:
+      [
+        listShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        movedNotMade,
+        mapperMoved,
+      ]
     disabledIn: [reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
     disabledWhen: "mappers == 'full'"
     source: apps/admin-console/src/components/mappers.tsx:721
@@ -276,7 +289,16 @@ nodes:
     component: Text
     text: { key: Mappers.full, params: { count: count } }
     when: "editor == 'closed' and mappers == 'full'"
-    in: [listShown, confirmingDelete, reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
+    in:
+      [
+        listShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        movedNotMade,
+        mapperMoved,
+      ]
     source: apps/admin-console/src/components/mappers.tsx:727
 
   # The editor: its buttons are disabled while a review is open or a mapper moved.
@@ -284,7 +306,11 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [Mappers.createHeading, Mappers.updateHeading], params: { mapper: mapper } }
+    text:
+      {
+        oneOf: [Mappers.createHeading, Mappers.updateHeading],
+        params: { mapper: mapper },
+      }
     when: "editor != 'closed'"
     in:
       [
@@ -561,7 +587,8 @@ nodes:
     component: Text
     text:
       {
-        oneOf: [Mappers.problemName, Mappers.problemClaim, Mappers.problemTokens],
+        oneOf:
+          [Mappers.problemName, Mappers.problemClaim, Mappers.problemTokens],
         params: { count: count },
       }
     in: [entryRefused]
@@ -684,7 +711,8 @@ nodes:
     role: heading
     text:
       {
-        oneOf: [Mappers.createReview, Mappers.updateReview, Mappers.deleteReview],
+        oneOf:
+          [Mappers.createReview, Mappers.updateReview, Mappers.deleteReview],
         params: { mapper: mapper },
       }
     in: [reviewing, steppingUp, notMade, movedNotMade]
@@ -692,7 +720,11 @@ nodes:
   reviewNote:
     type: text
     component: Text
-    text: { oneOf: [Mappers.createEffect, Mappers.updateEffect, Mappers.deleteEffect] }
+    text:
+      {
+        oneOf:
+          [Mappers.createEffect, Mappers.updateEffect, Mappers.deleteEffect],
+      }
     in: [reviewing, steppingUp, notMade, movedNotMade]
     source: apps/admin-console/src/components/client-review.tsx:77
   changesTable:
@@ -730,7 +762,16 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [Mappers.closed, Mappers.refusedChange, Mappers.signInAgain, Mappers.signedOut] }
+    text:
+      {
+        oneOf:
+          [
+            Mappers.closed,
+            Mappers.refusedChange,
+            Mappers.signInAgain,
+            Mappers.signedOut,
+          ],
+      }
     in: [notMade, movedNotMade]
     source: apps/admin-console/src/components/administration.tsx:161
 

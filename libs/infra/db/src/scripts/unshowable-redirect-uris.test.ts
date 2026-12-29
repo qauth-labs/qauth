@@ -13,24 +13,38 @@ import {
  * `unshowable-redirect-uris.integration.test.ts`.
  */
 describe('parseListUnshowableArgs', () => {
-  const argv = (...args: string[]) => ['node', 'list-unshowable-redirect-uris.ts', ...args];
+  const argv = (...args: string[]) => [
+    'node',
+    'list-unshowable-redirect-uris.ts',
+    ...args,
+  ];
 
   it('lists every realm by default, or the named one', () => {
     expect(parseListUnshowableArgs(argv())).toEqual({});
-    expect(parseListUnshowableArgs(argv('--realm=master'))).toEqual({ realm: 'master' });
+    expect(parseListUnshowableArgs(argv('--realm=master'))).toEqual({
+      realm: 'master',
+    });
   });
 
-  it.each([[['--realm=']], [['--json']], [['master']], [['--realm=master', '--all']]])(
-    'refuses %j instead of guessing',
-    (args) => {
-      expect(parseListUnshowableArgs(argv(...args))).toBeNull();
-    }
-  );
+  it.each([
+    [['--realm=']],
+    [['--json']],
+    [['master']],
+    [['--realm=master', '--all']],
+  ])('refuses %j instead of guessing', (args) => {
+    expect(parseListUnshowableArgs(argv(...args))).toBeNull();
+  });
 });
 
 describe('describeUnshowableRedirectUris', () => {
   it('says so when no client holds such a URI', () => {
-    expect(describeUnshowableRedirectUris({ clients: [], scanned: 3, complete: true })).toBe(
+    expect(
+      describeUnshowableRedirectUris({
+        clients: [],
+        scanned: 3,
+        complete: true,
+      })
+    ).toBe(
       'No client holds a redirect URI the consent screen cannot show or whose query carries an authorization response parameter (3 clients read).'
     );
   });
@@ -44,7 +58,9 @@ describe('describeUnshowableRedirectUris', () => {
           realmName: 'acme',
           clientId: 'https://agent.example.com/client.json',
           source: 'cimd',
-          redirectUris: [{ uri: 'https://my_agent.example.com/cb', reason: 'host' }],
+          redirectUris: [
+            { uri: 'https://my_agent.example.com/cb', reason: 'host' },
+          ],
         },
         {
           id: 'c2',
@@ -55,7 +71,10 @@ describe('describeUnshowableRedirectUris', () => {
           redirectUris: [
             { uri: 'https://[2001:db8::1]/cb', reason: 'ip_literal' },
             { uri: 'not a url', reason: 'unparseable' },
-            { uri: 'https://notes.example.com/cb?state=a', reason: 'response_parameter' },
+            {
+              uri: 'https://notes.example.com/cb?state=a',
+              reason: 'response_parameter',
+            },
           ],
         },
       ],
@@ -89,7 +108,9 @@ describe('describeUnshowableRedirectUris', () => {
           realmName: 'master',
           clientId: 'evil\u001b[2Jclient',
           source: 'other',
-          redirectUris: [{ uri: 'https://a_b.example/\u001b]0;x\u0007', reason: 'host' }],
+          redirectUris: [
+            { uri: 'https://a_b.example/\u001b]0;x\u0007', reason: 'host' },
+          ],
         },
       ],
       scanned: 1,

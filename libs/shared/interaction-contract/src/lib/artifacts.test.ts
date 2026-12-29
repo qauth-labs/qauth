@@ -15,7 +15,12 @@ import {
   STEP_SCHEMA_DIR,
 } from './artifacts';
 import { INTERACTION_OPENAPI } from './openapi';
-import { API_RULES, DOCUMENT_PATH_RULE, RESERVED_PREFIX_RULE, VERSIONING_RULES } from './rules';
+import {
+  API_RULES,
+  DOCUMENT_PATH_RULE,
+  RESERVED_PREFIX_RULE,
+  VERSIONING_RULES,
+} from './rules';
 import { STEPS } from './steps';
 
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..', '..');
@@ -37,11 +42,15 @@ function generatedFiles(): Artifact[] {
     artifact.path === INTERACTION_PAGE_PATH
       ? {
           ...artifact,
-          content: execFileSync(process.execPath, [OXFMT, `--stdin-filepath=${pagePath}`], {
-            cwd: REPO_ROOT,
-            input: artifact.content,
-            encoding: 'utf8',
-          }),
+          content: execFileSync(
+            process.execPath,
+            [OXFMT, `--stdin-filepath=${pagePath}`],
+            {
+              cwd: REPO_ROOT,
+              input: artifact.content,
+              encoding: 'utf8',
+            }
+          ),
         }
       : artifact
   );
@@ -59,7 +68,9 @@ describe('the published Interaction API contract files', () => {
     '%s equals its generator output',
     (path) => {
       const artifact = generated.find((file) => file.path === path);
-      expect(read(path), `${path} is stale: ${REGENERATE}`).toBe(artifact?.content);
+      expect(read(path), `${path} is stale: ${REGENERATE}`).toBe(
+        artifact?.content
+      );
     }
   );
 
@@ -84,7 +95,9 @@ describe('the published Interaction API contract files', () => {
         role?: string;
       }>;
     };
-    const contract = registry.surfaces.filter((surface) => surface.generator === EXPORT_COMMAND);
+    const contract = registry.surfaces.filter(
+      (surface) => surface.generator === EXPORT_COMMAND
+    );
     expect(contract.map((surface) => surface.path).sort()).toEqual(
       contractFiles()
         .map((file) => file.path)
@@ -95,23 +108,31 @@ describe('the published Interaction API contract files', () => {
       expect(surface.format, surface.name).toBe(
         surface.path === OPENAPI_PATH ? 'openapi' : 'json-schema'
       );
-      if (surface.format === 'json-schema') expect(surface.role, surface.name).toBe('both');
+      if (surface.format === 'json-schema')
+        expect(surface.role, surface.name).toBe('both');
     }
   });
 });
 
 describe('the versioning rules', () => {
-  const description = String((INTERACTION_OPENAPI['info'] as { description: string }).description);
+  const description = String(
+    (INTERACTION_OPENAPI['info'] as { description: string }).description
+  );
 
   // The acceptance criterion: the versioning rules appear in the document and
   // on the docs site. Both render the same sentences.
   it.each(
-    [...API_RULES, ...VERSIONING_RULES, RESERVED_PREFIX_RULE, DOCUMENT_PATH_RULE].map(
-      (rule) => [rule] as const
-    )
+    [
+      ...API_RULES,
+      ...VERSIONING_RULES,
+      RESERVED_PREFIX_RULE,
+      DOCUMENT_PATH_RULE,
+    ].map((rule) => [rule] as const)
   )('appears in the document and on the docs page: %s', (rule) => {
     expect(description).toContain(rule);
-    expect(read(INTERACTION_PAGE_PATH).replace(/\s+/g, ' ')).toContain(rule.replace(/\s+/g, ' '));
+    expect(read(INTERACTION_PAGE_PATH).replace(/\s+/g, ' ')).toContain(
+      rule.replace(/\s+/g, ' ')
+    );
   });
 
   it('state the rc rule and the 12-month overlap of ADR-018 §5', () => {

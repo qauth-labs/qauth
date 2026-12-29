@@ -27,7 +27,10 @@ describe('generateEphemeralEncryptionKeyPair', () => {
   it('generates an ECDH P-256 pair usable only for key agreement', async () => {
     const pair = await generateEphemeralEncryptionKeyPair();
 
-    expect(pair.privateKey.algorithm).toMatchObject({ name: 'ECDH', namedCurve: 'P-256' });
+    expect(pair.privateKey.algorithm).toMatchObject({
+      name: 'ECDH',
+      namedCurve: 'P-256',
+    });
     expect(pair.privateKey.usages).toEqual(['deriveBits']);
     expect(pair.privateKey.usages).not.toContain('sign');
   });
@@ -47,7 +50,9 @@ describe('generateEphemeralEncryptionKeyPair', () => {
   it('cannot decrypt a response encrypted to another request key', async () => {
     const requestA = await generateEphemeralEncryptionKeyPair();
     const requestB = await generateEphemeralEncryptionKeyPair();
-    const jwe = await encryptJwe({ vp_token: 'x' }, requestA.publicKey, { enc: 'A256GCM' });
+    const jwe = await encryptJwe({ vp_token: 'x' }, requestA.publicKey, {
+      enc: 'A256GCM',
+    });
 
     await expect(decryptJwe(jwe, requestB.privateKey, PINS)).rejects.toThrow(
       /JWE decryption failed/
@@ -58,16 +63,18 @@ describe('generateEphemeralEncryptionKeyPair', () => {
     const pair = await generateEphemeralEncryptionKeyPair();
 
     expect(pair.privateKey.extractable).toBe(false);
-    await expect(exportEncryptionPrivateJwk(pair)).rejects.toThrow(/not extractable/);
+    await expect(exportEncryptionPrivateJwk(pair)).rejects.toThrow(
+      /not extractable/
+    );
   });
 
   it('accepts a caller-supplied kid and rejects an empty one', async () => {
     const pair = await generateEphemeralEncryptionKeyPair({ kid: 'req-01HZ' });
     expect(pair.kid).toBe('req-01HZ');
 
-    await expect(generateEphemeralEncryptionKeyPair({ kid: '' })).rejects.toThrow(
-      /must not be empty/
-    );
+    await expect(
+      generateEphemeralEncryptionKeyPair({ kid: '' })
+    ).rejects.toThrow(/must not be empty/);
   });
 
   it('stamps createdAt, defaulting to now', async () => {
@@ -76,7 +83,9 @@ describe('generateEphemeralEncryptionKeyPair', () => {
     expect(pair.createdAt).toBeGreaterThanOrEqual(before);
     expect(pair.createdAt).toBeLessThanOrEqual(Date.now());
 
-    const fixed = await generateEphemeralEncryptionKeyPair({ createdAt: 1_700_000_000_000 });
+    const fixed = await generateEphemeralEncryptionKeyPair({
+      createdAt: 1_700_000_000_000,
+    });
     expect(fixed.createdAt).toBe(1_700_000_000_000);
   });
 });
@@ -88,7 +97,10 @@ describe('isEphemeralEncryptionKeyPairExpired', () => {
     expect(
       isEphemeralEncryptionKeyPairExpired(
         { createdAt },
-        { now: createdAt + (EPHEMERAL_ENCRYPTION_KEY_MAX_AGE_SECONDS - 1) * 1000 }
+        {
+          now:
+            createdAt + (EPHEMERAL_ENCRYPTION_KEY_MAX_AGE_SECONDS - 1) * 1000,
+        }
       )
     ).toBe(false);
   });
@@ -119,15 +131,23 @@ describe('isEphemeralEncryptionKeyPairExpired', () => {
 
   it('fails closed for a non-positive max age', () => {
     expect(
-      isEphemeralEncryptionKeyPairExpired({ createdAt }, { maxAgeSeconds: 0, now: createdAt })
+      isEphemeralEncryptionKeyPairExpired(
+        { createdAt },
+        { maxAgeSeconds: 0, now: createdAt }
+      )
     ).toBe(true);
     expect(
-      isEphemeralEncryptionKeyPairExpired({ createdAt }, { maxAgeSeconds: -1, now: createdAt })
+      isEphemeralEncryptionKeyPairExpired(
+        { createdAt },
+        { maxAgeSeconds: -1, now: createdAt }
+      )
     ).toBe(true);
   });
 
   it('fails closed for a createdAt in the future (skew or a tampered record)', () => {
-    expect(isEphemeralEncryptionKeyPairExpired({ createdAt }, { now: createdAt - 1 })).toBe(true);
+    expect(
+      isEphemeralEncryptionKeyPairExpired({ createdAt }, { now: createdAt - 1 })
+    ).toBe(true);
   });
 });
 
@@ -163,10 +183,14 @@ describe('exportEncryptionPublicJwk', () => {
 
     // Wallet side: import the published metadata key, encrypt the response.
     const recipient = await importEncryptionPublicJwk(published);
-    const jwe = await encryptJwe({ vp_token: 'vp', state: 'req-2' }, recipient, {
-      enc: 'A256GCM',
-      kid: published.kid,
-    });
+    const jwe = await encryptJwe(
+      { vp_token: 'vp', state: 'req-2' },
+      recipient,
+      {
+        enc: 'A256GCM',
+        kid: published.kid,
+      }
+    );
 
     // Verifier side: decrypt with the private half it kept.
     const { payload } = await decryptJwe(jwe, pair.privateKey, PINS);
@@ -181,31 +205,45 @@ describe('importEncryptionPublicJwk (untrusted peer key)', () => {
   }
 
   it('rejects a P-384 JWK — jose does NOT pin the curve for ECDH-ES, so this library must', async () => {
-    const { publicKey } = await generateKeyPair('ECDH-ES', { crv: 'P-384', extractable: true });
+    const { publicKey } = await generateKeyPair('ECDH-ES', {
+      crv: 'P-384',
+      extractable: true,
+    });
     const jwk = await exportJWK(publicKey);
     expect(jwk.crv).toBe('P-384');
 
-    await expect(importEncryptionPublicJwk(jwk)).rejects.toThrow(/'crv' must be 'P-256'/);
-  });
-
-  it('rejects a P-521 JWK', async () => {
-    const { publicKey } = await generateKeyPair('ECDH-ES', { crv: 'P-521', extractable: true });
-
-    await expect(importEncryptionPublicJwk(await exportJWK(publicKey))).rejects.toThrow(
+    await expect(importEncryptionPublicJwk(jwk)).rejects.toThrow(
       /'crv' must be 'P-256'/
     );
   });
 
-  it('rejects an X25519 JWK (wrong kty)', async () => {
-    const { publicKey } = await generateKeyPair('ECDH-ES', { crv: 'X25519', extractable: true });
+  it('rejects a P-521 JWK', async () => {
+    const { publicKey } = await generateKeyPair('ECDH-ES', {
+      crv: 'P-521',
+      extractable: true,
+    });
 
-    await expect(importEncryptionPublicJwk(await exportJWK(publicKey))).rejects.toThrow(
-      /'kty' must be 'EC'/
-    );
+    await expect(
+      importEncryptionPublicJwk(await exportJWK(publicKey))
+    ).rejects.toThrow(/'crv' must be 'P-256'/);
+  });
+
+  it('rejects an X25519 JWK (wrong kty)', async () => {
+    const { publicKey } = await generateKeyPair('ECDH-ES', {
+      crv: 'X25519',
+      extractable: true,
+    });
+
+    await expect(
+      importEncryptionPublicJwk(await exportJWK(publicKey))
+    ).rejects.toThrow(/'kty' must be 'EC'/);
   });
 
   it('rejects a JWK carrying private material', async () => {
-    const pair = await generateEphemeralEncryptionKeyPair({ extractable: true, kid: 'k' });
+    const pair = await generateEphemeralEncryptionKeyPair({
+      extractable: true,
+      kid: 'k',
+    });
     const privateJwk = await exportEncryptionPrivateJwk(pair);
 
     await expect(importEncryptionPublicJwk(privateJwk)).rejects.toThrow(
@@ -220,15 +258,17 @@ describe('importEncryptionPublicJwk (untrusted peer key)', () => {
   });
 
   it("rejects a JWK declaring use:'sig'", async () => {
-    await expect(importEncryptionPublicJwk({ ...(await publicJwk()), use: 'sig' })).rejects.toThrow(
-      /must declare 'enc'/
-    );
+    await expect(
+      importEncryptionPublicJwk({ ...(await publicJwk()), use: 'sig' })
+    ).rejects.toThrow(/must declare 'enc'/);
   });
 
   it('accepts a bare JWK with no alg/use hints', async () => {
     const { x, y, kty, crv } = await publicJwk();
 
-    await expect(importEncryptionPublicJwk({ kty, crv, x, y })).resolves.toMatchObject({
+    await expect(
+      importEncryptionPublicJwk({ kty, crv, x, y })
+    ).resolves.toMatchObject({
       type: 'public',
     });
   });
@@ -239,25 +279,48 @@ describe('findPrivateJwkMember (the one private-member list, exported)', () => {
   // (#377 Phase C review, F7) — can refuse the private half synchronously,
   // from the same list the import paths refuse it with.
   it('names the private member a JWK carries, and nothing for a public one', async () => {
-    const pair = await generateEphemeralEncryptionKeyPair({ extractable: true, kid: 'k' });
+    const pair = await generateEphemeralEncryptionKeyPair({
+      extractable: true,
+      kid: 'k',
+    });
 
-    expect(findPrivateJwkMember(await exportEncryptionPublicJwk(pair))).toBeUndefined();
-    expect(findPrivateJwkMember(await exportEncryptionPrivateJwk(pair))).toBe('d');
+    expect(
+      findPrivateJwkMember(await exportEncryptionPublicJwk(pair))
+    ).toBeUndefined();
+    expect(findPrivateJwkMember(await exportEncryptionPrivateJwk(pair))).toBe(
+      'd'
+    );
   });
 
-  it.each(PRIVATE_JWK_MEMBERS)("recognises '%s' as private material", (member) => {
-    expect(findPrivateJwkMember({ kty: 'EC', [member]: 'x' })).toBe(member);
-  });
+  it.each(PRIVATE_JWK_MEMBERS)(
+    "recognises '%s' as private material",
+    (member) => {
+      expect(findPrivateJwkMember({ kty: 'EC', [member]: 'x' })).toBe(member);
+    }
+  );
 
   it('covers every RFC 7518 private member: EC and OKP d, the RSA CRT set, and symmetric k', () => {
-    expect([...PRIVATE_JWK_MEMBERS].sort()).toEqual(['d', 'dp', 'dq', 'k', 'p', 'q', 'qi']);
+    expect([...PRIVATE_JWK_MEMBERS].sort()).toEqual([
+      'd',
+      'dp',
+      'dq',
+      'k',
+      'p',
+      'q',
+      'qi',
+    ]);
   });
 });
 
 describe('exportEncryptionPrivateJwk / importEncryptionPrivateJwk (cross-request persistence)', () => {
   it('round-trips an extractable private half and still decrypts the response', async () => {
-    const pair = await generateEphemeralEncryptionKeyPair({ extractable: true, kid: 'req-3' });
-    const jwe = await encryptJwe({ vp_token: 'vp' }, pair.publicKey, { enc: 'A256GCM' });
+    const pair = await generateEphemeralEncryptionKeyPair({
+      extractable: true,
+      kid: 'req-3',
+    });
+    const jwe = await encryptJwe({ vp_token: 'vp' }, pair.publicKey, {
+      enc: 'A256GCM',
+    });
 
     // What a multi-instance deployment stores between the request that created
     // the key and the `direct_post.jwt` callback that consumes it.
@@ -277,7 +340,9 @@ describe('exportEncryptionPrivateJwk / importEncryptionPrivateJwk (cross-request
   });
 
   it('refuses a public key', async () => {
-    const pair = await generateEphemeralEncryptionKeyPair({ extractable: true });
+    const pair = await generateEphemeralEncryptionKeyPair({
+      extractable: true,
+    });
 
     await expect(
       exportEncryptionPrivateJwk({ kid: pair.kid, privateKey: pair.publicKey })
@@ -285,16 +350,26 @@ describe('exportEncryptionPrivateJwk / importEncryptionPrivateJwk (cross-request
   });
 
   it("rejects a stored JWK with no 'd' member", async () => {
-    const pair = await generateEphemeralEncryptionKeyPair({ extractable: true, kid: 'k' });
+    const pair = await generateEphemeralEncryptionKeyPair({
+      extractable: true,
+      kid: 'k',
+    });
     const publicOnly = await exportEncryptionPublicJwk(pair);
 
-    await expect(importEncryptionPrivateJwk(publicOnly)).rejects.toThrow(/must carry a 'd' member/);
+    await expect(importEncryptionPrivateJwk(publicOnly)).rejects.toThrow(
+      /must carry a 'd' member/
+    );
   });
 
   it('rejects a stored JWK whose curve was switched (tampered shared state)', async () => {
-    const { privateKey } = await generateKeyPair('ECDH-ES', { crv: 'P-384', extractable: true });
+    const { privateKey } = await generateKeyPair('ECDH-ES', {
+      crv: 'P-384',
+      extractable: true,
+    });
     const jwk = await exportJWK(privateKey);
 
-    await expect(importEncryptionPrivateJwk(jwk)).rejects.toThrow(/'crv' must be 'P-256'/);
+    await expect(importEncryptionPrivateJwk(jwk)).rejects.toThrow(
+      /'crv' must be 'P-256'/
+    );
   });
 });

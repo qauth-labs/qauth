@@ -13,7 +13,11 @@ import {
   removeLinkInputOf,
   withoutLinks,
 } from './linked-sign-ins-data';
-import { ACCOUNT_PREVIEWS, type SignInMethods, signInMethodsOf } from './sign-in-methods-data';
+import {
+  ACCOUNT_PREVIEWS,
+  type SignInMethods,
+  signInMethodsOf,
+} from './sign-in-methods-data';
 
 /** What the linked sign-ins page reads of the account API, and what it sends (#1507). */
 
@@ -56,7 +60,9 @@ const list = (...items: unknown[]) => ({ items, nextCursor: null });
 
 describe('the linked sign-ins the page reads', () => {
   it('keeps what the contract states, and offers the providers not linked yet', () => {
-    expect(linkedSignInsOf(list({ ...ACCOUNT, extra: 'x' }), METHODS, list(WALLET))).toEqual({
+    expect(
+      linkedSignInsOf(list({ ...ACCOUNT, extra: 'x' }), METHODS, list(WALLET))
+    ).toEqual({
       accounts: [
         {
           id: ACCOUNT.id,
@@ -76,7 +82,9 @@ describe('the linked sign-ins the page reads', () => {
       ownWayIn: true,
       passkeysOffered: true,
     });
-    expect(linkedSignInsOf(list(), METHODS, { items: [], nextCursor: 'next' })?.more).toBe(true);
+    expect(
+      linkedSignInsOf(list(), METHODS, { items: [], nextCursor: 'next' })?.more
+    ).toBe(true);
   });
 
   it('offers the providers not linked yet, and one again once its account is removed', () => {
@@ -85,34 +93,55 @@ describe('the linked sign-ins the page reads', () => {
     const school = { provider: 'oidc_school', name: 'Example School' };
     expect(linkableOf(links)).toEqual([school]);
     const without = withoutLinks(links, new Set([ACCOUNT.id, WALLET.id]));
-    expect(linkableOf(without)).toEqual([{ provider: 'oidc_work', name: 'Example Work' }, school]);
-    expect(without).toMatchObject({ accounts: [], wallets: { items: [], linkable: true } });
+    expect(linkableOf(without)).toEqual([
+      { provider: 'oidc_work', name: 'Example Work' },
+      school,
+    ]);
+    expect(without).toMatchObject({
+      accounts: [],
+      wallets: { items: [], linkable: true },
+    });
   });
 
   it('reads no wallets, and has none to show, while the realm offers no wallet sign-in', () => {
     const off = { ...METHODS, wallets: { count: 1, available: false } };
-    expect(linkedSignInsOf(list(ACCOUNT), off, undefined)).not.toHaveProperty('wallets');
+    expect(linkedSignInsOf(list(ACCOUNT), off, undefined)).not.toHaveProperty(
+      'wallets'
+    );
     // With it on, a missing answer is not an account with no wallet.
     expect(linkedSignInsOf(list(ACCOUNT), METHODS, undefined)).toBeUndefined();
   });
 
   it('says whether one can be removed, and whether it is the only way in', () => {
-    const read = (methods: SignInMethods, wallets = list(), accounts = list(ACCOUNT)) => {
+    const read = (
+      methods: SignInMethods,
+      wallets = list(),
+      accounts = list(ACCOUNT)
+    ) => {
       const links = linkedSignInsOf(accounts, methods, wallets);
       if (links === undefined) throw new Error('nothing read');
       return { removable: links.removable, onlyWayIn: onlyWayInOf(links) };
     };
-    expect(read(NO_PASSWORD)).toEqual({ removable: false, onlyWayIn: ACCOUNT.id });
+    expect(read(NO_PASSWORD)).toEqual({
+      removable: false,
+      onlyWayIn: ACCOUNT.id,
+    });
     // An authenticator app confirms a removal, and signs in to nothing on its own.
     const app = { ...NO_PASSWORD, totp: { enabled: true } };
     expect(read(app)).toEqual({ removable: true, onlyWayIn: ACCOUNT.id });
-    expect(read(app, list(WALLET))).toEqual({ removable: true, onlyWayIn: undefined });
+    expect(read(app, list(WALLET))).toEqual({
+      removable: true,
+      onlyWayIn: undefined,
+    });
     // An account at a provider the realm has off signs in to nothing.
     const { providerName: _off, ...off } = ACCOUNT;
     expect(read(app, list(WALLET), list(off)).onlyWayIn).toBe(WALLET.id);
     expect(read(METHODS).onlyWayIn).toBeUndefined();
     // A passkey is a way in while the realm takes one.
-    const passkey = (available: boolean) => ({ ...app, passkeys: { count: 1, available } });
+    const passkey = (available: boolean) => ({
+      ...app,
+      passkeys: { count: 1, available },
+    });
     expect(read(passkey(true)).onlyWayIn).toBeUndefined();
     expect(read(passkey(false)).onlyWayIn).toBe(ACCOUNT.id);
   });
@@ -137,9 +166,13 @@ describe('the linked sign-ins the page reads', () => {
       expect(linkedWalletOf(wallet)).toBeUndefined();
       expect(linkedSignInsOf(list(), METHODS, list(wallet))).toBeUndefined();
     }
-    expect(linkedSignInsOf({ items: [], nextCursor: 1 }, METHODS, list())).toBeUndefined();
+    expect(
+      linkedSignInsOf({ items: [], nextCursor: 1 }, METHODS, list())
+    ).toBeUndefined();
     // What is absent stays absent.
-    expect(linkedWalletOf({ id: WALLET.id, linkedAt: WALLET.linkedAt })).toEqual({
+    expect(
+      linkedWalletOf({ id: WALLET.id, linkedAt: WALLET.linkedAt })
+    ).toEqual({
       id: WALLET.id,
       linkedAt: WALLET.linkedAt,
     });
@@ -152,29 +185,50 @@ describe('what a link’s action noted', () => {
   const wallet = links.wallets.items[0];
 
   it('tells a new account of the provider from the ones the person had', () => {
-    const start = { kind: 'account', provider: account.provider, name: 'Example Work' } as const;
+    const start = {
+      kind: 'account',
+      provider: account.provider,
+      name: 'Example Work',
+    } as const;
     expect(linkedSince({ ...start, known: [] }, links)).toBe('new');
-    expect(linkedSince({ ...start, known: [account.id] }, links)).toBeUndefined();
+    expect(
+      linkedSince({ ...start, known: [account.id] }, links)
+    ).toBeUndefined();
     // Another provider's account is not the one that was asked for.
-    expect(linkedSince({ ...start, provider: 'oidc_school', known: [] }, links)).toBeUndefined();
+    expect(
+      linkedSince({ ...start, provider: 'oidc_school', known: [] }, links)
+    ).toBeUndefined();
   });
 
   it('tells a new wallet from one that took the place of the one the person had', () => {
     const known = { id: wallet.id, linkedAt: wallet.linkedAt };
     expect(linkedSince({ kind: 'wallet', known: [] }, links)).toBe('new');
-    expect(linkedSince({ kind: 'wallet', known: [known] }, links)).toBeUndefined();
+    expect(
+      linkedSince({ kind: 'wallet', known: [known] }, links)
+    ).toBeUndefined();
     expect(
       linkedSince(
-        { kind: 'wallet', known: [{ ...known, linkedAt: '2026-10-01T00:00:00Z' }] },
+        {
+          kind: 'wallet',
+          known: [{ ...known, linkedAt: '2026-10-01T00:00:00Z' }],
+        },
         links
       )
     ).toBe('replaced');
   });
 
   it('is read back only as the action wrote it', () => {
-    const noted = { kind: 'account', provider: 'oidc_work', name: 'Example Work', known: [] };
+    const noted = {
+      kind: 'account',
+      provider: 'oidc_work',
+      name: 'Example Work',
+      known: [],
+    };
     expect(linkStartOf(noted)).toEqual(noted);
-    const wallets = { kind: 'wallet', known: [{ id: WALLET.id, linkedAt: WALLET.linkedAt }] };
+    const wallets = {
+      kind: 'wallet',
+      known: [{ id: WALLET.id, linkedAt: WALLET.linkedAt }],
+    };
     expect(linkStartOf(wallets)).toEqual(wallets);
     for (const value of [
       undefined,
@@ -191,12 +245,24 @@ describe('what a link’s action noted', () => {
 
 describe('the page’s inputs', () => {
   it('are a provider’s type, or a link’s id, and nothing else', () => {
-    expect(linkAccountInputOf({ provider: 'oidc_work' })).toEqual({ provider: 'oidc_work' });
+    expect(linkAccountInputOf({ provider: 'oidc_work' })).toEqual({
+      provider: 'oidc_work',
+    });
     expect(removeLinkInputOf({ id: ACCOUNT.id })).toEqual({ id: ACCOUNT.id });
-    for (const value of [undefined, {}, { provider: 'a&b' }, { provider: 'oidc_work', x: 1 }]) {
+    for (const value of [
+      undefined,
+      {},
+      { provider: 'a&b' },
+      { provider: 'oidc_work', x: 1 },
+    ]) {
       expect(linkAccountInputOf(value)).toBeUndefined();
     }
-    for (const value of [undefined, {}, { id: '../x' }, { id: ACCOUNT.id, x: 1 }]) {
+    for (const value of [
+      undefined,
+      {},
+      { id: '../x' },
+      { id: ACCOUNT.id, x: 1 },
+    ]) {
       expect(removeLinkInputOf(value)).toBeUndefined();
     }
   });
@@ -214,14 +280,20 @@ describe('the links of the sign-in methods', () => {
 
   it('are read as the contract states them', () => {
     expect(signInMethodsOf(answered)).toMatchObject({
-      linkedAccounts: { count: 1, providers: [{ provider: 'oidc_work', name: 'Example Work' }] },
+      linkedAccounts: {
+        count: 1,
+        providers: [{ provider: 'oidc_work', name: 'Example Work' }],
+      },
       wallets: { count: 0, available: true },
     });
     for (const wrong of [
       { ...answered, linkedAccounts: undefined },
       { ...answered, wallets: { count: 0 } },
       { ...answered, linkedAccounts: { count: -1, providers: [] } },
-      { ...answered, linkedAccounts: { count: 0, providers: [{ provider: 'X' }] } },
+      {
+        ...answered,
+        linkedAccounts: { count: 0, providers: [{ provider: 'X' }] },
+      },
     ]) {
       expect(signInMethodsOf(wrong)).toBeUndefined();
     }

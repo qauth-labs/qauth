@@ -13,7 +13,12 @@ import {
 import { confidentialClient } from '../../fixtures/clients';
 import { Browser } from '../../helpers/browser';
 import { decodeEntities } from '../../helpers/html-form';
-import { interactionIdOf, postAsPage, readStep, STEPS } from '../../helpers/interaction';
+import {
+  interactionIdOf,
+  postAsPage,
+  readStep,
+  STEPS,
+} from '../../helpers/interaction';
 import { call, operationUrl } from '../../helpers/operations';
 
 /**
@@ -42,7 +47,10 @@ function cookieOf(browser: Browser): Record<string, string> {
 }
 
 /** Send the browser to `GET /oauth/end-session` with `params` as the query. */
-async function endSessionGet(browser: Browser, params: Record<string, string>): Promise<Response> {
+async function endSessionGet(
+  browser: Browser,
+  params: Record<string, string>
+): Promise<Response> {
   const response = await call('GET /oauth/end-session', {
     query: params,
     headers: cookieOf(browser),
@@ -52,7 +60,10 @@ async function endSessionGet(browser: Browser, params: Record<string, string>): 
 }
 
 /** Send the browser to `POST /oauth/end-session` with `params` as a form body. */
-async function endSessionPost(browser: Browser, params: Record<string, string>): Promise<Response> {
+async function endSessionPost(
+  browser: Browser,
+  params: Record<string, string>
+): Promise<Response> {
   const response = await call('POST /oauth/end-session', {
     form: params,
     headers: cookieOf(browser),
@@ -62,10 +73,16 @@ async function endSessionPost(browser: Browser, params: Record<string, string>):
 }
 
 /** A signed-in browser that consented to the seeded client, and an ID token of its session. */
-async function signedInWithIdToken(): Promise<{ session: SignedInBrowser; idToken: string }> {
+async function signedInWithIdToken(): Promise<{
+  session: SignedInBrowser;
+  idToken: string;
+}> {
   const session = await consentedBrowser();
-  const tokens = await readTokenResponse(await exchangeCode(await issueCode(session)));
-  if (typeof tokens.id_token !== 'string') throw new Error('the code exchange issued no ID token');
+  const tokens = await readTokenResponse(
+    await exchangeCode(await issueCode(session))
+  );
+  if (typeof tokens.id_token !== 'string')
+    throw new Error('the code exchange issued no ID token');
   return { session, idToken: tokens.id_token };
 }
 
@@ -89,7 +106,9 @@ async function expectLeftTo(response: Response, state: string): Promise<void> {
   const html = await htmlPage(response, 200);
   expect(response.headers.get('referrer-policy')).toBe('no-referrer');
   expect(html).not.toMatch(/<script/i);
-  const refresh = /<meta http-equiv="refresh" content="0; url=([^"]*)"/.exec(html)?.[1];
+  const refresh = /<meta http-equiv="refresh" content="0; url=([^"]*)"/.exec(
+    html
+  )?.[1];
   const link = /<a href="([^"]*)" rel="noreferrer">/.exec(html)?.[1];
   expect(refresh, html.slice(0, 300)).toBeDefined();
   expect(link).toBe(refresh);
@@ -99,14 +118,19 @@ async function expectLeftTo(response: Response, state: string): Promise<void> {
 }
 
 /** The response deleted the session cookie: an empty value with `Max-Age=0`. */
-function expectSessionCookieCleared(response: Response, session: SignedInBrowser): void {
+function expectSessionCookieCleared(
+  response: Response,
+  session: SignedInBrowser
+): void {
   const line = response.headers
     .getSetCookie()
     .find((header) => header.startsWith(`${SESSION_COOKIE}=`));
   expect(line, 'no Set-Cookie for the session cookie').toBeDefined();
   expect(line).toMatch(new RegExp(`^${SESSION_COOKIE}=;`));
   expect(line).toMatch(/;\s*Max-Age=0(?:;|$)/i);
-  expect(session.browser.jar.get(END_SESSION_URL, SESSION_COOKIE)).toBeUndefined();
+  expect(
+    session.browser.jar.get(END_SESSION_URL, SESSION_COOKIE)
+  ).toBeUndefined();
 }
 
 /** The response left the session cookie alone. */
@@ -144,10 +168,14 @@ async function htmlPage(response: Response, status: number): Promise<string> {
 async function confirmInteraction(response: Response): Promise<string> {
   expect(response.status).toBe(303);
   expect(response.headers.get('cache-control')).toBe('no-store');
-  const location = new URL(response.headers.get('location') ?? '', END_SESSION_URL);
+  const location = new URL(
+    response.headers.get('location') ?? '',
+    END_SESSION_URL
+  );
   expect(location.origin).toBe(END_SESSION_URL.origin);
   const id = interactionIdOf(location);
-  if (id === undefined) throw new Error(`not a ceremony page: ${location.href}`);
+  if (id === undefined)
+    throw new Error(`not a ceremony page: ${location.href}`);
   expect((await readStep(baseUrl, id)).step).toBe(STEPS.logoutConfirm);
   return id;
 }
@@ -325,7 +353,10 @@ describe('[POST /oauth/end-session] OpenID Connect RP-Initiated Logout 1.0 — t
 
     expect(posted.status).toBe(303);
     expect(posted.headers.get('cache-control')).toBe('no-store');
-    const location = new URL(posted.headers.get('location') ?? '', END_SESSION_URL);
+    const location = new URL(
+      posted.headers.get('location') ?? '',
+      END_SESSION_URL
+    );
     expect(`${location.origin}${location.pathname}`).toBe(END_SESSION_URL.href);
     expect(Object.fromEntries(location.searchParams)).toEqual(params);
     expectSessionCookieKept(posted);

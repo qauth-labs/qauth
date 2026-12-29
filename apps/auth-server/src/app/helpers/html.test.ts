@@ -29,7 +29,9 @@ describe('html helpers', () => {
   });
 
   it('esc neutralises single quotes (attribute breakout defence)', () => {
-    expect(esc(`' onmouseover='alert(1)`)).toBe('&#39; onmouseover=&#39;alert(1)');
+    expect(esc(`' onmouseover='alert(1)`)).toBe(
+      '&#39; onmouseover=&#39;alert(1)'
+    );
   });
 });
 
@@ -59,7 +61,9 @@ describe('safeUrl (#112)', () => {
   it('a rejected href is not rendered as a clickable link in a page fragment', () => {
     const evil = 'javascript:alert(document.cookie)';
     const href = safeUrl(evil);
-    const out = render(href ? html`<a href="${href}">link</a>` : html`<span>no link</span>`);
+    const out = render(
+      href ? html`<a href="${href}">link</a>` : html`<span>no link</span>`
+    );
     expect(out).not.toContain('javascript:');
     expect(out).toBe('<span>no link</span>');
   });
@@ -117,11 +121,17 @@ describe('safeCustomSchemeUrl (#239)', () => {
     // Pins the relationship the JSDoc states: every scheme safeUrl admits, this
     // admits too — so a careless swap would silently widen a client-data href
     // from three schemes to "anything not obviously executable".
-    for (const url of ['https://example.com/a', 'http://example.com', 'mailto:ops@example.com']) {
+    for (const url of [
+      'https://example.com/a',
+      'http://example.com',
+      'mailto:ops@example.com',
+    ]) {
       expect(safeUrl(url)).toBe(url);
       expect(safeCustomSchemeUrl(url)).toBe(url);
     }
     expect(safeUrl('openid4vp://authorize')).toBeUndefined();
-    expect(safeCustomSchemeUrl('openid4vp://authorize')).toBe('openid4vp://authorize');
+    expect(safeCustomSchemeUrl('openid4vp://authorize')).toBe(
+      'openid4vp://authorize'
+    );
   });
 });

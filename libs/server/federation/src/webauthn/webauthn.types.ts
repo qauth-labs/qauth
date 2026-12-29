@@ -20,13 +20,17 @@ export const WEBAUTHN_ALGORITHMS = Object.freeze([-8, -7, -257] as const);
 export type WebAuthnAlgorithm = (typeof WEBAUTHN_ALGORITHMS)[number];
 
 /** The algorithm names, for logs and documentation. */
-export const WEBAUTHN_ALGORITHM_NAMES: Readonly<Record<WebAuthnAlgorithm, string>> = Object.freeze({
+export const WEBAUTHN_ALGORITHM_NAMES: Readonly<
+  Record<WebAuthnAlgorithm, string>
+> = Object.freeze({
   [-8]: 'EdDSA',
   [-7]: 'ES256',
   [-257]: 'RS256',
 });
 
-export function isWebAuthnAlgorithm(value: unknown): value is WebAuthnAlgorithm {
+export function isWebAuthnAlgorithm(
+  value: unknown
+): value is WebAuthnAlgorithm {
   return (WEBAUTHN_ALGORITHMS as readonly unknown[]).includes(value);
 }
 
@@ -47,7 +51,9 @@ export const WEBAUTHN_TRANSPORTS = Object.freeze([
 export type WebAuthnTransport = (typeof WEBAUTHN_TRANSPORTS)[number];
 
 /** Keep the transports QAuth knows, once each, in a stable order. */
-export function knownTransports(values: readonly string[] | undefined): WebAuthnTransport[] {
+export function knownTransports(
+  values: readonly string[] | undefined
+): WebAuthnTransport[] {
   if (!values) return [];
   return WEBAUTHN_TRANSPORTS.filter((transport) => values.includes(transport));
 }
@@ -116,7 +122,9 @@ export const registrationResponseSchema = z.object({
   clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
 });
 
-export type RegistrationResponseJSON = z.infer<typeof registrationResponseSchema>;
+export type RegistrationResponseJSON = z.infer<
+  typeof registrationResponseSchema
+>;
 
 /** `AuthenticationResponseJSON` (WebAuthn Level 3 §5.1). */
 export const authenticationResponseSchema = z.object({
@@ -134,7 +142,9 @@ export const authenticationResponseSchema = z.object({
   clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
 });
 
-export type AuthenticationResponseJSON = z.infer<typeof authenticationResponseSchema>;
+export type AuthenticationResponseJSON = z.infer<
+  typeof authenticationResponseSchema
+>;
 
 /** `PublicKeyCredentialDescriptorJSON` (§5.1). */
 export interface CredentialDescriptorJSON {
@@ -146,7 +156,11 @@ export interface CredentialDescriptorJSON {
 /** `PublicKeyCredentialCreationOptionsJSON` (§5.1), as QAuth fills it. */
 export interface CreationOptionsJSON {
   readonly rp: { readonly id: string; readonly name: string };
-  readonly user: { readonly id: string; readonly name: string; readonly displayName: string };
+  readonly user: {
+    readonly id: string;
+    readonly name: string;
+    readonly displayName: string;
+  };
   readonly challenge: string;
   readonly pubKeyCredParams: readonly {
     readonly type: 'public-key';

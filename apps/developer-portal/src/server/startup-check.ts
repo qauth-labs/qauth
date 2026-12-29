@@ -30,11 +30,13 @@ export async function awaitClientRow(
   const intervalMs = options.intervalMs ?? STARTUP_CHECK_INTERVAL_MS;
   const now = options.now ?? Date.now;
   const sleep =
-    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    options.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const deadline = now() + windowMs;
   for (;;) {
     const check = await auth.checkClientRow();
-    if (check.status !== 'unavailable' || now() + intervalMs > deadline) return check;
+    if (check.status !== 'unavailable' || now() + intervalMs > deadline)
+      return check;
     await sleep(intervalMs);
   }
 }

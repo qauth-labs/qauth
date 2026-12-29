@@ -44,9 +44,9 @@ export const upstreamMapperNameSchema = mapperNameSchema.meta({
 });
 
 /** The attributes the default mappers write, as the document names them. */
-const DEFAULT_ATTRIBUTES = DEFAULT_UPSTREAM_CLAIM_MAPPERS.map(({ attribute }) => attribute).join(
-  ', '
-);
+const DEFAULT_ATTRIBUTES = DEFAULT_UPSTREAM_CLAIM_MAPPERS.map(
+  ({ attribute }) => attribute
+).join(', ');
 
 /**
  * A mapper's document. The schema holds its shape; the mapper language's own
@@ -81,18 +81,23 @@ export const upstreamMapperDefinitionSchema = z
   });
 
 /** A mapper's document, as the schema reads it. */
-export type AdminUpstreamMapperDefinition = z.infer<typeof upstreamMapperDefinitionSchema>;
+export type AdminUpstreamMapperDefinition = z.infer<
+  typeof upstreamMapperDefinitionSchema
+>;
 
 /** The identity-provider mapper representation. */
 export const adminUpstreamMapperSchema = z
   .object({
-    id: z.uuid().meta({ description: 'The id the admin API names the mapper by.' }),
+    id: z
+      .uuid()
+      .meta({ description: 'The id the admin API names the mapper by.' }),
     provider: z.string().meta({
       description:
         'The type of the provider the mapper belongs to, which is also the source its values are stored under. Never changes.',
     }),
     name: z.string().meta({
-      description: 'What an admin calls the mapper, unique among the mappers of its provider.',
+      description:
+        'What an admin calls the mapper, unique among the mappers of its provider.',
     }),
     definition: upstreamMapperDefinitionSchema,
     version: z.int().min(1).meta({
@@ -118,7 +123,9 @@ export function adminUpstreamMapperOf(
     id: row.id,
     provider,
     name: row.name,
-    definition: structuredClone(row.definition) as AdminUpstreamMapperDefinition,
+    definition: structuredClone(
+      row.definition
+    ) as AdminUpstreamMapperDefinition,
     version: row.version,
     createdAt: rfc3339(row.createdAt),
     updatedAt: rfc3339(row.updatedAt),
@@ -130,6 +137,8 @@ export function adminUpstreamMapperOf(
  * as the opaque value of its `ETag`. An approval approves a request against
  * that version only.
  */
-export function adminUpstreamMapperVersion(mapper: Pick<AdminUpstreamMapper, 'version'>): string {
+export function adminUpstreamMapperVersion(
+  mapper: Pick<AdminUpstreamMapper, 'version'>
+): string {
   return String(mapper.version);
 }

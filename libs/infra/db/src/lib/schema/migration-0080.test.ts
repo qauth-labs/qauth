@@ -47,23 +47,34 @@ function statementsOf(tag: string): string[] {
 describe('migration 0080 (an admin deletes an account)', () => {
   const statements = statementsOf(MIGRATION_TAG);
   const functionNamed = (name: string) =>
-    statements.find((statement) => statement.startsWith(`CREATE FUNCTION "${name}"`)) ?? '';
+    statements.find((statement) =>
+      statement.startsWith(`CREATE FUNCTION "${name}"`)
+    ) ?? '';
 
   it('is in the journal, after 0079', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0079_admin_enrolments');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0079_admin_enrolments'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     // The migrator runs a migration only when it is newer than the last one applied.
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
@@ -78,7 +89,9 @@ describe('migration 0080 (an admin deletes an account)', () => {
     }
     // Nothing runs now that rewrites or removes a row: the one DELETE is the
     // body of a function a caller runs later.
-    const runNow = statements.filter((statement) => !statement.startsWith('CREATE FUNCTION'));
+    const runNow = statements.filter(
+      (statement) => !statement.startsWith('CREATE FUNCTION')
+    );
     expect(runNow.join('\n')).not.toMatch(
       /\b(DROP|DELETE FROM|INSERT INTO|RENAME|TRUNCATE|ALTER)\b|^UPDATE\b/m
     );

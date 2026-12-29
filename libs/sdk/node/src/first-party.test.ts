@@ -3,7 +3,13 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import Ajv2020 from 'ajv/dist/2020';
-import { API, ModuleKind, ModuleResolutionKind, ScriptTarget, SymbolFlags } from 'typescript/sync';
+import {
+  API,
+  ModuleKind,
+  ModuleResolutionKind,
+  ScriptTarget,
+  SymbolFlags,
+} from 'typescript/sync';
 import { assert, describe, expect, it } from 'vitest';
 
 import * as firstParty from './first-party';
@@ -16,48 +22,62 @@ import { readStepView, stepUrn } from './lib/first-party/steps';
  */
 
 const LIBRARY_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PUBLISHED = join(LIBRARY_ROOT, '../../../apps/docs-site/public/first-party/v1-rc.0');
+const PUBLISHED = join(
+  LIBRARY_ROOT,
+  '../../../apps/docs-site/public/first-party/v1-rc.0'
+);
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
 describe('the subpath is marked experimental', () => {
-  it('in the types: every name it declares carries @experimental', { timeout: 60_000 }, () => {
-    const entry = join(LIBRARY_ROOT, 'src/first-party.ts');
-    using compiler = new API();
-    const program = compiler.createProgram([entry], {
-      target: ScriptTarget.ES2022,
-      module: ModuleKind.ESNext,
-      moduleResolution: ModuleResolutionKind.Bundler,
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-      types: ['node'],
-    });
-    const { checker } = program.getProject();
-    const source = program.getSourceFile(entry);
-    assert.isDefined(source);
-    const module = checker.getSymbolAtLocation(source);
-    assert.isDefined(module);
-    const own = checker
-      .getExportsOfModule(module)
-      .map((symbol) =>
-        symbol.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
-      )
-      .filter((symbol) =>
-        relative(
-          LIBRARY_ROOT,
-          symbol.declarations[0]?.resolve()?.getSourceFile().fileName ?? ''
-        ).startsWith('src/lib/first-party/')
+  it(
+    'in the types: every name it declares carries @experimental',
+    { timeout: 60_000 },
+    () => {
+      const entry = join(LIBRARY_ROOT, 'src/first-party.ts');
+      using compiler = new API();
+      const program = compiler.createProgram([entry], {
+        target: ScriptTarget.ES2022,
+        module: ModuleKind.ESNext,
+        moduleResolution: ModuleResolutionKind.Bundler,
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        types: ['node'],
+      });
+      const { checker } = program.getProject();
+      const source = program.getSourceFile(entry);
+      assert.isDefined(source);
+      const module = checker.getSymbolAtLocation(source);
+      assert.isDefined(module);
+      const own = checker
+        .getExportsOfModule(module)
+        .map((symbol) =>
+          symbol.flags & SymbolFlags.Alias
+            ? checker.getAliasedSymbol(symbol)
+            : symbol
+        )
+        .filter((symbol) =>
+          relative(
+            LIBRARY_ROOT,
+            symbol.declarations[0]?.resolve()?.getSourceFile().fileName ?? ''
+          ).startsWith('src/lib/first-party/')
+        );
+      expect(own.length).toBeGreaterThan(40);
+      const unmarked = own.filter(
+        (symbol) =>
+          !symbol
+            .getJsDocTags(checker)
+            .some((tag) => tag.name === 'experimental')
       );
-    expect(own.length).toBeGreaterThan(40);
-    const unmarked = own.filter(
-      (symbol) => !symbol.getJsDocTags(checker).some((tag) => tag.name === 'experimental')
-    );
-    expect(unmarked.map((symbol) => symbol.name)).toEqual([]);
-  });
+      expect(unmarked.map((symbol) => symbol.name)).toEqual([]);
+    }
+  );
 
   it('in the README', () => {
     const readme = readFileSync(join(LIBRARY_ROOT, 'README.md'), 'utf8');
-    const section = /^## [^\n]*first-party[^\n]*\n([\s\S]*?)(?=^## )/im.exec(readme)?.[1] ?? '';
+    const section =
+      /^## [^\n]*first-party[^\n]*\n([\s\S]*?)(?=^## )/im.exec(readme)?.[1] ??
+      '';
     expect(section).toContain('**Experimental.**');
     expect(section).toContain('@qauth-labs/node/first-party');
   });
@@ -82,7 +102,9 @@ describe('what the docs site publishes', () => {
 const STEPS: Record<firstParty.StepName, Record<string, unknown>[]> = {
   identifier: [{}],
   password: [{}],
-  email_code: [{ purpose: 'recovery', length: 8, expires_in: 600, resend_after: 60 }],
+  email_code: [
+    { purpose: 'recovery', length: 8, expires_in: 600, resend_after: 60 },
+  ],
   new_password: [
     { purpose: 'reset', min_length: 15, max_length: 128 },
     {
@@ -99,7 +121,11 @@ const STEPS: Record<firstParty.StepName, Record<string, unknown>[]> = {
     { provider: 'hosted', name: 'turnstile', site_key: '0x4AAAA' },
   ],
   webauthn_get: [
-    { challenge: 'c'.repeat(43), rpId: 'example.com', userVerification: 'required' },
+    {
+      challenge: 'c'.repeat(43),
+      rpId: 'example.com',
+      userVerification: 'required',
+    },
     {
       challenge: 'c'.repeat(43),
       rpId: 'example.com',
@@ -115,7 +141,10 @@ const STEPS: Record<firstParty.StepName, Record<string, unknown>[]> = {
         rp: { id: 'example.com', name: 'Example Shop' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
         timeout: 60_000,
-        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        authenticatorSelection: {
+          residentKey: 'required',
+          userVerification: 'required',
+        },
         attestation: 'none',
       },
     },
@@ -188,12 +217,20 @@ describe('firstPartyMessage', () => {
       'Use at least 15 characters.',
       'This is your current password, a common one, or one that has appeared in a data breach.',
     ]);
-    expect(firstParty.firstPartyMessage({ type: 'password', alternatives }).errors).toEqual([]);
+    expect(
+      firstParty.firstPartyMessage({ type: 'password', alternatives }).errors
+    ).toEqual([]);
   });
 
   it('takes a translated catalogue, and English for a key it has not', () => {
-    const view = { type: 'password', alternatives: [], error: 'invalid_credentials' } as const;
-    expect(firstParty.firstPartyMessage(view, { 'password.title': 'Parola' })).toEqual({
+    const view = {
+      type: 'password',
+      alternatives: [],
+      error: 'invalid_credentials',
+    } as const;
+    expect(
+      firstParty.firstPartyMessage(view, { 'password.title': 'Parola' })
+    ).toEqual({
       title: 'Parola',
       errors: ['The email address or the password is not right.'],
     });

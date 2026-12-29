@@ -5,7 +5,10 @@
  */
 import { writeFileSync } from 'node:fs';
 
-import { AUTH_METHOD_PLUGIN_MANIFEST_FILE, authMethodPluginManifest } from '@qauth-labs/plugin-sdk';
+import {
+  AUTH_METHOD_PLUGIN_MANIFEST_FILE,
+  authMethodPluginManifest,
+} from '@qauth-labs/plugin-sdk';
 
 import * as plugin from './index.js';
 

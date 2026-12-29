@@ -168,34 +168,69 @@ nodes:
     component: Page
     role: dialog
     name: { labelledBy: stepUpTitle }
-    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed, signInAgain]
+    in:
+      [
+        stepUpReady,
+        filingApproval,
+        waitingForApproval,
+        stepUpFailed,
+        signInAgain,
+      ]
     source: libs/ui/src/interactive/step-up-dialog.tsx:97
   stepUpTitle:
     type: text
     component: Heading
     role: heading
     text: { key: SettingsChange.stepUpTitle }
-    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed, signInAgain]
+    in:
+      [
+        stepUpReady,
+        filingApproval,
+        waitingForApproval,
+        stepUpFailed,
+        signInAgain,
+      ]
     source: libs/ui/src/interactive/step-up-dialog.tsx:97
   stepUpBody:
     type: text
     component: Text
     text: { key: SettingsChange.stepUpBody, params: { scope: scope } }
-    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed, signInAgain]
+    in:
+      [
+        stepUpReady,
+        filingApproval,
+        waitingForApproval,
+        stepUpFailed,
+        signInAgain,
+      ]
     source: libs/ui/src/interactive/step-up-dialog.tsx:123
   secondRecommended:
     type: text
     component: Text
     text: { key: SettingsChange.recommended }
     when: 'not secondMandatory'
-    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed, signInAgain]
+    in:
+      [
+        stepUpReady,
+        filingApproval,
+        waitingForApproval,
+        stepUpFailed,
+        signInAgain,
+      ]
     source: libs/ui/src/interactive/step-up-dialog.tsx:130
   secondMandatory:
     type: text
     component: Text
     text: { key: SettingsChange.mandatory }
     when: secondMandatory
-    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed, signInAgain]
+    in:
+      [
+        stepUpReady,
+        filingApproval,
+        waitingForApproval,
+        stepUpFailed,
+        signInAgain,
+      ]
     source: libs/ui/src/interactive/step-up-dialog.tsx:130
   noteField:
     type: field

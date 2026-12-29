@@ -62,7 +62,9 @@ function importsHelpers(compiler, projectRoot) {
 
 async function main(args) {
   if (args.length > 0) {
-    console.error('dependency-checks: usage: node scripts/dependency-checks/check.mjs');
+    console.error(
+      'dependency-checks: usage: node scripts/dependency-checks/check.mjs'
+    );
     return EXIT_INPUT;
   }
 
@@ -74,7 +76,9 @@ async function main(args) {
     graph = await createProjectGraphAsync();
     projectFiles = readFileMapCache().fileMap.projectFileMap;
   } catch (error) {
-    console.error(`dependency-checks: Nx cannot build the project graph: ${error.message}`);
+    console.error(
+      `dependency-checks: Nx cannot build the project graph: ${error.message}`
+    );
     return EXIT_INPUT;
   }
 
@@ -112,15 +116,20 @@ async function main(args) {
         `"${project.name}" has no ${SOURCES_TARGET} target, so its imports cannot be read; add a tsconfig.json`,
       ];
     }
-    for (const problem of problems) console.error(`::error file=${shown}::${problem}`);
+    for (const problem of problems)
+      console.error(`::error file=${shown}::${problem}`);
     if (problems.length > 0) refused += 1;
   }
 
   if (refused > 0) {
-    console.error(`dependency-checks: ${refused} of ${count} package.json files refused`);
+    console.error(
+      `dependency-checks: ${refused} of ${count} package.json files refused`
+    );
     return EXIT_REFUSED;
   }
-  console.log(`dependency-checks: ${count} package.json files declare what their source imports`);
+  console.log(
+    `dependency-checks: ${count} package.json files declare what their source imports`
+  );
   return EXIT_OK;
 }
 

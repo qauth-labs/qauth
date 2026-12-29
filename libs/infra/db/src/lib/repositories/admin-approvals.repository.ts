@@ -36,7 +36,10 @@ export type AdminApproval = InferSelectModel<typeof adminApprovals>;
  * the request it binds (`method`, `params` and `query`, which may hold a
  * sealed secret) or its nonce, which the page never needs.
  */
-export type AdminApprovalForApprover = Omit<AdminApproval, 'method' | 'params' | 'query' | 'nonce'>;
+export type AdminApprovalForApprover = Omit<
+  AdminApproval,
+  'method' | 'params' | 'query' | 'nonce'
+>;
 
 /** A new approval request, as the approval engine files it. */
 export interface NewAdminApproval {
@@ -137,7 +140,11 @@ export interface AdminApprovalsRepository {
   create(approval: NewAdminApproval, tx?: DbClient): Promise<AdminApproval>;
 
   /** The approval with this id in the realm; `undefined` for another realm's, or an id that is not a UUID. */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<AdminApproval | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<AdminApproval | undefined>;
 
   /**
    * One page of the realm's approvals that `reader` may read, newest first
@@ -296,7 +303,10 @@ const checkedAt = (now: number) =>
  * ({@link lockApproval}).
  */
 function openApproval(realmId: string, id: string, now: number) {
-  return and(approvalRow(realmId, id), sql`${adminApprovals.expiresAt} > ${checkedAt(now)}`);
+  return and(
+    approvalRow(realmId, id),
+    sql`${adminApprovals.expiresAt} > ${checkedAt(now)}`
+  );
 }
 
 /**
@@ -309,7 +319,11 @@ function openApproval(realmId: string, id: string, now: number) {
  *
  * @returns whether the approval exists
  */
-async function lockApproval(tx: DbClient, realmId: string, id: string): Promise<boolean> {
+async function lockApproval(
+  tx: DbClient,
+  realmId: string,
+  id: string
+): Promise<boolean> {
   const [row] = await tx
     .select({ id: adminApprovals.id })
     .from(adminApprovals)
@@ -325,7 +339,9 @@ function filedBy(reader: AdminApprovalReader): SQL {
 
 /** `reader`'s account gave the approval one of its approvals. */
 function approvedBy(reader: AdminApprovalReader): SQL {
-  const entry = JSON.stringify([{ approverRealmId: reader.realmId, approverId: reader.accountId }]);
+  const entry = JSON.stringify([
+    { approverRealmId: reader.realmId, approverId: reader.accountId },
+  ]);
   return sql`(${adminApprovals.approvals} @> ${entry}::jsonb)`;
 }
 
@@ -344,7 +360,10 @@ function shownWith(status: AdminApprovalStatus, now: number): SQL | undefined {
   switch (status) {
     case 'pending':
     case 'approved':
-      return and(eq(adminApprovals.status, status), gt(adminApprovals.expiresAt, now));
+      return and(
+        eq(adminApprovals.status, status),
+        gt(adminApprovals.expiresAt, now)
+      );
     case 'expired':
       return or(
         eq(adminApprovals.status, 'expired'),
@@ -359,7 +378,8 @@ function shownWith(status: AdminApprovalStatus, now: number): SQL | undefined {
 }
 
 /** The approval holds exactly `count` approvals. */
-const holds = (count: number) => sql`jsonb_array_length(${adminApprovals.approvals}) = ${count}`;
+const holds = (count: number) =>
+  sql`jsonb_array_length(${adminApprovals.approvals}) = ${count}`;
 
 /**
  * 32 random bytes, a fresh value on each row an `UPDATE` sets it on: the
@@ -421,7 +441,9 @@ function approvalOfApproverRows(
  *
  * @param defaultDb - The database a call without a transaction runs on.
  */
-export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprovalsRepository {
+export function createAdminApprovalsRepository(
+  defaultDb: DbClient
+): AdminApprovalsRepository {
   /**
    * Run `write` once its transaction holds the approval's row
    * ({@link lockApproval}): in `tx`, or in a transaction of its own, so the
@@ -475,7 +497,9 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
       const [record] = await (tx ?? defaultDb)
         .select()
         .from(adminApprovals)
-        .where(and(eq(adminApprovals.realmId, realmId), eq(adminApprovals.id, id)))
+        .where(
+          and(eq(adminApprovals.realmId, realmId), eq(adminApprovals.id, id))
+        )
         .limit(1);
       return record;
     },
@@ -498,7 +522,11 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
         .where(
           and(
             eq(adminApprovals.realmId, realmId),
-            or(filedBy(reader), approvedBy(reader), approver ? othersStillNeeded : undefined),
+            or(
+              filedBy(reader),
+              approvedBy(reader),
+              approver ? othersStillNeeded : undefined
+            ),
             filter.requestedByReader === true ? filedBy(reader) : undefined,
             filter.awaitingReader === true
               ? and(
@@ -509,12 +537,17 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
                   gt(adminApprovals.expiresAt, filter.now)
                 )
               : undefined,
-            filter.status === undefined ? undefined : shownWith(filter.status, filter.now),
+            filter.status === undefined
+              ? undefined
+              : shownWith(filter.status, filter.now),
             after === undefined
               ? undefined
               : or(
                   lt(adminApprovals.createdAt, after.at),
-                  and(eq(adminApprovals.createdAt, after.at), lt(adminApprovals.id, after.id))
+                  and(
+                    eq(adminApprovals.createdAt, after.at),
+                    lt(adminApprovals.id, after.id)
+                  )
                 )
           )
         )
@@ -533,7 +566,10 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
         approverCreatedBy: entry.approverCreatedBy ?? null,
       };
       const sameApprover = JSON.stringify([
-        { approverRealmId: entry.approverRealmId, approverId: entry.approverId },
+        {
+          approverRealmId: entry.approverRealmId,
+          approverId: entry.approverId,
+        },
       ]);
       return onHeldRow(realmId, id, tx, async (invoker) => {
         const [record] = await invoker
@@ -581,7 +617,12 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
       return approvalOfApproverRows(rows);
     },
 
-    async addApprovalAsApprover(realmId, id, { expectedCount, entry, now }, tx) {
+    async addApprovalAsApprover(
+      realmId,
+      id,
+      { expectedCount, entry, now },
+      tx
+    ) {
       if (!isAdminRecordId(realmId) || !isAdminRecordId(id)) return undefined;
       const { rows } = await (tx ?? defaultDb).execute<ApproverRow>(
         sql`select * from admin_approval_add_approval(
@@ -613,9 +654,15 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
       return approvalOfApproverRows(rows);
     },
 
-    async cancel(realmId, id, { requesterRealmId, requesterId, expected, now }, tx) {
+    async cancel(
+      realmId,
+      id,
+      { requesterRealmId, requesterId, expected, now },
+      tx
+    ) {
       if (!isAdminRecordId(realmId) || !isAdminRecordId(id)) return undefined;
-      if (expected.status !== 'pending' && expected.status !== 'approved') return undefined;
+      if (expected.status !== 'pending' && expected.status !== 'approved')
+        return undefined;
       return onHeldRow(realmId, id, tx, async (invoker) => {
         const [record] = await invoker
           .update(adminApprovals)
@@ -695,7 +742,9 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
           .from(adminApprovals)
           .where(
             and(
-              inArray(adminApprovals.status, [...ADMIN_APPROVAL_CLOSED_STATUSES]),
+              inArray(adminApprovals.status, [
+                ...ADMIN_APPROVAL_CLOSED_STATUSES,
+              ]),
               lt(adminApprovals.expiresAt, expiredBefore)
             )
           )
@@ -706,7 +755,12 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
       const deleted = await defaultDb
         .with(doomed)
         .delete(adminApprovals)
-        .where(inArray(adminApprovals.id, defaultDb.select({ id: doomed.id }).from(doomed)))
+        .where(
+          inArray(
+            adminApprovals.id,
+            defaultDb.select({ id: doomed.id }).from(doomed)
+          )
+        )
         .returning({ id: adminApprovals.id });
       return deleted.length;
     },

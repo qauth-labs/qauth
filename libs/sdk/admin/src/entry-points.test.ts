@@ -31,7 +31,9 @@ function importedModules(file: string, text: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const { expression } = node;
-      const callee = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+      const callee = ts.isPropertyAccessExpression(expression)
+        ? expression.name
+        : expression;
       const loads =
         callee.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(callee) && callee.text === 'require');
@@ -39,7 +41,9 @@ function importedModules(file: string, text: string): string[] {
     }
     node.forEachChild(visit);
   };
-  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(addStrings);
+  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(
+    addStrings
+  );
   visit(sourceFile);
   return [...named];
 }
@@ -63,27 +67,37 @@ function reachable(entry: string): { files: string[]; bare: string[] } {
       const next = [`${base}.ts`, join(base, 'index.ts')].find((candidate) =>
         existsSync(candidate)
       );
-      if (next === undefined) throw new Error(`${file} imports ${specifier}, which is not a file`);
+      if (next === undefined)
+        throw new Error(`${file} imports ${specifier}, which is not a file`);
       queue.push(next);
     }
   }
-  return { files: [...seen].map((file) => relative(LIBRARY_ROOT, file)), bare: [...bare].sort() };
+  return {
+    files: [...seen].map((file) => relative(LIBRARY_ROOT, file)),
+    bare: [...bare].sort(),
+  };
 }
 
 describe('the entry point', () => {
   it('reaches jose and nothing else', () => {
-    expect(reachable(join(LIBRARY_ROOT, 'src/index.ts')).bare).toEqual(['jose']);
+    expect(reachable(join(LIBRARY_ROOT, 'src/index.ts')).bare).toEqual([
+      'jose',
+    ]);
   });
 
   it('ships neither the test support nor the generator', () => {
     const { files } = reachable(join(LIBRARY_ROOT, 'src/index.ts'));
     expect(files).toContain('src/generated/admin-api.ts');
-    expect(files.filter((file) => /testing|codegen|\.test\.ts$/.test(file))).toEqual([]);
+    expect(
+      files.filter((file) => /testing|codegen|\.test\.ts$/.test(file))
+    ).toEqual([]);
   });
 });
 
 describe('the package manifest', () => {
-  const manifest = JSON.parse(readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')) as {
+  const manifest = JSON.parse(
+    readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')
+  ) as {
     exports?: Record<string, string>;
     dependencies?: Record<string, string>;
     peerDependencies?: Record<string, string>;
@@ -95,6 +109,9 @@ describe('the package manifest', () => {
   });
 
   it('has the root entry point alone', () => {
-    expect(Object.keys(manifest.exports ?? {})).toEqual(['.', './package.json']);
+    expect(Object.keys(manifest.exports ?? {})).toEqual([
+      '.',
+      './package.json',
+    ]);
   });
 });

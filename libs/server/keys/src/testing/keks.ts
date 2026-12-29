@@ -15,7 +15,10 @@ export const KEK_A = testKek(0xa1);
 export const KEK_B = testKek(0xb2);
 
 /** A default provider over `env`, outside production unless `env` says otherwise. */
-export function localProvider(env: KekEnv, warnings: KekWarning[] = []): KekProvider {
+export function localProvider(
+  env: KekEnv,
+  warnings: KekWarning[] = []
+): KekProvider {
   return createLocalKekProvider({
     env: { NODE_ENV: 'test', ...env },
     warn: (warning) => warnings.push(warning),

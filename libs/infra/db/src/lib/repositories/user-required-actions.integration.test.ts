@@ -13,7 +13,15 @@ import { NotFoundError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   adminGrants,
@@ -60,9 +68,15 @@ describe('user required actions repository integration (real Postgres, #635)', (
   }
 
   async function seedUser(name: string) {
-    const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    const [realm] = await db()
+      .insert(realms)
+      .values({ name })
+      .returning({ id: realms.id });
     assert.isDefined(realm);
-    const [user] = await db().insert(users).values({ realmId: realm.id }).returning();
+    const [user] = await db()
+      .insert(users)
+      .values({ realmId: realm.id })
+      .returning();
     assert.isDefined(user);
     return { realmId: realm.id, userId: user.id };
   }
@@ -71,7 +85,12 @@ describe('user required actions repository integration (real Postgres, #635)', (
     const { realmId, userId } = await seedUser('realm-add');
 
     await expect(
-      repository.add({ realmId, userId, action: 'update_password', source: 'admin' })
+      repository.add({
+        realmId,
+        userId,
+        action: 'update_password',
+        source: 'admin',
+      })
     ).resolves.toBe(true);
 
     const pending = await repository.listForUser(realmId, userId);
@@ -107,9 +126,13 @@ describe('user required actions repository integration (real Postgres, #635)', (
       },
     ]);
     await expect(
-      db()
-        .insert(userRequiredActions)
-        .values({ realmId, userId, action: 'setup_mfa', source: 'admin', requestedByType: 'user' })
+      db().insert(userRequiredActions).values({
+        realmId,
+        userId,
+        action: 'setup_mfa',
+        source: 'admin',
+        requestedByType: 'user',
+      })
     ).rejects.toThrow();
     // An id with no type: the CHECK holds the type to a value, never to NULL.
     await expect(
@@ -125,7 +148,12 @@ describe('user required actions repository integration (real Postgres, #635)', (
 
   it('keeps the first row when the same action is added again', async () => {
     const { realmId, userId } = await seedUser('realm-idempotent');
-    await repository.add({ realmId, userId, action: 'update_password', source: 'admin' });
+    await repository.add({
+      realmId,
+      userId,
+      action: 'update_password',
+      source: 'admin',
+    });
     const [first] = await repository.listForUser(realmId, userId);
 
     await expect(
@@ -154,7 +182,12 @@ describe('user required actions repository integration (real Postgres, #635)', (
     const [asked] = await repository.listForUser(realmId, userId);
     const reported = [{ ...asked, source: 'user_report' }];
 
-    const report = { realmId, userId, action: 'update_password', source: 'user_report' } as const;
+    const report = {
+      realmId,
+      userId,
+      action: 'update_password',
+      source: 'user_report',
+    } as const;
     await expect(repository.add(report)).resolves.toBe(false);
     expect(await repository.listForUser(realmId, userId)).toEqual(reported);
 
@@ -172,8 +205,18 @@ describe('user required actions repository integration (real Postgres, #635)', (
   it('lists the pending actions of one user, oldest first', async () => {
     const { realmId, userId } = await seedUser('realm-order');
     const other = await seedUser('realm-order-other');
-    await repository.add({ realmId, userId, action: 'setup_mfa', source: 'admin' });
-    await repository.add({ realmId, userId, action: 'update_password', source: 'user_report' });
+    await repository.add({
+      realmId,
+      userId,
+      action: 'setup_mfa',
+      source: 'admin',
+    });
+    await repository.add({
+      realmId,
+      userId,
+      action: 'update_password',
+      source: 'user_report',
+    });
     await repository.add({
       realmId: other.realmId,
       userId: other.userId,
@@ -188,8 +231,13 @@ describe('user required actions repository integration (real Postgres, #635)', (
 
     const pending = await repository.listForUser(realmId, userId);
 
-    expect(pending.map((row) => row.action)).toEqual(['setup_mfa', 'update_password']);
-    expect(await repository.listForUser(realmId, randomMissingUser())).toEqual([]);
+    expect(pending.map((row) => row.action)).toEqual([
+      'setup_mfa',
+      'update_password',
+    ]);
+    expect(await repository.listForUser(realmId, randomMissingUser())).toEqual(
+      []
+    );
   });
 
   it("refuses a user that is not of the realm, and answers another realm's list as empty", async () => {
@@ -213,21 +261,37 @@ describe('user required actions repository integration (real Postgres, #635)', (
       source: 'admin',
     });
     expect(await repository.listForUser(b.realmId, a.userId)).toEqual([]);
-    await expect(repository.remove(b.realmId, a.userId, 'update_password')).resolves.toBe(false);
+    await expect(
+      repository.remove(b.realmId, a.userId, 'update_password')
+    ).resolves.toBe(false);
     expect(await repository.listForUser(a.realmId, a.userId)).toHaveLength(1);
   });
 
   it('removes an action once, and says whether it deleted one', async () => {
     const { realmId, userId } = await seedUser('realm-remove');
-    await repository.add({ realmId, userId, action: 'update_password', source: 'admin' });
-    await repository.add({ realmId, userId, action: 'setup_mfa', source: 'admin' });
+    await repository.add({
+      realmId,
+      userId,
+      action: 'update_password',
+      source: 'admin',
+    });
+    await repository.add({
+      realmId,
+      userId,
+      action: 'setup_mfa',
+      source: 'admin',
+    });
 
-    await expect(repository.remove(realmId, userId, 'update_password')).resolves.toBe(true);
-    await expect(repository.remove(realmId, userId, 'update_password')).resolves.toBe(false);
+    await expect(
+      repository.remove(realmId, userId, 'update_password')
+    ).resolves.toBe(true);
+    await expect(
+      repository.remove(realmId, userId, 'update_password')
+    ).resolves.toBe(false);
 
-    expect((await repository.listForUser(realmId, userId)).map((row) => row.action)).toEqual([
-      'setup_mfa',
-    ]);
+    expect(
+      (await repository.listForUser(realmId, userId)).map((row) => row.action)
+    ).toEqual(['setup_mfa']);
   });
 
   it('works inside a transaction, and a rollback takes the row with it', async () => {
@@ -235,8 +299,13 @@ describe('user required actions repository integration (real Postgres, #635)', (
 
     await db()
       .transaction(async (tx) => {
-        await repository.add({ realmId, userId, action: 'update_password', source: 'admin' }, tx);
-        expect(await repository.listForUser(realmId, userId, tx)).toHaveLength(1);
+        await repository.add(
+          { realmId, userId, action: 'update_password', source: 'admin' },
+          tx
+        );
+        expect(await repository.listForUser(realmId, userId, tx)).toHaveLength(
+          1
+        );
         throw new Error('rollback');
       })
       .catch(() => undefined);
@@ -251,9 +320,17 @@ describe('user required actions repository integration (real Postgres, #635)', (
       db()
         .insert(userRequiredActions)
         // @ts-expect-error not one of USER_REQUIRED_ACTIONS
-        .values({ realmId, userId, action: 'reset_everything', source: 'admin' })
+        .values({
+          realmId,
+          userId,
+          action: 'reset_everything',
+          source: 'admin',
+        })
     ).rejects.toMatchObject({
-      cause: { code: '23514', constraint: 'user_required_actions_action_known' },
+      cause: {
+        code: '23514',
+        constraint: 'user_required_actions_action_known',
+      },
     });
     await expect(
       db()
@@ -261,7 +338,10 @@ describe('user required actions repository integration (real Postgres, #635)', (
         // @ts-expect-error not one of USER_REQUIRED_ACTION_SOURCES
         .values({ realmId, userId, action: 'update_password', source: 'cron' })
     ).rejects.toMatchObject({
-      cause: { code: '23514', constraint: 'user_required_actions_source_known' },
+      cause: {
+        code: '23514',
+        constraint: 'user_required_actions_source_known',
+      },
     });
   });
 
@@ -277,7 +357,10 @@ describe('user required actions repository integration (real Postgres, #635)', (
         source: 'admin',
       })
     ).rejects.toMatchObject({
-      cause: { code: '23503', constraint: 'user_required_actions_user_realm_fk' },
+      cause: {
+        code: '23503',
+        constraint: 'user_required_actions_user_realm_fk',
+      },
     });
   });
 
@@ -285,34 +368,54 @@ describe('user required actions repository integration (real Postgres, #635)', (
     const first = await seedUser('realm-cascade-user');
     const second = await seedUser('realm-cascade-realm');
     for (const { realmId, userId } of [first, second]) {
-      await repository.add({ realmId, userId, action: 'update_password', source: 'admin' });
+      await repository.add({
+        realmId,
+        userId,
+        action: 'update_password',
+        source: 'admin',
+      });
     }
 
     await db().delete(users).where(eq(users.id, first.userId));
-    expect(await repository.listForUser(first.realmId, first.userId)).toEqual([]);
-    expect(await repository.listForUser(second.realmId, second.userId)).toHaveLength(1);
+    expect(await repository.listForUser(first.realmId, first.userId)).toEqual(
+      []
+    );
+    expect(
+      await repository.listForUser(second.realmId, second.userId)
+    ).toHaveLength(1);
 
     await db().delete(realms).where(eq(realms.id, second.realmId));
     expect(await db().select().from(userRequiredActions)).toHaveLength(0);
   });
 
   describe('a bulk job over a group (#700)', () => {
-    const ADMIN = { type: 'user', id: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0faaaa' } as const;
+    const ADMIN = {
+      type: 'user',
+      id: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0faaaa',
+    } as const;
 
     /**
      * A realm with a group of `count` members, ids in insertion order. The
      * member at `serviceAccountAt` is a service account's: the mark is set
      * when an account is created, and never changes.
      */
-    async function seedGroup(name: string, count: number, serviceAccountAt?: number) {
-      const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    async function seedGroup(
+      name: string,
+      count: number,
+      serviceAccountAt?: number
+    ) {
+      const [realm] = await db()
+        .insert(realms)
+        .values({ name })
+        .returning({ id: realms.id });
       assert.isDefined(realm);
       const [group] = await db()
         .insert(groups)
         .values({ realmId: realm.id, name: 'staff' })
         .returning({ id: groups.id });
       assert.isDefined(group);
-      if (count === 0) return { realmId: realm.id, groupId: group.id, userIds: [] };
+      if (count === 0)
+        return { realmId: realm.id, groupId: group.id, userIds: [] };
       const members = await db()
         .insert(users)
         .values(
@@ -324,8 +427,18 @@ describe('user required actions repository integration (real Postgres, #635)', (
         .returning({ id: users.id });
       await db()
         .insert(groupMembers)
-        .values(members.map(({ id }) => ({ realmId: realm.id, groupId: group.id, userId: id })));
-      return { realmId: realm.id, groupId: group.id, userIds: members.map(({ id }) => id) };
+        .values(
+          members.map(({ id }) => ({
+            realmId: realm.id,
+            groupId: group.id,
+            userId: id,
+          }))
+        );
+      return {
+        realmId: realm.id,
+        groupId: group.id,
+        userIds: members.map(({ id }) => id),
+      };
     }
 
     async function runToEnd(realmId: string, jobId: string, batchSize: number) {
@@ -337,7 +450,11 @@ describe('user required actions repository integration (real Postgres, #635)', (
 
     it('writes the action for every member once, in batches, and counts each', async () => {
       // One member owes it already; one is a service account's; one is an admin.
-      const { realmId, groupId, userIds } = await seedGroup('realm-bulk', 25, 1);
+      const { realmId, groupId, userIds } = await seedGroup(
+        'realm-bulk',
+        25,
+        1
+      );
       await repository.add({
         realmId,
         userId: defined(userIds[0]),
@@ -346,7 +463,11 @@ describe('user required actions repository integration (real Postgres, #635)', (
       });
       await db()
         .insert(adminGrants)
-        .values({ userId: defined(userIds[2]), builtInRole: 'viewer', targetRealmId: realmId });
+        .values({
+          userId: defined(userIds[2]),
+          builtInRole: 'viewer',
+          targetRealmId: realmId,
+        });
 
       const started = await repository.startJob({
         realmId,
@@ -355,7 +476,11 @@ describe('user required actions repository integration (real Postgres, #635)', (
         requestedBy: ADMIN,
         total: 25,
       });
-      expect(started).toMatchObject({ state: 'running', total: 25, processed: 0 });
+      expect(started).toMatchObject({
+        state: 'running',
+        total: 25,
+        processed: 0,
+      });
 
       const done = await runToEnd(realmId, started.id, 10);
 
@@ -368,7 +493,9 @@ describe('user required actions repository integration (real Postgres, #635)', (
         skipped: 2,
         finishedAt: expect.any(Number),
       });
-      expect(await repository.listForUser(realmId, defined(userIds[3]))).toEqual([
+      expect(
+        await repository.listForUser(realmId, defined(userIds[3]))
+      ).toEqual([
         {
           id: expect.any(String),
           action: 'setup_mfa',
@@ -377,8 +504,12 @@ describe('user required actions repository integration (real Postgres, #635)', (
           createdAt: expect.any(Number),
         },
       ]);
-      expect(await repository.listForUser(realmId, defined(userIds[1]))).toEqual([]);
-      expect(await repository.listForUser(realmId, defined(userIds[2]))).toEqual([]);
+      expect(
+        await repository.listForUser(realmId, defined(userIds[1]))
+      ).toEqual([]);
+      expect(
+        await repository.listForUser(realmId, defined(userIds[2]))
+      ).toEqual([]);
 
       // Run again: nothing is written twice.
       const again = await repository.startJob({
@@ -420,7 +551,13 @@ describe('user required actions repository integration (real Postgres, #635)', (
       ];
       await db()
         .insert(users)
-        .values(kept.map((id, index) => ({ id, realmId, isServiceAccount: index === 2 })));
+        .values(
+          kept.map((id, index) => ({
+            id,
+            realmId,
+            isServiceAccount: index === 2,
+          }))
+        );
       await db()
         .insert(groupMembers)
         .values(kept.map((userId) => ({ realmId, groupId, userId })));
@@ -432,9 +569,15 @@ describe('user required actions repository integration (real Postgres, #635)', (
         alreadyPending: 0,
         skipped: 0,
       });
-      expect(await repository.listForUser(realmId, defined(kept[0]))).toHaveLength(1);
-      expect(await repository.listForUser(realmId, defined(kept[1]))).toHaveLength(1);
-      expect(await repository.listForUser(realmId, defined(kept[2]))).toEqual([]);
+      expect(
+        await repository.listForUser(realmId, defined(kept[0]))
+      ).toHaveLength(1);
+      expect(
+        await repository.listForUser(realmId, defined(kept[1]))
+      ).toHaveLength(1);
+      expect(await repository.listForUser(realmId, defined(kept[2]))).toEqual(
+        []
+      );
     });
 
     it('runs one job per group and action, finds it only in its realm and group, and fails one', async () => {
@@ -457,14 +600,28 @@ describe('user required actions repository integration (real Postgres, #635)', (
           total: 2,
         })
       ).rejects.toThrow();
-      expect((await repository.findRunningJob(realmId, groupId, 'setup_passkey'))?.id).toBe(job.id);
-      expect(await repository.findRunningJob(realmId, groupId, 'setup_mfa')).toBeUndefined();
-      expect(await repository.findJob(other.realmId, groupId, job.id)).toBeUndefined();
-      expect(await repository.findJob(realmId, other.groupId, job.id)).toBeUndefined();
-      expect(await repository.takeOverJob(other.realmId, job.id, 0)).toBeUndefined();
+      expect(
+        (await repository.findRunningJob(realmId, groupId, 'setup_passkey'))?.id
+      ).toBe(job.id);
+      expect(
+        await repository.findRunningJob(realmId, groupId, 'setup_mfa')
+      ).toBeUndefined();
+      expect(
+        await repository.findJob(other.realmId, groupId, job.id)
+      ).toBeUndefined();
+      expect(
+        await repository.findJob(realmId, other.groupId, job.id)
+      ).toBeUndefined();
+      expect(
+        await repository.takeOverJob(other.realmId, job.id, 0)
+      ).toBeUndefined();
       // A job a batch moved a moment ago still moves: no request takes it over.
-      expect(await repository.takeOverJob(realmId, job.id, 60_000)).toBeUndefined();
-      expect(await repository.takeOverJob(realmId, job.id, 0)).toMatchObject({ state: 'running' });
+      expect(
+        await repository.takeOverJob(realmId, job.id, 60_000)
+      ).toBeUndefined();
+      expect(await repository.takeOverJob(realmId, job.id, 0)).toMatchObject({
+        state: 'running',
+      });
 
       await repository.failJob(realmId, job.id);
       expect(await repository.findJob(realmId, groupId, job.id)).toMatchObject({

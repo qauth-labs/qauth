@@ -15,7 +15,10 @@ import { jwtPlugin } from '@qauth-labs/fastify-plugin-jwt';
 
 await fastify.register(jwtPlugin, {
   signer: fastify.signer, // @qauth-labs/fastify-plugin-signer
-  requestRealm: (request) => ({ id: request.realm.id, issuer: request.realm.issuer }),
+  requestRealm: (request) => ({
+    id: request.realm.id,
+    issuer: request.realm.issuer,
+  }),
   accessTokenLifespan: env.ACCESS_TOKEN_LIFESPAN,
   refreshTokenLifespan: env.REFRESH_TOKEN_LIFESPAN,
 });
@@ -30,7 +33,9 @@ await fastify.register(jwtPlugin, {
 const token = await fastify.jwtUtils.signAccessToken(realm, {
   sub: user.id,
   clientId: client.clientId,
-  ...(emailScopeGranted && verifiedEmail ? { email: verifiedEmail, email_verified: true } : {}),
+  ...(emailScopeGranted && verifiedEmail
+    ? { email: verifiedEmail, email_verified: true }
+    : {}),
 });
 
 // Protect a route with requireJwt preHandler: the token must be one of the

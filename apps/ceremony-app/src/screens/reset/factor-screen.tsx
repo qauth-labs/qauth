@@ -39,7 +39,9 @@ export function FactorScreen({ interactionId, interaction }: ScreenProps) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <Heading level={1}>
-          {totp ? t('ceremony.factor.heading.totp') : t('ceremony.factor.heading.passkey')}
+          {totp
+            ? t('ceremony.factor.heading.totp')
+            : t('ceremony.factor.heading.passkey')}
         </Heading>
         <Text tone="muted">
           {totp ? t('ceremony.factor.lead') : t('ceremony.factor.lead.passkey')}
@@ -65,7 +67,11 @@ export function FactorScreen({ interactionId, interaction }: ScreenProps) {
           {...(errorId === undefined ? {} : { errorId })}
         />
       ) : (
-        <SignInSlot name="passkey" interactionId={interactionId} interaction={interaction} />
+        <SignInSlot
+          name="passkey"
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       )}
       <TryAnotherWay interactionId={interactionId} interaction={interaction} />
       <AddAccountForm interactionId={interactionId} interaction={interaction} />

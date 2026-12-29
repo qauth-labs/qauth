@@ -70,7 +70,11 @@ export interface ErrorText {
  * signed-out page names as text (the contract's `host`); the other pages
  * ignore it.
  */
-export function errorText(t: Translator['t'], kind: CeremonyErrorKind, host?: string): ErrorText {
+export function errorText(
+  t: Translator['t'],
+  kind: CeremonyErrorKind,
+  host?: string
+): ErrorText {
   switch (kind) {
     // A QAuth cookie reached the app: the proxy in front of it does not strip
     // them (ADR-019 Decision 5), so sign-in cannot work until the operator
@@ -307,7 +311,10 @@ export function errorText(t: Translator['t'], kind: CeremonyErrorKind, host?: st
 }
 
 /** The page title of an error page: its heading. */
-export function errorTitle(translator: Translator, kind: CeremonyErrorKind): string {
+export function errorTitle(
+  translator: Translator,
+  kind: CeremonyErrorKind
+): string {
   return errorText(translator.t, kind).title;
 }
 

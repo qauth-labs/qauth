@@ -15,15 +15,24 @@ import {
   createInMemoryStatusListCache,
   type StatusListCache,
 } from './status-list-cache';
-import { NO_STATUS_LIST_TRUST_ANCHORS, type StatusListTrustAnchors } from './status-list-chain';
+import {
+  NO_STATUS_LIST_TRUST_ANCHORS,
+  type StatusListTrustAnchors,
+} from './status-list-chain';
 import {
   createHttpsStatusListFetch,
   type StatusListFetch,
   type StatusListFetchResult,
 } from './status-list-fetch';
-import { parseStatusListReference, type StatusListReference } from './status-list-reference';
+import {
+  parseStatusListReference,
+  type StatusListReference,
+} from './status-list-reference';
 import { CREDENTIAL_STATUS, TOKEN_STATUS_LIST_DRAFT } from './status-list-spec';
-import { type VerifiedStatusList, verifyStatusListToken } from './status-list-token';
+import {
+  type VerifiedStatusList,
+  verifyStatusListToken,
+} from './status-list-token';
 import {
   DENY_ALL_STATUS_LIST_URI_ALLOWLIST,
   type StatusListSignerDelegations,
@@ -96,12 +105,18 @@ const DEFAULT_MAX_CACHE_TTL_SECONDS = 300;
  */
 type StatusListLoad =
   | { readonly outcome: 'loaded'; readonly statusList: VerifiedStatusList }
-  | { readonly outcome: 'failed'; readonly reason: CredentialStatusRejectionReason };
+  | {
+      readonly outcome: 'failed';
+      readonly reason: CredentialStatusRejectionReason;
+    };
 
 /** The decision a status check reached. */
 export type CredentialStatusDecision =
   | { readonly decision: 'valid' }
-  | { readonly decision: 'rejected'; readonly reason: CredentialStatusRejectionReason };
+  | {
+      readonly decision: 'rejected';
+      readonly reason: CredentialStatusRejectionReason;
+    };
 
 /**
  * One status-check outcome, for audit and metrics (#297).
@@ -234,15 +249,16 @@ export interface CredentialStatusChecker {
  * might skip past — the same role `DENY_ALL_TRUST_REGISTRY` plays for issuer
  * trust.
  */
-export const DENY_ALL_CREDENTIAL_STATUS_CHECKER: CredentialStatusChecker = Object.freeze({
-  resolveCredentialStatus: async (): Promise<CredentialStatusDecision> => ({
-    decision: 'rejected',
-    reason: 'uri-not-permitted',
-  }),
-  assertCredentialNotRevoked: async (): Promise<void> => {
-    throw credentialStatusRejection('uri-not-permitted');
-  },
-});
+export const DENY_ALL_CREDENTIAL_STATUS_CHECKER: CredentialStatusChecker =
+  Object.freeze({
+    resolveCredentialStatus: async (): Promise<CredentialStatusDecision> => ({
+      decision: 'rejected',
+      reason: 'uri-not-permitted',
+    }),
+    assertCredentialNotRevoked: async (): Promise<void> => {
+      throw credentialStatusRejection('uri-not-permitted');
+    },
+  });
 
 /** Report an audit event without ever letting the sink become the fault. */
 function reportAudit(
@@ -260,8 +276,10 @@ function reportAudit(
 /** Map a decoded bit value onto a decision. */
 function decideFromStatusValue(value: number): CredentialStatusDecision {
   if (value === CREDENTIAL_STATUS.VALID) return { decision: 'valid' };
-  if (value === CREDENTIAL_STATUS.INVALID) return { decision: 'rejected', reason: 'revoked' };
-  if (value === CREDENTIAL_STATUS.SUSPENDED) return { decision: 'rejected', reason: 'suspended' };
+  if (value === CREDENTIAL_STATUS.INVALID)
+    return { decision: 'rejected', reason: 'revoked' };
+  if (value === CREDENTIAL_STATUS.SUSPENDED)
+    return { decision: 'rejected', reason: 'suspended' };
   // Application-specific and reserved values: this deployment has not been told
   // what they mean, and "unknown" is not "valid".
   return { decision: 'rejected', reason: 'status-unknown' };
@@ -276,16 +294,20 @@ function decideFromStatusValue(value: number): CredentialStatusDecision {
 export function createCredentialStatusChecker(
   config: CredentialStatusCheckerConfig = {}
 ): CredentialStatusChecker {
-  const anchors: StatusListTrustAnchors = config.trustAnchors ?? NO_STATUS_LIST_TRUST_ANCHORS;
+  const anchors: StatusListTrustAnchors =
+    config.trustAnchors ?? NO_STATUS_LIST_TRUST_ANCHORS;
   const allowlist: StatusListUriAllowlist =
     config.uriAllowlist ?? DENY_ALL_STATUS_LIST_URI_ALLOWLIST;
-  const fetchToken: StatusListFetch = config.fetch ?? createHttpsStatusListFetch();
+  const fetchToken: StatusListFetch =
+    config.fetch ?? createHttpsStatusListFetch();
   const now = config.now ?? ((): number => Date.now());
   // The default cache is handed the SAME clock, so a deployment (or a test)
   // that injects one cannot end up with expiry decided by a different notion
   // of time than the TTL that produced it.
-  const cache: StatusListCache = config.cache ?? createInMemoryStatusListCache({ now });
-  const breaker: StatusEndpointBreaker = config.breaker ?? ALWAYS_CLOSED_STATUS_ENDPOINT_BREAKER;
+  const cache: StatusListCache =
+    config.cache ?? createInMemoryStatusListCache({ now });
+  const breaker: StatusEndpointBreaker =
+    config.breaker ?? ALWAYS_CLOSED_STATUS_ENDPOINT_BREAKER;
   const requestTimeoutMs =
     config.requestTimeoutMs !== undefined &&
     Number.isFinite(config.requestTimeoutMs) &&
@@ -333,7 +355,9 @@ export function createCredentialStatusChecker(
     return ttlMs;
   };
 
-  const fetchAndVerify = async (reference: StatusListReference): Promise<StatusListLoad> => {
+  const fetchAndVerify = async (
+    reference: StatusListReference
+  ): Promise<StatusListLoad> => {
     // The transport contract says it must never throw, and a contract is not
     // an enforcement — a caller-supplied transport is third-party code on the
     // login path. Containing the throw is the fail-closed reading: a transport
@@ -343,7 +367,10 @@ export function createCredentialStatusChecker(
     // QAuth's own response code.
     let result: StatusListFetchResult;
     try {
-      result = await fetchToken({ uri: reference.uri, timeoutMs: requestTimeoutMs });
+      result = await fetchToken({
+        uri: reference.uri,
+        timeoutMs: requestTimeoutMs,
+      });
     } catch {
       breaker.recordFailure(reference.uri);
       return { outcome: 'failed', reason: 'endpoint-unavailable' };
@@ -396,7 +423,9 @@ export function createCredentialStatusChecker(
     return { outcome: 'loaded', statusList: verification.statusList };
   };
 
-  const loadStatusList = async (reference: StatusListReference): Promise<StatusListLoad> => {
+  const loadStatusList = async (
+    reference: StatusListReference
+  ): Promise<StatusListLoad> => {
     const existing = inFlight.get(reference.uri);
     if (existing !== undefined) return existing;
 
@@ -421,11 +450,15 @@ export function createCredentialStatusChecker(
     ): CredentialStatusDecision => {
       reportAudit(config.onAudit, {
         decision: decision.decision === 'valid' ? 'accepted' : 'rejected',
-        ...(decision.decision === 'rejected' ? { reason: decision.reason } : {}),
+        ...(decision.decision === 'rejected'
+          ? { reason: decision.reason }
+          : {}),
         ...(extra.reference !== undefined
           ? { statusListUri: extra.reference.uri, idx: extra.reference.idx }
           : {}),
-        ...(extra.statusValue !== undefined ? { statusValue: extra.statusValue } : {}),
+        ...(extra.statusValue !== undefined
+          ? { statusValue: extra.statusValue }
+          : {}),
         cacheHit,
         fetched,
         durationMs: Math.max(0, now() - startedAt),
@@ -438,7 +471,10 @@ export function createCredentialStatusChecker(
 
     if (status === undefined || status === null) {
       return statusRequired
-        ? finish({ decision: 'rejected', reason: 'status-required-but-absent' }, {})
+        ? finish(
+            { decision: 'rejected', reason: 'status-required-but-absent' },
+            {}
+          )
         : finish({ decision: 'valid' }, {});
     }
 
@@ -448,11 +484,17 @@ export function createCredentialStatusChecker(
       // when the profile does not require status: HAIP §6.1 says a credential
       // that carries `status` must carry `status_list`, and a mechanism we
       // cannot evaluate is a status we have not established.
-      return finish({ decision: 'rejected', reason: 'malformed-status-claim' }, {});
+      return finish(
+        { decision: 'rejected', reason: 'malformed-status-claim' },
+        {}
+      );
     }
 
     if (!allowlist.permits(reference.uri)) {
-      return finish({ decision: 'rejected', reason: 'uri-not-permitted' }, { reference });
+      return finish(
+        { decision: 'rejected', reason: 'uri-not-permitted' },
+        { reference }
+      );
     }
 
     let statusList = cache.get(reference.uri)?.statusList;
@@ -460,22 +502,38 @@ export function createCredentialStatusChecker(
       cacheHit = true;
     } else {
       if (!breaker.allows(reference.uri)) {
-        return finish({ decision: 'rejected', reason: 'circuit-open' }, { reference });
+        return finish(
+          { decision: 'rejected', reason: 'circuit-open' },
+          { reference }
+        );
       }
       fetched = true;
       const loaded = await loadStatusList(reference);
       if (loaded.outcome !== 'loaded') {
-        return finish({ decision: 'rejected', reason: loaded.reason }, { reference });
+        return finish(
+          { decision: 'rejected', reason: loaded.reason },
+          { reference }
+        );
       }
       statusList = loaded.statusList;
     }
 
-    const lookup = readStatusListEntry(statusList.lst, statusList.bits, reference.idx);
+    const lookup = readStatusListEntry(
+      statusList.lst,
+      statusList.bits,
+      reference.idx
+    );
     if (lookup.outcome === 'out-of-range') {
-      return finish({ decision: 'rejected', reason: 'index-out-of-range' }, { reference });
+      return finish(
+        { decision: 'rejected', reason: 'index-out-of-range' },
+        { reference }
+      );
     }
     if (lookup.outcome === 'unreadable') {
-      return finish({ decision: 'rejected', reason: 'list-unreadable' }, { reference });
+      return finish(
+        { decision: 'rejected', reason: 'list-unreadable' },
+        { reference }
+      );
     }
 
     return finish(decideFromStatusValue(lookup.status), {
@@ -492,7 +550,9 @@ export function createCredentialStatusChecker(
     ): Promise<void> {
       const outcome = await resolveCredentialStatus(status, options);
       if (outcome.decision !== 'valid') {
-        const rejection: InvalidCredentialsError = credentialStatusRejection(outcome.reason);
+        const rejection: InvalidCredentialsError = credentialStatusRejection(
+          outcome.reason
+        );
         throw rejection;
       }
     },

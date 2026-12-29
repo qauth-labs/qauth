@@ -18,7 +18,10 @@ import { call } from '../../helpers/operations';
 const HTML_CONTENT_TYPE = /^text\/html\b/i;
 
 /** Assert the one page a link whose pass opens nothing gets. */
-async function expectInvalidLinkPage(response: Response, sent?: string): Promise<void> {
+async function expectInvalidLinkPage(
+  response: Response,
+  sent?: string
+): Promise<void> {
   const body = await response.text();
   expect(response.status, body.slice(0, 500)).toBe(400);
   expect(response.headers.get('content-type') ?? '').toMatch(HTML_CONTENT_TYPE);

@@ -23,7 +23,11 @@ function request(
   path: string,
   init: RequestInit = {}
 ): Promise<Response> {
-  return fetch(serverPath(baseUrl, path), { ...init, method, redirect: 'manual' });
+  return fetch(serverPath(baseUrl, path), {
+    ...init,
+    method,
+    redirect: 'manual',
+  });
 }
 
 /** The 401 of a request that presented no credentials: a bare challenge, and no data. */
@@ -31,7 +35,10 @@ async function expectUnauthorized(response: Response): Promise<void> {
   expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
   expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
   expect(response.headers.get('cache-control')).toBe('no-store');
-  const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+  const problem = await expectProblem(response, {
+    status: 401,
+    code: 'unauthorized',
+  });
   for (const field of ['items', 'nextCursor', 'sid']) {
     expect(problem).not.toHaveProperty(field);
   }
@@ -45,13 +52,17 @@ describe('[GET /account/v1-rc.1/sessions] the live sessions', () => {
 
 describe('[DELETE /account/v1-rc.1/sessions/{sessionId}] the end of one session', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('DELETE', `/account/v1-rc.1/sessions/${randomUUID()}`));
+    await expectUnauthorized(
+      await request('DELETE', `/account/v1-rc.1/sessions/${randomUUID()}`)
+    );
   });
 });
 
 describe('[POST /account/v1-rc.1/sessions/end-all] sign out everywhere', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge, with a body or none', async () => {
-    await expectUnauthorized(await request('POST', '/account/v1-rc.1/sessions/end-all'));
+    await expectUnauthorized(
+      await request('POST', '/account/v1-rc.1/sessions/end-all')
+    );
     await expectUnauthorized(
       await request('POST', '/account/v1-rc.1/sessions/end-all', {
         headers: { 'content-type': 'application/json' },

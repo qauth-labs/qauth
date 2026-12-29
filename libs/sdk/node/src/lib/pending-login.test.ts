@@ -1,12 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { clearLoginCookie, readCookie, serializeLoginCookie } from './cookie.js';
+import {
+  clearLoginCookie,
+  readCookie,
+  serializeLoginCookie,
+} from './cookie.js';
 import {
   asPendingLogin,
   createMemoryPendingLoginStore,
   type PendingLogin,
 } from './pending-login.js';
-import { codeChallengeS256, generateCodeVerifier, isCodeVerifier } from './pkce.js';
+import {
+  codeChallengeS256,
+  generateCodeVerifier,
+  isCodeVerifier,
+} from './pkce.js';
 import { safeReturnTo } from './return-to.js';
 
 /** The pieces a pending login is made of (#598): the store, the cookie, PKCE and returnTo. */
@@ -63,7 +71,9 @@ describe('the memory store', () => {
   });
 
   it('refuses a size that is not a positive integer', () => {
-    expect(() => createMemoryPendingLoginStore({ maxEntries: 0 })).toThrow(RangeError);
+    expect(() => createMemoryPendingLoginStore({ maxEntries: 0 })).toThrow(
+      RangeError
+    );
   });
 });
 
@@ -81,7 +91,10 @@ describe('asPendingLogin', () => {
     ['a numeric verifier', { ...LOGIN, codeVerifier: 1 }],
     ['a string expiry', { ...LOGIN, expiresAt: '0' }],
     ['a fractional max_age', { ...LOGIN, maxAge: 1.5 }],
-    ['a resource that is not a list', { ...LOGIN, resource: 'https://r.example' }],
+    [
+      'a resource that is not a list',
+      { ...LOGIN, resource: 'https://r.example' },
+    ],
   ])('refuses %s', (_name, value) => {
     expect(asPendingLogin(value)).toBeUndefined();
   });
@@ -98,33 +111,44 @@ describe('the login cookie', () => {
   });
 
   it('is read from a Cookie header', () => {
-    expect(readCookie('a=1; __Host-qauth-login=key; b=2', cookie.name)).toBe('key');
+    expect(readCookie('a=1; __Host-qauth-login=key; b=2', cookie.name)).toBe(
+      'key'
+    );
     expect(readCookie('a=1', cookie.name)).toBeUndefined();
     expect(readCookie(null, cookie.name)).toBeUndefined();
     expect(readCookie('__Host-qauth-login=', cookie.name)).toBeUndefined();
   });
 
   it('is not read when the header names it twice', () => {
-    expect(readCookie('__Host-qauth-login=a; __Host-qauth-login=b', cookie.name)).toBeUndefined();
+    expect(
+      readCookie('__Host-qauth-login=a; __Host-qauth-login=b', cookie.name)
+    ).toBeUndefined();
   });
 
   it('reads a name as the browser sent it, stripping SP and HTAB alone', () => {
     // Only SP and HTAB are stripped: a name a browser sent with 0xA0 before it
     // (which Node decodes as U+00A0) is another cookie, one a sibling host may
     // set, never the `__Host-` one.
-    expect(readCookie('a=1;\u00a0__Host-qauth-login=planted', cookie.name)).toBeUndefined();
     expect(
-      readCookie('\u00a0__Host-qauth-login=planted; __Host-qauth-login=key', cookie.name)
+      readCookie('a=1;\u00a0__Host-qauth-login=planted', cookie.name)
+    ).toBeUndefined();
+    expect(
+      readCookie(
+        '\u00a0__Host-qauth-login=planted; __Host-qauth-login=key',
+        cookie.name
+      )
     ).toBe('key');
-    expect(readCookie('a=1;\t__Host-qauth-login=key\t', cookie.name)).toBe('key');
+    expect(readCookie('a=1;\t__Host-qauth-login=key\t', cookie.name)).toBe(
+      'key'
+    );
   });
 });
 
 describe('PKCE S256', () => {
   it('computes the challenge of RFC 7636 Appendix B', async () => {
-    await expect(codeChallengeS256('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).resolves.toBe(
-      'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
-    );
+    await expect(
+      codeChallengeS256('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')
+    ).resolves.toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
   });
 
   it('makes 43-character verifiers', () => {

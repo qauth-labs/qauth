@@ -11,7 +11,10 @@ import {
 } from '../../helpers/admin-operations';
 import { PERMISSION_REGISTRY } from '../../helpers/admin-permissions';
 import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
-import { approvalOperationDefinitions, isApprovalEngineOperation } from './operations';
+import {
+  approvalOperationDefinitions,
+  isApprovalEngineOperation,
+} from './operations';
 
 /**
  * THE APPROVAL ENGINE'S OPERATIONS (#512): filing and withdrawing an approval
@@ -35,9 +38,12 @@ const READ = defineOperation({
   description: 'Read a realm (fixture).',
 });
 
-const REGISTRY = createAdminOperationRegistry([ROTATE, READ] as AdminOperation[], {
-  reserved: [],
-});
+const REGISTRY = createAdminOperationRegistry(
+  [ROTATE, READ] as AdminOperation[],
+  {
+    reserved: [],
+  }
+);
 
 const operation = (id: string) => {
   const found = REGISTRY.get(id);
@@ -83,11 +89,17 @@ describe('the approval operations (#512)', () => {
       id: 'fixturePolicies.update',
       class: 'security',
       effects: ['credential-path'],
-      permissions: ['realms.policies.write', 'realms.policies.security', 'realms.read'],
+      permissions: [
+        'realms.policies.write',
+        'realms.policies.security',
+        'realms.read',
+      ],
       description: 'A request-dependent security operation (fixture).',
       render: () => ({ title: 'Change the policies' }),
     });
-    const registry = createAdminOperationRegistry([mixed] as AdminOperation[], { reserved: [] });
+    const registry = createAdminOperationRegistry([mixed] as AdminOperation[], {
+      reserved: [],
+    });
     const create = registry.get('approvals.create');
     if (create === undefined) throw new Error('no approvals.create');
     expect(
@@ -119,15 +131,22 @@ describe('the approval operations (#512)', () => {
   it("file an approval that shows stored values only with the read permission of the operation's area", () => {
     const create = OPERATION_REGISTRY.get('approvals.create');
     const cancel = OPERATION_REGISTRY.get('approvals.cancel');
-    if (create === undefined || cancel === undefined) throw new Error('no approval operations');
+    if (create === undefined || cancel === undefined)
+      throw new Error('no approval operations');
     const request = { method: 'POST', params: {}, query: {} };
     for (const operation of OPERATION_REGISTRY.all) {
-      if (operation.class !== 'security' || operation.loadState === undefined) continue;
-      if (isApprovalEngineOperation(operation) || operation.masksState === true) continue;
-      const { permissions, failedClosed } = classifyRequest(OPERATION_REGISTRY, create, {
-        ...request,
-        body: { operation: operation.id },
-      });
+      if (operation.class !== 'security' || operation.loadState === undefined)
+        continue;
+      if (isApprovalEngineOperation(operation) || operation.masksState === true)
+        continue;
+      const { permissions, failedClosed } = classifyRequest(
+        OPERATION_REGISTRY,
+        create,
+        {
+          ...request,
+          body: { operation: operation.id },
+        }
+      );
       expect(failedClosed, operation.id).toBeNull();
       expect(
         permissions.some((id) => PERMISSION_REGISTRY.get(id)?.class === 'read'),
@@ -166,7 +185,9 @@ describe('the approval operations (#512)', () => {
     const everything = {
       class: 'security',
       effects: [...SECURITY_EFFECTS],
-      permissions: PERMISSION_REGISTRY.active.map((permission) => permission.id),
+      permissions: PERMISSION_REGISTRY.active.map(
+        (permission) => permission.id
+      ),
     };
     for (const body of [
       { operation: 'realms.get' },
@@ -194,7 +215,11 @@ describe('the approval operations (#512)', () => {
         { operationId: ROTATE.id, version: 'pending.0' },
         'pending.0'
       )
-    ).toMatchObject({ class: 'security', effects: ['key-custody'], stateVersion: 'pending.0' });
+    ).toMatchObject({
+      class: 'security',
+      effects: ['key-custody'],
+      stateVersion: 'pending.0',
+    });
   });
 
   it('pass the approval gate by their id and their own classify, nothing else', () => {
@@ -203,14 +228,24 @@ describe('the approval operations (#512)', () => {
     expect(isApprovalEngineOperation(operation('approvals.get'))).toBe(false);
     expect(isApprovalEngineOperation(ROTATE)).toBe(false);
     // Another operation that borrows the engine's classify is not the engine.
-    const borrowed = { ...operation('approvals.create'), id: 'fixtureKeys.rotate' };
+    const borrowed = {
+      ...operation('approvals.create'),
+      id: 'fixtureKeys.rotate',
+    };
     expect(isApprovalEngineOperation(borrowed as AdminOperation)).toBe(false);
     // An operation under the engine's id with a classify of its own is not either.
-    const impostor = approvalOperationDefinitions(PERMISSION_REGISTRY, () => undefined)[0];
+    const impostor = approvalOperationDefinitions(
+      PERMISSION_REGISTRY,
+      () => undefined
+    )[0];
     expect(
       isApprovalEngineOperation({
         ...impostor,
-        classify: () => ({ class: 'read', effects: [], permissions: ['realms.read'] }),
+        classify: () => ({
+          class: 'read',
+          effects: [],
+          permissions: ['realms.read'],
+        }),
       } as AdminOperation)
     ).toBe(false);
   });
@@ -218,11 +253,11 @@ describe('the approval operations (#512)', () => {
 
 describe('the render member of an operation (#512)', () => {
   it('is a function, on a security operation only', () => {
-    expect(() => defineOperation({ ...READ, render: () => ({ title: 'Read' }) } as never)).toThrow(
-      /only a security operation renders/
-    );
-    expect(() => defineOperation({ ...ROTATE, render: 'Rotate' } as never)).toThrow(
-      OperationDefinitionError
-    );
+    expect(() =>
+      defineOperation({ ...READ, render: () => ({ title: 'Read' }) } as never)
+    ).toThrow(/only a security operation renders/);
+    expect(() =>
+      defineOperation({ ...ROTATE, render: 'Rotate' } as never)
+    ).toThrow(OperationDefinitionError);
   });
 });

@@ -39,38 +39,49 @@ const DOCS_LINK_PATTERN = /^https:\/\/docs\.qauth\.dev\/[^\s]*$/;
 export function realmPolicySettings(
   registry: Pick<PolicyRegistry, 'version' | 'fields'>
 ): RealmPolicySettingsFile {
-  const settings = registry.fields().map(({ path, field }): RealmPolicySetting => {
-    const doc: unknown = field.doc;
-    const summary = (doc as { summary?: unknown } | null)?.summary;
-    const link = (doc as { link?: unknown } | null)?.link;
-    if (!isOneSentence(summary)) {
-      throw new PolicyDefinitionError(`${path} has no one-sentence explanation (doc.summary)`);
-    }
-    if (typeof link !== 'string' || !DOCS_LINK_PATTERN.test(link)) {
-      throw new PolicyDefinitionError(`${path} has no https://docs.qauth.dev/ link (doc.link)`);
-    }
-    if (!field.secret && (!Object.hasOwn(field, 'default') || field.default === undefined)) {
-      throw new PolicyDefinitionError(`${path} has no default`);
-    }
-    const { direction, securityWhen } = field;
-    return {
-      path,
-      summary,
-      docs: link,
-      default: field.secret ? null : structuredClone(field.default),
-      secret: field.secret,
-      direction: directionKind(direction) as SettingDirection,
-      ...(typeof direction === 'string' ? {} : { order: [...direction.order] }),
-      securityWhen: securityWhen as SettingSecurityWhen,
-      class: {
-        tightening: changeClassOf(securityWhen, 'tightening'),
-        loosening: changeClassOf(securityWhen, 'loosening'),
-        neutral: changeClassOf(securityWhen, 'neutral'),
-      },
-      effects: [...field.effects],
-      environmentBound: field.environmentBound,
-    };
-  });
+  const settings = registry
+    .fields()
+    .map(({ path, field }): RealmPolicySetting => {
+      const doc: unknown = field.doc;
+      const summary = (doc as { summary?: unknown } | null)?.summary;
+      const link = (doc as { link?: unknown } | null)?.link;
+      if (!isOneSentence(summary)) {
+        throw new PolicyDefinitionError(
+          `${path} has no one-sentence explanation (doc.summary)`
+        );
+      }
+      if (typeof link !== 'string' || !DOCS_LINK_PATTERN.test(link)) {
+        throw new PolicyDefinitionError(
+          `${path} has no https://docs.qauth.dev/ link (doc.link)`
+        );
+      }
+      if (
+        !field.secret &&
+        (!Object.hasOwn(field, 'default') || field.default === undefined)
+      ) {
+        throw new PolicyDefinitionError(`${path} has no default`);
+      }
+      const { direction, securityWhen } = field;
+      return {
+        path,
+        summary,
+        docs: link,
+        default: field.secret ? null : structuredClone(field.default),
+        secret: field.secret,
+        direction: directionKind(direction) as SettingDirection,
+        ...(typeof direction === 'string'
+          ? {}
+          : { order: [...direction.order] }),
+        securityWhen: securityWhen as SettingSecurityWhen,
+        class: {
+          tightening: changeClassOf(securityWhen, 'tightening'),
+          loosening: changeClassOf(securityWhen, 'loosening'),
+          neutral: changeClassOf(securityWhen, 'neutral'),
+        },
+        effects: [...field.effects],
+        environmentBound: field.environmentBound,
+      };
+    });
   return {
     policySchemaVersion: registry.version,
     description:
@@ -80,6 +91,8 @@ export function realmPolicySettings(
 }
 
 /** The generated file's text: plain `JSON.stringify` output, two spaces, a final newline. */
-export function realmPolicySettingsText(registry: Pick<PolicyRegistry, 'version' | 'fields'>) {
+export function realmPolicySettingsText(
+  registry: Pick<PolicyRegistry, 'version' | 'fields'>
+) {
   return `${JSON.stringify(realmPolicySettings(registry), null, 2)}\n`;
 }

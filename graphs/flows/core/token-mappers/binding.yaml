@@ -109,13 +109,61 @@ scenarios:
     vars:
       prints: 'replay_roles=["replay-editor"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.role}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userRole}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.role}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.userRole}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.mapper}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]
 
   clientRole:
@@ -133,12 +181,52 @@ scenarios:
       mapperClient: replay-basic
       prints: 'replay_roles=["replay-editor"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.role}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.clientRole}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.role}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.clientRole}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.mapper}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]
 
   clientWithoutRole:
@@ -156,10 +244,34 @@ scenarios:
       mapperClient: replay-basic
       prints: 'replay_roles=absent replay_tier=absent'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.mapper}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]
 
   clientWithOtherMapper:
@@ -178,12 +290,52 @@ scenarios:
       mapper: '{constantMapper}'
       prints: 'replay_roles=absent replay_tier=absent'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.role}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.clientRole}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.role}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.clientRole}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.mapper}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]
 
   noMapper:
@@ -199,12 +351,52 @@ scenarios:
     vars:
       prints: 'replay_roles=absent replay_tier=absent'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.role}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userRole}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.role}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.userRole}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]
 
   reservedClaim:
@@ -221,11 +413,43 @@ scenarios:
       mapper: '{reservedMapper}'
       prints: '200 sub="{user}"'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.mapper}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]
 
   accountWithoutRole:
@@ -241,11 +465,43 @@ scenarios:
     vars:
       prints: 'replay_roles=absent'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.mapper}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]
 
   claimTaken:
@@ -262,12 +518,52 @@ scenarios:
       mapper: '{constantMapper}'
       prints: 'replay_tier="gold"'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.laterMapper}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.mapper}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.laterMapper}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]
 
   audience:
@@ -284,12 +580,52 @@ scenarios:
       mapper: '{audienceMapper}'
       prints: 'aud=["token-web","https://token-mappers.example/notes"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.resources}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.resources}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.mapper}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]
 
   audienceAtUserinfo:
@@ -307,12 +643,52 @@ scenarios:
       mapper: '{audienceMapper}'
       prints: '200 sub="{user}" aud=absent'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.resources}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.resources}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.mapper}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]
 
   namedResource:
@@ -330,12 +706,52 @@ scenarios:
       codeResources: '["https://token-mappers.example/named"]'
       prints: 'aud=["https://token-mappers.example/named"] '
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.resources}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.resources}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.mapper}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]
 
   closedResource:
@@ -353,10 +769,50 @@ scenarios:
       openTo: 'false, ''["token-basic"]'''
       prints: 'aud=["token-web"] '
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.resources}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.mapper}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.resources}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.mapper}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.undo}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.undo}',
+          ]
     walks: [[CLAIMS]]

@@ -18,7 +18,9 @@ export function mailedCodeIn(text: string): string | undefined {
 async function getJson(url: string): Promise<Record<string, unknown>> {
   const response = await fetch(url);
   if (response.status !== 200) {
-    throw new Error(`GET ${url} answered ${response.status}: ${await response.text()}`);
+    throw new Error(
+      `GET ${url} answered ${response.status}: ${await response.text()}`
+    );
   }
   return (await response.json()) as Record<string, unknown>;
 }

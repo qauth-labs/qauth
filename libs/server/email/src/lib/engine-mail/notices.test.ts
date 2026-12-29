@@ -24,7 +24,10 @@ import {
   type EngineMailName,
 } from './registry';
 
-const NOTICE_ENTRIES = Object.entries(SECURITY_NOTICES) as [NoticeName, SecurityNotice][];
+const NOTICE_ENTRIES = Object.entries(SECURITY_NOTICES) as [
+  NoticeName,
+  SecurityNotice,
+][];
 
 const templateOf = (mail: string) => mail.split(':')[0] as EngineMailName;
 
@@ -44,14 +47,18 @@ describe('the security notices (#693)', () => {
   });
 
   it('is raised by the events the person’s security log is built from', () => {
-    const kinds = SECURITY_LOG_KINDS as Readonly<Record<string, SecurityLogKind>>;
+    const kinds = SECURITY_LOG_KINDS as Readonly<
+      Record<string, SecurityLogKind>
+    >;
 
     for (const [name, notice] of NOTICE_ENTRIES) {
       if (name === 'account_deleted') {
         // The account and its log are gone.
-        expect(notice.events.every((event) => Object.hasOwn(NOT_IN_SECURITY_LOG, event))).toBe(
-          true
-        );
+        expect(
+          notice.events.every((event) =>
+            Object.hasOwn(NOT_IN_SECURITY_LOG, event)
+          )
+        ).toBe(true);
         continue;
       }
       expect(new Set(notice.events), name).toEqual(
@@ -64,14 +71,17 @@ describe('the security notices (#693)', () => {
     for (const [name, notice] of NOTICE_ENTRIES) {
       expect(notice.policy === null, name).toBe(NOTICES[name].mandatory);
       for (const mail of notice.mails) {
-        expect(ENGINE_MAIL_TEMPLATES[templateOf(mail)].realmMaySwitchOff, mail).toBe(
-          !NOTICES[name].mandatory
-        );
+        expect(
+          ENGINE_MAIL_TEMPLATES[templateOf(mail)].realmMaySwitchOff,
+          mail
+        ).toBe(!NOTICES[name].mandatory);
       }
     }
-    expect(NOTICE_ENTRIES.flatMap(([, { policy }]) => (policy === null ? [] : [policy]))).toEqual(
-      Object.keys(NOTICES_POLICY_GROUP)
-    );
+    expect(
+      NOTICE_ENTRIES.flatMap(([, { policy }]) =>
+        policy === null ? [] : [policy]
+      )
+    ).toEqual(Object.keys(NOTICES_POLICY_GROUP));
     for (const mail of MAILS_THAT_ARE_NO_NOTICE) {
       expect(ENGINE_MAIL_TEMPLATES[mail].realmMaySwitchOff, mail).toBe(false);
     }
@@ -84,21 +94,29 @@ describe('the security notices (#693)', () => {
   });
 
   it('reads the notices a realm switched off from its policies', () => {
-    expect(noticesSwitchedOff({ newDevice: true, recoveryCodesFailed: true })).toEqual(new Set());
-    expect(noticesSwitchedOff({ newDevice: false, recoveryCodesFailed: true })).toEqual(
-      new Set(['new_device'])
-    );
-    expect(noticesSwitchedOff({ newDevice: false, recoveryCodesFailed: false })).toEqual(
-      new Set(['new_device', 'recovery_codes_failed'])
-    );
+    expect(
+      noticesSwitchedOff({ newDevice: true, recoveryCodesFailed: true })
+    ).toEqual(new Set());
+    expect(
+      noticesSwitchedOff({ newDevice: false, recoveryCodesFailed: true })
+    ).toEqual(new Set(['new_device']));
+    expect(
+      noticesSwitchedOff({ newDevice: false, recoveryCodesFailed: false })
+    ).toEqual(new Set(['new_device', 'recovery_codes_failed']));
   });
 
   it.each([
     [{ template: 'password_changed' }, 'password_changed'],
     [{ template: 'new_device' }, 'new_device'],
     [{ template: 'second_factor_disabled' }, 'credential_disabled'],
-    [{ template: 'admin_account_change', change: 'link_copied' }, 'setup_link_issued'],
-    [{ template: 'admin_account_change', change: 'wallet_unlinked' }, 'account_unlinked'],
+    [
+      { template: 'admin_account_change', change: 'link_copied' },
+      'setup_link_issued',
+    ],
+    [
+      { template: 'admin_account_change', change: 'wallet_unlinked' },
+      'account_unlinked',
+    ],
     [{ template: 'account_exists' }, null],
     [{ template: 'resource_server_reviewed', outcome: 'approved' }, null],
   ] as const satisfies readonly (readonly [EngineMail, NoticeName | null])[])(
@@ -126,7 +144,11 @@ describe('the security notices (#693)', () => {
 
   it('says nothing of an account in the ceiling notice of a registration', () => {
     const pass = 'p'.repeat(43);
-    const ceiling = { template: 'send_ceiling', pass, passExpiresInSeconds: 60 } as const;
+    const ceiling = {
+      template: 'send_ceiling',
+      pass,
+      passExpiresInSeconds: 60,
+    } as const;
     expect(linksToSecurityLog({ ...ceiling, flow: 'reset' })).toBe(true);
     expect(linksToSecurityLog({ ...ceiling, flow: 'register' })).toBe(false);
   });

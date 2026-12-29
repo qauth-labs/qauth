@@ -32,7 +32,8 @@ export const REDIS_KEYS = {
    * the {@link REDIS_KEYS.REVOKED_ACCESS_TOKEN} denylist (OAuth 2.1 §4.1.3).
    * Expires with the last token in it. The component is the code row's UUID.
    */
-  CODE_ACCESS_TOKENS: (authorizationCodeId: string) => `code-access-tokens:${authorizationCodeId}`,
+  CODE_ACCESS_TOKENS: (authorizationCodeId: string) =>
+    `code-access-tokens:${authorizationCodeId}`,
   /**
    * The access tokens issued in one refresh-token family, at the redemption
    * that started it and at every rotation (#627): a hash of `jti` to `exp`, so
@@ -40,7 +41,8 @@ export const REDIS_KEYS = {
    * live ones on the denylist. Expires with the last token in it. The
    * component is the family's UUID.
    */
-  REFRESH_FAMILY_ACCESS_TOKENS: (familyId: string) => `refresh-family-access-tokens:${familyId}`,
+  REFRESH_FAMILY_ACCESS_TOKENS: (familyId: string) =>
+    `refresh-family-access-tokens:${familyId}`,
   /**
    * A browser session's side record (#488): a hash of the per-session values
    * that are not the session and never reach Postgres. The consent screen's
@@ -114,7 +116,8 @@ export const REDIS_KEYS = {
    * longest window in which a still-valid assertion could be replayed — which
    * is what keeps the store from growing without limit.
    */
-  ID_JAG_JTI: (issuer: string, jti: string) => `id-jag:jti:${digest(issuer)}:${digest(jti)}`,
+  ID_JAG_JTI: (issuer: string, jti: string) =>
+    `id-jag:jti:${digest(issuer)}:${digest(jti)}`,
   /**
    * Cached OIDC discovery document of an ALLOWLISTED ID-JAG issuer (ADR-011),
    * keyed by the canonical issuer identifier and the realm that fetched it:
@@ -162,7 +165,8 @@ export const REDIS_KEYS = {
    * token endpoint's rate limit — is what bounds the outbound traffic a client
    * can drive with random `kid` values.
    */
-  ID_JAG_KEY_REFRESH: (issuer: string) => `id-jag:key-refresh:${digest(issuer)}`,
+  ID_JAG_KEY_REFRESH: (issuer: string) =>
+    `id-jag:key-refresh:${digest(issuer)}`,
   /**
    * Negative cache entry for an ID-JAG issuer whose discovery document or JWK
    * Set could not be obtained (#433): transport error, timeout, non-200, a body
@@ -171,14 +175,16 @@ export const REDIS_KEYS = {
    * per window. Consulted only when a fetch would happen, so a key already in
    * the cache keeps verifying throughout.
    */
-  ID_JAG_FETCH_FAILED: (issuer: string) => `id-jag:fetch-failed:${digest(issuer)}`,
+  ID_JAG_FETCH_FAILED: (issuer: string) =>
+    `id-jag:fetch-failed:${digest(issuer)}`,
   /**
    * A burned `jti` of a CI workload token exchanged at the token endpoint
    * (#526): the first exchange wins (`SET NX EX`), a later one is refused.
    * Keyed by the issuer and the `jti`, both hashed. Lives as long as a token
    * can be presented: its age bound and twice the clock skew.
    */
-  WORKLOAD_JTI: (issuer: string, jti: string) => `workload:jti:${digest(issuer)}:${digest(jti)}`,
+  WORKLOAD_JTI: (issuer: string, jti: string) =>
+    `workload:jti:${digest(issuer)}:${digest(jti)}`,
   /**
    * The discovery document of a trusted workload issuer (#526), as one realm
    * fetched it. Same rules as {@link REDIS_KEYS.ID_JAG_DISCOVERY}, in a
@@ -193,9 +199,11 @@ export const REDIS_KEYS = {
   /** As {@link REDIS_KEYS.ID_JAG_JWKS}, for a workload issuer (#526). */
   WORKLOAD_JWKS: (issuer: string) => `workload:jwks:v2:${digest(issuer)}`,
   /** As {@link REDIS_KEYS.ID_JAG_KEY_REFRESH}, for a workload issuer (#526). */
-  WORKLOAD_KEY_REFRESH: (issuer: string) => `workload:key-refresh:${digest(issuer)}`,
+  WORKLOAD_KEY_REFRESH: (issuer: string) =>
+    `workload:key-refresh:${digest(issuer)}`,
   /** As {@link REDIS_KEYS.ID_JAG_FETCH_FAILED}, for a workload issuer (#526). */
-  WORKLOAD_FETCH_FAILED: (issuer: string) => `workload:fetch-failed:${digest(issuer)}`,
+  WORKLOAD_FETCH_FAILED: (issuer: string) =>
+    `workload:fetch-failed:${digest(issuer)}`,
   /**
    * A receiver's last verification request (SSF 1.0 §8.1.4.2, #410): set for
    * the stream's `min_verification_interval`, so a request sooner is answered
@@ -216,7 +224,8 @@ export const REDIS_KEYS = {
    * (`INTERACTION_UNANSWERED_TTL_MS`), its absolute expiry from the first
    * processed answer on.
    */
-  INTERACTION: (realmId: string, idHash: string) => `interaction:${realmId}:${idHash}`,
+  INTERACTION: (realmId: string, idHash: string) =>
+    `interaction:${realmId}:${idHash}`,
   /**
    * The turn of one interaction (#592): the revision of
    * {@link REDIS_KEYS.INTERACTION} that may be answered next, as a decimal
@@ -225,7 +234,8 @@ export const REDIS_KEYS = {
    * writes the next turn with the next state. Same components and deadline as
    * the record.
    */
-  INTERACTION_TURN: (realmId: string, idHash: string) => `interaction-turn:${realmId}:${idHash}`,
+  INTERACTION_TURN: (realmId: string, idHash: string) =>
+    `interaction-turn:${realmId}:${idHash}`,
   /**
    * The one read of an interaction's restart notice (#1081): the revision of
    * {@link REDIS_KEYS.INTERACTION} whose `restartNotice` the next step read
@@ -256,7 +266,8 @@ export const REDIS_KEYS = {
    * before an answer is checked, so a challenge answers once. Expires with
    * the ceremony's timeout.
    */
-  WEBAUTHN_CEREMONY: (transactionId: string) => `webauthn-ceremony:${digest(transactionId)}`,
+  WEBAUTHN_CEREMONY: (transactionId: string) =>
+    `webauthn-ceremony:${digest(transactionId)}`,
   /**
    * When a user last changed their password (#844), in epoch
    * milliseconds, as a decimal string: a sign-in in progress that began no
@@ -265,7 +276,8 @@ export const REDIS_KEYS = {
    * sign-in transaction could have, after which none that predates the
    * change is left. Both components are UUIDs.
    */
-  PASSWORD_CHANGED: (realmId: string, userId: string) => `password-changed:${realmId}:${userId}`,
+  PASSWORD_CHANGED: (realmId: string, userId: string) =>
+    `password-changed:${realmId}:${userId}`,
   /**
    * An account's authenticator-app enrolment the account API started and
    * nobody confirmed yet (#1109): JSON of the secret sealed under the realm's
@@ -314,7 +326,8 @@ export const REDIS_KEYS = {
    * absolute expiry when the handle is bound, and taken with `GETDEL` by the
    * round that presents it, so a handle is answered once.
    */
-  AUTH_SESSION: (realmId: string, handleHash: string) => `auth-session:${realmId}:${handleHash}`,
+  AUTH_SESSION: (realmId: string, handleHash: string) =>
+    `auth-session:${realmId}:${handleHash}`,
   /**
    * What one `auth_session` handle was bound to (#647): its transaction and
    * its client, as JSON, under the same components as

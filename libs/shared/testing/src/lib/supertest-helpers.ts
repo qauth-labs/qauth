@@ -6,7 +6,9 @@ import request from 'supertest';
  * @param app Fastify instance
  * @returns Supertest request instance
  */
-export function createTestRequest(app: FastifyInstance): ReturnType<typeof request> {
+export function createTestRequest(
+  app: FastifyInstance
+): ReturnType<typeof request> {
   return request(app.server);
 }
 
@@ -19,7 +21,9 @@ export const responseAssertions = {
    */
   success: (res: request.Response) => {
     if (res.status < 200 || res.status >= 300) {
-      throw new Error(`Expected success status, got ${res.status}: ${JSON.stringify(res.body)}`);
+      throw new Error(
+        `Expected success status, got ${res.status}: ${JSON.stringify(res.body)}`
+      );
     }
   },
 
@@ -28,7 +32,9 @@ export const responseAssertions = {
    */
   error: (res: request.Response) => {
     if (res.status < 400) {
-      throw new Error(`Expected error status, got ${res.status}: ${JSON.stringify(res.body)}`);
+      throw new Error(
+        `Expected error status, got ${res.status}: ${JSON.stringify(res.body)}`
+      );
     }
   },
 };

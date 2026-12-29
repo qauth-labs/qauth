@@ -4,7 +4,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { CredentialFormat } from '../profiles/verifier-profile.types';
-import { extractWalletAttributes, WALLET_SOURCE } from '../providers/wallet.provider';
+import {
+  extractWalletAttributes,
+  WALLET_SOURCE,
+} from '../providers/wallet.provider';
 import {
   CREDENTIAL_CLAIM_ADAPTERS,
   resolveCredentialClaimAdapter,
@@ -50,7 +53,9 @@ const MSO_MDOC: CredentialFormat = 'mso_mdoc';
 const hypotheticalMdocClaimAdapter: CredentialClaimAdapter = {
   format: MSO_MDOC,
 
-  normalizeClaims(claimSet: CredentialClaimSet): readonly NormalizedCredentialClaim[] {
+  normalizeClaims(
+    claimSet: CredentialClaimSet
+  ): readonly NormalizedCredentialClaim[] {
     const mdocVocabulary: Readonly<Record<string, string>> = {
       birth_date: 'birthdate',
       family_name: 'family_name',
@@ -159,9 +164,15 @@ describe('registering a second Credential Format for claim normalization (#235)'
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '');
 
-      expect(code, `${module} names a Credential Format`).not.toContain('dc+sd-jwt');
-      expect(code, `${module} names a Credential Format`).not.toContain('mso_mdoc');
-      expect(code, `${module} reaches past the registry`).not.toContain('sdJwtVcClaimAdapter');
+      expect(code, `${module} names a Credential Format`).not.toContain(
+        'dc+sd-jwt'
+      );
+      expect(code, `${module} names a Credential Format`).not.toContain(
+        'mso_mdoc'
+      );
+      expect(code, `${module} reaches past the registry`).not.toContain(
+        'sdJwtVcClaimAdapter'
+      );
     }
   });
 

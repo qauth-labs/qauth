@@ -24,5 +24,7 @@ export function publishedStepSchemaPath(name: StepName): string {
 
 /** The published schema file of step `name`, parsed. */
 export function readPublishedStepFile(name: StepName): unknown {
-  return JSON.parse(readFileSync(join(REPO_ROOT, publishedStepSchemaPath(name)), 'utf8'));
+  return JSON.parse(
+    readFileSync(join(REPO_ROOT, publishedStepSchemaPath(name)), 'utf8')
+  );
 }

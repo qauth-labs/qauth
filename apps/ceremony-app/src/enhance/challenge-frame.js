@@ -21,16 +21,32 @@
   document.body.style.margin = '0';
   let page;
   const tell = (message) => parent.postMessage(message, page);
-  const fit = () => tell({ type: 'qauth-challenge:size', height: Math.ceil(widget.offsetHeight) });
+  const fit = () =>
+    tell({
+      type: 'qauth-challenge:size',
+      height: Math.ceil(widget.offsetHeight),
+    });
   addEventListener('message', (event) => {
     const data = event.data;
     // The first start from the page that frames this one; the challenge host's policy names
     // the realm origins that may (frame-ancestors).
-    if (page !== undefined || event.source !== parent || event.origin === 'null') return;
-    if (typeof data !== 'object' || data === null || data.type !== 'qauth-challenge:start') return;
+    if (
+      page !== undefined ||
+      event.source !== parent ||
+      event.origin === 'null'
+    )
+      return;
+    if (
+      typeof data !== 'object' ||
+      data === null ||
+      data.type !== 'qauth-challenge:start'
+    )
+      return;
     page = event.origin;
     tell({ type: 'qauth-challenge:started' });
-    const provider = Object.hasOwn(PROVIDERS, data.provider) ? PROVIDERS[data.provider] : null;
+    const provider = Object.hasOwn(PROVIDERS, data.provider)
+      ? PROVIDERS[data.provider]
+      : null;
     if (
       !provider ||
       typeof data.siteKey !== 'string' ||
@@ -45,13 +61,17 @@
         window[provider.api].render(widget, {
           sitekey: data.siteKey,
           theme: data.theme === 'dark' ? 'dark' : 'light',
-          callback: (token) => tell({ type: 'qauth-challenge:token', token: String(token) }),
+          callback: (token) =>
+            tell({ type: 'qauth-challenge:token', token: String(token) }),
           'expired-callback': () => tell({ type: 'qauth-challenge:expired' }),
           'error-callback': failed,
           ...(provider.overlay
             ? {
                 'open-callback': () =>
-                  tell({ type: 'qauth-challenge:size', height: OVERLAY_HEIGHT }),
+                  tell({
+                    type: 'qauth-challenge:size',
+                    height: OVERLAY_HEIGHT,
+                  }),
                 'close-callback': fit,
               }
             : {}),

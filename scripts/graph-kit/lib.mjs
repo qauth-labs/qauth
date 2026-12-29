@@ -60,11 +60,14 @@ export function drawnElements(domNodes) {
     }
     if (own !== undefined) {
       own.ids.push(node.backendNodeId);
-      if (node.nodeType === 3) own.texts.push({ id: node.backendNodeId, value: node.nodeValue });
+      if (node.nodeType === 3)
+        own.texts.push({ id: node.backendNodeId, value: node.nodeValue });
     }
-    for (const child of children.get(node.nodeId) ?? []) walk(child, inState, own);
+    for (const child of children.get(node.nodeId) ?? [])
+      walk(child, inState, own);
   };
-  for (const node of domNodes) if (node.parentId === undefined) walk(node, undefined, undefined);
+  for (const node of domNodes)
+    if (node.parentId === undefined) walk(node, undefined, undefined);
   return drawn;
 }
 
@@ -78,7 +81,8 @@ function exposedNodes(axNodes) {
       role: ARIA_NAME[role] ?? role,
       name: words(node.name?.value),
       disabled: (node.properties ?? []).some(
-        (property) => property.name === 'disabled' && property.value?.value === true
+        (property) =>
+          property.name === 'disabled' && property.value?.value === true
       ),
     });
   }
@@ -107,7 +111,8 @@ export function mismatches({ expected, nodes, textsOf, domNodes, axNodes }) {
   const found = [];
   for (const want of expected) {
     const node = nodes[want.id];
-    const report = (rule, message) => found.push({ state: want.state, id: want.id, rule, message });
+    const report = (rule, message) =>
+      found.push({ state: want.state, id: want.id, rule, message });
     const element = drawn.get(`${want.state} ${want.id}`)?.[want.index];
     if (element === undefined) {
       report('kit-role', 'it is not on the drawn screen');
@@ -115,13 +120,18 @@ export function mismatches({ expected, nodes, textsOf, domNodes, axNodes }) {
     }
     const control = node.type === 'action' || node.type === 'field';
     if (control && !want.roleGiven && want.native === undefined) {
-      report('kit-role', 'the graph gives the control neither a role nor a native kind');
+      report(
+        'kit-role',
+        'the graph gives the control neither a role nor a native kind'
+      );
       continue;
     }
     const texts = textsOf(want.id);
     const says = words(texts[want.index] ?? texts[0]);
     const reads = words(
-      element.texts.map(({ id, value }) => (exposed.has(id) ? value : '')).join('')
+      element.texts
+        .map(({ id, value }) => (exposed.has(id) ? value : ''))
+        .join('')
     );
     // A field's name is its label, which delurio gives among its texts. It gives no name where the
     // graph leaves it open, such as a table named by one of two messages.
@@ -141,7 +151,10 @@ export function mismatches({ expected, nodes, textsOf, domNodes, axNodes }) {
     const what = want.roleGiven ? want.role : want.native;
     if (candidates.length === 0) {
       const roles = [...new Set(own.map((ax) => ax.role))].join(', ') || 'none';
-      report('kit-role', `no element of it has the role ${what}; it exposes ${roles}`);
+      report(
+        'kit-role',
+        `no element of it has the role ${what}; it exposes ${roles}`
+      );
       continue;
     }
     if (control && name === '') {
@@ -154,8 +167,13 @@ export function mismatches({ expected, nodes, textsOf, domNodes, axNodes }) {
       (namedByContent || name !== says)
     ) {
       const drawnName =
-        candidates[0].name === '' ? 'has no accessible name' : `is named "${candidates[0].name}"`;
-      report('kit-name', `the drawn ${what} ${drawnName}; the graph expects "${name}"`);
+        candidates[0].name === ''
+          ? 'has no accessible name'
+          : `is named "${candidates[0].name}"`;
+      report(
+        'kit-name',
+        `the drawn ${what} ${drawnName}; the graph expects "${name}"`
+      );
     }
     if (candidates.every((ax) => ax.disabled !== want.disabled)) {
       report(
@@ -180,7 +198,10 @@ export function errorLines(file, source, findings) {
     if (state !== undefined && !states.includes(state)) states.push(state);
   }
   return [...grouped.values()].map(({ id, rule, message, states }) => {
-    const line = id === undefined ? 0 : lines.findIndex((text) => text.startsWith(`  ${id}:`));
+    const line =
+      id === undefined
+        ? 0
+        : lines.findIndex((text) => text.startsWith(`  ${id}:`));
     const where = states.length === 0 ? '' : ` (${states.join(', ')})`;
     const what = id === undefined ? message : `${id}: ${message}`;
     return `${file}:${Math.max(line, 0) + 1}:${id === undefined ? 1 : 3}: error: ${what}${where} [${rule}]`;

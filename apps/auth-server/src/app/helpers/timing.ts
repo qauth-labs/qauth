@@ -20,6 +20,8 @@ export async function ensureMinimumResponseTime(
 ): Promise<void> {
   const elapsed = Date.now() - startTime;
   if (elapsed < minResponseTime) {
-    await new Promise((resolve) => setTimeout(resolve, minResponseTime - elapsed));
+    await new Promise((resolve) =>
+      setTimeout(resolve, minResponseTime - elapsed)
+    );
   }
 }

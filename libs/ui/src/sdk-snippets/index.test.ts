@@ -16,12 +16,17 @@ import {
 
 describe('the empty states’ SDK snippets', () => {
   it('give each screen its snippets, each from the package it installs', () => {
-    expect(snippetsFor('DEV-01').map((snippet) => snippet.id)).toEqual(['sign-in', 'protect-api']);
+    expect(snippetsFor('DEV-01').map((snippet) => snippet.id)).toEqual([
+      'sign-in',
+      'protect-api',
+    ]);
     expect(snippetsFor('ADM-16').map((snippet) => snippet.id)).toEqual([
       'create-client',
       'sign-in',
     ]);
-    expect(snippetsFor('UPS-07').map((snippet) => snippet.id)).toEqual(['require-upstream']);
+    expect(snippetsFor('UPS-07').map((snippet) => snippet.id)).toEqual([
+      'require-upstream',
+    ]);
     for (const screen of ['DEV-01', 'ADM-16', 'UPS-07'] as const) {
       for (const snippet of snippetsFor(screen)) {
         expect(snippet.install).toBe(`npm install ${snippet.packageName}`);
@@ -32,18 +37,31 @@ describe('the empty states’ SDK snippets', () => {
   });
 
   it('fill in what the console knows, and a placeholder for the rest', () => {
-    const snippet = signInSnippet({ issuer: 'https://id.acme.test', clientId: 'notes-web' });
+    const snippet = signInSnippet({
+      issuer: 'https://id.acme.test',
+      clientId: 'notes-web',
+    });
     expect(snippet.code).toContain("issuer: 'https://id.acme.test',");
     expect(snippet.code).toContain("clientId: 'notes-web',");
     expect(signInSnippet().code).toContain("clientId: 'your-client-id',");
-    expect(createClientSnippet({ realmId: 'r-1' }).code).toContain("const realmId = 'r-1';");
-    expect(requireUpstreamSnippet({ providerType: 'oidc_acme' }).code).toContain("!== 'oidc_acme'");
+    expect(createClientSnippet({ realmId: 'r-1' }).code).toContain(
+      "const realmId = 'r-1';"
+    );
+    expect(
+      requireUpstreamSnippet({ providerType: 'oidc_acme' }).code
+    ).toContain("!== 'oidc_acme'");
   });
 
   it('write each value as a string literal that it cannot leave', () => {
-    const code = protectApiSnippet({ issuer: "https://x.test');\nprocess.exit(1);//" }).code;
-    expect(code).toContain("authorizationServer: 'https://x.test\\'); process.exit(1);//',");
-    expect(code.split('\n').filter((line) => line.startsWith('process.exit'))).toEqual([]);
+    const code = protectApiSnippet({
+      issuer: "https://x.test');\nprocess.exit(1);//",
+    }).code;
+    expect(code).toContain(
+      "authorizationServer: 'https://x.test\\'); process.exit(1);//',"
+    );
+    expect(
+      code.split('\n').filter((line) => line.startsWith('process.exit'))
+    ).toEqual([]);
   });
 
   it('tell the reader that a BFF’s browser holds no token', () => {
@@ -60,7 +78,10 @@ describe('the empty states’ SDK snippets', () => {
 describe('the add-app wizard’s snippets (#603)', () => {
   it('give each answer the code for what it builds', () => {
     const ids = Object.fromEntries(
-      APP_TYPES.map((type) => [type, snippetsForApp(type).map((snippet) => snippet.id)])
+      APP_TYPES.map((type) => [
+        type,
+        snippetsForApp(type).map((snippet) => snippet.id),
+      ])
     );
     expect(ids).toEqual({
       web: ['sign-in'],
@@ -92,17 +113,24 @@ describe('the add-app wizard’s snippets (#603)', () => {
     };
     const web = signInSnippet(values).code;
     expect(web).toContain("const ORIGIN = 'https://notes.acme.test';");
-    expect(web).toContain("redirectUri: 'https://notes.acme.test/auth/callback',");
+    expect(web).toContain(
+      "redirectUri: 'https://notes.acme.test/auth/callback',"
+    );
     expect(web).toContain("scopes: ['openid', 'email'],");
     const browser = browserSignInSnippet(values).code;
-    expect(browser).toContain("redirectUri: 'https://notes.acme.test/auth/callback',");
+    expect(browser).toContain(
+      "redirectUri: 'https://notes.acme.test/auth/callback',"
+    );
     expect(browser).toContain("scopes: ['openid', 'email'],");
-    const native = nativeSettingsSnippet({ ...values, redirectUri: 'test.acme.notes:/cb' }).code;
+    const native = nativeSettingsSnippet({
+      ...values,
+      redirectUri: 'test.acme.notes:/cb',
+    }).code;
     expect(native).toContain("redirectUri: 'test.acme.notes:/cb',");
     // The redirect URI exactly as registered: no slash added to a bare origin.
-    expect(signInSnippet({ redirectUri: 'https://app.example.com' }).code).toContain(
-      "redirectUri: 'https://app.example.com',"
-    );
+    expect(
+      signInSnippet({ redirectUri: 'https://app.example.com' }).code
+    ).toContain("redirectUri: 'https://app.example.com',");
   });
 
   it('authenticate as the client does, and with a secret only from the environment', () => {
@@ -112,18 +140,25 @@ describe('the add-app wizard’s snippets (#603)', () => {
     const keyed = signInSnippet({ authMethod: 'private_key_jwt' }).code;
     expect(keyed).toContain("method: 'private_key_jwt',");
     expect(keyed).not.toContain('clientSecret');
-    expect(keyed.startsWith("import { readFile } from 'node:fs/promises';")).toBe(true);
+    expect(
+      keyed.startsWith("import { readFile } from 'node:fs/promises';")
+    ).toBe(true);
     expect(machineTokenSnippet().code).toContain('authorization: `Basic');
-    expect(machineTokenSnippet({ authMethod: 'client_secret_post' }).code).toContain(
-      'client_secret: process.env.QAUTH_CLIENT_SECRET!'
-    );
-    const assertion = machineTokenSnippet({ authMethod: 'private_key_jwt' }).code;
+    expect(
+      machineTokenSnippet({ authMethod: 'client_secret_post' }).code
+    ).toContain('client_secret: process.env.QAUTH_CLIENT_SECRET!');
+    const assertion = machineTokenSnippet({
+      authMethod: 'private_key_jwt',
+    }).code;
     expect(assertion).toContain('.setAudience(ISSUER)');
     expect(assertion).not.toMatch(/client_secret|QAUTH_CLIENT_SECRET/);
   });
 
   it('give a machine client its own scopes, or none, and only the issuer’s own metadata', () => {
-    for (const authMethod of ['client_secret_basic', 'private_key_jwt'] as const) {
+    for (const authMethod of [
+      'client_secret_basic',
+      'private_key_jwt',
+    ] as const) {
       const unscoped = machineTokenSnippet({ authMethod }).code;
       expect(unscoped, authMethod).not.toMatch(/scope|notes:read/);
       // A new client's audience is its own id: a resource it was not given is invalid_target.
@@ -133,7 +168,10 @@ describe('the add-app wizard’s snippets (#603)', () => {
         "if (metadata.issuer !== ISSUER) throw new Error('the discovery document names another issuer');"
       );
       expect(
-        machineTokenSnippet({ authMethod, scopes: ['notes:read', 'notes:write'] }).code
+        machineTokenSnippet({
+          authMethod,
+          scopes: ['notes:read', 'notes:write'],
+        }).code
       ).toContain("'notes:read notes:write'");
     }
     expect(machineTokenSnippet({ scopes: ['notes:read'] }).code).toContain(
@@ -177,7 +215,9 @@ describe('the add-app wizard’s snippets (#603)', () => {
     // resource outside the sign-in token's audience.
     expect(code).toContain('sessions.exchangeToken(session);');
     expect(code).not.toMatch(/resource:|notes:read/);
-    const scoped = agentSnippet({ scopes: ['openid', 'profile', 'notes:read'] }).code;
+    const scoped = agentSnippet({
+      scopes: ['openid', 'profile', 'notes:read'],
+    }).code;
     expect(scoped).toContain("scopes: ['openid', 'profile', 'notes:read'],");
     expect(scoped).toContain(
       "sessions.exchangeToken(session, {\n    scope: ['notes:read'],\n  });"
@@ -191,9 +231,11 @@ describe('the add-app wizard’s snippets (#603)', () => {
         redirectUri: "https://a.example.com/'+alert(1)+'",
         scopes: ["'+alert(1)+'"],
       })) {
-        expect(snippet.code.split('\n').filter((line) => line.startsWith('process.exit'))).toEqual(
-          []
-        );
+        expect(
+          snippet.code
+            .split('\n')
+            .filter((line) => line.startsWith('process.exit'))
+        ).toEqual([]);
         expect(snippet.code).not.toContain("'+alert(1)+'");
       }
     }

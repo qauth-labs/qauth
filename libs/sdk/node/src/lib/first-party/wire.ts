@@ -20,12 +20,20 @@ const CODE = /^[!-~]{1,2048}$/;
 /** What an answer of the endpoint means. */
 export type ChallengeAnswer =
   | { readonly kind: 'code'; readonly code: string }
-  | { readonly kind: 'step'; readonly authSession: string; readonly step: StepView }
+  | {
+      readonly kind: 'step';
+      readonly authSession: string;
+      readonly step: StepView;
+    }
   | { readonly kind: 'redirect_to_web' }
   /** The sign-in is over: its handle expired, was used, or ran out of attempts. */
   | { readonly kind: 'session_expired' }
   /** `authSession` is there when this round used the handle up and the sign-in may go on. */
-  | { readonly kind: 'throttled'; readonly retryAfter: number; readonly authSession?: string }
+  | {
+      readonly kind: 'throttled';
+      readonly retryAfter: number;
+      readonly authSession?: string;
+    }
   /** An outage. A later round's handle is spent or its sign-in over, so there is none to present next. */
   | { readonly kind: 'unavailable'; readonly retryAfter?: number }
   /** Nothing that an authorization challenge endpoint answers, such as a gateway's error page. */
@@ -48,9 +56,14 @@ export function retryAfterOf(headers: Headers): number | undefined {
 }
 
 /** What `response` means, for the server whose pinned issuer is `issuer`. */
-export function readChallengeAnswer(response: JsonResponse, issuer: string): ChallengeAnswer {
+export function readChallengeAnswer(
+  response: JsonResponse,
+  issuer: string
+): ChallengeAnswer {
   const body =
-    typeof response.body === 'object' && response.body !== null && !Array.isArray(response.body)
+    typeof response.body === 'object' &&
+    response.body !== null &&
+    !Array.isArray(response.body)
       ? (response.body as Record<string, unknown>)
       : {};
   const { iss, error, authorization_code: code, auth_session: handle } = body;
@@ -67,7 +80,10 @@ export function readChallengeAnswer(response: JsonResponse, issuer: string): Cha
       ? { kind: 'code', code }
       : { kind: 'fault', code: 'invalid_response' };
   }
-  const authSession = typeof handle === 'string' && AUTH_SESSION.test(handle) ? handle : undefined;
+  const authSession =
+    typeof handle === 'string' && AUTH_SESSION.test(handle)
+      ? handle
+      : undefined;
   switch (error) {
     case 'insufficient_authorization': {
       const step = readStepView(body as OfferedSteps);
@@ -89,7 +105,10 @@ export function readChallengeAnswer(response: JsonResponse, issuer: string): Cha
           ...(authSession === undefined ? {} : { authSession }),
         };
       }
-      return { kind: 'unavailable', ...(retryAfter === undefined ? {} : { retryAfter }) };
+      return {
+        kind: 'unavailable',
+        ...(retryAfter === undefined ? {} : { retryAfter }),
+      };
     }
     default: {
       const oauthError = oauthErrorCode(error);

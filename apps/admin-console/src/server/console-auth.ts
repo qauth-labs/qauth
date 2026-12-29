@@ -130,10 +130,16 @@ function seeOther(location: string, cookies: readonly string[] = []): Response {
 }
 
 /** The SDK's log fields the console's log takes: strings, numbers and booleans. */
-function plainFields(fields: Readonly<Record<string, unknown>> | undefined): LogFields {
+function plainFields(
+  fields: Readonly<Record<string, unknown>> | undefined
+): LogFields {
   const plain: Record<string, string | number | boolean> = {};
   for (const [name, value] of Object.entries(fields ?? {})) {
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    if (
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+    ) {
       plain[name] = value;
     }
   }
@@ -141,16 +147,21 @@ function plainFields(fields: Readonly<Record<string, unknown>> | undefined): Log
 }
 
 /** The name the ID token gives the admin, if any. */
-function displayNameOf(claims: Readonly<Record<string, unknown>> | undefined): string | null {
+function displayNameOf(
+  claims: Readonly<Record<string, unknown>> | undefined
+): string | null {
   for (const claim of ['name', 'preferred_username', 'email']) {
     const value = claims?.[claim];
-    if (typeof value === 'string' && value.trim() !== '') return value.trim().slice(0, 200);
+    if (typeof value === 'string' && value.trim() !== '')
+      return value.trim().slice(0, 200);
   }
   return null;
 }
 
 /** The grant types `client`'s realm advertises, or `null` when it lists none or cannot be read. */
-async function grantTypesOf(client: QAuthClient): Promise<readonly string[] | null> {
+async function grantTypesOf(
+  client: QAuthClient
+): Promise<readonly string[] | null> {
   try {
     const listed = (await client.metadata())['grant_types_supported'];
     if (!Array.isArray(listed)) return null;
@@ -174,7 +185,10 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     clientId: settings.clientId,
     redirectUri: `${settings.publicOrigin}${CALLBACK_PATH}`,
     scopes: CONSOLE_SCOPES,
-    clientAuthentication: { method: 'private_key_jwt', privateKey: settings.clientKey },
+    clientAuthentication: {
+      method: 'private_key_jwt',
+      privateKey: settings.clientKey,
+    },
     dpop: true,
     cookie: { secure },
     fetch: send,
@@ -186,7 +200,9 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     cookie: { secure },
     ttlSeconds: SESSION_TTL_SECONDS,
     fetch: send,
-    logger: { warn: (message, fields) => log('warn', message, plainFields(fields)) },
+    logger: {
+      warn: (message, fields) => log('warn', message, plainFields(fields)),
+    },
   });
 
   const keys = new Map<string, Promise<AdminDpopKey | undefined>>();
@@ -227,7 +243,10 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         return response;
       } catch (error) {
         if (!(error instanceof LoginError)) throw error;
-        log('warn', 'a sign-in could not start', { code: error.code, status: error.status });
+        log('warn', 'a sign-in could not start', {
+          code: error.code,
+          status: error.status,
+        });
         return seeOther(FAILED_SIGN_IN_PATH, []);
       }
     },
@@ -240,7 +259,10 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         if (!(error instanceof LoginError)) throw error;
         // The code, the state and the tokens stay out of the log: the code
         // names why, and the error carries none of them.
-        log('warn', 'a sign-in was refused', { code: error.code, status: error.status });
+        log('warn', 'a sign-in was refused', {
+          code: error.code,
+          status: error.status,
+        });
         return seeOther(FAILED_SIGN_IN_PATH, [client.login.clearCookie()]);
       }
       let created;
@@ -253,7 +275,11 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         log('warn', 'a sign-in started no session', { code: error.code });
         return seeOther(FAILED_SIGN_IN_PATH, [result.clearCookie]);
       }
-      return seeOther(result.returnTo, [result.clearCookie, created.cookie, arrivalCookie(secure)]);
+      return seeOther(result.returnTo, [
+        result.clearCookie,
+        created.cookie,
+        arrivalCookie(secure),
+      ]);
     },
 
     async logout(signedIn) {
@@ -261,7 +287,8 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
       const result = await sessions.logout(signedIn.session, {
         postLogoutRedirectUri: `${settings.publicOrigin}${SIGNED_OUT_PATH}`,
       });
-      if (!result.revoked) log('warn', 'a sign-out could not revoke its refresh token', {});
+      if (!result.revoked)
+        log('warn', 'a sign-out could not revoke its refresh token', {});
       return seeOther(result.url ?? SIGNED_OUT_PATH, [result.clearCookie]);
     },
 
@@ -276,7 +303,10 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
       if (dpopKey === undefined) return undefined;
       const admin = createAdminClient({
         baseUrl: settings.adminApiUrl,
-        auth: { method: 'access_token', accessToken: () => session.getAccessToken() },
+        auth: {
+          method: 'access_token',
+          accessToken: () => session.getAccessToken(),
+        },
         dpopKey,
         ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       });
@@ -284,7 +314,9 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         session,
         admin,
         csrf: csrfValue(settings.sessionSecret, session.id),
-        displayName: displayNameOf(session.claims as Readonly<Record<string, unknown>> | undefined),
+        displayName: displayNameOf(
+          session.claims as Readonly<Record<string, unknown>> | undefined
+        ),
         grantTypesSupported: () => grantTypesOf(client),
       };
     },

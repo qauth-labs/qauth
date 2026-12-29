@@ -24,7 +24,10 @@ export default mergeConfig(
       projects: [
         {
           extends: true,
-          test: { name: 'node', include: ['src/**/*.{test,spec}.?(c|m)[jt]s?(x)'] },
+          test: {
+            name: 'node',
+            include: ['src/**/*.{test,spec}.?(c|m)[jt]s?(x)'],
+          },
         },
         browserProject({
           root: projectRoot,

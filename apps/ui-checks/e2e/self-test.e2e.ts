@@ -47,7 +47,8 @@ test('a page with none of the defects passes every check', async ({ page }) => {
   await checkPage(page, url('good'), { allowlist: NONE });
   await checkKeyboard(page, url('good'));
   await checkMirror(page, url('good'));
-  for (const width of PHONE_WIDTHS) await checkPhone(page, url('good'), width, { allowlist: NONE });
+  for (const width of PHONE_WIDTHS)
+    await checkPhone(page, url('good'), width, { allowlist: NONE });
 });
 
 test.describe('the accessibility scan', () => {
@@ -60,8 +61,12 @@ test.describe('the accessibility scan', () => {
     expect(message).toContain('2.07');
   });
 
-  test('scans in dark too: contrast that fails only in dark fails', async ({ page }) => {
-    const message = await failureOf(checkPage(page, url('dark-contrast'), { allowlist: NONE }));
+  test('scans in dark too: contrast that fails only in dark fails', async ({
+    page,
+  }) => {
+    const message = await failureOf(
+      checkPage(page, url('dark-contrast'), { allowlist: NONE })
+    );
     expect(message).toContain('[dark] color-contrast');
     expect(message).not.toContain('[light]');
   });
@@ -82,7 +87,11 @@ test.describe('the accessibility scan', () => {
       checkPage(page, url('good'), {
         id: 'fixture/good',
         allowlist: [
-          { page: 'fixture/good', rule: 'image-alt', reason: 'Stale: the page has no image.' },
+          {
+            page: 'fixture/good',
+            rule: 'image-alt',
+            reason: 'Stale: the page has no image.',
+          },
         ],
       })
     );
@@ -96,7 +105,9 @@ test.describe('the phone check', () => {
       const message = await failureOf(
         checkPhone(page, url('wide-element'), width, { allowlist: NONE })
       );
-      expect(message).toContain(`the page scrolls sideways: it is 416 px wide at ${width} px`);
+      expect(message).toContain(
+        `the page scrolls sideways: it is 416 px wide at ${width} px`
+      );
       expect(message).toContain(`past the ${width} px viewport`);
     });
   }
@@ -108,20 +119,32 @@ test.describe('the phone check', () => {
     expect(message).toContain('target-size');
   });
 
-  test('fails text that a box of fixed height cuts off at 200% text', async ({ page }) => {
+  test('fails text that a box of fixed height cuts off at 200% text', async ({
+    page,
+  }) => {
     const message = await failureOf(
       checkPhone(page, url('clipped-text'), 360, { allowlist: NONE })
     );
-    expect(message).toContain('at 200% text, <span> "Verified account" is cut off below');
+    expect(message).toContain(
+      'at 200% text, <span> "Verified account" is cut off below'
+    );
   });
 
-  test('fails text that does not follow the browser text size', async ({ page }) => {
-    const message = await failureOf(checkPhone(page, url('fixed-text'), 360, { allowlist: NONE }));
-    expect(message).toContain("the text does not follow the browser's text size");
+  test('fails text that does not follow the browser text size', async ({
+    page,
+  }) => {
+    const message = await failureOf(
+      checkPhone(page, url('fixed-text'), 360, { allowlist: NONE })
+    );
+    expect(message).toContain(
+      "the text does not follow the browser's text size"
+    );
   });
 });
 
-test('the mirror check fails what a style puts on the left or the right', async ({ page }) => {
+test('the mirror check fails what a style puts on the left or the right', async ({
+  page,
+}) => {
   const message = await failureOf(checkMirror(page, url('physical-side')));
   expect(message).toContain('- <li> "A list item" spans');
   expect(message).toContain('- a line of <p> "A note." spans');
@@ -153,7 +176,9 @@ test.describe('the keyboard check', () => {
 
   test('fails a button that Tab cannot reach', async ({ page }) => {
     const message = await failureOf(checkKeyboard(page, url('unreachable')));
-    expect(message).toContain('<div role="button"> "Save" cannot be reached with Tab');
+    expect(message).toContain(
+      '<div role="button"> "Save" cannot be reached with Tab'
+    );
     expect(message).toContain('<button> "Delete" cannot be reached with Tab');
   });
 
@@ -167,7 +192,9 @@ test.describe('the keyboard check', () => {
     // Focus starts on Cancel and comes round to it again: its ring is not mistaken for its look.
     await checkKeyboard(page, url('focus-wrap'));
     // Focus starts on Cancel and never comes back to it: its focus is judged all the same.
-    const message = await failureOf(checkKeyboard(page, url('focus-start-hidden')));
+    const message = await failureOf(
+      checkKeyboard(page, url('focus-start-hidden'))
+    );
     expect(message).toContain('focus is not visible on <button> "Cancel"');
     // Focus starts on the last control: Tab goes on from the end to the controls above it.
     await checkKeyboard(page, url('focus-last'));

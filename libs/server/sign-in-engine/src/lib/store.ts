@@ -23,7 +23,9 @@ export class SignInStoreUnavailableError extends Error {
  */
 export class PasswordCheckBusyError extends Error {
   constructor(cause: unknown) {
-    super('sign-in engine: the password verifier takes no more checks now', { cause });
+    super('sign-in engine: the password verifier takes no more checks now', {
+      cause,
+    });
     this.name = 'PasswordCheckBusyError';
   }
 }
@@ -31,7 +33,8 @@ export class PasswordCheckBusyError extends Error {
 /** Whether a round failed because its password check was never taken. */
 export function isPasswordCheckBusy(error: unknown): boolean {
   return (
-    error instanceof SignInStoreUnavailableError && error.cause instanceof PasswordCheckBusyError
+    error instanceof SignInStoreUnavailableError &&
+    error.cause instanceof PasswordCheckBusyError
   );
 }
 
@@ -40,7 +43,10 @@ export function isPasswordCheckBusy(error: unknown): boolean {
  * {@link SignInStoreUnavailableError}. A step handler wraps every store it
  * calls in it, as the engine does.
  */
-export async function fromStore<T>(port: string, call: () => Promise<T> | T): Promise<T> {
+export async function fromStore<T>(
+  port: string,
+  call: () => Promise<T> | T
+): Promise<T> {
   try {
     return await call();
   } catch (error) {

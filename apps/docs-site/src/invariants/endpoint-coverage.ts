@@ -181,7 +181,9 @@ export function findReferencePathsMissingFromOpenApi(
   referenceContent: string
 ): string[] {
   const known = new Set(openApiPaths);
-  return extractDocumentedPaths(referenceContent).filter((path) => !known.has(path));
+  return extractDocumentedPaths(referenceContent).filter(
+    (path) => !known.has(path)
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -197,11 +199,12 @@ export type ApiFamily = (typeof API_FAMILIES)[number];
  * `src/content/docs`. Every operation of a family's document is written there
  * as inline code with its method, `` `GET /developer/v1-rc.1/clients` ``.
  */
-export const FAMILY_REFERENCE_PAGES: Readonly<Record<ApiFamily, string>> = Object.freeze({
-  admin: 'reference/admin-api.md',
-  account: 'integrate/api-reference.md',
-  developer: 'integrate/api-reference.md',
-});
+export const FAMILY_REFERENCE_PAGES: Readonly<Record<ApiFamily, string>> =
+  Object.freeze({
+    admin: 'reference/admin-api.md',
+    account: 'integrate/api-reference.md',
+    developer: 'integrate/api-reference.md',
+  });
 
 /** A family's document: an OpenAPI document whose `info.version` is its contract version. */
 export interface FamilyDocument extends OpenApiDocument {
@@ -209,20 +212,37 @@ export interface FamilyDocument extends OpenApiDocument {
 }
 
 /** The family's path prefix, `/<family>/<contract version>`, from its document's `info.version`. */
-export function familyPrefix(family: ApiFamily, document: FamilyDocument): string {
+export function familyPrefix(
+  family: ApiFamily,
+  document: FamilyDocument
+): string {
   const version = document.info?.version;
   if (typeof version !== 'string' || version === '') {
-    throw new Error(`The ${family} document names no contract version in info.version`);
+    throw new Error(
+      `The ${family} document names no contract version in info.version`
+    );
   }
   return `/${family}/${version}`;
 }
 
 /** Where a listener serves the family's own document: `<prefix>/openapi.json`. */
-export function familyDocumentPath(family: ApiFamily, document: FamilyDocument): string {
+export function familyDocumentPath(
+  family: ApiFamily,
+  document: FamilyDocument
+): string {
   return `${familyPrefix(family, document)}/openapi.json`;
 }
 
-const OPERATION_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+const OPERATION_METHODS = [
+  'get',
+  'put',
+  'post',
+  'delete',
+  'options',
+  'head',
+  'patch',
+  'trace',
+];
 
 /** Every operation of a document, as `METHOD /path`. */
 export function documentOperations(document: OpenApiDocument): string[] {
@@ -246,7 +266,8 @@ export function extractDocumentedOperations(content: string): string[] {
   let match: RegExpExecArray | null;
   while ((match = re.exec(content))) {
     const [, methods = '', path = ''] = match;
-    for (const method of methods.split('|')) operations.add(`${method} ${path}`);
+    for (const method of methods.split('|'))
+      operations.add(`${method} ${path}`);
   }
   return [...operations];
 }
@@ -257,7 +278,9 @@ export function findFamilyOperationsMissingFromPage(
   pageContent: string
 ): string[] {
   const documented = new Set(extractDocumentedOperations(pageContent));
-  return documentOperations(document).filter((operation) => !documented.has(operation));
+  return documentOperations(document).filter(
+    (operation) => !documented.has(operation)
+  );
 }
 
 /**
@@ -276,7 +299,8 @@ export function findPageOperationsMissingFromDocument(
     `GET ${familyDocumentPath(family, document)}`,
   ]);
   return extractDocumentedOperations(pageContent).filter(
-    (operation) => operation.split(' ')[1]?.startsWith(prefix) && !known.has(operation)
+    (operation) =>
+      operation.split(' ')[1]?.startsWith(prefix) && !known.has(operation)
   );
 }
 
@@ -303,19 +327,27 @@ const ROUTE_CALL_RE =
   /\.(get|post|put|patch|delete)\s*(?:<[^>]*>)?\s*\(\s*(?:([A-Z][A-Z0-9_]*)|'([^'\n]*)'|"([^"\n]*)"|`([^`\n]*)`)\s*,/g;
 
 /** `${NAME}` placeholders resolved from `constants`; undefined when one names no constant. */
-function resolveTemplate(template: string, constants: Map<string, string>): string | undefined {
+function resolveTemplate(
+  template: string,
+  constants: Map<string, string>
+): string | undefined {
   let unresolved = false;
-  const resolved = template.replace(/\$\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}/g, (_whole, name) => {
-    const value = constants.get(name);
-    if (value === undefined) unresolved = true;
-    return value ?? '';
-  });
+  const resolved = template.replace(
+    /\$\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}/g,
+    (_whole, name) => {
+      const value = constants.get(name);
+      if (value === undefined) unresolved = true;
+      return value ?? '';
+    }
+  );
   return unresolved || resolved.includes('${') ? undefined : resolved;
 }
 
 function pathConstants(source: string): Map<string, string> {
   const raw = new Map<string, string>();
-  for (const [, name = '', single, double, template] of source.matchAll(PATH_CONSTANT_RE)) {
+  for (const [, name = '', single, double, template] of source.matchAll(
+    PATH_CONSTANT_RE
+  )) {
     raw.set(name, single ?? double ?? template ?? '');
   }
   // A constant may be built from one declared before it, as `${CLIENTS_PATH}/:clientId` is.
@@ -337,7 +369,10 @@ function pathConstants(source: string): Map<string, string> {
  * resolve, such as one a function returns, extracts nothing: the real-tree
  * test then finds the operation in the document and not here, and fails.
  */
-export function extractConstantPathRoutes(root: string, prefix: string): RouteEntry[] {
+export function extractConstantPathRoutes(
+  root: string,
+  prefix: string
+): RouteEntry[] {
   const entries: RouteEntry[] = [];
   const seen = new Set<string>();
   for (const file of walkTsFiles(root).sort()) {

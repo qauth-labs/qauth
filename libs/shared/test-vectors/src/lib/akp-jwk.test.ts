@@ -1,4 +1,9 @@
-import { createHash, createPrivateKey, createPublicKey, type webcrypto } from 'node:crypto';
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  type webcrypto,
+} from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
@@ -15,7 +20,9 @@ interface AkpJwkInput {
   jwk: Record<string, unknown>;
 }
 
-type Expected = { valid: true; thumbprint: string } | { valid: false; reason: string };
+type Expected =
+  | { valid: true; thumbprint: string }
+  | { valid: false; reason: string };
 
 const vectors = loadVectors<AkpJwkInput, Expected>('pqc/akp-jwk');
 
@@ -40,14 +47,19 @@ function read({ jwk }: AkpJwkInput): Expected {
   // (1) and (2).
   if (jwk['kty'] !== 'AKP') return fail('key-type');
   const alg = jwk['alg'];
-  if (typeof alg !== 'string' || !Object.hasOwn(PUBLIC_KEY_LENGTHS, alg)) return fail('algorithm');
+  if (typeof alg !== 'string' || !Object.hasOwn(PUBLIC_KEY_LENGTHS, alg))
+    return fail('algorithm');
   // (3).
   if ('priv' in jwk) return fail('private-key');
   // (4): unpadded, canonical base64url of the raw key of alg's set.
   const pub = jwk['pub'];
-  if (typeof pub !== 'string' || !BASE64URL.test(pub)) return fail('public-key');
+  if (typeof pub !== 'string' || !BASE64URL.test(pub))
+    return fail('public-key');
   const raw = Buffer.from(pub, 'base64url');
-  if (raw.length !== PUBLIC_KEY_LENGTHS[alg] || raw.toString('base64url') !== pub) {
+  if (
+    raw.length !== PUBLIC_KEY_LENGTHS[alg] ||
+    raw.toString('base64url') !== pub
+  ) {
     return fail('public-key');
   }
   // OpenSSL reads it as a public key of that set and writes the same bytes back.
@@ -82,15 +94,25 @@ describe('pqc/akp-jwk vectors, checked with node:crypto (OpenSSL ML-DSA)', () =>
     'holds the RFC 9964 example key of %s, as OpenSSL derives it from the all-zero seed',
     (alg) => {
       const privateKey = createPrivateKey({
-        key: Buffer.concat([Buffer.from(SEED_PKCS8_PREFIX[alg] ?? '', 'hex'), Buffer.alloc(32)]),
+        key: Buffer.concat([
+          Buffer.from(SEED_PKCS8_PREFIX[alg] ?? '', 'hex'),
+          Buffer.alloc(32),
+        ]),
         format: 'der',
         type: 'pkcs8',
       });
-      const { pub } = createPublicKey(privateKey).export({ format: 'jwk' }) as { pub?: string };
+      const { pub } = createPublicKey(privateKey).export({ format: 'jwk' }) as {
+        pub?: string;
+      };
       expect(thumbprintOf(alg, pub ?? '')).toBe(RFC9964_KIDS[alg]);
-      const example = vectors.cases.find(({ id }) => id === `rfc9964-example-${alg.toLowerCase()}`);
+      const example = vectors.cases.find(
+        ({ id }) => id === `rfc9964-example-${alg.toLowerCase()}`
+      );
       expect(example?.input.jwk['pub']).toBe(pub);
-      expect(example?.expected).toEqual({ valid: true, thumbprint: RFC9964_KIDS[alg] });
+      expect(example?.expected).toEqual({
+        valid: true,
+        thumbprint: RFC9964_KIDS[alg],
+      });
     }
   );
 
@@ -108,7 +130,14 @@ describe('pqc/akp-jwk vectors, checked with node:crypto (OpenSSL ML-DSA)', () =>
     for (const alg of Object.keys(PUBLIC_KEY_LENGTHS)) {
       expect(outcomes.some((o) => o.valid && o.alg === alg)).toBe(true);
     }
-    const reasons = new Set(outcomes.flatMap((o) => (o.valid ? [] : [o.reason])));
-    expect([...reasons].sort()).toEqual(['algorithm', 'key-type', 'private-key', 'public-key']);
+    const reasons = new Set(
+      outcomes.flatMap((o) => (o.valid ? [] : [o.reason]))
+    );
+    expect([...reasons].sort()).toEqual([
+      'algorithm',
+      'key-type',
+      'private-key',
+      'public-key',
+    ]);
   });
 });

@@ -1,5 +1,13 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Button, CopyField, Heading, Input, KeyValueList, Label, Text } from '@qauth-labs/ui';
+import {
+  Button,
+  CopyField,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { Dialog } from '@qauth-labs/ui/interactive';
 import { type ReactNode, useId, useState } from 'react';
@@ -63,7 +71,11 @@ interface PendingRemoval {
 }
 
 /** A copied link's life in minutes, as the admin API takes it: 60 by default, 5 to 1440. */
-export const COPIED_LINK_MINUTES = Object.freeze({ default: 60, min: 5, max: 1440 });
+export const COPIED_LINK_MINUTES = Object.freeze({
+  default: 60,
+  min: 5,
+  max: 1440,
+});
 
 /** The longest address the admin API takes, in characters. */
 const MAX_ADDRESS_LENGTH = 254;
@@ -110,7 +122,9 @@ export function CredentialsTab({
   const ifMatch = { 'if-match': etag ?? '' };
   const locked = busy || !versioned;
   const contact = contactAddress(account);
-  const hasPassword = account.credentials.some((credential) => credential.type === 'password');
+  const hasPassword = account.credentials.some(
+    (credential) => credential.type === 'password'
+  );
   const mailReach = mailReachOf(account);
   // An enterprise subject signs nothing in: it has a section of its own.
   const signInMethods = account.credentials.filter(
@@ -119,7 +133,8 @@ export function CredentialsTab({
   const subjects = account.credentials.filter(
     (credential) => credentialKind(credential.type) === 'enterprise-subject'
   );
-  const linkNow = invitationText(account.invitation) ?? t('admin.users.link.none');
+  const linkNow =
+    invitationText(account.invitation) ?? t('admin.users.link.none');
   // The admin API links no subject while a mailed invitation is open (`invitation_open`).
   const invitationOpen = isMailedInvitationOpen(account.invitation);
 
@@ -374,7 +389,10 @@ export function CredentialsTab({
             path: 'enterpriseSubject',
             label: t('admin.users.credentials.subject.field'),
             before: null,
-            after: t('admin.users.credentials.subject.value', { subject, issuerUrl: issuer }),
+            after: t('admin.users.credentials.subject.value', {
+              subject,
+              issuerUrl: issuer,
+            }),
             direction: 'loosening',
           },
         ]
@@ -383,11 +401,16 @@ export function CredentialsTab({
 
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby="user-methods-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-methods-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-methods-heading">
           {t('admin.users.methods')}
         </Heading>
-        {editable ? <Text>{t('admin.users.credentials.methods-body')}</Text> : null}
+        {editable ? (
+          <Text>{t('admin.users.credentials.methods-body')}</Text>
+        ) : null}
         {signInMethods.length === 0 ? (
           <Text>{t('admin.users.methods.empty')}</Text>
         ) : (
@@ -404,17 +427,26 @@ export function CredentialsTab({
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <Text as="span" className="font-semibold break-all">
                       {kind === 'linked'
-                        ? t('admin.users.credentials.linked.name', { label: credential.type })
+                        ? t('admin.users.credentials.linked.name', {
+                            label: credential.type,
+                          })
                         : methodName(credential.type)}
                       {credential.identifier === null ? null : (
-                        <span className="font-normal break-all"> · {credential.identifier}</span>
+                        <span className="font-normal break-all">
+                          {' '}
+                          · {credential.identifier}
+                        </span>
                       )}
                     </Text>
                     <Text as="span" size="sm" tone="muted">
                       {[
                         addedText(credential),
-                        ...(credential.primary ? [t('admin.users.method.primary')] : []),
-                        ...(credential.disabled ? [t('admin.users.method.disabled')] : []),
+                        ...(credential.primary
+                          ? [t('admin.users.method.primary')]
+                          : []),
+                        ...(credential.disabled
+                          ? [t('admin.users.method.disabled')]
+                          : []),
                       ].join(' · ')}
                     </Text>
                   </div>
@@ -438,7 +470,10 @@ export function CredentialsTab({
         )}
       </section>
 
-      <section aria-labelledby="user-codes-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-codes-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-codes-heading">
           {t('admin.users.recovery-codes')}
         </Heading>
@@ -493,7 +528,10 @@ export function CredentialsTab({
         onReview={reviewAddress}
       />
 
-      <section aria-labelledby="user-subjects-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-subjects-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-subjects-heading">
           {t('admin.users.credentials.subjects.heading')}
         </Heading>
@@ -522,10 +560,14 @@ export function CredentialsTab({
                     variant="outline"
                     disabled={locked}
                     onClick={() => removeCredential(credential)}
-                    aria-label={t('admin.users.credentials.subject.unlink-label', {
-                      subject: credential.identifier ?? '',
-                      issuer: enterpriseIssuer(credential.type) ?? credential.type,
-                    })}
+                    aria-label={t(
+                      'admin.users.credentials.subject.unlink-label',
+                      {
+                        subject: credential.identifier ?? '',
+                        issuer:
+                          enterpriseIssuer(credential.type) ?? credential.type,
+                      }
+                    )}
                   >
                     {t('admin.users.credentials.unlink')}
                   </Button>
@@ -566,11 +608,15 @@ export function CredentialsTab({
     const when = time(credential.createdAt);
     switch (kind) {
       case 'passkey':
-        return t('admin.users.credentials.passkey.remove-label', { time: when });
+        return t('admin.users.credentials.passkey.remove-label', {
+          time: when,
+        });
       case 'totp':
         return t('admin.users.credentials.totp.remove-label');
       default:
-        return t('admin.users.credentials.linked.unlink-label', { label: credential.type });
+        return t('admin.users.credentials.linked.unlink-label', {
+          label: credential.type,
+        });
     }
   }
 }
@@ -623,12 +669,17 @@ function LinkSection({
     onCopy(value);
   };
   return (
-    <section aria-labelledby="user-link-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="user-link-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="user-link-heading">
         {t('admin.users.link.heading')}
       </Heading>
       <Text>
-        {hasPassword ? t('admin.users.link.body-reset') : t('admin.users.link.body-setup')}
+        {hasPassword
+          ? t('admin.users.link.body-reset')
+          : t('admin.users.link.body-setup')}
       </Text>
       <KeyValueList
         aria-labelledby="user-link-heading"
@@ -643,7 +694,8 @@ function LinkSection({
                   value:
                     invitation.delivery === 'copy'
                       ? t('admin.users.invitation.copied')
-                      : (invitation.address ?? t('admin.users.invitation.password-address')),
+                      : (invitation.address ??
+                        t('admin.users.invitation.password-address')),
                 },
               ]),
           {
@@ -680,7 +732,9 @@ function LinkSection({
             </p>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-minutes`}>{t('admin.users.link.copy.minutes')}</Label>
+            <Label htmlFor={`${id}-minutes`}>
+              {t('admin.users.link.copy.minutes')}
+            </Label>
             <Input
               id={`${id}-minutes`}
               type="number"
@@ -696,13 +750,20 @@ function LinkSection({
             <p
               id={`${id}-minutes-help`}
               className={
-                error === undefined ? 'text-muted-foreground text-sm' : 'text-destructive text-sm'
+                error === undefined
+                  ? 'text-muted-foreground text-sm'
+                  : 'text-destructive text-sm'
               }
             >
               {error ?? t('admin.users.link.copy.help')}
             </p>
             <div>
-              <Button type="button" variant="outline" disabled={locked} onClick={copy}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked}
+                onClick={copy}
+              >
                 {t('admin.users.link.copy.open')}
               </Button>
             </div>
@@ -747,7 +808,10 @@ function AddressSection({
     onReview(typed);
   };
   return (
-    <section aria-labelledby="user-address-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="user-address-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="user-address-heading">
         {t('admin.users.address.heading')}
       </Heading>
@@ -759,7 +823,9 @@ function AddressSection({
       {editable ? (
         <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-address`}>{t('admin.users.address.new')}</Label>
+            <Label htmlFor={`${id}-address`}>
+              {t('admin.users.address.new')}
+            </Label>
             <Input
               id={`${id}-address`}
               type="email"
@@ -767,12 +833,17 @@ function AddressSection({
               maxLength={MAX_ADDRESS_LENGTH}
               value={address}
               onChange={(event) => setAddress(event.target.value)}
-              aria-describedby={error === undefined ? undefined : `${id}-address-error`}
+              aria-describedby={
+                error === undefined ? undefined : `${id}-address-error`
+              }
               aria-invalid={error === undefined ? undefined : true}
               className="sm:max-w-96"
             />
             {error === undefined ? null : (
-              <p id={`${id}-address-error`} className="text-destructive text-sm">
+              <p
+                id={`${id}-address-error`}
+                className="text-destructive text-sm"
+              >
                 {error}
               </p>
             )}
@@ -812,7 +883,9 @@ function SubjectForm({
       ? undefined
       : t('admin.users.credentials.subject.issuer-invalid');
     const subjectWrong =
-      typedSubject === '' || typedSubject.length > MAX_SUBJECT_LENGTH || CONTROL.test(typedSubject)
+      typedSubject === '' ||
+      typedSubject.length > MAX_SUBJECT_LENGTH ||
+      CONTROL.test(typedSubject)
         ? t('admin.users.credentials.subject.subject-invalid')
         : undefined;
     setIssuerError(issuerWrong);
@@ -831,7 +904,9 @@ function SubjectForm({
         {t('admin.users.credentials.subject.link-heading')}
       </Heading>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-issuer`}>{t('admin.users.credentials.subject.issuer')}</Label>
+        <Label htmlFor={`${id}-issuer`}>
+          {t('admin.users.credentials.subject.issuer')}
+        </Label>
         <Input
           id={`${id}-issuer`}
           type="url"
@@ -840,7 +915,9 @@ function SubjectForm({
           value={issuer}
           onChange={(event) => setIssuer(event.target.value)}
           aria-describedby={
-            issuerError === undefined ? `${id}-issuer-help` : `${id}-issuer-error ${id}-issuer-help`
+            issuerError === undefined
+              ? `${id}-issuer-help`
+              : `${id}-issuer-error ${id}-issuer-help`
           }
           aria-invalid={issuerError === undefined ? undefined : true}
           className="sm:max-w-96"
@@ -855,14 +932,18 @@ function SubjectForm({
         </p>
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-subject`}>{t('admin.users.credentials.subject.subject')}</Label>
+        <Label htmlFor={`${id}-subject`}>
+          {t('admin.users.credentials.subject.subject')}
+        </Label>
         <Input
           id={`${id}-subject`}
           autoComplete="off"
           maxLength={MAX_SUBJECT_LENGTH}
           value={subject}
           onChange={(event) => setSubject(event.target.value)}
-          aria-describedby={subjectError === undefined ? undefined : `${id}-subject-error`}
+          aria-describedby={
+            subjectError === undefined ? undefined : `${id}-subject-error`
+          }
           aria-invalid={subjectError === undefined ? undefined : true}
           className="sm:max-w-96"
         />
@@ -873,7 +954,10 @@ function SubjectForm({
         )}
       </div>
       <div>
-        <Button type="submit" disabled={locked || issuer.trim() === '' || subject.trim() === ''}>
+        <Button
+          type="submit"
+          disabled={locked || issuer.trim() === '' || subject.trim() === ''}
+        >
           {t('admin.administration.review')}
         </Button>
       </div>
@@ -898,7 +982,9 @@ type MailReach = 'mailbox' | 'stronger-factor' | 'holds-credential';
 function mailReachOf(account: AdminSchemas.AdminUserDetail): MailReach {
   const types = account.credentials.map((credential) => credential.type);
   if (types.includes('password')) {
-    return types.includes('webauthn') || types.includes('totp') ? 'stronger-factor' : 'mailbox';
+    return types.includes('webauthn') || types.includes('totp')
+      ? 'stronger-factor'
+      : 'mailbox';
   }
   return types.length > 0 ? 'holds-credential' : 'mailbox';
 }
@@ -907,7 +993,9 @@ function mailReachOf(account: AdminSchemas.AdminUserDetail): MailReach {
  * Whether `invitation` is a mailed set-up link still open: neither used nor expired. The admin API
  * links no enterprise subject to such an account (`invitation_open`).
  */
-function isMailedInvitationOpen(invitation: AdminSchemas.AdminUserDetail['invitation']): boolean {
+function isMailedInvitationOpen(
+  invitation: AdminSchemas.AdminUserDetail['invitation']
+): boolean {
   return (
     invitation !== null &&
     invitation.delivery === 'mail' &&
@@ -921,7 +1009,9 @@ function isIssuer(value: string): boolean {
   if (value.length > MAX_ISSUER_LENGTH || CONTROL.test(value)) return false;
   try {
     const url = new URL(value);
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.host !== '';
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') && url.host !== ''
+    );
   } catch {
     return false;
   }
@@ -986,8 +1076,13 @@ export function CopiedLink({
     <ChangeOutcome>
       <div className="flex flex-col gap-3">
         <p>{t('admin.users.link.copied')}</p>
-        <CopyField label={t('admin.users.link.copied-label')} value={link.url} />
-        <p>{t('admin.users.link.copied-expires', { time: time(link.expiresAt) })}</p>
+        <CopyField
+          label={t('admin.users.link.copied-label')}
+          value={link.url}
+        />
+        <p>
+          {t('admin.users.link.copied-expires', { time: time(link.expiresAt) })}
+        </p>
         <div>
           <Button type="button" onClick={onDone}>
             {t('admin.users.link.copied-done')}

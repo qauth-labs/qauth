@@ -8,7 +8,14 @@ const KEY_PROVIDER = 'org.keycloak.keys.KeyProvider';
  * The settings of a key provider that say how a key is used. Any other one may
  * hold the key, under a name that differs from one kind of key to the next.
  */
-const PLAIN_SETTINGS = ['active', 'algorithm', 'enabled', 'keySize', 'keyUse', 'priority'];
+const PLAIN_SETTINGS = [
+  'active',
+  'algorithm',
+  'enabled',
+  'keySize',
+  'keyUse',
+  'priority',
+];
 
 type Members = Readonly<Record<string, unknown>>;
 
@@ -26,7 +33,9 @@ export function withoutKeys(realm: unknown): Members {
   }
   const providers = realm['components'][KEY_PROVIDER];
   if (!Array.isArray(providers) || providers.length === 0) {
-    throw new Error(`the export holds no ${KEY_PROVIDER}, so its keys are somewhere else`);
+    throw new Error(
+      `the export holds no ${KEY_PROVIDER}, so its keys are somewhere else`
+    );
   }
   const replaced = providers.map((provider) => {
     if (!isObject(provider) || !isObject(provider['config'])) return provider;
@@ -40,7 +49,10 @@ export function withoutKeys(realm: unknown): Members {
     );
     return { ...provider, config };
   });
-  return { ...realm, components: { ...realm['components'], [KEY_PROVIDER]: replaced } };
+  return {
+    ...realm,
+    components: { ...realm['components'], [KEY_PROVIDER]: replaced },
+  };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -49,7 +61,8 @@ const OWN_MEMBERS = ['createdTimestamp', 'createdDate', 'secretData'];
 
 /** `value` without what Keycloak makes anew in each realm, and with its lists in one order. */
 function comparable(value: unknown, member?: string): unknown {
-  if (member !== undefined && OWN_MEMBERS.includes(member)) return `<${member}>`;
+  if (member !== undefined && OWN_MEMBERS.includes(member))
+    return `<${member}>`;
   if (typeof value === 'string') return UUID.test(value) ? '<id>' : value;
   if (Array.isArray(value)) {
     // Keycloak keeps most lists as sets, and writes them as they come.
@@ -62,7 +75,10 @@ function comparable(value: unknown, member?: string): unknown {
   return Object.fromEntries(
     Object.entries(value)
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([name, entry]) => [UUID.test(name) ? '<id>' : name, comparable(entry, name)])
+      .map(([name, entry]) => [
+        UUID.test(name) ? '<id>' : name,
+        comparable(entry, name),
+      ])
   );
 }
 
@@ -75,10 +91,17 @@ function nameOf(entry: unknown, index: number): string {
   return name === undefined ? String(index) : JSON.stringify(entry[name]);
 }
 
-function* differencesOf(before: unknown, after: unknown, path: string): Generator<string> {
+function* differencesOf(
+  before: unknown,
+  after: unknown,
+  path: string
+): Generator<string> {
   if (JSON.stringify(before) === JSON.stringify(after)) return;
   if (isObject(before) && isObject(after)) {
-    for (const name of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    for (const name of new Set([
+      ...Object.keys(before),
+      ...Object.keys(after),
+    ])) {
       const where = path === '' ? name : `${path}.${name}`;
       const [was, is] = [before[name], after[name]];
       if (was === undefined) yield `+ ${where}`;
@@ -89,11 +112,17 @@ function* differencesOf(before: unknown, after: unknown, path: string): Generato
   }
   if (Array.isArray(before) && Array.isArray(after)) {
     const named = (list: readonly unknown[]) =>
-      new Map(list.map((entry, index) => [nameOf(entry, index), entry] as const));
+      new Map(
+        list.map((entry, index) => [nameOf(entry, index), entry] as const)
+      );
     const [was, is] = [named(before), named(after)];
     // Two entries of one name cannot be told apart.
     if (was.size === before.length && is.size === after.length) {
-      yield* differencesOf(Object.fromEntries(was), Object.fromEntries(is), path);
+      yield* differencesOf(
+        Object.fromEntries(was),
+        Object.fromEntries(is),
+        path
+      );
       return;
     }
   }
@@ -104,6 +133,7 @@ function* differencesOf(before: unknown, after: unknown, path: string): Generato
  * Where the export `after` is not the export `before`, apart from what
  * Keycloak makes anew in each realm: ids, times, salts and hashes.
  */
-export const structureDifferences = (before: unknown, after: unknown): string[] => [
-  ...differencesOf(comparable(before), comparable(after), ''),
-];
+export const structureDifferences = (
+  before: unknown,
+  after: unknown
+): string[] => [...differencesOf(comparable(before), comparable(after), '')];

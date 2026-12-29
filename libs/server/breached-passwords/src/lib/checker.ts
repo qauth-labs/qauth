@@ -90,9 +90,13 @@ export function createBreachedPasswordChecker(
   const failed = (
     source: ActiveBreachListSource,
     reason: BreachCheckFailureReason
-  ): BreachCheckOutcome => report(Object.freeze({ kind: 'failed', source, reason }));
+  ): BreachCheckOutcome =>
+    report(Object.freeze({ kind: 'failed', source, reason }));
 
-  const answered = (source: ActiveBreachListSource, listed: boolean): BreachCheckOutcome =>
+  const answered = (
+    source: ActiveBreachListSource,
+    listed: boolean
+  ): BreachCheckOutcome =>
     report(Object.freeze({ kind: listed ? 'listed' : 'not_listed', source }));
 
   const checkLocal = (password: string): BreachCheckOutcome => {
@@ -103,7 +107,8 @@ export function createBreachedPasswordChecker(
   };
 
   const checkRange = async (password: string, realm: string | undefined) => {
-    if (rangeLookup === undefined) return failed('k_anonymity', 'not_configured');
+    if (rangeLookup === undefined)
+      return failed('k_anonymity', 'not_configured');
     try {
       const answer = await rangeLookup.lookup(
         passwordSha1(password),
@@ -111,7 +116,10 @@ export function createBreachedPasswordChecker(
       );
       return answered('k_anonymity', answer === 'listed');
     } catch (error) {
-      return failed('k_anonymity', isBreachLookupError(error) ? error.reason : 'lookup_failed');
+      return failed(
+        'k_anonymity',
+        isBreachLookupError(error) ? error.reason : 'lookup_failed'
+      );
     }
   };
 
@@ -125,7 +133,9 @@ export function createBreachedPasswordChecker(
         case 'k_anonymity':
           return checkRange(password, realm);
         default:
-          throw new TypeError('a breach check names one of the breach list sources');
+          throw new TypeError(
+            'a breach check names one of the breach list sources'
+          );
       }
     },
   } satisfies BreachedPasswordChecker);

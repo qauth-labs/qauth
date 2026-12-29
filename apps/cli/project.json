@@ -9,7 +9,10 @@
       "inputs": [
         "default",
         "^default",
-        { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
         { "externalDependencies": ["vitest", "oxfmt"] },
         { "env": "CI" },
         { "dependentTasksOutputFiles": "**/*.js", "transitive": true },
@@ -23,7 +26,11 @@
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": ["default", "^default", { "externalDependencies": ["typescript"] }],
+      "inputs": [
+        "default",
+        "^default",
+        { "externalDependencies": ["typescript"] }
+      ],
       "options": {
         "command": "tsc -p tsconfig.app.json --noEmit",
         "cwd": "apps/cli"

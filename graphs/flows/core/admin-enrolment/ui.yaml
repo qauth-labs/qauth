@@ -247,19 +247,34 @@ nodes:
     component: Heading
     role: heading
     text: { key: AdminEnrolment.refused.title }
-    in: [admin_enrolment_refused.at_start, admin_enrolment_refused.spent, status.error_page_refused]
+    in:
+      [
+        admin_enrolment_refused.at_start,
+        admin_enrolment_refused.spent,
+        status.error_page_refused,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   refusedDescription:
     type: text
     component: Text
     text: { key: AdminEnrolment.refused.description }
-    in: [admin_enrolment_refused.at_start, admin_enrolment_refused.spent, status.error_page_refused]
+    in:
+      [
+        admin_enrolment_refused.at_start,
+        admin_enrolment_refused.spent,
+        status.error_page_refused,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   refusedAction:
     type: text
     component: Text
     text: { key: AdminEnrolment.refused.action }
-    in: [admin_enrolment_refused.at_start, admin_enrolment_refused.spent, status.error_page_refused]
+    in:
+      [
+        admin_enrolment_refused.at_start,
+        admin_enrolment_refused.spent,
+        status.error_page_refused,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   traceLine:
     type: text

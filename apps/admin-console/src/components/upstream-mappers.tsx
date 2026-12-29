@@ -18,7 +18,10 @@ import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
 import type { SecurityMap } from '../server/administration';
 import type { ConsoleView } from '../server/console-data';
-import type { IdentityProviderDone, ProviderMappersPanel } from '../server/identity-providers';
+import type {
+  IdentityProviderDone,
+  ProviderMappersPanel,
+} from '../server/identity-providers';
 import {
   describedChange,
   type DescribedField,
@@ -56,7 +59,8 @@ const NAME_MAX_LENGTH = 100;
 const LINE_BREAKING = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
 /** The ETag of a mapper, which a change and a removal name in `If-Match`. */
-const etagOf = (mapper: Pick<Mapper, 'version'>) => `"${String(mapper.version)}"`;
+const etagOf = (mapper: Pick<Mapper, 'version'>) =>
+  `"${String(mapper.version)}"`;
 
 /** One line of a mapper, as its list entry and its diff show it. */
 interface MapperLine {
@@ -66,7 +70,10 @@ interface MapperLine {
 }
 
 /** The lines of a mapper: its name, the claim it reads, the field it writes and its transform. */
-function useMapperLines(): (name: string, definition: UpstreamClaimMapper) => MapperLine[] {
+function useMapperLines(): (
+  name: string,
+  definition: UpstreamClaimMapper
+) => MapperLine[] {
   const { t } = useTranslator();
   const transformName = useTransformName();
   return (name, definition) => [
@@ -90,7 +97,8 @@ function useMapperLines(): (name: string, definition: UpstreamClaimMapper) => Ma
 }
 
 /** The document of a stored mapper, as the mapper language reads one. */
-const definitionOf = (mapper: Mapper) => mapper.definition as UpstreamClaimMapper;
+const definitionOf = (mapper: Mapper) =>
+  mapper.definition as UpstreamClaimMapper;
 
 /** What the page gives its Mappers tab. */
 export interface ProviderMappersTabProps {
@@ -105,7 +113,10 @@ export interface ProviderMappersTabProps {
 }
 
 /** The Mappers tab of a provider's page. */
-export function ProviderMappersTab({ panel, ...props }: ProviderMappersTabProps) {
+export function ProviderMappersTab({
+  panel,
+  ...props
+}: ProviderMappersTabProps) {
   const { t } = useTranslator();
   const headingId = useId();
   if (panel.kind !== 'shown') {
@@ -114,7 +125,10 @@ export function ProviderMappersTab({ panel, ...props }: ProviderMappersTabProps)
         <Heading level={2} id={headingId}>
           {t('admin.providers.mappers.heading')}
         </Heading>
-        <ListFailureNotice failure={panel} refused={t('admin.providers.mappers.refused')} />
+        <ListFailureNotice
+          failure={panel}
+          refused={t('admin.providers.mappers.refused')}
+        />
       </section>
     );
   }
@@ -176,7 +190,11 @@ function ShownMappers({
     });
 
   /** Review the addition or the change the editor holds; `false` when it changes nothing. */
-  const reviewDraft = (mapper: Mapper | null, name: string, definition: UpstreamClaimMapper) => {
+  const reviewDraft = (
+    mapper: Mapper | null,
+    name: string,
+    definition: UpstreamClaimMapper
+  ) => {
     if (mapper === null) {
       reviewThenReload(
         {
@@ -210,7 +228,10 @@ function ShownMappers({
             body: patch,
           },
           security,
-          fieldsOf(linesOf(mapper.name, definitionOf(mapper)), linesOf(name, definition))
+          fieldsOf(
+            linesOf(mapper.name, definitionOf(mapper)),
+            linesOf(name, definition)
+          )
         ),
       },
       'mapper-updated'
@@ -242,21 +263,29 @@ function ShownMappers({
     setEditing((current) => ({ mapper, key: (current?.key ?? 0) + 1 }));
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4" data-provider-mappers>
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-4"
+      data-provider-mappers
+    >
       <Heading level={2} id={headingId}>
         {t('admin.providers.mappers.heading')}
       </Heading>
       <Text>{t('admin.providers.mappers.body')}</Text>
       {moved ? (
         <Alert variant="warning">
-          {t('admin.mappers.moved')} <a href={hrefOf()}>{t('admin.users.moved-action')}</a>
+          {t('admin.mappers.moved')}{' '}
+          <a href={hrefOf()}>{t('admin.users.moved-action')}</a>
         </Alert>
       ) : null}
       {review.element}
       {mappers.length === 0 ? (
         <Text data-empty>{t('admin.providers.mappers.none')}</Text>
       ) : (
-        <ol aria-label={t('admin.mappers.list')} className="divide-border flex flex-col divide-y">
+        <ol
+          aria-label={t('admin.mappers.list')}
+          className="divide-border flex flex-col divide-y"
+        >
           {mappers.map((mapper, index) => (
             <MapperEntry
               key={mapper.id}
@@ -274,13 +303,19 @@ function ShownMappers({
       {editing === null ? (
         <div className="flex flex-col gap-2">
           <div>
-            <Button type="button" disabled={locked || full} onClick={() => open(null)}>
+            <Button
+              type="button"
+              disabled={locked || full}
+              onClick={() => open(null)}
+            >
               {t('admin.mappers.create.open')}
             </Button>
           </div>
           {full ? (
             <Text className="text-muted-foreground text-sm">
-              {t('admin.providers.mappers.full', { count: MAX_UPSTREAM_MAPPERS_PER_PROVIDER })}
+              {t('admin.providers.mappers.full', {
+                count: MAX_UPSTREAM_MAPPERS_PER_PROVIDER,
+              })}
             </Text>
           ) : null}
         </div>
@@ -290,13 +325,17 @@ function ShownMappers({
           mapper={editing.mapper}
           fields={panel.fields}
           locked={locked}
-          onReview={(name, definition) => reviewDraft(editing.mapper, name, definition)}
+          onReview={(name, definition) =>
+            reviewDraft(editing.mapper, name, definition)
+          }
           onCancel={() => setEditing(null)}
         />
       )}
       {removing === null ? null : (
         <ConfirmDialog
-          title={t('admin.mappers.delete.confirm-title', { mapper: removing.name })}
+          title={t('admin.mappers.delete.confirm-title', {
+            mapper: removing.name,
+          })}
           phrase={removing.name}
           confirmLabel={t('admin.mappers.delete.confirm')}
           onConfirm={() => reviewRemoval(removing)}
@@ -358,7 +397,9 @@ function MapperEntry({
           variant="outline"
           disabled={locked}
           onClick={onRemove}
-          aria-label={t('admin.mappers.delete.open-label', { mapper: mapper.name })}
+          aria-label={t('admin.mappers.delete.open-label', {
+            mapper: mapper.name,
+          })}
         >
           {t('admin.mappers.delete.open')}
         </Button>
@@ -377,7 +418,9 @@ function DefaultMappers({ mappers }: { readonly mappers: readonly Mapper[] }) {
         {t('admin.providers.mappers.defaults.summary')}
       </summary>
       <div className="flex flex-col gap-2 pt-2">
-        <Text className="text-sm">{t('admin.providers.mappers.defaults.body')}</Text>
+        <Text className="text-sm">
+          {t('admin.providers.mappers.defaults.body')}
+        </Text>
         <ul className="flex flex-col gap-1">
           {DEFAULT_UPSTREAM_CLAIM_MAPPERS.map(({ claim, attribute }) => (
             <li key={attribute}>
@@ -446,7 +489,8 @@ function MapperForm({
   const [errors, setErrors] = useState<EditorErrors>({});
   const [unchanged, setUnchanged] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const set = (change: Partial<EditorState>) => setState((current) => ({ ...current, ...change }));
+  const set = (change: Partial<EditorState>) =>
+    setState((current) => ({ ...current, ...change }));
 
   // The editor takes the focus when it opens, so a keyboard reaches its first field.
   useEffect(() => {
@@ -456,7 +500,9 @@ function MapperForm({
   const problemText = (problem: UpstreamClaimMapperProblem): string => {
     switch (problem.code) {
       case 'invalid_claim':
-        return t('admin.mappers.problem.claim', { count: MAX_CLAIM_NAME_LENGTH });
+        return t('admin.mappers.problem.claim', {
+          count: MAX_CLAIM_NAME_LENGTH,
+        });
       case 'invalid_attribute':
         return t('admin.mappers.problem.attribute');
       case 'reserved_attribute':
@@ -473,7 +519,11 @@ function MapperForm({
     if (locked) return;
     const name = state.name.trim();
     const found: EditorErrors = {};
-    if (name === '' || name.length > NAME_MAX_LENGTH || LINE_BREAKING.test(name)) {
+    if (
+      name === '' ||
+      name.length > NAME_MAX_LENGTH ||
+      LINE_BREAKING.test(name)
+    ) {
       found.name = t('admin.mappers.problem.name', { count: NAME_MAX_LENGTH });
     }
     const check = checkUpstreamClaimMapper(
@@ -519,13 +569,18 @@ function MapperForm({
         help={t('admin.providers.mappers.name-help')}
         error={errors.name}
       />
-      <fieldset className="flex min-w-0 flex-col gap-3" aria-describedby={`${id}-claim-help`}>
+      <fieldset
+        className="flex min-w-0 flex-col gap-3"
+        aria-describedby={`${id}-claim-help`}
+      >
         <legend className="text-foreground mb-1 font-semibold">
           {t('admin.providers.mappers.field.claim')}
         </legend>
         <p id={`${id}-claim-help`} className="text-muted-foreground text-sm">
           {errors.claim === undefined ? (
-            t('admin.providers.mappers.claim-help', { count: MAX_CLAIM_PATH_DEPTH })
+            t('admin.providers.mappers.claim-help', {
+              count: MAX_CLAIM_PATH_DEPTH,
+            })
           ) : (
             <span className="text-destructive">{errors.claim}</span>
           )}
@@ -541,7 +596,11 @@ function MapperForm({
               }
               value={name}
               onChange={(value) =>
-                set({ claim: state.claim.map((entry, at) => (at === index ? value : entry)) })
+                set({
+                  claim: state.claim.map((entry, at) =>
+                    at === index ? value : entry
+                  ),
+                })
               }
               maxLength={MAX_CLAIM_NAME_LENGTH}
               invalid={errors.claim !== undefined}
@@ -551,8 +610,12 @@ function MapperForm({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => set({ claim: state.claim.filter((_, at) => at !== index) })}
-                aria-label={t('admin.mappers.claim.remove-label', { count: index + 1 })}
+                onClick={() =>
+                  set({ claim: state.claim.filter((_, at) => at !== index) })
+                }
+                aria-label={t('admin.mappers.claim.remove-label', {
+                  count: index + 1,
+                })}
               >
                 {t('admin.mappers.claim.remove')}
               </Button>
@@ -579,12 +642,20 @@ function MapperForm({
           onChange={(attribute) => set({ attribute })}
           options={[
             ...(state.attribute === ''
-              ? [{ value: '', label: t('admin.mappers.attribute-pick'), disabled: true }]
+              ? [
+                  {
+                    value: '',
+                    label: t('admin.mappers.attribute-pick'),
+                    disabled: true,
+                  },
+                ]
               : []),
             ...fields.map((field) => ({ value: field, label: field })),
           ]}
           description={t('admin.providers.mappers.attribute-help')}
-          {...(errors.attribute === undefined ? {} : { error: errors.attribute })}
+          {...(errors.attribute === undefined
+            ? {}
+            : { error: errors.attribute })}
         />
       ) : (
         <TextField
@@ -605,7 +676,9 @@ function MapperForm({
       <NativeSelect
         label={t('admin.mappers.field.transform')}
         value={state.transform}
-        onChange={(transform) => set({ transform: transform as ClaimTransform | '' })}
+        onChange={(transform) =>
+          set({ transform: transform as ClaimTransform | '' })
+        }
         options={[
           { value: '', label: transformName(undefined) },
           ...CLAIM_TRANSFORMS.map((transform) => ({
@@ -623,7 +696,12 @@ function MapperForm({
         <Button type="submit" disabled={locked}>
           {t('admin.administration.review')}
         </Button>
-        <Button type="button" variant="outline" disabled={locked} onClick={onCancel}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={locked}
+          onClick={onCancel}
+        >
           {t('admin.administration.cancel')}
         </Button>
       </div>

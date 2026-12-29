@@ -50,12 +50,17 @@ function requiredSpecifier({ callee, arguments: [argument] }) {
 }
 
 const literalString = (node) =>
-  node?.type === 'Literal' && typeof node.value === 'string' ? node.value : undefined;
+  node?.type === 'Literal' && typeof node.value === 'string'
+    ? node.value
+    : undefined;
 
 export const enforceModuleBoundaries = {
   meta: {
     type: 'suggestion',
-    docs: { description: 'Allow only the imports between projects that their tags permit' },
+    docs: {
+      description:
+        'Allow only the imports between projects that their tags permit',
+    },
     schema: [
       {
         type: 'object',
@@ -69,7 +74,10 @@ export const enforceModuleBoundaries = {
                 sourceTag: TAG,
                 onlyDependOnLibsWithTags: TAGS,
                 notDependOnLibsWithTags: TAGS,
-                bannedExternalImports: { type: 'array', items: { type: 'string' } },
+                bannedExternalImports: {
+                  type: 'array',
+                  items: { type: 'string' },
+                },
               },
               required: ['sourceTag'],
               additionalProperties: false,
@@ -119,7 +127,11 @@ export const enforceModuleBoundaries = {
 
     const check = (node, specifier, isStatic = false) => {
       if (specifier === undefined) return;
-      const problem = importProblem(known, options, { sourceFile, specifier, isStatic });
+      const problem = importProblem(known, options, {
+        sourceFile,
+        specifier,
+        isStatic,
+      });
       if (problem) context.report({ node, ...problem });
     };
 

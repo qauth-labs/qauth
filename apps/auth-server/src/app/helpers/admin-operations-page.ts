@@ -24,7 +24,8 @@ export const SECURITY_OPERATIONS_PAGE_LAST_VERIFIED = '2026-12-10';
 
 /** Where the registry lives, as the page names it. */
 const REGISTRY_PATH = 'apps/auth-server/src/app/helpers/admin-operations.ts';
-const RESERVED_PATH = 'apps/auth-server/src/app/helpers/admin-operations-reserved.ts';
+const RESERVED_PATH =
+  'apps/auth-server/src/app/helpers/admin-operations-reserved.ts';
 
 const code = (value: string) => `\`${value}\``;
 const codeList = (values: readonly string[]) =>
@@ -46,13 +47,15 @@ function effectTable(): string {
     '| Effect | An operation with it |',
     '| --- | --- |',
     ...SECURITY_EFFECTS.map(
-      (effect) => `| ${code(effect)} | ${tableCell(SECURITY_EFFECT_DESCRIPTIONS[effect])} |`
+      (effect) =>
+        `| ${code(effect)} | ${tableCell(SECURITY_EFFECT_DESCRIPTIONS[effect])} |`
     ),
   ].join('\n');
 }
 
 function operationRow(operation: AdminOperation): string {
-  const decided = operation.classify === undefined ? '' : ' Decided per request.';
+  const decided =
+    operation.classify === undefined ? '' : ' Decided per request.';
   const sealed =
     operation.secretMembers === undefined
       ? ''
@@ -77,7 +80,9 @@ function operationSection(operations: readonly AdminOperation[]): string {
 function reservedSection(registry: OperationRegistry): string {
   const sections: string[] = [];
   for (const effect of SECURITY_EFFECTS) {
-    const entries = registry.reserved.filter((entry) => entry.effects.includes(effect));
+    const entries = registry.reserved.filter((entry) =>
+      entry.effects.includes(effect)
+    );
     if (entries.length === 0) continue;
     sections.push(
       [
@@ -104,7 +109,8 @@ function vectorSection(registry: OperationRegistry): string {
         `#### ${code(entry.id)}`,
         '',
         ...(entry.vectors ?? []).map(
-          (vector) => `- ${tableCell(vector.name)}: at least ${codeList(vector.effects)}.`
+          (vector) =>
+            `- ${tableCell(vector.name)}: at least ${codeList(vector.effects)}.`
         ),
       ].join('\n')
     )
@@ -114,7 +120,8 @@ function vectorSection(registry: OperationRegistry): string {
 /** Effects with no reserved operation, named so the page never hides a gap. */
 function unreservedEffects(registry: OperationRegistry): SecurityEffect[] {
   return SECURITY_EFFECTS.filter(
-    (effect) => !registry.reserved.some((entry) => entry.effects.includes(effect))
+    (effect) =>
+      !registry.reserved.some((entry) => entry.effects.includes(effect))
   );
 }
 
@@ -123,7 +130,9 @@ function unreservedEffects(registry: OperationRegistry): SecurityEffect[] {
  * reserved table. The test that generates the page formats it with Oxfmt and
  * compares it with the committed file.
  */
-export function renderSecurityOperationsPage(registry: OperationRegistry): string {
+export function renderSecurityOperationsPage(
+  registry: OperationRegistry
+): string {
   const gaps = unreservedEffects(registry);
   return `---
 title: Security operations

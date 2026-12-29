@@ -54,13 +54,20 @@ export async function writeScenario(
     email: `upgrade-developer-${run}@example.com`,
     password: newPassword(),
   };
-  const endUserAccount = { email: `upgrade-user-${run}@example.com`, password: newPassword() };
+  const endUserAccount = {
+    email: `upgrade-user-${run}@example.com`,
+    password: newPassword(),
+  };
 
   for (const account of [developerAccount, endUserAccount]) {
     await createAccount(baseUrl, mailUrl, account.email, account.password);
   }
 
-  const developer = await passwordLogin(baseUrl, developerAccount.email, developerAccount.password);
+  const developer = await passwordLogin(
+    baseUrl,
+    developerAccount.email,
+    developerAccount.password
+  );
   const appClient = await createClient(baseUrl, developer.accessToken, {
     name: `Upgrade test app ${run}`,
     redirectUri: REDIRECT_URI,
@@ -94,21 +101,40 @@ export async function writeScenario(
     REDIRECT_URI,
     pkce.verifier
   );
-  expect(tokens.refreshToken, 'offline_access brings a refresh token').toBeTruthy();
+  expect(
+    tokens.refreshToken,
+    'offline_access brings a refresh token'
+  ).toBeTruthy();
   const accessTokenExpiresAt = jwtClaims(tokens.accessToken)['exp'];
-  expect(Number.isInteger(accessTokenExpiresAt), 'the access token carries exp').toBe(true);
+  expect(
+    Number.isInteger(accessTokenExpiresAt),
+    'the access token carries exp'
+  ).toBe(true);
 
-  const endUser = await passwordLogin(baseUrl, endUserAccount.email, endUserAccount.password);
-  const introspection = await introspect(baseUrl, appClient, tokens.accessToken);
+  const endUser = await passwordLogin(
+    baseUrl,
+    endUserAccount.email,
+    endUserAccount.password
+  );
+  const introspection = await introspect(
+    baseUrl,
+    appClient,
+    tokens.accessToken
+  );
   expect(introspection['active'], 'the new access token is active').toBe(true);
-  expect(introspection['sub'], 'the access token belongs to the end user').toBe(endUser.userId);
+  expect(introspection['sub'], 'the access token belongs to the end user').toBe(
+    endUser.userId
+  );
 
   const consents = await listConsents(baseUrl, {
     ...endUserAccount,
     accessToken: endUser.accessToken,
   });
   const consent = consents.find((row) => row.clientId === appClient.clientId);
-  expect(consent, `the consent is listed: ${JSON.stringify(consents)}`).toBeDefined();
+  expect(
+    consent,
+    `the consent is listed: ${JSON.stringify(consents)}`
+  ).toBeDefined();
 
   await markClientDevelopment(databaseUrl, devClient.id);
   const apiKey = await createApiKey(
@@ -132,7 +158,10 @@ export async function writeScenario(
       refreshToken: tokens.refreshToken as string,
       idToken: tokens.idToken ?? null,
     },
-    consent: { clientId: appClient.clientId, scopes: [...(consent?.scopes ?? [])] },
+    consent: {
+      clientId: appClient.clientId,
+      scopes: [...(consent?.scopes ?? [])],
+    },
     apiKey,
   };
 }

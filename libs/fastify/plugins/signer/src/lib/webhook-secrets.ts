@@ -1,6 +1,9 @@
 import type { SignatureAlgorithm } from '@qauth-labs/core-crypto';
 import type { DbClient } from '@qauth-labs/infra-db';
-import { createKeyFactory, type KekProvider } from '@qauth-labs/server-keys/custody';
+import {
+  createKeyFactory,
+  type KekProvider,
+} from '@qauth-labs/server-keys/custody';
 
 import { createRepositoryKeyStore } from './repository-key-stores';
 
@@ -94,7 +97,9 @@ export interface WebhookSecrets {
    * one, and the secret it replaced stops signing. Answers the retired
    * `kid`, or `null` when there was no overlap to end.
    */
-  endOverlap(input: WebhookSecretScope): Promise<{ readonly retiredKid: string | null } | null>;
+  endOverlap(
+    input: WebhookSecretScope
+  ): Promise<{ readonly retiredKid: string | null } | null>;
   /** Delete every secret of the subscription, whatever its status. Answers the deleted `kid`s. */
   delete(input: WebhookSecretScope): Promise<readonly string[]>;
 }
@@ -108,15 +113,21 @@ export interface WebhookSecretsDependencies {
 }
 
 /** A created key's secret, which a `webhook_signing` key always comes with. */
-function secretOf(created: { readonly kid: string; readonly secret?: string } | undefined) {
+function secretOf(
+  created: { readonly kid: string; readonly secret?: string } | undefined
+) {
   if (created?.secret === undefined) {
-    throw new Error('The key factory created a webhook secret without handing it out');
+    throw new Error(
+      'The key factory created a webhook secret without handing it out'
+    );
   }
   return { kid: created.kid, secret: created.secret };
 }
 
 /** The webhook secrets over the database and the signer's KEK. */
-export function createWebhookSecrets(deps: WebhookSecretsDependencies): WebhookSecrets {
+export function createWebhookSecrets(
+  deps: WebhookSecretsDependencies
+): WebhookSecrets {
   const store = createRepositoryKeyStore(deps.db);
   const factory = createKeyFactory({
     store,
@@ -128,7 +139,11 @@ export function createWebhookSecrets(deps: WebhookSecretsDependencies): WebhookS
   });
 
   /** Whether the subscription has a `next` secret, read under the lock. */
-  async function hasNext(realmId: string, subscriptionId: string, tx: DbClient) {
+  async function hasNext(
+    realmId: string,
+    subscriptionId: string,
+    tx: DbClient
+  ) {
     const next = await store.listByRealm(
       realmId,
       { purpose: PURPOSE, scopeId: subscriptionId, status: 'next' },
@@ -152,7 +167,9 @@ export function createWebhookSecrets(deps: WebhookSecretsDependencies): WebhookS
       }, input.tx);
     },
 
-    async rotate(input: RotateWebhookSecretInput): Promise<RotatedWebhookSecret> {
+    async rotate(
+      input: RotateWebhookSecretInput
+    ): Promise<RotatedWebhookSecret> {
       return store.transaction(async (tx) => {
         await store.lockRealm(input.realmId, tx);
         const scope = {
@@ -173,14 +190,18 @@ export function createWebhookSecrets(deps: WebhookSecretsDependencies): WebhookS
           const { retiredKid } = await factory.activateNextKey(scope);
           if (retiredKid !== null) retiredKids.push(retiredKid);
         }
-        return Object.freeze({ ...generated, retiredKids: Object.freeze(retiredKids) });
+        return Object.freeze({
+          ...generated,
+          retiredKids: Object.freeze(retiredKids),
+        });
       }, input.tx);
     },
 
     async endOverlap(input: WebhookSecretScope) {
       return store.transaction(async (tx) => {
         await store.lockRealm(input.realmId, tx);
-        if (!(await hasNext(input.realmId, input.subscriptionId, tx))) return null;
+        if (!(await hasNext(input.realmId, input.subscriptionId, tx)))
+          return null;
         const { retiredKid } = await factory.activateNextKey({
           realmId: input.realmId,
           purpose: PURPOSE,

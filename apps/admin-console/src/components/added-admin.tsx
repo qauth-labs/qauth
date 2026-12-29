@@ -15,7 +15,10 @@ export function AddedAdmin({
   enrolment,
   onForget,
 }: {
-  readonly admin: Pick<AdminSchemas.AdminAccountCreated['admin'], 'id' | 'approvesFrom'>;
+  readonly admin: Pick<
+    AdminSchemas.AdminAccountCreated['admin'],
+    'id' | 'approvesFrom'
+  >;
   readonly enrolment: AdminSchemas.AdminAccountCreated['enrolment'] | null;
   readonly onForget: () => void;
 }) {
@@ -30,14 +33,23 @@ export function AddedAdmin({
           <p>{t('admin.admins.enrolment-gone')}</p>
         ) : (
           <>
-            <CopyField label={t('admin.admins.enrolment-link')} value={enrolment.url} />
-            <p>{t('admin.admins.enrolment-expires', { time: time(enrolment.expiresAt) })}</p>
+            <CopyField
+              label={t('admin.admins.enrolment-link')}
+              value={enrolment.url}
+            />
+            <p>
+              {t('admin.admins.enrolment-expires', {
+                time: time(enrolment.expiresAt),
+              })}
+            </p>
           </>
         )}
         <p>
           {admin.approvesFrom === null
             ? t('admin.admins.approves.never')
-            : t('admin.admins.approves.from', { time: time(admin.approvesFrom) })}
+            : t('admin.admins.approves.from', {
+                time: time(admin.approvesFrom),
+              })}
         </p>
       </div>
     </ChangeOutcome>

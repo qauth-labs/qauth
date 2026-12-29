@@ -108,7 +108,8 @@ failures:
   readingPasskeys:
     from: accountApi
     signedOut: [session_ended, session_not_found, unauthorized]
-    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+    failed:
+      [server_error, service_unavailable, network, timeout, undeclared_answer]
   startingSetUp:
     from: actionRoute
     unavailable: [passkeys_unavailable]

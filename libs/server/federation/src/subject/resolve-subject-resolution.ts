@@ -64,7 +64,10 @@ export interface SubjectResolutionEnvLike {
 }
 
 /** The profile fields this resolver reads — nothing else. */
-export type SubjectResolutionProfileLike = Pick<VerifierProfile, 'defaultSubjectResolution'>;
+export type SubjectResolutionProfileLike = Pick<
+  VerifierProfile,
+  'defaultSubjectResolution'
+>;
 
 /**
  * Select the strategy id, without building anything.
@@ -113,7 +116,9 @@ export function resolveSubjectResolutionStrategyId(
   // The profile's default is itself a selection — the profile made it — so it
   // goes through the same gate. A future profile defaulting to a gated strategy
   // must fail the boot, not be quietly honoured because the table said so.
-  const fallback = parseSubjectResolutionStrategyId(profile?.defaultSubjectResolution);
+  const fallback = parseSubjectResolutionStrategyId(
+    profile?.defaultSubjectResolution
+  );
   if (fallback === undefined) return undefined;
   assertSubjectResolutionStrategySelectable(fallback);
 
@@ -121,7 +126,9 @@ export function resolveSubjectResolutionStrategyId(
 }
 
 /** Read a configured string list, treating an absent one as empty. */
-function configuredList(value: readonly string[] | null | undefined): readonly string[] {
+function configuredList(
+  value: readonly string[] | null | undefined
+): readonly string[] {
   return Array.isArray(value) ? value : [];
 }
 
@@ -185,7 +192,10 @@ export function resolveSubjectResolution(
   if (id === 'issuer-scoped-claim') {
     return {
       strategy: 'issuer-scoped-claim',
-      subjectClaim: normalizeClaimName(env?.OID4VP_SUBJECT_CLAIM, 'OID4VP_SUBJECT_CLAIM'),
+      subjectClaim: normalizeClaimName(
+        env?.OID4VP_SUBJECT_CLAIM,
+        'OID4VP_SUBJECT_CLAIM'
+      ),
       issuers: normalizeIssuerScopedIssuers(
         configuredList(env?.OID4VP_SUBJECT_CLAIM_ISSUERS),
         'OID4VP_SUBJECT_CLAIM_ISSUERS'

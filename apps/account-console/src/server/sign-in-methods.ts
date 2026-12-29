@@ -47,7 +47,9 @@ export async function loadSignInMethods(): Promise<SignInMethods> {
   }
   const methods = signInMethodsOf(data);
   if (methods === undefined) {
-    throw new Error('the account API answered sign-in methods the console cannot read');
+    throw new Error(
+      'the account API answered sign-in methods the console cannot read'
+    );
   }
   return methods;
 }

@@ -19,7 +19,11 @@ import {
   type ScopeLines,
   UPDATE_HEADER_LINES,
 } from './approval-lines';
-import { type AdminScope, adminScopeOf, adminScopeVersion } from './representation';
+import {
+  type AdminScope,
+  adminScopeOf,
+  adminScopeVersion,
+} from './representation';
 
 /**
  * THE SCOPE CATALOG OPERATIONS OF THE ADMIN API (ADR-020 §3, ADR-019
@@ -68,7 +72,9 @@ export const SCOPE_OPERATION_IDS = Object.freeze({
 
 /** The repositories the state reads, with the transaction they read in. */
 type StateServer = Pick<FastifyInstance, 'repositories'>;
-type Transaction = Parameters<FastifyInstance['repositories']['realmScopes']['findById']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['realmScopes']['findById']
+>[2];
 
 /** RFC 9562: the form of the id the admin API names a scope by. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -113,17 +119,29 @@ const copiedClients = (clients: AdminScope['clients']): AdminScope['clients'] =>
  * `false`; a member it leaves out is kept. The body is the one the route's
  * schema parsed; {@link assertScopePatch} refuses what it cannot apply.
  */
-export function applyScopePatch(state: AdminScope, body: unknown): ScopeSettings {
+export function applyScopePatch(
+  state: AdminScope,
+  body: unknown
+): ScopeSettings {
   const patch = (typeof body === 'object' && body !== null ? body : {}) as {
     text?: AdminScope['text'] | null;
     sensitive?: boolean | null;
     clients?: AdminScope['clients'] | null;
   };
   return {
-    text: { ...(patch.text === undefined || patch.text === null ? state.text : patch.text) },
-    sensitive: patch.sensitive === undefined ? state.sensitive : patch.sensitive === true,
+    text: {
+      ...(patch.text === undefined || patch.text === null
+        ? state.text
+        : patch.text),
+    },
+    sensitive:
+      patch.sensitive === undefined
+        ? state.sensitive
+        : patch.sensitive === true,
     clients: copiedClients(
-      patch.clients === undefined || patch.clients === null ? state.clients : patch.clients
+      patch.clients === undefined || patch.clients === null
+        ? state.clients
+        : patch.clients
     ),
   };
 }
@@ -134,8 +152,13 @@ export function applyScopePatch(state: AdminScope, body: unknown): ScopeSettings
  * changes, `text` and `clients` have no default to remove them to, and a
  * system scope keeps its meaning: never sensitive, open to every client.
  */
-export function scopePatchProblems(state: AdminScope, body: unknown): ScopeLineProblem[] {
-  const patch = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+export function scopePatchProblems(
+  state: AdminScope,
+  body: unknown
+): ScopeLineProblem[] {
+  const patch = (
+    typeof body === 'object' && body !== null ? body : {}
+  ) as Record<string, unknown>;
   const problems: ScopeLineProblem[] = [];
   if (Object.hasOwn(patch, 'scope') && patch['scope'] !== state.scope) {
     problems.push({
@@ -146,7 +169,10 @@ export function scopePatchProblems(state: AdminScope, body: unknown): ScopeLineP
   }
   for (const name of ['text', 'clients']) {
     if (Object.hasOwn(patch, name) && patch[name] === null) {
-      problems.push({ pointer: `/${name}`, message: `${name} is required and has no default` });
+      problems.push({
+        pointer: `/${name}`,
+        message: `${name} is required and has no default`,
+      });
     }
   }
   if (state.system) {
@@ -188,13 +214,17 @@ export const SYSTEM_SCOPE_KEPT_MESSAGE = 'A system scope cannot be deleted.';
  *
  * @throws UnprocessableContentError naming each refused member
  */
-export function assertScopeUpdate(state: AdminScope, body: unknown): ScopeSettings {
+export function assertScopeUpdate(
+  state: AdminScope,
+  body: unknown
+): ScopeSettings {
   const problems = scopePatchProblems(state, body);
   if (problems.length > 0)
     throw new UnprocessableContentError(problems, SCOPE_CHANGE_REFUSED_MESSAGE);
   const settings = applyScopePatch(state, body);
   const shown = scopeChangeLines(state, settings, UPDATE_HEADER_LINES).problems;
-  if (shown.length > 0) throw new UnprocessableContentError(shown, SCOPE_NOT_SHOWN_MESSAGE);
+  if (shown.length > 0)
+    throw new UnprocessableContentError(shown, SCOPE_NOT_SHOWN_MESSAGE);
   return settings;
 }
 
@@ -222,7 +252,9 @@ function pipelineCaller(request: FastifyRequest, operationId: string) {
   // Not through the pipeline module, which imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error(`${operationId} reads its scope only behind the admin pipeline`);
+    throw new Error(
+      `${operationId} reads its scope only behind the admin pipeline`
+    );
   }
   return caller;
 }
@@ -235,7 +267,8 @@ async function scopeOfRequest(
 ): Promise<AdminScope> {
   const caller = pipelineCaller(request, operationId);
   const { scopeId } = (input.params ?? {}) as { scopeId?: unknown };
-  if (typeof scopeId !== 'string') throw new NotFoundError(SCOPE_ENTITY, String(scopeId));
+  if (typeof scopeId !== 'string')
+    throw new NotFoundError(SCOPE_ENTITY, String(scopeId));
   // Inside a handler, the
   // read takes the handler's transaction (#887).
   return readScopeState(
@@ -256,7 +289,11 @@ async function loadScopeUpdateState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminScope> {
-  const state = await scopeOfRequest(request, input, SCOPE_OPERATION_IDS.update);
+  const state = await scopeOfRequest(
+    request,
+    input,
+    SCOPE_OPERATION_IDS.update
+  );
   assertScopeUpdate(state, input.body);
   return state;
 }
@@ -269,13 +306,18 @@ async function loadScopeDeleteState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminScope> {
-  const state = await scopeOfRequest(request, input, SCOPE_OPERATION_IDS.delete);
+  const state = await scopeOfRequest(
+    request,
+    input,
+    SCOPE_OPERATION_IDS.delete
+  );
   assertScopeDeletable(state);
   return state;
 }
 
 /** The version of a scope state, as `stateVersion` gives it. */
-const scopeStateVersion = (state: unknown): string => adminScopeVersion(state as AdminScope);
+const scopeStateVersion = (state: unknown): string =>
+  adminScopeVersion(state as AdminScope);
 
 /**
  * The lines a change shows, or an error: the state check refuses a change
@@ -284,7 +326,9 @@ const scopeStateVersion = (state: unknown): string => adminScopeVersion(state as
  */
 function shownLines(lines: ScopeLines): readonly RenderedField[] {
   if (lines.problems.length > 0) {
-    throw new Error(lines.problems.map((problem) => problem.message).join('; '));
+    throw new Error(
+      lines.problems.map((problem) => problem.message).join('; ')
+    );
   }
   return lines.fields;
 }
@@ -313,13 +357,19 @@ function renderScopeCreate(input: RenderInput): RenderedOperation {
 function renderScopeUpdate(input: RenderInput): RenderedOperation {
   const state = input.state as AdminScope | undefined;
   if (state === undefined) {
-    throw new Error('A scope update is shown against the scope it was filed against');
+    throw new Error(
+      'A scope update is shown against the scope it was filed against'
+    );
   }
   return {
     title:
       'Change a scope of the catalog: its consent text, whether it is sensitive, or the clients it is open to',
     fields: shownLines(
-      scopeChangeLines(state, applyScopePatch(state, input.body), UPDATE_HEADER_LINES)
+      scopeChangeLines(
+        state,
+        applyScopePatch(state, input.body),
+        UPDATE_HEADER_LINES
+      )
     ),
   };
 }
@@ -328,7 +378,9 @@ function renderScopeUpdate(input: RenderInput): RenderedOperation {
 function renderScopeDelete(input: RenderInput): RenderedOperation {
   const state = input.state as AdminScope | undefined;
   if (state === undefined) {
-    throw new Error('A deletion is shown against the scope it was filed against');
+    throw new Error(
+      'A deletion is shown against the scope it was filed against'
+    );
   }
   return {
     title: 'Remove a scope from the catalog',
@@ -344,60 +396,61 @@ function renderScopeDelete(input: RenderInput): RenderedOperation {
 }
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const SCOPE_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: SCOPE_OPERATION_IDS.list,
-    class: 'read',
-    effects: [],
-    permissions: ['scopes.read'],
-    description:
-      'List the scopes of a realm’s catalog, newest first, one page at a time, each with its consent texts, whether it is sensitive, the clients it is open to and whether it is a system scope.',
-  },
-  {
-    id: SCOPE_OPERATION_IDS.get,
-    class: 'read',
-    effects: [],
-    permissions: ['scopes.read'],
-    description:
-      'Read a scope of a realm’s catalog, with its consent texts, whether it is sensitive, the clients it is open to, and its ETag.',
-  },
-  {
-    id: SCOPE_OPERATION_IDS.create,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['scopes.security'],
-    description:
-      'Add a scope to a realm’s catalog: its value, matched exactly, its consent text by locale (en always among them), whether it is sensitive, and the clients it is open to, any client of the realm or the listed client_ids; a client gets it only when its own scopes list it too.',
-    render: renderScopeCreate,
-  },
-  {
-    id: SCOPE_OPERATION_IDS.update,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['scopes.security'],
-    description:
-      'Change a scope of the catalog, its consent texts, whether it is sensitive or the clients it is open to, with a JSON Merge Patch against the version it names; a system scope’s text alone changes, and the scope value never does.',
-    loadState: loadScopeUpdateState,
-    stateVersion: scopeStateVersion,
-    render: renderScopeUpdate,
-  } as AdminOperationDefinition,
-  {
-    id: SCOPE_OPERATION_IDS.preview,
-    class: 'read',
-    effects: [],
-    permissions: ['scopes.read'],
-    description:
-      'Preview a change of a scope of the catalog: what the patch scopes.update takes would change, its consent texts, whether it is sensitive and the clients it is open to, each before and after with its direction, and what the save would need, its approval included; it writes nothing.',
-  },
-  {
-    id: SCOPE_OPERATION_IDS.delete,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['scopes.security'],
-    description:
-      'Remove a scope from the catalog against the version it names; a system scope is never removed.',
-    loadState: loadScopeDeleteState,
-    stateVersion: scopeStateVersion,
-    render: renderScopeDelete,
-  } as AdminOperationDefinition,
-]);
+export const SCOPE_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: SCOPE_OPERATION_IDS.list,
+      class: 'read',
+      effects: [],
+      permissions: ['scopes.read'],
+      description:
+        'List the scopes of a realm’s catalog, newest first, one page at a time, each with its consent texts, whether it is sensitive, the clients it is open to and whether it is a system scope.',
+    },
+    {
+      id: SCOPE_OPERATION_IDS.get,
+      class: 'read',
+      effects: [],
+      permissions: ['scopes.read'],
+      description:
+        'Read a scope of a realm’s catalog, with its consent texts, whether it is sensitive, the clients it is open to, and its ETag.',
+    },
+    {
+      id: SCOPE_OPERATION_IDS.create,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['scopes.security'],
+      description:
+        'Add a scope to a realm’s catalog: its value, matched exactly, its consent text by locale (en always among them), whether it is sensitive, and the clients it is open to, any client of the realm or the listed client_ids; a client gets it only when its own scopes list it too.',
+      render: renderScopeCreate,
+    },
+    {
+      id: SCOPE_OPERATION_IDS.update,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['scopes.security'],
+      description:
+        'Change a scope of the catalog, its consent texts, whether it is sensitive or the clients it is open to, with a JSON Merge Patch against the version it names; a system scope’s text alone changes, and the scope value never does.',
+      loadState: loadScopeUpdateState,
+      stateVersion: scopeStateVersion,
+      render: renderScopeUpdate,
+    } as AdminOperationDefinition,
+    {
+      id: SCOPE_OPERATION_IDS.preview,
+      class: 'read',
+      effects: [],
+      permissions: ['scopes.read'],
+      description:
+        'Preview a change of a scope of the catalog: what the patch scopes.update takes would change, its consent texts, whether it is sensitive and the clients it is open to, each before and after with its direction, and what the save would need, its approval included; it writes nothing.',
+    },
+    {
+      id: SCOPE_OPERATION_IDS.delete,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['scopes.security'],
+      description:
+        'Remove a scope from the catalog against the version it names; a system scope is never removed.',
+      loadState: loadScopeDeleteState,
+      stateVersion: scopeStateVersion,
+      render: renderScopeDelete,
+    } as AdminOperationDefinition,
+  ]);

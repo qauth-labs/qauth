@@ -211,7 +211,8 @@ nodes:
     text:
       {
         key: Clients.row,
-        params: { kind: row.kind, status: row.status, environment: row.environment },
+        params:
+          { kind: row.kind, status: row.status, environment: row.environment },
       }
     repeat: clients.rows
     in: [clients_page.listed]

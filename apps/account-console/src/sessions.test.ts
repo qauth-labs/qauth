@@ -14,7 +14,11 @@ import {
 } from './testing/fake-account-realm';
 import { readPage } from './testing/page-code';
 import { CONSOLE_ORIGIN, NONCE } from './testing/render';
-import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './testing/signed-in';
+import {
+  createSignedInApp,
+  TEST_SESSION_SECRET,
+  type TestBrowser,
+} from './testing/signed-in';
 
 /**
  * THE SESSIONS SECTION (#688, ACC-06), signed in to the fake realm through
@@ -26,7 +30,9 @@ import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './test
  * person has a phone's and a laptop's besides.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -34,32 +40,49 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
   const csrfOf = (browser: TestBrowser) =>
     csrfValue(TEST_SESSION_SECRET, browser.cookies.get(SESSION_COOKIE) ?? '');
-  const post = async (body: Record<string, unknown>, browser: TestBrowser = setup.browser) => {
+  const post = async (
+    body: Record<string, unknown>,
+    browser: TestBrowser = setup.browser
+  ) => {
     const response = await browser.fetch('/actions/account', {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
-      body: JSON.stringify({ csrf: csrfOf(browser), returnTo: '/sessions', ...body }),
+      body: JSON.stringify({
+        csrf: csrfOf(browser),
+        returnTo: '/sessions',
+        ...body,
+      }),
     });
-    return { status: response.status, body: (await response.json()) as ActionResult };
+    return {
+      status: response.status,
+      body: (await response.json()) as ActionResult,
+    };
   };
   const page = async (path = '/sessions') => {
     const response = await setup.browser.fetch(path);
     return { status: response.status, html: await response.text() };
   };
   const own = setup.realm.browserSession(PERSON_SUBJECT);
-  if (own === undefined) throw new Error('the sign-in left no session at the realm');
+  if (own === undefined)
+    throw new Error('the sign-in left no session at the realm');
   return { ...setup, post, page, own };
 }
 
 /** The `resume` or `renewed` id a console sign-in URL comes back with, and which. */
-function comesBackWith(url: string): { readonly parameter: string; readonly id: string } {
+function comesBackWith(url: string): {
+  readonly parameter: string;
+  readonly id: string;
+} {
   const back = new URL(url, CONSOLE_ORIGIN).searchParams.get('returnTo') ?? '';
   const params = new URL(back, CONSOLE_ORIGIN).searchParams;
   const resume = params.get('resume');
@@ -81,7 +104,9 @@ describe('the sessions page', () => {
     const { page, own } = await signedIn();
     const { status, html } = await page();
     expect(status).toBe(200);
-    expect(html).toContain(`<title>${escaped(en.t('account.nav.sessions'))} · Account</title>`);
+    expect(html).toContain(
+      `<title>${escaped(en.t('account.nav.sessions'))} · Account</title>`
+    );
     expect(html).toContain('<a href="/sessions" aria-current="page">');
     expect(html).toContain(escaped(en.t('account.sessions.list.heading')));
     // This browser's, then the phone's, then the laptop's: the most recently used first.
@@ -99,7 +124,9 @@ describe('the sessions page', () => {
     expect(mine).toContain(escaped(en.t('account.sessions.this-session')));
     expect(mine).toContain('Berlin, Germany');
     // Its times, in UTC on the server.
-    expect(mine).toContain(`<time dateTime="${FAKE_SESSION_STARTED_AT}">Dec 21, 2026, 8:14 AM UTC`);
+    expect(mine).toContain(
+      `<time dateTime="${FAKE_SESSION_STARTED_AT}">Dec 21, 2026, 8:14 AM UTC`
+    );
     expect(mine).toContain(
       `<time dateTime="${FAKE_SESSION_LAST_SEEN_AT}">Dec 21, 2026, 8:31 AM UTC`
     );
@@ -151,9 +178,15 @@ describe('the sessions page', () => {
     });
     expect(ended).toEqual({
       status: 200,
-      body: { kind: 'done', name: 'sessions.end', data: { ended: PHONE_SESSION_ID } },
+      body: {
+        kind: 'done',
+        name: 'sessions.end',
+        data: { ended: PHONE_SESSION_ID },
+      },
     });
-    expect([...realm.liveSessions(PERSON_SUBJECT)].sort()).toEqual([own, LAPTOP_SESSION_ID].sort());
+    expect([...realm.liveSessions(PERSON_SUBJECT)].sort()).toEqual(
+      [own, LAPTOP_SESSION_ID].sort()
+    );
     expect(realm.changes()).toEqual([
       {
         subject: PERSON_SUBJECT,
@@ -169,9 +202,19 @@ describe('the sessions page', () => {
 
     // Ended already: refused as not found, which the page says.
     expect(
-      (await post({ action: 'run', name: 'sessions.end', input: { sessionId: PHONE_SESSION_ID } }))
-        .body
-    ).toMatchObject({ kind: 'refused', status: 404, code: 'not_found', name: 'sessions.end' });
+      (
+        await post({
+          action: 'run',
+          name: 'sessions.end',
+          input: { sessionId: PHONE_SESSION_ID },
+        })
+      ).body
+    ).toMatchObject({
+      kind: 'refused',
+      status: 404,
+      code: 'not_found',
+      name: 'sessions.end',
+    });
   });
 
   it('cannot end another person’s session, and sends no session id that is not one', async () => {
@@ -181,8 +224,14 @@ describe('the sessions page', () => {
       name: 'sessions.end',
       input: { sessionId: OTHER_PERSON_SESSION_ID },
     });
-    expect(theirs.body).toMatchObject({ kind: 'refused', status: 404, code: 'not_found' });
-    expect(realm.liveSessions(OTHER_SUBJECT)).toEqual([OTHER_PERSON_SESSION_ID]);
+    expect(theirs.body).toMatchObject({
+      kind: 'refused',
+      status: 404,
+      code: 'not_found',
+    });
+    expect(realm.liveSessions(OTHER_SUBJECT)).toEqual([
+      OTHER_PERSON_SESSION_ID,
+    ]);
 
     // A path, an id of another form, or more than the id: refused before any call.
     for (const input of [
@@ -191,7 +240,9 @@ describe('the sessions page', () => {
       { sessionId: PHONE_SESSION_ID, keepCurrent: true },
       {},
     ]) {
-      expect((await post({ action: 'run', name: 'sessions.end', input })).body).toEqual({
+      expect(
+        (await post({ action: 'run', name: 'sessions.end', input })).body
+      ).toEqual({
         kind: 'refused',
         status: 400,
         code: 'bad_request',
@@ -204,7 +255,11 @@ describe('the sessions page', () => {
   it('signs out everywhere: every session ends, every refresh token too, then the console signs out', async () => {
     const { post, realm, browser } = await signedIn();
     const ended = await post({ action: 'run', name: 'sessions.endAll' });
-    expect(ended.body).toEqual({ kind: 'done', name: 'sessions.endAll', data: null });
+    expect(ended.body).toEqual({
+      kind: 'done',
+      name: 'sessions.endAll',
+      data: null,
+    });
     expect(realm.liveSessions(PERSON_SUBJECT)).toEqual([]);
     expect(realm.changes()).toEqual([
       {
@@ -215,24 +270,36 @@ describe('the sessions page', () => {
       },
     ]);
     // The console's own refresh token ended with them.
-    const refreshTokens = realm.issuedTokens().filter((token) => token.startsWith('fake-refresh'));
-    expect(refreshTokens.some((token) => realm.refreshTokenLive(token))).toBe(false);
+    const refreshTokens = realm
+      .issuedTokens()
+      .filter((token) => token.startsWith('fake-refresh'));
+    expect(refreshTokens.some((token) => realm.refreshTokenLive(token))).toBe(
+      false
+    );
 
     // The page then posts the console's sign-out: the browser leaves through
     // the realm's end-session endpoint, and the console keeps no session.
     const form = new URLSearchParams({
-      csrf: csrfValue(TEST_SESSION_SECRET, browser.cookies.get(SESSION_COOKIE) ?? ''),
+      csrf: csrfValue(
+        TEST_SESSION_SECRET,
+        browser.cookies.get(SESSION_COOKIE) ?? ''
+      ),
     });
     const out = await browser.fetch('/auth/logout', {
       method: 'POST',
-      headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        origin: CONSOLE_ORIGIN,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
       body: form.toString(),
     });
     expect(out.status).toBe(303);
     expect(out.headers.get('location')).toMatch(/\/oauth\/end-session\?/);
     expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
     // The other person's session is untouched.
-    expect(realm.liveSessions(OTHER_SUBJECT)).toEqual([OTHER_PERSON_SESSION_ID]);
+    expect(realm.liveSessions(OTHER_SUBJECT)).toEqual([
+      OTHER_PERSON_SESSION_ID,
+    ]);
   });
 
   it('signs out everywhere else: this browser’s session stays, and the console signs in again through it', async () => {
@@ -259,10 +326,14 @@ describe('the sessions page', () => {
     const back = comesBackWith(url);
     expect(back.parameter).toBe('renewed');
     const callback = await browser.signIn(url);
-    expect(callback.headers.get('location')).toBe(`/sessions?renewed=${back.id}`);
+    expect(callback.headers.get('location')).toBe(
+      `/sessions?renewed=${back.id}`
+    );
     expect(browser.cookies.get(SESSION_COOKIE)).not.toBe(oldCookie);
     expect(realm.browserSession(PERSON_SUBJECT)).toBe(own);
-    expect((await post({ action: 'resume', id: back.id, confirmed: true })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: back.id, confirmed: true })).body
+    ).toEqual({
       kind: 'done',
       name: 'sessions.endOthers',
       data: null,
@@ -281,21 +352,29 @@ describe('the sessions page', () => {
     expect(realm.changes()).toEqual([]);
     expect(realm.liveSessions(PERSON_SUBJECT)).toHaveLength(3);
     const first = (run.body as { url: string }).url;
-    expect(new URL(first, CONSOLE_ORIGIN).searchParams.has('maxAge')).toBe(false);
+    expect(new URL(first, CONSOLE_ORIGIN).searchParams.has('maxAge')).toBe(
+      false
+    );
     const waiting = comesBackWith(first);
     expect(waiting.parameter).toBe('resume');
 
     // The new sign-in's token names the session; the resume makes the change.
     realm.nameSessionInTokens(true);
     await browser.signIn(first);
-    const resumed = await post({ action: 'resume', id: waiting.id, confirmed: true });
+    const resumed = await post({
+      action: 'resume',
+      id: waiting.id,
+      confirmed: true,
+    });
     expect(resumed.body.kind).toBe('renewSignIn');
     expect(realm.liveSessions(PERSON_SUBJECT)).toEqual([own]);
     const second = (resumed.body as { url: string }).url;
     const renewed = comesBackWith(second);
     expect(renewed.parameter).toBe('renewed');
     await browser.signIn(second);
-    expect((await post({ action: 'resume', id: renewed.id, confirmed: true })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: renewed.id, confirmed: true })).body
+    ).toEqual({
       kind: 'done',
       name: 'sessions.endOthers',
       data: null,
@@ -311,7 +390,13 @@ describe('the sessions page', () => {
     await browser.signIn(url);
     // Once: it is not sent round again.
     expect(
-      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+      (
+        await post({
+          action: 'resume',
+          id: comesBackWith(url).id,
+          confirmed: true,
+        })
+      ).body
     ).toEqual({
       kind: 'refused',
       status: 409,

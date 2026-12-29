@@ -24,7 +24,10 @@ import { z } from 'zod';
 type JsonObject = Record<string, unknown>;
 
 /** Rewrite one node of Zod's output into the contract's spelling; see the module comment. */
-function contractSpelling(ctx: { zodSchema: z.core.$ZodTypes; jsonSchema: JsonObject }): void {
+function contractSpelling(ctx: {
+  zodSchema: z.core.$ZodTypes;
+  jsonSchema: JsonObject;
+}): void {
   const { zodSchema, jsonSchema } = ctx;
   const def = zodSchema._zod.def;
   if (def.type === 'literal') {
@@ -44,7 +47,9 @@ function contractSpelling(ctx: { zodSchema: z.core.$ZodTypes; jsonSchema: JsonOb
   if (def.type === 'object') {
     const additional = jsonSchema['additionalProperties'];
     const open =
-      typeof additional === 'object' && additional !== null && Object.keys(additional).length === 0;
+      typeof additional === 'object' &&
+      additional !== null &&
+      Object.keys(additional).length === 0;
     if (!open) return;
     delete jsonSchema['additionalProperties'];
     const properties = jsonSchema['properties'];
@@ -69,7 +74,8 @@ export function toJsonSchemaPart(schema: z.ZodType): JsonSchema {
     target: 'draft-2020-12',
     unrepresentable: 'throw',
     io: 'input',
-    override: (ctx) => contractSpelling(ctx as Parameters<typeof contractSpelling>[0]),
+    override: (ctx) =>
+      contractSpelling(ctx as Parameters<typeof contractSpelling>[0]),
   }) as JsonObject;
   delete generated['$schema'];
   return generated;

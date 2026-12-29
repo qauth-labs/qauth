@@ -1,8 +1,18 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  hkdfSync,
+  randomBytes,
+  randomUUID,
+} from 'node:crypto';
 
 import { defined } from '@qauth-labs/shared-testing/defined';
 
-import type { VaultHttpRequest, VaultHttpResponse, VaultTransport } from '../lib/https-transport';
+import type {
+  VaultHttpRequest,
+  VaultHttpResponse,
+  VaultTransport,
+} from '../lib/https-transport';
 
 /**
  * A Vault test double: the Transit engine, tokens and AppRole held in memory,
@@ -32,7 +42,10 @@ export type Capability = 'create' | 'read' | 'update';
 export type DoublePolicy = Readonly<Record<string, readonly Capability[]>>;
 
 /** The policy of the signer role on the key `name` of the `transit` mount. */
-export function signerPolicy(name = 'qauth-kek', mount = 'transit'): DoublePolicy {
+export function signerPolicy(
+  name = 'qauth-kek',
+  mount = 'transit'
+): DoublePolicy {
   return {
     [`${mount}/encrypt/${name}`]: ['update'],
     [`${mount}/decrypt/${name}`]: ['update'],
@@ -115,7 +128,12 @@ export interface VaultDouble {
   readonly rootToken: string;
   createKey(
     name: string,
-    options?: { derived?: boolean; type?: string; mount?: string; imported?: boolean }
+    options?: {
+      derived?: boolean;
+      type?: string;
+      mount?: string;
+      imported?: boolean;
+    }
   ): void;
   /** Add a key version; new encryptions use it. */
   rotateKey(name: string, mount?: string): number;
@@ -123,7 +141,11 @@ export interface VaultDouble {
   /** Change a key's export and deletion settings, as `<mount>/keys/<name>/config` does. */
   configureKey(
     name: string,
-    config: { exportable?: boolean; allowPlaintextBackup?: boolean; deletionAllowed?: boolean }
+    config: {
+      exportable?: boolean;
+      allowPlaintextBackup?: boolean;
+      deletionAllowed?: boolean;
+    }
   ): void;
   /** Delete a key, as Vault does once `deletion_allowed` is set. */
   deleteKey(name: string, mount?: string): void;
@@ -142,7 +164,10 @@ export interface VaultDouble {
   }): { roleId: string; secretId: string };
   revokeSecretId(roleId: string, secretId: string): void;
   /** Answer the next `times` requests whose path matches `path` with `fault`. */
-  failNext(fault: DoubleFault, options?: { times?: number; path?: RegExp }): void;
+  failNext(
+    fault: DoubleFault,
+    options?: { times?: number; path?: RegExp }
+  ): void;
   /** Drop every fault {@link failNext} queued. */
   clearFaults(): void;
   /** Decrypt a Vault ciphertext under `context` (base64) directly, as a Vault operator could. */
@@ -165,7 +190,9 @@ class Refusal extends Error {
 }
 
 const PERMISSION_DENIED = ['1 error occurred:\n\t* permission denied\n\n'];
-const INVALID_TOKEN = ['2 errors occurred:\n\t* permission denied\n\t* invalid token\n\n'];
+const INVALID_TOKEN = [
+  '2 errors occurred:\n\t* permission denied\n\t* invalid token\n\n',
+];
 
 /** A Vault test double on `clock`. */
 export function createVaultDouble(
@@ -175,7 +202,11 @@ export function createVaultDouble(
   const tokens = new Map<string, DoubleToken>();
   const roles = new Map<string, DoubleRole>();
   const requests: DoubleRequest[] = [];
-  const faults: Array<{ fault: DoubleFault; times: number; path: RegExp | undefined }> = [];
+  const faults: Array<{
+    fault: DoubleFault;
+    times: number;
+    path: RegExp | undefined;
+  }> = [];
   const rootToken = `hvs.root-${randomUUID()}`;
   tokens.set(rootToken, {
     expiresAt: null,
@@ -190,11 +221,15 @@ export function createVaultDouble(
     const now = clock.now();
     const token = `hvs.${randomBytes(18).toString('base64url')}`;
     const policy: DoublePolicy =
-      options.defaultPolicy === false ? options.policy : { ...DEFAULT_POLICY, ...options.policy };
+      options.defaultPolicy === false
+        ? options.policy
+        : { ...DEFAULT_POLICY, ...options.policy };
     tokens.set(token, {
       expiresAt: options.ttlMs > 0 ? now + options.ttlMs : null,
       maxExpiresAt:
-        options.ttlMs > 0 && options.maxTtlMs !== undefined ? now + options.maxTtlMs : null,
+        options.ttlMs > 0 && options.maxTtlMs !== undefined
+          ? now + options.maxTtlMs
+          : null,
       ttlMs: options.ttlMs,
       renewable: options.renewable ?? true,
       policy,
@@ -215,12 +250,24 @@ export function createVaultDouble(
     return entry;
   }
 
-  function allowed(entry: DoubleToken, path: string, capability: Capability): boolean {
-    return entry.policy === 'root' || (entry.policy[path]?.includes(capability) ?? false);
+  function allowed(
+    entry: DoubleToken,
+    path: string,
+    capability: Capability
+  ): boolean {
+    return (
+      entry.policy === 'root' ||
+      (entry.policy[path]?.includes(capability) ?? false)
+    );
   }
 
-  function demand(entry: DoubleToken, path: string, capability: Capability): void {
-    if (!allowed(entry, path, capability)) throw new Refusal(403, PERMISSION_DENIED);
+  function demand(
+    entry: DoubleToken,
+    path: string,
+    capability: Capability
+  ): void {
+    if (!allowed(entry, path, capability))
+      throw new Refusal(403, PERMISSION_DENIED);
   }
 
   function keyOf(mount: string, name: string): DoubleKey | undefined {
@@ -249,7 +296,11 @@ export function createVaultDouble(
     return key;
   }
 
-  function encryptionKey(key: DoubleKey, version: number, context: Buffer | undefined): Buffer {
+  function encryptionKey(
+    key: DoubleKey,
+    version: number,
+    context: Buffer | undefined
+  ): Buffer {
     const material = key.versions.get(version) as Buffer;
     if (!key.derived) return material;
     if (context === undefined || context.length === 0) {
@@ -257,31 +308,46 @@ export function createVaultDouble(
         "missing 'context' for key derivation; the key was created using a derived key, which means additional, per-request information must be included in order to perform operations with the key",
       ]);
     }
-    return Buffer.from(hkdfSync('sha256', material, Buffer.alloc(0), context, 32));
+    return Buffer.from(
+      hkdfSync('sha256', material, Buffer.alloc(0), context, 32)
+    );
   }
 
   function decodeContext(value: unknown): Buffer | undefined {
     if (value === undefined || value === '') return undefined;
-    if (typeof value !== 'string') throw new Refusal(400, ['failed to base64-decode context']);
+    if (typeof value !== 'string')
+      throw new Refusal(400, ['failed to base64-decode context']);
     return Buffer.from(value, 'base64');
   }
 
-  function decryptWith(key: DoubleKey, ciphertext: unknown, context: Buffer | undefined): Buffer {
+  function decryptWith(
+    key: DoubleKey,
+    ciphertext: unknown,
+    context: Buffer | undefined
+  ): Buffer {
     if (typeof ciphertext !== 'string' || !ciphertext.startsWith('vault:')) {
       throw new Refusal(400, ['invalid ciphertext: no prefix']);
     }
     const match = /^vault:v(\d+):(.*)$/s.exec(ciphertext);
-    if (match === null) throw new Refusal(400, ['invalid ciphertext: wrong number of fields']);
+    if (match === null)
+      throw new Refusal(400, ['invalid ciphertext: wrong number of fields']);
     const version = Number(match[1]);
-    if (version > key.latest) throw new Refusal(400, ['invalid ciphertext: version is too new']);
+    if (version > key.latest)
+      throw new Refusal(400, ['invalid ciphertext: version is too new']);
     if (version < key.minDecryptionVersion) {
-      throw new Refusal(400, ['ciphertext or signature version is disallowed by policy (too old)']);
+      throw new Refusal(400, [
+        'ciphertext or signature version is disallowed by policy (too old)',
+      ]);
     }
-    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(defined(match[2])) || defined(match[2]).length % 4 !== 0) {
+    if (
+      !/^[A-Za-z0-9+/]*={0,2}$/.test(defined(match[2])) ||
+      defined(match[2]).length % 4 !== 0
+    ) {
       throw new Refusal(400, ['invalid ciphertext: could not decode base64']);
     }
     const bytes = Buffer.from(defined(match[2]), 'base64');
-    if (bytes.length < IV_BYTES + TAG_BYTES) throw new Refusal(400, ['invalid ciphertext length']);
+    if (bytes.length < IV_BYTES + TAG_BYTES)
+      throw new Refusal(400, ['invalid ciphertext length']);
     const decipher = createDecipheriv(
       'aes-256-gcm',
       encryptionKey(key, version, context),
@@ -308,10 +374,16 @@ export function createVaultDouble(
     const login = /^auth\/(.+)\/login$/.exec(path);
     if (method === 'POST' && login !== null && login[1] !== 'token') {
       const role = roles.get(`${login[1]}/${String(body?.['role_id'])}`);
-      if (role === undefined && ![...roles.keys()].some((id) => id.startsWith(`${login[1]}/`))) {
+      if (
+        role === undefined &&
+        ![...roles.keys()].some((id) => id.startsWith(`${login[1]}/`))
+      ) {
         throw new Refusal(403, ['permission denied']);
       }
-      if (role === undefined || !role.secretIds.has(String(body?.['secret_id']))) {
+      if (
+        role === undefined ||
+        !role.secretIds.has(String(body?.['secret_id']))
+      ) {
         throw new Refusal(400, ['invalid role or secret ID']);
       }
       const issued = newToken({
@@ -347,8 +419,12 @@ export function createVaultDouble(
           data: {
             ttl,
             renewable: entry.renewable,
-            expire_time: entry.expiresAt === null ? null : new Date(entry.expiresAt).toISOString(),
-            policies: entry.policy === 'root' ? ['root'] : ['default', 'signer'],
+            expire_time:
+              entry.expiresAt === null
+                ? null
+                : new Date(entry.expiresAt).toISOString(),
+            policies:
+              entry.policy === 'root' ? ['root'] : ['default', 'signer'],
           },
         },
       };
@@ -366,7 +442,10 @@ export function createVaultDouble(
         throw new Refusal(400, ['lease is not renewable']);
       }
       const now = clock.now();
-      entry.expiresAt = Math.min(now + entry.ttlMs, entry.maxExpiresAt ?? Infinity);
+      entry.expiresAt = Math.min(
+        now + entry.ttlMs,
+        entry.maxExpiresAt ?? Infinity
+      );
       return {
         status: 200,
         body: {
@@ -410,7 +489,12 @@ export function createVaultDouble(
         if (key === undefined) {
           // Vault creates a missing key on encrypt when the policy grants `create`.
           demand(entry, path, 'create');
-          key = addKey(defined(mount), defined(name), context !== undefined, 'aes256-gcm96');
+          key = addKey(
+            defined(mount),
+            defined(name),
+            context !== undefined,
+            'aes256-gcm96'
+          );
         } else {
           demand(entry, path, 'update');
         }
@@ -419,7 +503,11 @@ export function createVaultDouble(
         }
         const plaintext = Buffer.from(body['plaintext'], 'base64');
         const iv = randomBytes(IV_BYTES);
-        const cipher = createCipheriv('aes-256-gcm', encryptionKey(key, key.latest, context), iv);
+        const cipher = createCipheriv(
+          'aes-256-gcm',
+          encryptionKey(key, key.latest, context),
+          iv
+        );
         const sealed = Buffer.concat([
           iv,
           cipher.update(plaintext),
@@ -438,14 +526,24 @@ export function createVaultDouble(
       }
       if (operation === 'decrypt' && method === 'POST') {
         demand(entry, path, 'update');
-        if (key === undefined) throw new Refusal(400, ['encryption key not found']);
-        const plaintext = decryptWith(key, body?.['ciphertext'], decodeContext(body?.['context']));
-        return { status: 200, body: { data: { plaintext: plaintext.toString('base64') } } };
+        if (key === undefined)
+          throw new Refusal(400, ['encryption key not found']);
+        const plaintext = decryptWith(
+          key,
+          body?.['ciphertext'],
+          decodeContext(body?.['context'])
+        );
+        return {
+          status: 200,
+          body: { data: { plaintext: plaintext.toString('base64') } },
+        };
       }
     }
 
     demand(entry, path, 'read');
-    throw new Refusal(404, [`no handler for route "${path}". route entry not found.`]);
+    throw new Refusal(404, [
+      `no handler for route "${path}". route entry not found.`,
+    ]);
   }
 
   const transport: VaultTransport = async (
@@ -469,7 +567,9 @@ export function createVaultDouble(
         status,
       });
 
-    const fault = faults.find((entry) => entry.path === undefined || entry.path.test(path));
+    const fault = faults.find(
+      (entry) => entry.path === undefined || entry.path.test(path)
+    );
     if (fault !== undefined) {
       fault.times -= 1;
       if (fault.times <= 0) faults.splice(faults.indexOf(fault), 1);
@@ -478,7 +578,10 @@ export function createVaultDouble(
         throw fault.fault.error;
       }
       record(fault.fault.status);
-      return { status: fault.fault.status, body: { errors: fault.fault.errors ?? [] } };
+      return {
+        status: fault.fault.status,
+        body: { errors: fault.fault.errors ?? [] },
+      };
     }
 
     try {
@@ -528,7 +631,8 @@ export function createVaultDouble(
       if (config.allowPlaintextBackup !== undefined) {
         key.allowPlaintextBackup = config.allowPlaintextBackup;
       }
-      if (config.deletionAllowed !== undefined) key.deletionAllowed = config.deletionAllowed;
+      if (config.deletionAllowed !== undefined)
+        key.deletionAllowed = config.deletionAllowed;
     },
 
     deleteKey(name, mount = 'transit') {

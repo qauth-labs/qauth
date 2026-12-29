@@ -30,19 +30,26 @@ describe('keyStorageAssuranceRejection (#308) — distinct outcomes, one wire sh
     // The moment these differ, the key-storage path becomes distinguishable from
     // the trust path and the non-enumeration guarantee #236 built is lost at the
     // seam #308 introduces.
-    expect(KEY_STORAGE_ASSURANCE_REJECTION_MESSAGE).toBe(ISSUER_TRUST_REJECTION_MESSAGE);
+    expect(KEY_STORAGE_ASSURANCE_REJECTION_MESSAGE).toBe(
+      ISSUER_TRUST_REJECTION_MESSAGE
+    );
   });
 
   it('is indistinguishable from the credential-status refusal too (#297)', () => {
-    expect(KEY_STORAGE_ASSURANCE_REJECTION_MESSAGE).toBe(CREDENTIAL_STATUS_REJECTION_MESSAGE);
+    expect(KEY_STORAGE_ASSURANCE_REJECTION_MESSAGE).toBe(
+      CREDENTIAL_STATUS_REJECTION_MESSAGE
+    );
   });
 
-  it.each(EVERY_REASON)('renders reason %s as the one non-enumerating error', (reason) => {
-    const error = keyStorageAssuranceRejection(reason);
+  it.each(EVERY_REASON)(
+    'renders reason %s as the one non-enumerating error',
+    (reason) => {
+      const error = keyStorageAssuranceRejection(reason);
 
-    expect(error).toBeInstanceOf(InvalidCredentialsError);
-    expect(error.message).toBe(ISSUER_TRUST_REJECTION_MESSAGE);
-  });
+      expect(error).toBeInstanceOf(InvalidCredentialsError);
+      expect(error.message).toBe(ISSUER_TRUST_REJECTION_MESSAGE);
+    }
+  );
 
   it('never leaks the reason into the error it builds', () => {
     // The reason describes the holder's DEVICE — whether their key is in
@@ -60,7 +67,9 @@ describe('keyStorageAssuranceRejection (#308) — distinct outcomes, one wire sh
 
   it('produces one error per call, so no stack is shared between requests', () => {
     const first = keyStorageAssuranceRejection('assurance-required-but-absent');
-    const second = keyStorageAssuranceRejection('assurance-required-but-absent');
+    const second = keyStorageAssuranceRejection(
+      'assurance-required-but-absent'
+    );
 
     expect(first).not.toBe(second);
   });

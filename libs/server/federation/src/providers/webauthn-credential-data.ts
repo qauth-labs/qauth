@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-import { WEBAUTHN_ALGORITHMS, WEBAUTHN_TRANSPORTS } from '../webauthn/webauthn.types';
+import {
+  WEBAUTHN_ALGORITHMS,
+  WEBAUTHN_TRANSPORTS,
+} from '../webauthn/webauthn.types';
 
 /**
  * The `credential_data` JSONB shape for `provider_type='webauthn'` rows
@@ -58,7 +61,9 @@ export const webauthnCredentialDataSchema = z.object({
   sign_counter_regressed_at: z.number().int().nullable(),
 });
 
-export type WebAuthnCredentialData = z.infer<typeof webauthnCredentialDataSchema>;
+export type WebAuthnCredentialData = z.infer<
+  typeof webauthnCredentialDataSchema
+>;
 
 /** Longest nickname kept, in UTF-16 code units, as the stored schema counts them. */
 export const WEBAUTHN_NICKNAME_MAX_LENGTH = 64;
@@ -70,7 +75,9 @@ export const WEBAUTHN_NICKNAME_MAX_LENGTH = 64;
  * split (#1108: a name of emoji cut by characters outgrew the schema, and the
  * credential no longer parsed). Empty becomes `null`.
  */
-export function normalisePasskeyNickname(nickname: string | null | undefined): string | null {
+export function normalisePasskeyNickname(
+  nickname: string | null | undefined
+): string | null {
   if (nickname === null || nickname === undefined) return null;
   // eslint-disable-next-line no-control-regex -- removing control characters is the point
   const cleaned = nickname.replace(/[\u0000-\u001f\u007f-\u009f]/gu, '').trim();

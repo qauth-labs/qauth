@@ -110,7 +110,11 @@ const TABLE: readonly [string, AddressKind, string][] = [
   ['172.16.5.4', 'private', 'RFC 1918 172.16/12'],
   ['::ffff:a00:1', 'private', 'mapped 10.0.0.1, hex (ANT-2026-K1WCPR4R)'],
   ['::ffff:ac10:5', 'private', 'mapped 172.16.0.5, hex'],
-  ['0000:0000:0000:0000:0000:ffff:7f00:0001', 'loopback', 'mapped loopback, unshortened'],
+  [
+    '0000:0000:0000:0000:0000:ffff:7f00:0001',
+    'loopback',
+    'mapped loopback, unshortened',
+  ],
   ['::7f00:1', 'reserved', 'IPv4-compatible loopback, hex'],
   ['::a9fe:a9fe', 'reserved', 'IPv4-compatible metadata, hex'],
   ['::a00:1', 'reserved', 'IPv4-compatible 10.0.0.1, hex'],

@@ -243,7 +243,11 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [Approvals.refusedChange, Approvals.signInAgain, Approvals.signedOut] }
+    text:
+      {
+        oneOf:
+          [Approvals.refusedChange, Approvals.signInAgain, Approvals.signedOut],
+      }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161
 
@@ -258,7 +262,11 @@ nodes:
   emptyText:
     type: text
     component: Text
-    text: { oneOf: [Approvals.noneMine, Approvals.noneMineStatus, Approvals.noneWaiting] }
+    text:
+      {
+        oneOf:
+          [Approvals.noneMine, Approvals.noneMineStatus, Approvals.noneWaiting],
+      }
     when: "requests == 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
     source: apps/admin-console/src/routes/_signed-in/approvals.tsx:289
@@ -282,7 +290,8 @@ nodes:
   cardOperation:
     type: text
     component: Text
-    text: { key: Approvals.fieldOperation, params: { operation: row.operation } }
+    text:
+      { key: Approvals.fieldOperation, params: { operation: row.operation } }
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
@@ -298,7 +307,8 @@ nodes:
   cardRequester:
     type: text
     component: Text
-    text: { key: Approvals.fieldRequester, params: { requester: row.requester } }
+    text:
+      { key: Approvals.fieldRequester, params: { requester: row.requester } }
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
@@ -306,7 +316,11 @@ nodes:
   cardApprovals:
     type: text
     component: Text
-    text: { key: Approvals.fieldApprovals, params: { given: row.given, required: row.required } }
+    text:
+      {
+        key: Approvals.fieldApprovals,
+        params: { given: row.given, required: row.required },
+      }
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]

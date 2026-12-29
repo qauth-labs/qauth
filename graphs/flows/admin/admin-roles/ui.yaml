@@ -196,7 +196,12 @@ nodes:
     tone: warning
     text:
       oneOf:
-        [AdminRoles.closed, AdminRoles.refusedChange, AdminRoles.signInAgain, AdminRoles.signedOut]
+        [
+          AdminRoles.closed,
+          AdminRoles.refusedChange,
+          AdminRoles.signInAgain,
+          AdminRoles.signedOut,
+        ]
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161
 
@@ -341,7 +346,8 @@ nodes:
   builtInDescription:
     type: text
     component: Text
-    text: { key: AdminRoles.description, params: { description: row.description } }
+    text:
+      { key: AdminRoles.description, params: { description: row.description } }
     repeat: roles.builtIn
     in:
       - listing
@@ -499,7 +505,11 @@ nodes:
     component: Button
     role: button
     intent: destructive
-    name: { key: AdminRoles.toggleLabel, params: { state: row.state, role: row.name } }
+    name:
+      {
+        key: AdminRoles.toggleLabel,
+        params: { state: row.state, role: row.name },
+      }
     text: { key: AdminRoles.toggleOpen, params: { state: row.state } }
     emits: TOGGLE
     repeat: roles.custom

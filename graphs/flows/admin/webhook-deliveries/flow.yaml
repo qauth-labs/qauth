@@ -123,9 +123,16 @@ effects:
       set: { filters: none, place: newest, test: none, cursorLost: false },
       havoc: [found, more, delivery],
     }
-  goOlder: { set: { place: older, test: none, cursorLost: false }, havoc: [found, more, delivery] }
+  goOlder:
+    {
+      set: { place: older, test: none, cursorLost: false },
+      havoc: [found, more, delivery],
+    }
   goNewest:
-    { set: { place: newest, test: none, cursorLost: false }, havoc: [found, more, delivery] }
+    {
+      set: { place: newest, test: none, cursorLost: false },
+      havoc: [found, more, delivery],
+    }
   lookAgain:
     {
       set: { place: newest, filters: none, cursorLost: false },
@@ -138,7 +145,8 @@ failures:
   readingTest:
     from: adminApi
     signedOut: [session_ended, session_not_found, unauthorized]
-    unread: [forbidden, not_found, server_error, network, timeout, undeclared_answer]
+    unread:
+      [forbidden, not_found, server_error, network, timeout, undeclared_answer]
   readingHistory:
     from: adminApi
     signedOut: [session_ended, session_not_found, unauthorized]
@@ -375,7 +383,9 @@ states:
     source: apps/admin-console/src/server/administration.ts:155
     response:
       body:
-        { outcome: 'signed out: the browser is sent to /signed-out (flows/admin/console-sign-in)' }
+        {
+          outcome: 'signed out: the browser is sent to /signed-out (flows/admin/console-sign-in)',
+        }
 
   left:
     type: final

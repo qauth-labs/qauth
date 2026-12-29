@@ -73,20 +73,37 @@ function subscription(
 }
 
 /** HMAC-SHA256 of `id.timestamp.body` with the test secret, as a Standard Webhooks sender signs. */
-function sign(id: string, timestamp: number, body: Uint8Array | string): string {
+function sign(
+  id: string,
+  timestamp: number,
+  body: Uint8Array | string
+): string {
   const key = Buffer.from(SECRET.slice('whsec_'.length), 'base64');
-  const mac = createHmac('sha256', key).update(`${id}.${timestamp}.`).update(body).digest();
+  const mac = createHmac('sha256', key)
+    .update(`${id}.${timestamp}.`)
+    .update(body)
+    .digest();
   return `v1,${mac.toString('base64')}`;
 }
 
 /** Whether `header` carries a `v1` signature of the message, as a receiver checks it. */
-function verifies(header: string, id: string, timestamp: string, body: Buffer): boolean {
-  const expected = Buffer.from(sign(id, Number(timestamp), body).slice(3), 'base64');
+function verifies(
+  header: string,
+  id: string,
+  timestamp: string,
+  body: Buffer
+): boolean {
+  const expected = Buffer.from(
+    sign(id, Number(timestamp), body).slice(3),
+    'base64'
+  );
   return header.split(' ').some((part) => {
     const [version, value] = part.split(',');
     const actual = Buffer.from(value ?? '', 'base64');
     return (
-      version === 'v1' && actual.length === expected.length && timingSafeEqual(actual, expected)
+      version === 'v1' &&
+      actual.length === expected.length &&
+      timingSafeEqual(actual, expected)
     );
   });
 }
@@ -100,17 +117,31 @@ function setup(
 ) {
   let clock = NOW;
   const source = {
-    listDestinations: vi.fn<WebhookSubscriptionSource['listDestinations']>(async () => [
-      { id: SUBSCRIPTION, realmId: REALM, eventTypes: null, categories: ['user'] },
-      { id: 'other', realmId: REALM, eventTypes: [SIGNED_IN], categories: ['user', 'admin'] },
-    ]),
-    findForDelivery: vi.fn<WebhookSubscriptionSource['findForDelivery']>(async () =>
-      'found' in options ? options.found : subscription()
+    listDestinations: vi.fn<WebhookSubscriptionSource['listDestinations']>(
+      async () => [
+        {
+          id: SUBSCRIPTION,
+          realmId: REALM,
+          eventTypes: null,
+          categories: ['user'],
+        },
+        {
+          id: 'other',
+          realmId: REALM,
+          eventTypes: [SIGNED_IN],
+          categories: ['user', 'admin'],
+        },
+      ]
     ),
-    recordFinished: vi.fn<WebhookSubscriptionSource['recordFinished']>(async () => ({
-      disabled: false,
-      consecutiveFailures: 0,
-    })),
+    findForDelivery: vi.fn<WebhookSubscriptionSource['findForDelivery']>(
+      async () => ('found' in options ? options.found : subscription())
+    ),
+    recordFinished: vi.fn<WebhookSubscriptionSource['recordFinished']>(
+      async () => ({
+        disabled: false,
+        consecutiveFailures: 0,
+      })
+    ),
   };
   const answer = options.answer ?? { status: 204 };
   const egress = {
@@ -142,7 +173,10 @@ function setup(
       ? {}
       : { disableAfterFailures: options.disableAfterFailures }),
   });
-  const context: DeliveryContext = { signal: new AbortController().signal, signer };
+  const context: DeliveryContext = {
+    signal: new AbortController().signal,
+    signer,
+  };
   return {
     route,
     source,
@@ -176,7 +210,12 @@ describe('createWebhookRoute (#538)', () => {
     expect(route.kind).toBe('webhook');
     expect(await route.destinations()).toEqual([
       { id: SUBSCRIPTION, realmId: REALM, categories: ['user'] },
-      { id: 'other', realmId: REALM, categories: ['user', 'admin'], types: [SIGNED_IN] },
+      {
+        id: 'other',
+        realmId: REALM,
+        categories: ['user', 'admin'],
+        types: [SIGNED_IN],
+      },
     ]);
   });
 
@@ -184,7 +223,10 @@ describe('createWebhookRoute (#538)', () => {
     const { route, egress, signer, context } = setup();
     const event = envelope();
 
-    expect(await route.deliver(delivery(), event, context)).toEqual({ ok: true, statusCode: 204 });
+    expect(await route.deliver(delivery(), event, context)).toEqual({
+      ok: true,
+      statusCode: 204,
+    });
 
     const request = sent(egress);
     expect(request).toMatchObject({
@@ -198,7 +240,9 @@ describe('createWebhookRoute (#538)', () => {
     expect(JSON.parse(request.body.toString('utf8'))).toEqual(event);
     expect(request.headers['content-type']).toBe('application/json');
     expect(request.headers['webhook-id']).toBe(EVENT_ID);
-    expect(request.headers['webhook-timestamp']).toBe(String(Math.floor(NOW / 1000)));
+    expect(request.headers['webhook-timestamp']).toBe(
+      String(Math.floor(NOW / 1000))
+    );
     expect(
       verifies(
         request.headers['webhook-signature'] ?? '',
@@ -229,7 +273,9 @@ describe('createWebhookRoute (#538)', () => {
   });
 
   it('repeats the webhook-id on a retry, with a new timestamp and signature', async () => {
-    const { route, egress, context, advance } = setup({ answer: { status: 503 } });
+    const { route, egress, context, advance } = setup({
+      answer: { status: 503 },
+    });
     await route.deliver(delivery(), envelope(), context);
     advance(30_000);
     await route.deliver(delivery({ attempt: 2 }), envelope(), context);
@@ -239,27 +285,36 @@ describe('createWebhookRoute (#538)', () => {
     expect(Number(second.headers['webhook-timestamp'])).toBe(
       Number(first.headers['webhook-timestamp']) + 30
     );
-    expect(second.headers['webhook-signature']).not.toBe(first.headers['webhook-signature']);
+    expect(second.headers['webhook-signature']).not.toBe(
+      first.headers['webhook-signature']
+    );
     expect(second.body.equals(first.body)).toBe(true);
   });
 
   it('keeps the start of the answer, and retries any status but 2xx', async () => {
-    const failing = setup({ answer: { status: 500, body: '  {"error":"down"}\n' } });
-    expect(await failing.route.deliver(delivery(), envelope(), failing.context)).toEqual({
+    const failing = setup({
+      answer: { status: 500, body: '  {"error":"down"}\n' },
+    });
+    expect(
+      await failing.route.deliver(delivery(), envelope(), failing.context)
+    ).toEqual({
       ok: false,
       statusCode: 500,
       errorClass: 'http_status',
       responseExcerpt: '{"error":"down"}',
     });
     const gone = setup({ answer: { status: 410 } });
-    const outcome = (await gone.route.deliver(delivery(), envelope(), gone.context)) as Extract<
-      DeliveryOutcome,
-      { ok: false; errorClass: string }
-    >;
+    const outcome = (await gone.route.deliver(
+      delivery(),
+      envelope(),
+      gone.context
+    )) as Extract<DeliveryOutcome, { ok: false; errorClass: string }>;
     expect(outcome.errorClass).toBe('http_status');
     expect(outcome.retry).toBeUndefined();
     const fine = setup({ answer: { status: 200, body: 'ok' } });
-    expect(await fine.route.deliver(delivery(), envelope(), fine.context)).toEqual({
+    expect(
+      await fine.route.deliver(delivery(), envelope(), fine.context)
+    ).toEqual({
       ok: true,
       statusCode: 200,
       responseExcerpt: 'ok',
@@ -277,39 +332,68 @@ describe('createWebhookRoute (#538)', () => {
     ['a URL whose form it refuses', 'scheme', 'blocked', 'url_refused', false],
     ['a URL with credentials', 'credentials', 'blocked', 'url_refused', false],
     ['a redirect', 'redirect', 'blocked', 'redirect', undefined],
-    ['a body over the request cap', 'size', 'blocked', 'request_too_large', false],
+    [
+      'a body over the request cap',
+      'size',
+      'blocked',
+      'request_too_large',
+      false,
+    ],
     ['a timeout', 'timeout', 'failed', 'destination_timeout', undefined],
-    ['an answer over the cap', 'size', 'failed', 'response_too_large', undefined],
+    [
+      'an answer over the cap',
+      'size',
+      'failed',
+      'response_too_large',
+      undefined,
+    ],
     ['a network failure', 'network', 'failed', 'network', undefined],
     ['a full pool', 'busy', 'failed', 'busy', undefined],
-  ] as const)('classes %s', async (_label, reason, outcome, errorClass, retry) => {
-    const error = new EgressError({
-      reason,
-      outcome,
-      purpose: WEBHOOK_EGRESS_PURPOSE,
-      host: 'receiver.example.test',
-      message: 'refused',
-    });
-    const { route, context } = setup({ answer: error });
-    expect(await route.deliver(delivery(), envelope(), context)).toEqual({
-      ok: false,
-      errorClass,
-      ...(retry === undefined ? {} : { retry }),
-    });
-  });
+  ] as const)(
+    'classes %s',
+    async (_label, reason, outcome, errorClass, retry) => {
+      const error = new EgressError({
+        reason,
+        outcome,
+        purpose: WEBHOOK_EGRESS_PURPOSE,
+        host: 'receiver.example.test',
+        message: 'refused',
+      });
+      const { route, context } = setup({ answer: error });
+      expect(await route.deliver(delivery(), envelope(), context)).toEqual({
+        ok: false,
+        errorClass,
+        ...(retry === undefined ? {} : { retry }),
+      });
+    }
+  );
 
   it('lets any other error through, for the role to class', async () => {
     const { route, context } = setup({ answer: new Error('bug') });
-    await expect(route.deliver(delivery(), envelope(), context)).rejects.toThrow('bug');
+    await expect(
+      route.deliver(delivery(), envelope(), context)
+    ).rejects.toThrow('bug');
   });
 
   it.each([
     ['a deleted subscription', { found: undefined }, 'subscription_deleted'],
-    ['a disabled one', { found: subscription({ enabled: false }) }, 'subscription_disabled'],
-    ['one of another realm', { found: subscription({ realmId: OTHER_REALM }) }, 'realm_mismatch'],
+    [
+      'a disabled one',
+      { found: subscription({ enabled: false }) },
+      'subscription_disabled',
+    ],
+    [
+      'one of another realm',
+      { found: subscription({ realmId: OTHER_REALM }) },
+      'realm_mismatch',
+    ],
     [
       'one that no longer takes the type',
-      { found: subscription({ eventTypes: ['urn:qauth:event:user.signed_out:v1-rc.0'] }) },
+      {
+        found: subscription({
+          eventTypes: ['urn:qauth:event:user.signed_out:v1-rc.0'],
+        }),
+      },
       'event_not_offered',
     ],
     [
@@ -338,11 +422,19 @@ describe('createWebhookRoute (#538)', () => {
       subject: { type: 'webhook_subscription', id: SUBSCRIPTION },
       data: {},
     } as Partial<EventEnvelope>);
-    const own = setup({ found: subscription({ eventTypes: [SIGNED_IN], categories: ['admin'] }) });
-    expect(await own.route.deliver(delivery(), test, own.context)).toMatchObject({ ok: true });
+    const own = setup({
+      found: subscription({ eventTypes: [SIGNED_IN], categories: ['admin'] }),
+    });
+    expect(
+      await own.route.deliver(delivery(), test, own.context)
+    ).toMatchObject({ ok: true });
     const other = setup({ found: subscription({ id: 'another' }) });
     expect(
-      await other.route.deliver(delivery({ destinationId: 'another' }), test, other.context)
+      await other.route.deliver(
+        delivery({ destinationId: 'another' }),
+        test,
+        other.context
+      )
     ).toMatchObject({
       errorClass: 'event_not_offered',
     });
@@ -361,7 +453,11 @@ describe('createWebhookRoute (#538)', () => {
   describe('counting finished deliveries', () => {
     it('counts a delivered event and a failed one of the destination’s own, with the threshold', async () => {
       const { route, source } = setup({ disableAfterFailures: 3 });
-      await route.finished?.(delivery(), { result: 'delivered', statusCode: 204, at: NOW });
+      await route.finished?.(delivery(), {
+        result: 'delivered',
+        statusCode: 204,
+        at: NOW,
+      });
       await route.finished?.(delivery(), {
         result: 'failed',
         errorClass: 'destination_timeout',
@@ -400,13 +496,20 @@ describe('createWebhookRoute (#538)', () => {
       'url_refused',
     ])('never counts %s, a failure of QAuth’s own', async (errorClass) => {
       const { route, source } = setup();
-      await route.finished?.(delivery(), { result: 'failed', errorClass, at: NOW });
+      await route.finished?.(delivery(), {
+        result: 'failed',
+        errorClass,
+        at: NOW,
+      });
       expect(source.recordFinished).not.toHaveBeenCalled();
     });
 
     it('takes 10 failed events in a row by default, and logs the subscription it disabled', async () => {
       const { route, source, log } = setup();
-      source.recordFinished.mockResolvedValueOnce({ disabled: true, consecutiveFailures: 10 });
+      source.recordFinished.mockResolvedValueOnce({
+        disabled: true,
+        consecutiveFailures: 10,
+      });
       await route.finished?.(delivery(), {
         result: 'failed',
         errorClass: 'http_status',
@@ -415,19 +518,26 @@ describe('createWebhookRoute (#538)', () => {
       });
       expect(source.recordFinished.mock.calls[0]?.[0].disableAfter).toBe(10);
       expect(log.warn).toHaveBeenCalledWith(
-        { realmId: REALM, subscriptionId: SUBSCRIPTION, consecutiveFailures: 10 },
+        {
+          realmId: REALM,
+          subscriptionId: SUBSCRIPTION,
+          consecutiveFailures: 10,
+        },
         'a webhook subscription was disabled after too many failed events in a row'
       );
     });
 
-    it.each([0, -1, 1.5, Number.NaN])('refuses a threshold of %s', (disableAfterFailures) => {
-      expect(() =>
-        createWebhookRoute({
-          subscriptions: setup().source,
-          egress: { request: vi.fn() },
-          disableAfterFailures,
-        })
-      ).toThrow(TypeError);
-    });
+    it.each([0, -1, 1.5, Number.NaN])(
+      'refuses a threshold of %s',
+      (disableAfterFailures) => {
+        expect(() =>
+          createWebhookRoute({
+            subscriptions: setup().source,
+            egress: { request: vi.fn() },
+            disableAfterFailures,
+          })
+        ).toThrow(TypeError);
+      }
+    );
   });
 });

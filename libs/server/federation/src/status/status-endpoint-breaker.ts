@@ -101,7 +101,12 @@ function originOf(uri: string): string | undefined {
 }
 
 /** Move `key` to the end of `map`, adding `create()` when absent, and drop the oldest past `max`. */
-function touch<T>(map: Map<string, T>, key: string, max: number, create: () => T): T {
+function touch<T>(
+  map: Map<string, T>,
+  key: string,
+  max: number,
+  create: () => T
+): T {
   const value = map.get(key) ?? create();
   map.delete(key);
   map.set(key, value);
@@ -231,7 +236,10 @@ export function createStatusEndpointBreaker(
 
       state.consecutiveFailures += 1;
       if (state.failing.size < failingLists) state.failing.add(uri);
-      if (state.consecutiveFailures >= failureThreshold && state.failing.size >= failingLists) {
+      if (
+        state.consecutiveFailures >= failureThreshold &&
+        state.failing.size >= failingLists
+      ) {
         state.openUntilMs = now() + openDurationMs;
         state.probes.clear();
       }
@@ -240,8 +248,9 @@ export function createStatusEndpointBreaker(
 }
 
 /** A breaker that never intervenes. For tests and single-issuer deployments. */
-export const ALWAYS_CLOSED_STATUS_ENDPOINT_BREAKER: StatusEndpointBreaker = Object.freeze({
-  allows: (): boolean => true,
-  recordSuccess: (): void => undefined,
-  recordFailure: (): void => undefined,
-});
+export const ALWAYS_CLOSED_STATUS_ENDPOINT_BREAKER: StatusEndpointBreaker =
+  Object.freeze({
+    allows: (): boolean => true,
+    recordSuccess: (): void => undefined,
+    recordFailure: (): void => undefined,
+  });

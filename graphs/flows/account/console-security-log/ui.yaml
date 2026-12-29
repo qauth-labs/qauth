@@ -324,7 +324,11 @@ nodes:
     text:
       {
         oneOf:
-          [SecurityLog.locationCityRegion, SecurityLog.locationCity, SecurityLog.locationRegion],
+          [
+            SecurityLog.locationCityRegion,
+            SecurityLog.locationCity,
+            SecurityLog.locationRegion,
+          ],
       }
     in:
       [
@@ -409,7 +413,12 @@ nodes:
     text:
       {
         oneOf:
-          [SecurityLog.byAdmin, SecurityLog.byPolicy, SecurityLog.bySystem, SecurityLog.delegated],
+          [
+            SecurityLog.byAdmin,
+            SecurityLog.byPolicy,
+            SecurityLog.bySystem,
+            SecurityLog.delegated,
+          ],
       }
     in:
       [

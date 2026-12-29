@@ -7,8 +7,15 @@ import {
 import { useCallback } from 'react';
 
 import type { ConsoleView } from '../server/console-data';
-import type { InspectAnswer, SearchAnswer, SearchResult } from '../server/search';
-import { INSPECT_TOKEN_ACTION_PATH, SEARCH_ACTION_PATH } from '../server/search-path';
+import type {
+  InspectAnswer,
+  SearchAnswer,
+  SearchResult,
+} from '../server/search';
+import {
+  INSPECT_TOKEN_ACTION_PATH,
+  SEARCH_ACTION_PATH,
+} from '../server/search-path';
 
 /** Where a session ended takes the admin: the signed-out page (`console-auth.ts`). */
 const SIGNED_OUT_PATH = '/signed-out';
@@ -30,7 +37,8 @@ export const searchPageHref = (view: ConsoleView, query?: string) =>
   realmHref(view, '/search', query === undefined ? {} : { q: query });
 
 /** The token inspector's page. */
-export const tokenInspectorHref = (view: ConsoleView) => realmHref(view, '/token-inspector');
+export const tokenInspectorHref = (view: ConsoleView) =>
+  realmHref(view, '/token-inspector');
 
 /**
  * The results of a search in the palette's groups, in the admin API's order, each row a page of
@@ -86,7 +94,9 @@ export function searchGroups(
       results: (result.tokens ?? []).map((token) => ({
         id: token.jti,
         label: token.jti,
-        description: t('admin.search.token-revoked', { client: token.client_id }),
+        description: t('admin.search.token-revoked', {
+          client: token.client_id,
+        }),
         href: searchPageHref(view, token.jti),
       })),
     },
@@ -121,7 +131,8 @@ export async function postAction<T>(
     ...(signal === undefined ? {} : { signal }),
   });
   if (response.status === 401) return { kind: 'signedOut' };
-  if (!response.ok) throw new Error(`the action answered ${String(response.status)}`);
+  if (!response.ok)
+    throw new Error(`the action answered ${String(response.status)}`);
   return (await response.json()) as T;
 }
 

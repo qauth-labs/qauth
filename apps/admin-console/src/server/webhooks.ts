@@ -1,4 +1,8 @@
-import { AdminApiError, type AdminOperations, type AdminSchemas } from '@qauth-labs/admin';
+import {
+  AdminApiError,
+  type AdminOperations,
+  type AdminSchemas,
+} from '@qauth-labs/admin';
 
 import {
   failureOf,
@@ -7,8 +11,17 @@ import {
   type SecurityMap,
   securityOf,
 } from './administration';
-import { loadConsoleView, type RealmSummary, requireSignedIn } from './console-data';
-import { cursorLostBy, cursorOf, EVENT_TYPE_PATTERN, eventTypesOf } from './events';
+import {
+  loadConsoleView,
+  type RealmSummary,
+  requireSignedIn,
+} from './console-data';
+import {
+  cursorLostBy,
+  cursorOf,
+  EVENT_TYPE_PATTERN,
+  eventTypesOf,
+} from './events';
 import { currentRequest } from './request-context';
 import {
   DELIVERY_RESULTS,
@@ -151,11 +164,14 @@ export type WebhookView =
 
 type Admin = Awaited<ReturnType<typeof requireSignedIn>>['admin'];
 type DeliveryPage = AdminOperations['webhooks.deliveries.list']['data'];
-type DeliveryQuery = NonNullable<AdminOperations['webhooks.deliveries.list']['request']['query']>;
+type DeliveryQuery = NonNullable<
+  AdminOperations['webhooks.deliveries.list']['request']['query']
+>;
 type ReadDeliveries = (query: DeliveryQuery) => Promise<DeliveryPage>;
 
 /** A UUID, as the admin API names a webhook and an event. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The realm's webhooks (`webhooks.list`), a page at a time. */
 export async function loadWebhooks(): Promise<WebhooksView> {
@@ -244,7 +260,8 @@ export async function readDeliveryPage(
   return { deliveries, nextCursor: at ?? null };
 }
 
-const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
  * The delivery of the test event `eventId`, once its first attempt ended: while none has, the page
@@ -263,9 +280,12 @@ export async function readTestDelivery(
       limit: DELIVERIES_PAGE_SIZE,
       ...(testType === undefined ? {} : { eventType: [testType] }),
     });
-    const delivery = page.items.find((entry) => entry.eventId === eventId) ?? null;
+    const delivery =
+      page.items.find((entry) => entry.eventId === eventId) ?? null;
     const answered =
-      delivery === null || delivery.status !== 'pending' || delivery.attempts.length > 0;
+      delivery === null ||
+      delivery.status !== 'pending' ||
+      delivery.attempts.length > 0;
     if (answered || call >= TEST_READS_MAX) return delivery;
     await wait(TEST_READ_PAUSE_MS);
   }
@@ -293,19 +313,25 @@ async function deliveriesPanelOf(
     if (cursor !== undefined && cursorLostBy(error) !== null) {
       return { ...shown, deliveries: [], nextCursor: null, cursorLost: true };
     }
-    return failureOf(error, 'the console could not read the deliveries of the webhook');
+    return failureOf(
+      error,
+      'the console could not read the deliveries of the webhook'
+    );
   }
 }
 
 /** One webhook of the realm (`webhooks.get`), and its history on its tab (`?tab=deliveries`). */
-export async function loadWebhook(subscriptionId: string): Promise<WebhookView> {
+export async function loadWebhook(
+  subscriptionId: string
+): Promise<WebhookView> {
   const view = await loadConsoleView();
   if (!UUID_PATTERN.test(subscriptionId)) return { kind: 'not-found' };
   const { admin } = await requireSignedIn();
   const { url } = currentRequest();
   const params = url?.searchParams ?? new URLSearchParams();
   const path = { realmId: view.selected.id, subscriptionId };
-  const tab: WebhookTab = params.get('tab') === 'deliveries' ? 'deliveries' : 'settings';
+  const tab: WebhookTab =
+    params.get('tab') === 'deliveries' ? 'deliveries' : 'settings';
   const testId = params.get('test');
   const done = params.get('done');
   try {
@@ -326,14 +352,17 @@ export async function loadWebhook(subscriptionId: string): Promise<WebhookView> 
       tab,
       types,
       // Read after the test's answer, so the history shows it as the panel above it does.
-      deliveries: tab === 'deliveries' ? await deliveriesPanelOf(read, params) : null,
+      deliveries:
+        tab === 'deliveries' ? await deliveriesPanelOf(read, params) : null,
       test,
-      done: done !== null && WEBHOOK_DONE.has(done) ? (done as WebhookDone) : null,
+      done:
+        done !== null && WEBHOOK_DONE.has(done) ? (done as WebhookDone) : null,
       security: securityOf(WEBHOOK_OPERATIONS),
     };
   } catch (error) {
     // The realm selector offers only realms the admin reaches: a 404 here is the webhook's.
-    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    if (error instanceof AdminApiError && error.status === 404)
+      return { kind: 'not-found' };
     return failureOf(error, 'the console could not read the webhook');
   }
 }
@@ -355,9 +384,15 @@ async function testOf(
 ): Promise<TestDelivery> {
   const testType = types?.find((entry) => isTestEventType(entry.type))?.type;
   try {
-    return { eventId, delivery: await readTestDelivery(read, eventId, testType) };
+    return {
+      eventId,
+      delivery: await readTestDelivery(read, eventId, testType),
+    };
   } catch (error) {
-    failureOf(error, 'the console could not read the delivery of the test event');
+    failureOf(
+      error,
+      'the console could not read the delivery of the test event'
+    );
     return { eventId, delivery: null };
   }
 }

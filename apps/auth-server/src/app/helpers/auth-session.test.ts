@@ -1,7 +1,19 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
-import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  FastifyBaseLogger,
+  FastifyInstance,
+  FastifyRequest,
+} from 'fastify';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   createMemoryInteractionRedis,
@@ -83,26 +95,38 @@ function start(endUserIp = END_USER_IP) {
 
 /** Take a handle as `clientId`, from `endUserIp`. */
 function take(handle: string, clientId = OWNER, endUserIp = END_USER_IP) {
-  return takeAuthSession(redis, { realmId: REALM, clientId, handle, endUserIp }, logger);
+  return takeAuthSession(
+    redis,
+    { realmId: REALM, clientId, handle, endUserIp },
+    logger
+  );
 }
 
 /** Take a handle the owner must get, and return its state. */
-async function taken(handle: string, endUserIp = END_USER_IP): Promise<AuthSessionState> {
+async function taken(
+  handle: string,
+  endUserIp = END_USER_IP
+): Promise<AuthSessionState> {
   const result = await take(handle, OWNER, endUserIp);
-  if (!result.taken) throw new Error(`expected the handle to be taken, got ${result.reason}`);
+  if (!result.taken)
+    throw new Error(`expected the handle to be taken, got ${result.reason}`);
   return result.state;
 }
 
 /** Whether the transaction is live: its record is there, and not past its deadline. */
 async function isLive(state: AuthSessionState): Promise<boolean> {
   return (
-    (await redis.get(REDIS_KEYS.AUTH_SESSION_TRANSACTION(REALM, state.transactionId))) !== null
+    (await redis.get(
+      REDIS_KEYS.AUTH_SESSION_TRANSACTION(REALM, state.transactionId)
+    )) !== null
   );
 }
 
 describe('the auth_session handle', () => {
   it('is 32 CSPRNG bytes as 43 base64url characters, different every time (FiPA draft-04 §5.3.1)', () => {
-    const handles = new Set(Array.from({ length: 64 }, () => mintAuthSessionHandle()));
+    const handles = new Set(
+      Array.from({ length: 64 }, () => mintAuthSessionHandle())
+    );
     expect(handles.size).toBe(64);
     for (const handle of handles) {
       expect(handle).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -124,17 +148,27 @@ describe('the auth_session handle', () => {
     if (second === null) throw new Error('expected a second handle');
 
     const stored = [
-      ...[...memory.strings.entries()].flatMap(([key, { value }]) => [key, value]),
-      ...[...memory.sortedSets.entries()].flatMap(([key, members]) => [key, ...members.keys()]),
+      ...[...memory.strings.entries()].flatMap(([key, { value }]) => [
+        key,
+        value,
+      ]),
+      ...[...memory.sortedSets.entries()].flatMap(([key, members]) => [
+        key,
+        ...members.keys(),
+      ]),
     ];
     expect(stored.length).toBeGreaterThan(0);
     for (const handle of [first.handle, second]) {
       for (const item of stored) expect(item).not.toContain(handle);
       expect(
-        memory.strings.has(REDIS_KEYS.AUTH_SESSION(REALM, authSessionHandleHash(handle)))
+        memory.strings.has(
+          REDIS_KEYS.AUTH_SESSION(REALM, authSessionHandleHash(handle))
+        )
       ).toBe(handle === second);
       expect(
-        memory.strings.has(REDIS_KEYS.AUTH_SESSION_HANDLE(REALM, authSessionHandleHash(handle)))
+        memory.strings.has(
+          REDIS_KEYS.AUTH_SESSION_HANDLE(REALM, authSessionHandleHash(handle))
+        )
       ).toBe(true);
     }
   });
@@ -148,9 +182,11 @@ describe('a round', () => {
     expect(round.rounds).toBe(2);
     expect(round.transactionId).toBe(state.transactionId);
     // Burned: the state is gone, the binding stays until the absolute expiry.
-    expect(memory.strings.has(REDIS_KEYS.AUTH_SESSION(REALM, authSessionHandleHash(handle)))).toBe(
-      false
-    );
+    expect(
+      memory.strings.has(
+        REDIS_KEYS.AUTH_SESSION(REALM, authSessionHandleHash(handle))
+      )
+    ).toBe(false);
     const next = await bindAuthSession(redis, round);
     expect(next).not.toBeNull();
     expect(next).not.toBe(handle);
@@ -159,8 +195,14 @@ describe('a round', () => {
 
   it('refuses a handle QAuth never issued, or a malformed one, as unknown', async () => {
     await start();
-    expect(await take(mintAuthSessionHandle())).toEqual({ taken: false, reason: 'unknown' });
-    expect(await take('not-a-handle')).toEqual({ taken: false, reason: 'unknown' });
+    expect(await take(mintAuthSessionHandle())).toEqual({
+      taken: false,
+      reason: 'unknown',
+    });
+    expect(await take('not-a-handle')).toEqual({
+      taken: false,
+      reason: 'unknown',
+    });
   });
 
   it("refuses another client's handle without ending the owner's transaction (FiPA draft-04 §5.3.1)", async () => {
@@ -203,7 +245,9 @@ describe('a round', () => {
 
     const processed = answers.filter((answer) => answer.taken);
     expect(processed).toHaveLength(1);
-    expect(answers.find((answer) => !answer.taken)).toMatchObject({ reason: 'replay' });
+    expect(answers.find((answer) => !answer.taken)).toMatchObject({
+      reason: 'replay',
+    });
     // The replay ended the transaction: the round in flight binds no handle
     // and issues no code.
     const [first] = processed;
@@ -275,14 +319,20 @@ describe('the DPoP key (FiPA draft-04 §9.6.1, #716)', () => {
       taken: false,
       reason: 'dpop_key_mismatch',
     });
-    expect(await takeWith(next)).toMatchObject({ taken: false, reason: 'dpop_missing_proof' });
+    expect(await takeWith(next)).toMatchObject({
+      taken: false,
+      reason: 'dpop_missing_proof',
+    });
     // Neither refusal took anything: the right key goes on with the same handle.
     expect(await takeWith(next, KEY_A)).toMatchObject({ taken: true });
   });
 
   it('refuses a proof for a session started without one, and leaves the session live', async () => {
     const { handle } = await start();
-    expect(await takeWith(handle, KEY_A)).toMatchObject({ taken: false, reason: 'dpop_not_bound' });
+    expect(await takeWith(handle, KEY_A)).toMatchObject({
+      taken: false,
+      reason: 'dpop_not_bound',
+    });
     expect(await takeWith(handle)).toMatchObject({ taken: true });
   });
 
@@ -315,7 +365,10 @@ describe('the lifetime', () => {
     expect(handleAtTheEdge).toEqual(expect.any(String));
 
     vi.setSystemTime(T0 + TTL_SECONDS * 1000);
-    expect(await take(handleAtTheEdge)).toEqual({ taken: false, reason: 'unknown' });
+    expect(await take(handleAtTheEdge)).toEqual({
+      taken: false,
+      reason: 'unknown',
+    });
     expect(await isLive(state)).toBe(false);
   });
 
@@ -408,7 +461,10 @@ describe('the end user’s address', () => {
   it('reports a change as a risk signal and never ends the transaction', async () => {
     const { handle, state } = await start();
     const moved = await take(handle, OWNER, MOVED_IP);
-    expect(moved).toMatchObject({ taken: true, previousEndUserIp: END_USER_IP });
+    expect(moved).toMatchObject({
+      taken: true,
+      previousEndUserIp: END_USER_IP,
+    });
     if (!moved.taken) throw new Error('unreachable');
     expect(moved.state.endUserIp).toBe(MOVED_IP);
     expect(moved.state.ipChanges).toBe(1);
@@ -430,7 +486,11 @@ describe('the per-user index', () => {
     for (let index = 0; index < 3; index += 1) {
       const { handle } = await start();
       const round = await taken(handle);
-      const attached = (await attachAuthSessionUser(redis, round, USER)) as AuthSessionState;
+      const attached = (await attachAuthSessionUser(
+        redis,
+        round,
+        USER
+      )) as AuthSessionState;
       handles.push((await bindAuthSession(redis, attached)) as string);
       states.push(attached);
     }
@@ -444,16 +504,26 @@ describe('the per-user index', () => {
     const otherHandle = (await bindAuthSession(redis, otherAttached)) as string;
 
     expect(
-      await endUserAuthSessions(redis, REALM, USER, { except: defined(states[2]).transactionId })
+      await endUserAuthSessions(redis, REALM, USER, {
+        except: defined(states[2]).transactionId,
+      })
     ).toBe(2);
-    expect(await take(defined(handles[0]))).toMatchObject({ taken: false, reason: 'ended' });
-    expect(await take(defined(handles[1]))).toMatchObject({ taken: false, reason: 'ended' });
+    expect(await take(defined(handles[0]))).toMatchObject({
+      taken: false,
+      reason: 'ended',
+    });
+    expect(await take(defined(handles[1]))).toMatchObject({
+      taken: false,
+      reason: 'ended',
+    });
     expect((await take(defined(handles[2]))).taken).toBe(true);
     expect((await take(otherHandle)).taken).toBe(true);
     // Only the spared transaction is left in the user's index.
     expect([
       ...(
-        memory.sortedSets.get(REDIS_KEYS.AUTH_SESSION_USER_INDEX(REALM, USER)) ?? new Map()
+        memory.sortedSets.get(
+          REDIS_KEYS.AUTH_SESSION_USER_INDEX(REALM, USER)
+        ) ?? new Map()
       ).keys(),
     ]).toEqual([defined(states[2]).transactionId]);
   });
@@ -463,7 +533,9 @@ describe('the per-user index', () => {
     for (let index = 0; index < 2; index += 1) {
       const { handle } = await start();
       const round = await taken(handle);
-      states.push((await attachAuthSessionUser(redis, round, USER)) as AuthSessionState);
+      states.push(
+        (await attachAuthSessionUser(redis, round, USER)) as AuthSessionState
+      );
     }
     const getdel = vi.mocked(memory.getdel).getMockImplementation();
     if (getdel === undefined) throw new Error('the fake has no getdel');
@@ -476,15 +548,23 @@ describe('the per-user index', () => {
       return getdel(key);
     });
 
-    await expect(endUserAuthSessions(redis, REALM, USER)).rejects.toBeInstanceOf(AggregateError);
+    await expect(
+      endUserAuthSessions(redis, REALM, USER)
+    ).rejects.toBeInstanceOf(AggregateError);
     // The first one the sweep tried failed; the second one ended all the same.
-    expect((await Promise.all(states.map((state) => isLive(state)))).sort()).toEqual([false, true]);
+    expect(
+      (await Promise.all(states.map((state) => isLive(state)))).sort()
+    ).toEqual([false, true]);
   });
 
   it('ends a transaction a reset finds in flight: it binds no handle and issues no code', async () => {
     const { handle } = await start();
     const round = await taken(handle);
-    const attached = (await attachAuthSessionUser(redis, round, USER)) as AuthSessionState;
+    const attached = (await attachAuthSessionUser(
+      redis,
+      round,
+      USER
+    )) as AuthSessionState;
     expect(await endUserAuthSessions(redis, REALM, USER)).toBe(1);
     expect(await bindAuthSession(redis, attached)).toBeNull();
     expect(await completeAuthSession(redis, attached)).toBe(false);
@@ -493,7 +573,10 @@ describe('the per-user index', () => {
   it('binds no handle when the transaction ends between the new state and the record', async () => {
     const { handle } = await start();
     const round = await taken(handle);
-    const transactionKey = REDIS_KEYS.AUTH_SESSION_TRANSACTION(REALM, round.transactionId);
+    const transactionKey = REDIS_KEYS.AUTH_SESSION_TRANSACTION(
+      REALM,
+      round.transactionId
+    );
     const set = vi.mocked(memory.set).getMockImplementation();
     if (set === undefined) throw new Error('the fake has no set');
     vi.mocked(memory.set).mockImplementation(async (key, value, ...args) => {
@@ -507,14 +590,24 @@ describe('the per-user index', () => {
     expect(await bindAuthSession(redis, round)).toBeNull();
     expect(await completeAuthSession(redis, round)).toBe(false);
     // No state of a new handle is left; only burn markers stay.
-    expect([...memory.strings.keys()].filter((key) => key.startsWith('auth-session:'))).toEqual([]);
+    expect(
+      [...memory.strings.keys()].filter((key) =>
+        key.startsWith('auth-session:')
+      )
+    ).toEqual([]);
   });
 
   it('refuses another user for a transaction that already signs one in', async () => {
     const { handle } = await start();
     const round = await taken(handle);
-    const attached = (await attachAuthSessionUser(redis, round, USER)) as AuthSessionState;
-    expect(await attachAuthSessionUser(redis, attached, USER)).toEqual(attached);
+    const attached = (await attachAuthSessionUser(
+      redis,
+      round,
+      USER
+    )) as AuthSessionState;
+    expect(await attachAuthSessionUser(redis, attached, USER)).toEqual(
+      attached
+    );
     expect(await attachAuthSessionUser(redis, attached, OTHER_USER)).toBeNull();
   });
 
@@ -534,7 +627,9 @@ describe('the per-user index', () => {
       USER
     )) as AuthSessionState;
     await bindAuthSession(redis, attached);
-    expect(await endAuthSession(redis, REALM, attached.transactionId)).toBe(true);
+    expect(await endAuthSession(redis, REALM, attached.transactionId)).toBe(
+      true
+    );
     expect(memory.sortedSets.has(index)).toBe(false);
   });
 
@@ -542,7 +637,10 @@ describe('the per-user index', () => {
     const index = REDIS_KEYS.AUTH_SESSION_USER_INDEX(REALM, USER);
     const { handle } = await start();
     await attachAuthSessionUser(redis, await taken(handle), USER);
-    expect(memory.pexpireat).toHaveBeenCalledWith(index, T0 + TTL_SECONDS * 1000 + 900_000);
+    expect(memory.pexpireat).toHaveBeenCalledWith(
+      index,
+      T0 + TTL_SECONDS * 1000 + 900_000
+    );
 
     vi.setSystemTime(T0 + TTL_SECONDS * 1000 + 1);
     const later = await start();
@@ -593,7 +691,11 @@ describe('what the endpoint binds (#665)', () => {
       signIn,
       failures: { [PASSWORD_STEP]: 1 },
     });
-    expect(state).toMatchObject({ userId: USER, signIn, failures: { [PASSWORD_STEP]: 1 } });
+    expect(state).toMatchObject({
+      userId: USER,
+      signIn,
+      failures: { [PASSWORD_STEP]: 1 },
+    });
     expect(await taken(handle)).toMatchObject({
       userId: USER,
       signIn,
@@ -610,7 +712,9 @@ describe('the round of a request', () => {
     expect(authSessionRoundOf(request)).toBeUndefined();
     expect(authSessionRoundOf(undefined)).toBeUndefined();
     markAuthSessionRound(request, '0199a000-0000-7000-8000-0000000000f1');
-    expect(authSessionRoundOf(request)).toBe('0199a000-0000-7000-8000-0000000000f1');
+    expect(authSessionRoundOf(request)).toBe(
+      '0199a000-0000-7000-8000-0000000000f1'
+    );
     expect(authSessionRoundOf({} as FastifyRequest)).toBeUndefined();
   });
 });

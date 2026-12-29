@@ -12,9 +12,9 @@ describe('ForbiddenError', () => {
   });
 
   it('keeps one scope as it is', () => {
-    expect(new ForbiddenError('No.', { requiredScope: 'ssf:stream' }).requiredScope).toBe(
-      'ssf:stream'
-    );
+    expect(
+      new ForbiddenError('No.', { requiredScope: 'ssf:stream' }).requiredScope
+    ).toBe('ssf:stream');
   });
 
   // RFC 6750 §3: the `scope` attribute is a space-delimited list (#509).
@@ -29,7 +29,11 @@ describe('ForbiddenError', () => {
   });
 
   it('sets no scope for an empty list or an empty string', () => {
-    expect(new ForbiddenError('No.', { requiredScope: [] }).requiredScope).toBeUndefined();
-    expect(new ForbiddenError('No.', { requiredScope: '' }).requiredScope).toBeUndefined();
+    expect(
+      new ForbiddenError('No.', { requiredScope: [] }).requiredScope
+    ).toBeUndefined();
+    expect(
+      new ForbiddenError('No.', { requiredScope: '' }).requiredScope
+    ).toBeUndefined();
   });
 });

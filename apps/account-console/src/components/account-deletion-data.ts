@@ -73,9 +73,14 @@ export function accountDeleteInputOf(
  * the spaces around it and its letter case, as a phone's keyboard sets them,
  * make no difference.
  */
-export function isTypedConfirmation(typed: unknown, word: string, locale: string): boolean {
+export function isTypedConfirmation(
+  typed: unknown,
+  word: string,
+  locale: string
+): boolean {
   if (typeof typed !== 'string') return false;
-  const plain = (text: string) => text.trim().normalize('NFC').toLocaleLowerCase(locale);
+  const plain = (text: string) =>
+    text.trim().normalize('NFC').toLocaleLowerCase(locale);
   return plain(typed) === plain(word);
 }
 
@@ -85,8 +90,22 @@ export function isTypedConfirmation(typed: unknown, word: string, locale: string
  * fake realm's person owns no client, in a realm that lets them delete.
  */
 export const DELETION_PREVIEWS = {
-  developer: { allowed: true, sessions: 1, consents: 0, credentials: 4, clients: 2, apiKeys: 3 },
-  blocked: { allowed: false, sessions: 1, consents: 2, credentials: 1, clients: 0, apiKeys: 0 },
+  developer: {
+    allowed: true,
+    sessions: 1,
+    consents: 0,
+    credentials: 4,
+    clients: 2,
+    apiKeys: 3,
+  },
+  blocked: {
+    allowed: false,
+    sessions: 1,
+    consents: 2,
+    credentials: 1,
+    clients: 0,
+    apiKeys: 0,
+  },
 } as const satisfies Record<string, AccountDeletion>;
 
 export type DeletionPreviewName = keyof typeof DELETION_PREVIEWS;

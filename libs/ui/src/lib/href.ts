@@ -5,7 +5,10 @@
  * run a script. It does not keep a link on the page's origin: an address built from what a
  * request says is the screen's to check.
  */
-export function safeHref(href: string, { httpsOnly = false } = {}): string | undefined {
+export function safeHref(
+  href: string,
+  { httpsOnly = false } = {}
+): string | undefined {
   let url: URL;
   try {
     url = new URL(href, 'https://same-origin.invalid');

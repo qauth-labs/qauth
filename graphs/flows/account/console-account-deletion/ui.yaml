@@ -284,7 +284,8 @@ nodes:
   credentialsValue:
     type: text
     component: Text
-    text: { key: AccountDeletion.goes.credentialsValue, params: { count: count } }
+    text:
+      { key: AccountDeletion.goes.credentialsValue, params: { count: count } }
     in:
       [
         account_deletion_page.shown,

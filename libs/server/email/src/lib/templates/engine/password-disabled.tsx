@@ -34,19 +34,20 @@ export function PasswordDisabledEmail({
       title="Your password was disabled"
     >
       <Paragraph brand={brand}>
-        A wrong password was entered for the account that uses this email address too many times in
-        a row, so its password was turned off to protect the account. It stays off until a new
-        password is set.
+        A wrong password was entered for the account that uses this email
+        address too many times in a row, so its password was turned off to
+        protect the account. It stays off until a new password is set.
       </Paragraph>
       <Paragraph brand={brand}>Use this link to set a new password:</Paragraph>
       <LinkButton brand={brand} href={passUrl} label="Set a new password" />
       <Paragraph brand={brand}>
-        The link works once and expires in {expiresIn}. You will still be asked for a code that is
-        mailed to this address, so the link is of no use to anyone without your mailbox.
+        The link works once and expires in {expiresIn}. You will still be asked
+        for a code that is mailed to this address, so the link is of no use to
+        anyone without your mailbox.
       </Paragraph>
       <Paragraph brand={brand}>
-        If you did not make these attempts, someone may be trying to guess your password. Choose a
-        new password that you use nowhere else.
+        If you did not make these attempts, someone may be trying to guess your
+        password. Choose a new password that you use nowhere else.
       </Paragraph>
     </EngineMailLayout>
   );

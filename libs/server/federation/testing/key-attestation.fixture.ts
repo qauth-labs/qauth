@@ -77,8 +77,12 @@ export function createKeyAttestationPki(
     subject: 'Wallet Provider Key Attestation Signer',
     issuer: intermediate,
     keyUsage: options.leafKeyUsage ?? ['digitalSignature'],
-    ...(options.leafNotBefore === undefined ? {} : { notBefore: options.leafNotBefore }),
-    ...(options.leafNotAfter === undefined ? {} : { notAfter: options.leafNotAfter }),
+    ...(options.leafNotBefore === undefined
+      ? {}
+      : { notBefore: options.leafNotBefore }),
+    ...(options.leafNotAfter === undefined
+      ? {}
+      : { notAfter: options.leafNotAfter }),
   });
 
   return {
@@ -132,7 +136,9 @@ export async function issueKeyAttestation(
     iat: options.iat ?? nowSeconds,
     attested_keys: options.attestedKeys,
     ...(options.exp === undefined ? {} : { exp: options.exp }),
-    ...(options.keyStorage === undefined ? {} : { key_storage: options.keyStorage }),
+    ...(options.keyStorage === undefined
+      ? {}
+      : { key_storage: options.keyStorage }),
     ...(options.userAuthentication === undefined
       ? {}
       : { user_authentication: options.userAuthentication }),

@@ -29,10 +29,13 @@ export const DEFAULT_MIGRATION_LIMITS: MigrationLimits = Object.freeze({
 });
 
 /** The environment variable of each limit, as the migration runner reads it. */
-export const MIGRATION_LIMIT_ENV: Readonly<Record<keyof MigrationLimits, string>> = Object.freeze({
+export const MIGRATION_LIMIT_ENV: Readonly<
+  Record<keyof MigrationLimits, string>
+> = Object.freeze({
   statementTimeoutMs: 'DB_MIGRATION_STATEMENT_TIMEOUT',
   lockTimeoutMs: 'DB_MIGRATION_LOCK_TIMEOUT',
-  idleInTransactionSessionTimeoutMs: 'DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT',
+  idleInTransactionSessionTimeoutMs:
+    'DB_MIGRATION_IDLE_IN_TRANSACTION_SESSION_TIMEOUT',
 });
 
 /** The largest time limit Postgres takes, in milliseconds: a 32-bit integer. */
@@ -53,14 +56,20 @@ export function migrationLimitsFromEnv(
     const value = env[name]?.trim() ?? '';
     if (value === '') return DEFAULT_MIGRATION_LIMITS[limit];
     if (!/^\d+$/.test(value) || Number(value) > MAX_LIMIT_MS) {
-      problems.push(`${name} must be a whole number of milliseconds from 0 to ${MAX_LIMIT_MS}.`);
+      problems.push(
+        `${name} must be a whole number of milliseconds from 0 to ${MAX_LIMIT_MS}.`
+      );
     }
     return Number(value);
   };
   const limits: MigrationLimits = {
     statementTimeoutMs: read('statementTimeoutMs'),
     lockTimeoutMs: read('lockTimeoutMs'),
-    idleInTransactionSessionTimeoutMs: read('idleInTransactionSessionTimeoutMs'),
+    idleInTransactionSessionTimeoutMs: read(
+      'idleInTransactionSessionTimeoutMs'
+    ),
   };
-  return problems.length > 0 ? { valid: false, problems } : { valid: true, limits };
+  return problems.length > 0
+    ? { valid: false, problems }
+    : { valid: true, limits };
 }

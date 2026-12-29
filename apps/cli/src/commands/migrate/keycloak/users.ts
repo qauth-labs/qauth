@@ -23,7 +23,11 @@ import {
   UNKNOWN_MEMBER,
 } from './rules';
 import { totpSecretOf } from './totp-secret';
-import { type ConvertedLink, convertLinksOf, type UpstreamLink } from './upstream-links';
+import {
+  type ConvertedLink,
+  convertLinksOf,
+  type UpstreamLink,
+} from './upstream-links';
 import { elementNamed, filled, holdsSecret } from './values';
 
 /**
@@ -116,7 +120,9 @@ const roles: MemberRule = () => ({
   detail:
     'The roles and groups as realm.json has them: every role within a composite, and every group on the path of a group. The import gives them, so import realm.json first. What realm.json leaves out has a line under `roles` or `groups`, and nobody gets it.',
 });
-const NEVER_WRITTEN = dropped('Keycloak 24 to 26 writes it under another name.');
+const NEVER_WRITTEN = dropped(
+  'Keycloak 24 to 26 writes it under another name.'
+);
 const issuedCredentials: MemberRule = () => ({
   status: 'unsupported',
   detail: 'QAuth issues no verifiable credentials.',
@@ -132,9 +138,15 @@ const MEMBER_RULES: RuleTable = Object.freeze({
     'QAuth has no user names. These people have one that is not their email address: tell them to sign in with the address.'
   ),
   createdTimestamp: dropped('An imported account is as old as its import.'),
-  notBefore: dropped('QAuth takes no token Keycloak issued, so there is none to revoke.'),
-  totp: dropped('It says that the person has an authenticator app: see `users.credentials`.'),
-  disableableCredentialTypes: dropped('Keycloak works it out from the credentials.'),
+  notBefore: dropped(
+    'QAuth takes no token Keycloak issued, so there is none to revoke.'
+  ),
+  totp: dropped(
+    'It says that the person has an authenticator app: see `users.credentials`.'
+  ),
+  disableableCredentialTypes: dropped(
+    'Keycloak works it out from the credentials.'
+  ),
   socialLinks: NEVER_WRITTEN,
   realmRoles: roles,
   clientRoles: roles,
@@ -181,10 +193,18 @@ const UNKNOWN_CREDENTIAL: Finding = {
 };
 
 /** The credentials Keycloak asks for after the password. */
-const SECOND_FACTORS: ReadonlySet<string> = new Set(['otp', 'webauthn', 'recovery-authn-codes']);
+const SECOND_FACTORS: ReadonlySet<string> = new Set([
+  'otp',
+  'webauthn',
+  'recovery-authn-codes',
+]);
 
 /** What QAuth can ask of a person at the next sign-in. */
-type RequiredAction = 'complete_profile' | 'setup_mfa' | 'setup_passkey' | 'update_password';
+type RequiredAction =
+  | 'complete_profile'
+  | 'setup_mfa'
+  | 'setup_passkey'
+  | 'update_password';
 
 /** Keycloak's action that says an address is still to be verified. */
 const VERIFY_EMAIL = 'VERIFY_EMAIL';
@@ -197,61 +217,66 @@ const PASSKEY_FROM_THE_ACTION: Finding = {
 };
 
 /** What becomes of what Keycloak would ask at the next sign-in, by its name for it (#1343). */
-const REQUIRED_ACTIONS: ReadonlyMap<string, { action?: RequiredAction; finding: Finding }> =
-  new Map([
-    [
-      'UPDATE_PASSWORD',
-      {
-        action: 'update_password',
-        finding: {
-          ...inUsersFile,
-          status: 'mapped',
-          detail:
-            'They must choose a new password at the next sign-in. The import leaves the action out for a person who has no password, and says so.',
-        },
+const REQUIRED_ACTIONS: ReadonlyMap<
+  string,
+  { action?: RequiredAction; finding: Finding }
+> = new Map([
+  [
+    'UPDATE_PASSWORD',
+    {
+      action: 'update_password',
+      finding: {
+        ...inUsersFile,
+        status: 'mapped',
+        detail:
+          'They must choose a new password at the next sign-in. The import leaves the action out for a person who has no password, and says so.',
       },
-    ],
-    [
-      'CONFIGURE_TOTP',
-      {
-        action: 'setup_mfa',
-        finding: {
-          ...inUsersFile,
-          status: 'mapped',
-          detail:
-            'They must set up a second factor at the next sign-in, unless they have one by then.',
-        },
+    },
+  ],
+  [
+    'CONFIGURE_TOTP',
+    {
+      action: 'setup_mfa',
+      finding: {
+        ...inUsersFile,
+        status: 'mapped',
+        detail:
+          'They must set up a second factor at the next sign-in, unless they have one by then.',
       },
-    ],
-    ['webauthn-register', { action: 'setup_passkey', finding: PASSKEY_FROM_THE_ACTION }],
-    [
-      'webauthn-register-passwordless',
-      { action: 'setup_passkey', finding: PASSKEY_FROM_THE_ACTION },
-    ],
-    [
-      'UPDATE_PROFILE',
-      {
-        action: 'complete_profile',
-        finding: {
-          ...inUsersFile,
-          status: 'changed',
-          detail:
-            'The next sign-in asks for the profile fields that the person edits: their name, in the field `name` of `realm.json`. An admin edits the others there; give one to the person first to ask for it too.',
-        },
+    },
+  ],
+  [
+    'webauthn-register',
+    { action: 'setup_passkey', finding: PASSKEY_FROM_THE_ACTION },
+  ],
+  [
+    'webauthn-register-passwordless',
+    { action: 'setup_passkey', finding: PASSKEY_FROM_THE_ACTION },
+  ],
+  [
+    'UPDATE_PROFILE',
+    {
+      action: 'complete_profile',
+      finding: {
+        ...inUsersFile,
+        status: 'changed',
+        detail:
+          'The next sign-in asks for the profile fields that the person edits: their name, in the field `name` of `realm.json`. An admin edits the others there; give one to the person first to ask for it too.',
       },
-    ],
-    [
-      VERIFY_EMAIL,
-      {
-        finding: {
-          ...inUsersFile,
-          status: 'mapped',
-          detail:
-            'Their address counts as one nobody has proved, whatever `emailVerified` says: QAuth verifies it.',
-        },
+    },
+  ],
+  [
+    VERIFY_EMAIL,
+    {
+      finding: {
+        ...inUsersFile,
+        status: 'mapped',
+        detail:
+          'Their address counts as one nobody has proved, whatever `emailVerified` says: QAuth verifies it.',
       },
-    ],
-  ]);
+    },
+  ],
+]);
 
 const UNKNOWN_ACTION: Finding = {
   status: 'unsupported',
@@ -259,12 +284,16 @@ const UNKNOWN_ACTION: Finding = {
 };
 
 /** What became of the passwords hashed with `algorithm` that are in the file. */
-function passwordFinding(algorithm: string, { maxPaddingLength }: UserOptions): Finding {
+function passwordFinding(
+  algorithm: string,
+  { maxPaddingLength }: UserOptions
+): Finding {
   if (algorithm === 'argon2') {
     return {
       ...inUsersFile,
       status: 'mapped',
-      detail: 'Argon2id hashes. The people sign in with the password they have.',
+      detail:
+        'Argon2id hashes. The people sign in with the password they have.',
     };
   }
   return {
@@ -337,7 +366,10 @@ const WITHOUT_THE_PASSWORD =
 
 /** How many people each line that counts them speaks of. */
 class Tally {
-  readonly #lines = new Map<string, { readonly finding: Finding; people: number }>();
+  readonly #lines = new Map<
+    string,
+    { readonly finding: Finding; people: number }
+  >();
 
   add(element: string, finding: Finding): void {
     const line = this.#lines.get(element);
@@ -367,7 +399,10 @@ function countTheRest(
     ) {
       continue;
     }
-    tally.add(`users.${member}`, ruleIn(MEMBER_RULES, member)?.(value) ?? UNKNOWN_MEMBER);
+    tally.add(
+      `users.${member}`,
+      ruleIn(MEMBER_RULES, member)?.(value) ?? UNKNOWN_MEMBER
+    );
   }
   // Of several of one type, such as two passkeys, a person has one line.
   const types = new Set((user.credentials ?? []).map(({ type }) => type ?? ''));
@@ -406,7 +441,9 @@ const inRecord = (
   name: string,
   secrets: readonly string[]
 ): { readonly target: string } => ({
-  target: holdsSecret(name, secrets) ? USERS_FILE : `${USERS_FILE}: ${elementOf(member, name)}`,
+  target: holdsSecret(name, secrets)
+    ? USERS_FILE
+    : `${USERS_FILE}: ${elementOf(member, name)}`,
 });
 
 const SEVERAL_VALUES: Finding = {
@@ -422,12 +459,22 @@ interface Counting {
 }
 
 /** Count the links of a person to identity providers, one line for each provider. */
-function countLinks(links: readonly ConvertedLink[], { tally, secrets }: Counting): void {
+function countLinks(
+  links: readonly ConvertedLink[],
+  { tally, secrets }: Counting
+): void {
   for (const [index, { provider, finding, kind, link }] of links.entries()) {
-    const element = elementNamed('users.federatedIdentities', provider, index, secrets);
+    const element = elementNamed(
+      'users.federatedIdentities',
+      provider,
+      index,
+      secrets
+    );
     tally.add(kind === 'unreadable' ? `${element}.userId` : element, {
       ...finding,
-      ...(link === undefined ? {} : inRecord('upstream_links', link.alias, secrets)),
+      ...(link === undefined
+        ? {}
+        : inRecord('upstream_links', link.alias, secrets)),
     });
   }
 }
@@ -435,11 +482,16 @@ function countLinks(links: readonly ConvertedLink[], { tally, secrets }: Countin
 /** The attributes of `user` as values of profile fields, one line for each attribute. */
 function attributesOf(
   user: KeycloakUser,
-  { fields, inRealmFile }: { fields: ProfileFields; inRealmFile: ReadonlySet<string> },
+  {
+    fields,
+    inRealmFile,
+  }: { fields: ProfileFields; inRealmFile: ReadonlySet<string> },
   { tally, secrets }: Counting
 ): Record<string, string> {
   const written: Record<string, string> = {};
-  for (const [index, [attribute, value]] of Object.entries(user.attributes ?? {}).entries()) {
+  for (const [index, [attribute, value]] of Object.entries(
+    user.attributes ?? {}
+  ).entries()) {
     const values = (Array.isArray(value) ? value : [value]).filter(
       (one): one is string => typeof one === 'string' && one.trim() !== ''
     );
@@ -464,7 +516,10 @@ function attributesOf(
       ...inRecord('attributes', field.name, secrets),
       ...(inRealmFile.has(field.name)
         ? {
-            status: field.name === attribute ? ('mapped' as const) : ('changed' as const),
+            status:
+              field.name === attribute
+                ? ('mapped' as const)
+                : ('changed' as const),
             detail:
               'The target names the field of the realm’s user profile. realm.json has it, since a mapper reads it.',
           }
@@ -507,7 +562,9 @@ function actionsOf(
   { tally, secrets }: Counting
 ): RequiredAction[] {
   const actions = new Set<RequiredAction>();
-  for (const [index, name] of [...new Set(user.requiredActions ?? [])].entries()) {
+  for (const [index, name] of [
+    ...new Set(user.requiredActions ?? []),
+  ].entries()) {
     const known = REQUIRED_ACTIONS.get(name);
     tally.add(
       elementNamed('users.requiredActions', name, index, secrets),
@@ -519,7 +576,8 @@ function actionsOf(
   const lostFactor =
     has.password &&
     !has.totp &&
-    user.credentials?.some(({ type }) => SECOND_FACTORS.has(type ?? '')) === true;
+    user.credentials?.some(({ type }) => SECOND_FACTORS.has(type ?? '')) ===
+      true;
   if (lostFactor) actions.add('setup_mfa');
   return [...actions].sort();
 }
@@ -532,7 +590,11 @@ export interface People {
 }
 
 /** The line for the people as a whole: `imported` of them are in the file. */
-function peopleFinding(imported: number, people: number, { newIds }: UserOptions): Finding {
+function peopleFinding(
+  imported: number,
+  people: number,
+  { newIds }: UserOptions
+): Finding {
   if (imported === 0) {
     return {
       status: 'needs-operator',
@@ -586,7 +648,8 @@ export async function convertUsers(
       if (isServiceAccount(user)) {
         tally.add('users.serviceAccountClientId', {
           status: 'dropped',
-          detail: 'Service accounts are not people. Each carries over as its client.',
+          detail:
+            'Service accounts are not people. Each carries over as its client.',
         });
         continue;
       }
@@ -608,9 +671,13 @@ export async function convertUsers(
         credential === undefined
           ? undefined
           : convertPassword(credential, options.maxPaddingLength);
-      const hash = password === undefined || 'problem' in password ? undefined : password.hash;
+      const hash =
+        password === undefined || 'problem' in password
+          ? undefined
+          : password.hash;
       if (password !== undefined && 'problem' in password) {
-        const value = password.problem === 'unsupported' ? password.algorithm : undefined;
+        const value =
+          password.problem === 'unsupported' ? password.algorithm : undefined;
         const finding = {
           ...REFUSALS[password.problem],
           ...(value === undefined ? {} : { value }),
@@ -627,7 +694,8 @@ export async function convertUsers(
 
       const nameOf = (member: 'firstName' | 'lastName'): string | undefined => {
         const name = filled(user[member])?.trim();
-        if (name === undefined || personNameSchema.safeParse(name).success) return name;
+        if (name === undefined || personNameSchema.safeParse(name).success)
+          return name;
         own.push([
           `${element}.${member}`,
           {
@@ -661,7 +729,8 @@ export async function convertUsers(
       const record: UserRecord = {
         email: address as string,
         identity_proved:
-          user.emailVerified === true && user.requiredActions?.includes(VERIFY_EMAIL) !== true,
+          user.emailVerified === true &&
+          user.requiredActions?.includes(VERIFY_EMAIL) !== true,
         ...(hash === undefined ? {} : { password_hash: hash }),
         ...(id === undefined ? {} : { source_subject: id }),
         ...(!options.newIds && canKeep ? { id } : {}),
@@ -689,7 +758,8 @@ export async function convertUsers(
     }
   }
 
-  if (people > 0) ledger.add('users', peopleFinding(records.length, people, options));
+  if (people > 0)
+    ledger.add('users', peopleFinding(records.length, people, options));
   for (const [element, finding] of [...tally.lines(), ...own]) {
     ledger.add('users', finding, element);
   }

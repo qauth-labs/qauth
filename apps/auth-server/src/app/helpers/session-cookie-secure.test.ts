@@ -20,7 +20,9 @@ import { createFakeCookieSigner } from '../../testing/cookie-keys';
 
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
 
-async function captureCookie(fn: (reply: never) => void | Promise<void>): Promise<string> {
+async function captureCookie(
+  fn: (reply: never) => void | Promise<void>
+): Promise<string> {
   const headers: Record<string, string> = {};
   const reply = {
     header: (k: string, v: string) => {
@@ -73,7 +75,8 @@ describe('session cookie Secure attribute (#109, production default)', () => {
   });
 
   it('the wallet-flow cookie emits Secure on set and clear', async () => {
-    const { clearWalletFlowCookie, setWalletFlowCookie } = await import('./session-cookie');
+    const { clearWalletFlowCookie, setWalletFlowCookie } =
+      await import('./session-cookie');
     const fastify = { signer: createFakeCookieSigner() };
     const cookies = [
       await captureCookie((reply) =>

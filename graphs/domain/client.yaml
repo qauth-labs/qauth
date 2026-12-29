@@ -95,7 +95,8 @@ entities:
         clientId: https://client.example/oauth/client.json # the address of the document
         name: Example desktop client # the document's client_name
         description: CIMD client (client_id metadata document)
-        redirectUris: ['http://127.0.0.1/callback', 'https://client.example/callback']
+        redirectUris:
+          ['http://127.0.0.1/callback', 'https://client.example/callback']
         postLogoutRedirectUris: []
         backchannelLogoutUri: null
         backchannelLogoutUriSource: null
@@ -179,7 +180,8 @@ actions:
               - client_credentials
               - urn:ietf:params:oauth:grant-type:token-exchange
         responseTypes: { type: array, items: { enum: [code] } }
-        tokenEndpointAuthMethod: { enum: [none, client_secret_basic, client_secret_post] }
+        tokenEndpointAuthMethod:
+          { enum: [none, client_secret_basic, client_secret_post] }
         developerId: { type: [string, 'null'], format: uuid } # the sub of the developer's token, or null
         isAgent: { type: boolean } # what the client says of itself
         dynamicRegisteredAt: { type: integer }

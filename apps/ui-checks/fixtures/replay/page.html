@@ -50,7 +50,9 @@
       confirm.addEventListener('click', async () => {
         failure.hidden = true;
         pending(true);
-        const { ok } = await fetch('/revoke', { method: 'POST' }).catch(() => ({ ok: false }));
+        const { ok } = await fetch('/revoke', { method: 'POST' }).catch(() => ({
+          ok: false,
+        }));
         pending(false);
         if (ok) {
           revoke.hidden = true;

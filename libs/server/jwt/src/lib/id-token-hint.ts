@@ -10,7 +10,11 @@ import { z } from 'zod';
 
 import { decodeProtectedHeaderUnsafe } from './jose-utils';
 import { ID_TOKEN_TYP, type IdTokenAlgorithm } from './jwt-service';
-import { isMlDsaVerificationKey, type TokenVerificationKey, verifyTokenWithKey } from './token-key';
+import {
+  isMlDsaVerificationKey,
+  type TokenVerificationKey,
+  verifyTokenWithKey,
+} from './token-key';
 
 /**
  * The claims of a verified `id_token_hint` (OpenID Connect RP-Initiated
@@ -126,7 +130,10 @@ export async function verifyIdTokenHint(
         : {}),
     }));
   } catch (error) {
-    if (!(error instanceof CryptoVerificationError) || error.reason !== 'expired') {
+    if (
+      !(error instanceof CryptoVerificationError) ||
+      error.reason !== 'expired'
+    ) {
       throw new JWTInvalidError('Invalid ID token hint');
     }
     // jose (6.3.0, `jwt/verify.js` + `lib/jwt_claims_set.js`) verifies the

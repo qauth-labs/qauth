@@ -28,9 +28,13 @@ interface VectorInput {
   requests: VectorRequest[];
 }
 
-type VectorResult = { valid: true; jkt: string } | { valid: false; error: string };
+type VectorResult =
+  | { valid: true; jkt: string }
+  | { valid: false; error: string };
 
-const vectors = loadVectors<VectorInput, { results: VectorResult[] }>('dpop/proof');
+const vectors = loadVectors<VectorInput, { results: VectorResult[] }>(
+  'dpop/proof'
+);
 
 /** A nonce source that hands out the first accepted value and accepts exactly the listed ones. */
 function listedNonces(accepted: readonly string[]): DpopNonceSource {
@@ -46,7 +50,10 @@ describe('dpop/proof', () => {
     const verifier = createDpopVerifier({
       replayStore: fakeReplayStore(now),
       algorithms: ['ES256', 'EdDSA'],
-      nonces: input.nonce === undefined ? undefined : listedNonces(input.nonce.accepted),
+      nonces:
+        input.nonce === undefined
+          ? undefined
+          : listedNonces(input.nonce.accepted),
       now,
     });
 

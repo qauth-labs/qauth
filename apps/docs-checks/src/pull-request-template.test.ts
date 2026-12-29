@@ -35,7 +35,10 @@ describe('CONTRIBUTING.md', () => {
 });
 
 describe('the pull request template', () => {
-  const template = readFileSync(join(REPO_ROOT, '.github/pull_request_template.md'), 'utf8');
+  const template = readFileSync(
+    join(REPO_ROOT, '.github/pull_request_template.md'),
+    'utf8'
+  );
 
   it('has the definition-of-done line of a flow or a screen', () => {
     expect(template.split('\n')).toContain(DEFINITION_OF_DONE);
@@ -47,7 +50,9 @@ describe('the pull request template', () => {
     expect(line).toBeGreaterThan(-1);
     expect(template.lastIndexOf('Graph: unchanged')).toBe(line + 1);
     // The nearest comment mark before the line opens a comment, and one after it closes it.
-    expect(template.lastIndexOf('<!--', line)).toBeGreaterThan(template.lastIndexOf('-->', line));
+    expect(template.lastIndexOf('<!--', line)).toBeGreaterThan(
+      template.lastIndexOf('-->', line)
+    );
     expect(template.indexOf('-->', line)).toBeGreaterThan(line);
   });
 });

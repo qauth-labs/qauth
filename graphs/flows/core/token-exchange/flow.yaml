@@ -307,9 +307,17 @@ effects:
 
 failures:
   verifyingSubjectToken:
-    { from: accessTokenVerifier, unavailable: [temporarily_unavailable], server: [server_error] }
+    {
+      from: accessTokenVerifier,
+      unavailable: [temporarily_unavailable],
+      server: [server_error],
+    }
   verifyingActorToken:
-    { from: accessTokenVerifier, unavailable: [temporarily_unavailable], server: [server_error] }
+    {
+      from: accessTokenVerifier,
+      unavailable: [temporarily_unavailable],
+      server: [server_error],
+    }
   readingDenylist: { from: accessTokenDenylist, server: [server_error] }
   delegatingToken:
     from: AccessToken.delegate

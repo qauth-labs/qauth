@@ -8,7 +8,10 @@ import type { DecipherGCM } from 'node:crypto';
  * goes on. The result is the decipher's own output buffer, not a slice of
  * Node's shared buffer pool, so the caller can zero all of it.
  */
-export function finishGcmDecryption(decipher: DecipherGCM, body: Uint8Array): Buffer {
+export function finishGcmDecryption(
+  decipher: DecipherGCM,
+  body: Uint8Array
+): Buffer {
   const plaintext = decipher.update(body);
   try {
     // GCM has no padding: `final()` adds no bytes and only checks the tag.

@@ -5,7 +5,12 @@ import {
   STREAM_OPERATIONS,
 } from '../generated/admin-api.js';
 import { type AdminAuth, tokenSourceOf } from './auth.js';
-import { type DpopKey, DpopNonces, generateDpopKey, isDpopKey } from './dpop.js';
+import {
+  type DpopKey,
+  DpopNonces,
+  generateDpopKey,
+  isDpopKey,
+} from './dpop.js';
 import {
   AdminApiError,
   AdminConfigurationError,
@@ -117,7 +122,9 @@ export type AdminClient = AdminOperationFunctions & {
 };
 
 /** The approval statuses that let nothing run, and how an error names each. */
-const CLOSED: Readonly<Record<string, { reason: ApprovalErrorReason; said: string }>> = {
+const CLOSED: Readonly<
+  Record<string, { reason: ApprovalErrorReason; said: string }>
+> = {
   denied: { reason: 'denied', said: 'was declined' },
   cancelled: { reason: 'cancelled', said: 'was withdrawn' },
   expired: { reason: 'expired', said: 'expired before it was approved' },
@@ -125,12 +132,16 @@ const CLOSED: Readonly<Record<string, { reason: ApprovalErrorReason; said: strin
 };
 
 const isJson = (contentType: string | null) =>
-  contentType !== null && /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i.test(contentType);
+  contentType !== null &&
+  /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i.test(contentType);
 
 function positive(value: unknown, what: string, fallback: number): number {
   if (value === undefined) return fallback;
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    throw new AdminConfigurationError('invalid_config', `${what} is a positive number`);
+    throw new AdminConfigurationError(
+      'invalid_config',
+      `${what} is a positive number`
+    );
   }
   return value;
 }
@@ -155,7 +166,10 @@ function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
 }
 
 /** What `promise` settles to, or the abort of `signal` first: the work behind `promise` goes on for whoever else waits on it. */
-function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+function untilAborted<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined
+): Promise<T> {
   if (signal === undefined) return promise;
   if (signal.aborted) return Promise.reject(signal.reason);
   return new Promise((resolve, reject) => {
@@ -197,15 +211,25 @@ interface LooseRequest {
  */
 export function isSecurityOperation(id: string): id is AdminOperationId {
   if (!Object.hasOwn(OPERATIONS, id)) return false;
-  return (OPERATIONS as Readonly<Record<string, OperationInfo>>)[id]?.security === true;
+  return (
+    (OPERATIONS as Readonly<Record<string, OperationInfo>>)[id]?.security ===
+    true
+  );
 }
 
 export function createAdminClient(options: AdminClientOptions): AdminClient {
   if (typeof options !== 'object' || options === null) {
-    throw new AdminConfigurationError('invalid_config', 'createAdminClient needs its options');
+    throw new AdminConfigurationError(
+      'invalid_config',
+      'createAdminClient needs its options'
+    );
   }
   const baseUrl = baseUrlOf(options.baseUrl, 'baseUrl');
-  const timeoutMs = positive(options.timeoutMs, 'timeoutMs', DEFAULT_TIMEOUT_MS);
+  const timeoutMs = positive(
+    options.timeoutMs,
+    'timeoutMs',
+    DEFAULT_TIMEOUT_MS
+  );
   if (options.dpopKey !== undefined && !isDpopKey(options.dpopKey)) {
     throw new AdminConfigurationError(
       'invalid_config',
@@ -228,9 +252,12 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
   if (options.fetch !== undefined && typeof options.fetch !== 'function') {
     throw new AdminConfigurationError('invalid_config', 'fetch is a function');
   }
-  const send: FetchLike = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
+  const send: FetchLike =
+    options.fetch ?? ((url, init) => globalThis.fetch(url, init));
   let key: Promise<DpopKey> | undefined =
-    options.dpopKey === undefined ? undefined : Promise.resolve(options.dpopKey);
+    options.dpopKey === undefined
+      ? undefined
+      : Promise.resolve(options.dpopKey);
   const http: HttpContext = {
     fetch: send,
     nonces: new DpopNonces(),
@@ -261,15 +288,22 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     for (const name of info.headers) {
       const value = loose.headers?.[name];
       if (value === undefined) continue;
-      if (typeof value !== 'string') throw new TypeError(`the header ${name} is not a string`);
+      if (typeof value !== 'string')
+        throw new TypeError(`the header ${name} is not a string`);
       headers[name.toLowerCase()] = value;
     }
-    const hasBody = info.bodyMediaType !== undefined && loose.body !== undefined;
+    const hasBody =
+      info.bodyMediaType !== undefined && loose.body !== undefined;
     if (hasBody) headers['content-type'] = info.bodyMediaType as string;
     if (init?.approval !== undefined) {
       if (!info.security)
-        throw new TypeError(`${id} is no security operation: it takes no approval`);
-      if (typeof init.approval !== 'string' || !/^[0-9A-Za-z-]{1,64}$/.test(init.approval)) {
+        throw new TypeError(
+          `${id} is no security operation: it takes no approval`
+        );
+      if (
+        typeof init.approval !== 'string' ||
+        !/^[0-9A-Za-z-]{1,64}$/.test(init.approval)
+      ) {
         throw new TypeError('the approval is an approval id');
       }
       headers['qauth-approval'] = init.approval;
@@ -293,10 +327,23 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
       }
       if (status >= 300 && status < 400) {
         await response.body?.cancel();
-        throw new AdminResponseError(id, status, 'a redirect, which the client does not follow');
+        throw new AdminResponseError(
+          id,
+          status,
+          'a redirect, which the client does not follow'
+        );
       }
-      const problem = problemOf(status, await response.text(), response.headers, secrets);
-      if (attempt === 0 && status === 401 && problem.code === 'access_token_expired') {
+      const problem = problemOf(
+        status,
+        await response.text(),
+        response.headers,
+        secrets
+      );
+      if (
+        attempt === 0 &&
+        status === 401 &&
+        problem.code === 'access_token_expired'
+      ) {
         // The token ran out between the client's clock and the server's: once more with a new one.
         tokens.forget(accessToken);
         continue;
@@ -323,7 +370,11 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     const etag = response.headers.get('etag') ?? undefined;
     if (!info.success.includes(status)) {
       await response.body?.cancel();
-      throw new AdminResponseError(id, status, 'a status the document does not declare');
+      throw new AdminResponseError(
+        id,
+        status,
+        'a status the document does not declare'
+      );
     }
     if (info.empty.includes(status)) {
       await response.body?.cancel();
@@ -337,13 +388,21 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     try {
       data = await response.json();
     } catch {
-      throw new AdminResponseError(id, status, 'a JSON body that does not parse');
+      throw new AdminResponseError(
+        id,
+        status,
+        'a JSON body that does not parse'
+      );
     }
     return { kind: 'done', status, data, etag };
   }
 
   /** An approval that lets nothing run, as an error. */
-  function closed(approval: { id: string; realmId: string; status: string }): ApprovalError {
+  function closed(approval: {
+    id: string;
+    realmId: string;
+    status: string;
+  }): ApprovalError {
     const known = CLOSED[approval.status];
     return new ApprovalError(
       known?.reason ?? 'mismatch',
@@ -378,7 +437,9 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     request: OperationRequest<K>,
     init: SecurityCallInit | undefined
   ): Promise<PendingApproval<unknown>> {
-    const info = (OPERATIONS as Readonly<Record<string, OperationInfo>>)[id] as OperationInfo;
+    const info = (OPERATIONS as Readonly<Record<string, OperationInfo>>)[
+      id
+    ] as OperationInfo;
     const loose = request as LooseRequest;
     const realmId = loose.path?.['realmId'] as string;
     const signal = init?.signal;
@@ -410,7 +471,8 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
         signal === undefined ? undefined : { signal },
         false
       );
-      if (filed.kind !== 'done') throw new AdminResponseError(id, 403, 'no approval it could file');
+      if (filed.kind !== 'done')
+        throw new AdminResponseError(id, 403, 'no approval it could file');
       approval = filed.data;
     } else {
       approval = await readApproval(realmId, init.approval, signal);
@@ -435,24 +497,38 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
           request,
           {
             approval: pendingId,
-            ...(retryInit?.signal === undefined ? {} : { signal: retryInit.signal }),
+            ...(retryInit?.signal === undefined
+              ? {}
+              : { signal: retryInit.signal }),
           },
           true
         ) as Promise<AdminResult<unknown> | PendingApproval<unknown>>,
     };
   }
 
-  const call: OperationCaller = (id, request, init) => perform(id, request, init, true);
+  const call: OperationCaller = (id, request, init) =>
+    perform(id, request, init, true);
 
   async function waitForApproval(
     approvalId: string,
     waitOptions: WaitForApprovalOptions
   ): Promise<Approval> {
     if (typeof waitOptions !== 'object' || waitOptions === null) {
-      throw new AdminConfigurationError('invalid_config', 'waitForApproval needs the realmId');
+      throw new AdminConfigurationError(
+        'invalid_config',
+        'waitForApproval needs the realmId'
+      );
     }
-    const timeout = positive(waitOptions.timeoutMs, 'timeoutMs', DEFAULT_APPROVAL_TIMEOUT_MS);
-    const interval = positive(waitOptions.intervalMs, 'intervalMs', DEFAULT_APPROVAL_INTERVAL_MS);
+    const timeout = positive(
+      waitOptions.timeoutMs,
+      'timeoutMs',
+      DEFAULT_APPROVAL_TIMEOUT_MS
+    );
+    const interval = positive(
+      waitOptions.intervalMs,
+      'intervalMs',
+      DEFAULT_APPROVAL_INTERVAL_MS
+    );
     const { realmId, signal } = waitOptions;
     const deadline = Date.now() + timeout;
     const timedOut = () =>
@@ -489,7 +565,8 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
   const functions = operationFunctions(call);
   for (const id of STREAM_OPERATIONS) {
     let node: unknown = functions;
-    for (const segment of id.split('.')) node = (node as Record<string, unknown>)[segment];
+    for (const segment of id.split('.'))
+      node = (node as Record<string, unknown>)[segment];
     if (typeof node === 'function') markStream(node);
   }
   return Object.freeze({ ...functions, call, waitForApproval });

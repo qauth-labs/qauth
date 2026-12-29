@@ -155,7 +155,10 @@ async function buildApp(options: BuildAppOptions = {}): Promise<TestServer> {
 }
 
 /** The `kid` of the realm's active `token_signing` key of `algorithm`, as the signer lists it. */
-async function activeKid(server: TestServer, algorithm: string): Promise<string> {
+async function activeKid(
+  server: TestServer,
+  algorithm: string
+): Promise<string> {
   const keys = await server.signer.signer.getVerificationKeys(
     'local',
     server.realm.id,
@@ -167,15 +170,25 @@ async function activeKid(server: TestServer, algorithm: string): Promise<string>
 }
 
 /** Fetch and parse the OIDC discovery document via HTTP inject. */
-async function fetchDiscovery(app: FastifyInstance): Promise<Record<string, unknown>> {
-  const res = await app.inject({ method: 'GET', url: '/.well-known/openid-configuration' });
+async function fetchDiscovery(
+  app: FastifyInstance
+): Promise<Record<string, unknown>> {
+  const res = await app.inject({
+    method: 'GET',
+    url: '/.well-known/openid-configuration',
+  });
   expect(res.statusCode).toBe(200);
   return res.json() as Record<string, unknown>;
 }
 
 /** Fetch the JWKS via HTTP inject. */
-async function fetchJwks(app: FastifyInstance): Promise<{ keys: Array<Record<string, unknown>> }> {
-  const res = await app.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+async function fetchJwks(
+  app: FastifyInstance
+): Promise<{ keys: Array<Record<string, unknown>> }> {
+  const res = await app.inject({
+    method: 'GET',
+    url: '/.well-known/jwks.json',
+  });
   expect(res.statusCode).toBe(200);
   return res.json() as { keys: Array<Record<string, unknown>> };
 }
@@ -214,7 +227,12 @@ function importJwk(jwk: Record<string, unknown> | undefined): KeyObject {
 function verifiesEdDsa(token: string, key: KeyObject): boolean {
   const [h, p, s] = token.split('.');
   assert.isDefined(s);
-  return verify(null, Buffer.from(`${h}.${p}`), key, Buffer.from(s, 'base64url'));
+  return verify(
+    null,
+    Buffer.from(`${h}.${p}`),
+    key,
+    Buffer.from(s, 'base64url')
+  );
 }
 
 /**
@@ -357,7 +375,10 @@ describe('OIDC conformance — RS256 ID token signing (#309, cert #286)', () => 
     const { app } = await buildApp({ rs256: true });
     try {
       const doc = await fetchDiscovery(app);
-      expect(doc['id_token_signing_alg_values_supported']).toEqual(['RS256', 'EdDSA']);
+      expect(doc['id_token_signing_alg_values_supported']).toEqual([
+        'RS256',
+        'EdDSA',
+      ]);
     } finally {
       await app.close();
     }
@@ -428,7 +449,9 @@ describe('OIDC conformance — RS256 ID token signing (#309, cert #286)', () => 
       expect(rsaJwk).toBeDefined();
       // The header kid resolves to exactly the published RSA JWK.
       expect(header['kid']).toBe(rsaJwk?.['kid']);
-      expect(jwks.keys.filter((k) => k['kid'] === header['kid'])).toEqual([rsaJwk]);
+      expect(jwks.keys.filter((k) => k['kid'] === header['kid'])).toEqual([
+        rsaJwk,
+      ]);
 
       const rsaKey = importJwk(rsaJwk);
       const [h, p, s] = idToken.split('.');
@@ -528,7 +551,9 @@ describe('OIDC conformance — ID token validation against the published key (OI
       // §3.1.3.7.9/10: exp present and in the future; iat present.
       expect(typeof claims['exp']).toBe('number');
       expect(typeof claims['iat']).toBe('number');
-      expect((claims['exp'] as number) > Math.floor(Date.now() / 1000)).toBe(true);
+      expect((claims['exp'] as number) > Math.floor(Date.now() / 1000)).toBe(
+        true
+      );
       // §3.1.3.6: nonce echoed verbatim.
       expect(claims['nonce']).toBe(nonce);
       // Identity claims + token-confusion markers (header `typ` and payload
@@ -604,7 +629,9 @@ describe('OIDC conformance — ID token validation against the published key (OI
       // call also rejects this token on `typ`, so a bare `toThrow(JWTInvalidError)`
       // would keep passing even if the audience check were deleted.
       await expect(
-        app.jwtUtils.verifyAccessToken(realm, idToken, { audience: 'some-other-client' })
+        app.jwtUtils.verifyAccessToken(realm, idToken, {
+          audience: 'some-other-client',
+        })
       ).rejects.toThrow(/"aud" claim/);
     } finally {
       await app.close();
@@ -626,14 +653,18 @@ describe('OIDC conformance — ID token validation against the published key (OI
       });
       expect(decodeClaims(foreignIdToken)['iss']).toBe(ISSUER);
       const jwks = await fetchJwks(app);
-      expect(jwks.keys.map((k) => k['kid'])).not.toContain(decodeHeader(foreignIdToken)['kid']);
+      expect(jwks.keys.map((k) => k['kid'])).not.toContain(
+        decodeHeader(foreignIdToken)['kid']
+      );
 
       // Message-pinned for the same reason as the audience case above: the #283
       // `typ` check must not be able to stand in for the key check. The token
       // names a key this realm does not publish, so no key of the realm is
       // tried at all.
       await expect(
-        app.jwtUtils.verifyAccessToken(realm, foreignIdToken, { audience: CLIENT_ID })
+        app.jwtUtils.verifyAccessToken(realm, foreignIdToken, {
+          audience: CLIENT_ID,
+        })
       ).rejects.toThrow(/no key of this realm verifies it/);
 
       // A foreign token with no `kid` (as a release before #491 signed one) is
@@ -669,13 +700,17 @@ describe('OIDC conformance — ID token validation against the published key (OI
       // It is genuine in its own realm: the signature verifies there, so the
       // #283 `typ` check is what refuses it as an access token.
       await expect(
-        app.jwtUtils.verifyAccessToken(otherRealm, idToken, { audience: CLIENT_ID })
+        app.jwtUtils.verifyAccessToken(otherRealm, idToken, {
+          audience: CLIENT_ID,
+        })
       ).rejects.toThrow(/typ is not at\+jwt/);
 
       // The request realm's JWKS does not publish the key that signed it, and
       // no key of the request realm verifies it.
       const jwks = await fetchJwks(app);
-      expect(jwks.keys.map((k) => k['kid'])).not.toContain(decodeHeader(idToken)['kid']);
+      expect(jwks.keys.map((k) => k['kid'])).not.toContain(
+        decodeHeader(idToken)['kid']
+      );
       await expect(
         app.jwtUtils.verifyAccessToken(realm, idToken, { audience: CLIENT_ID })
       ).rejects.toThrow(/no key of this realm verifies it/);

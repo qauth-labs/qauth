@@ -30,7 +30,11 @@ const trustedBefore = getCACertificates('default');
 
 beforeAll(async () => {
   const ca = createTestCertificate({ subject: 'egress framing test CA' });
-  const leaf = createTestCertificate({ subject: 'localhost', issuer: ca, dnsNames: ['localhost'] });
+  const leaf = createTestCertificate({
+    subject: 'localhost',
+    issuer: ca,
+    dnsNames: ['localhost'],
+  });
   setDefaultCACertificates([...trustedBefore, ca.pem]);
   server = createTlsServer({ key: leaf.keyPem, cert: leaf.pem }, (socket) => {
     sockets.add(socket);
@@ -114,13 +118,18 @@ describe('response framing', () => {
       every(50, socket, () => write(' '));
     };
     const started = performance.now();
-    await expect(refusal(fetchFixture())).resolves.toMatchObject({ reason: 'timeout' });
+    await expect(refusal(fetchFixture())).resolves.toMatchObject({
+      reason: 'timeout',
+    });
     expect(performance.now() - started).toBeLessThan(DEADLINE_MS + 1500);
   }, 10_000);
 
   it('gives up on a host that keeps sending 1xx interim responses', async () => {
-    respond = (write, socket) => every(150, socket, () => write('HTTP/1.1 102 Processing\r\n\r\n'));
-    await expect(refusal(fetchFixture())).resolves.toMatchObject({ reason: 'timeout' });
+    respond = (write, socket) =>
+      every(150, socket, () => write('HTTP/1.1 102 Processing\r\n\r\n'));
+    await expect(refusal(fetchFixture())).resolves.toMatchObject({
+      reason: 'timeout',
+    });
   }, 10_000);
 
   // 1xx responses never reach the response callback, so without a cap of its
@@ -136,7 +145,9 @@ describe('response framing', () => {
   // then emits nothing but 'close'.
   it('settles when the host answers with an unsolicited 101 upgrade', async () => {
     respond = (write) =>
-      write('HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: x\r\n\r\n');
+      write(
+        'HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: x\r\n\r\n'
+      );
     const err = await refusal(fetchFixture(IN_TIME_MS));
     expect(err.reason).not.toBe('timeout');
   }, 10_000);

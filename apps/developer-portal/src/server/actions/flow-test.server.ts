@@ -136,8 +136,10 @@ export async function flowTestConsoleHandler({
     authServerClient.listClients(accessToken),
     runner.view(getRequest()),
   ]);
-  if (!realm.ok && realm.reason === 'unauthenticated') return { kind: 'unauthenticated' };
-  if (!list.ok && list.error.code === 'UNAUTHENTICATED') return { kind: 'unauthenticated' };
+  if (!realm.ok && realm.reason === 'unauthenticated')
+    return { kind: 'unauthenticated' };
+  if (!list.ok && list.error.code === 'UNAUTHENTICATED')
+    return { kind: 'unauthenticated' };
   if (!realm.ok || !list.ok) return { kind: 'unavailable' };
 
   const clients = list.data.clients;
@@ -170,7 +172,9 @@ export async function flowTestConsoleHandler({
     kind: 'ready',
     realm: realm.data,
     twinUrl:
-      auth.settings.twinOrigin === undefined ? null : `${auth.settings.twinOrigin}/flow-test`,
+      auth.settings.twinOrigin === undefined
+        ? null
+        : `${auth.settings.twinOrigin}/flow-test`,
     callbackUrl: runner.callbackUrl,
     clients: clients.map((client) => ({
       id: client.id,
@@ -225,12 +229,17 @@ export async function discardFlowTestHandler(): Promise<
 }
 
 /** `GET /flow-test/callback`: 404 on a portal with no sign-in, as the sign-in routes answer. */
-export async function answerFlowTestCallback(request: Request): Promise<Response> {
+export async function answerFlowTestCallback(
+  request: Request
+): Promise<Response> {
   const runner = flowTestConsole();
   if (runner === undefined) {
     return new Response('Sign-in is not set up on this portal.', {
       status: 404,
-      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+      },
     });
   }
   return runner.callback(request);

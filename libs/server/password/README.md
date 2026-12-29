@@ -18,7 +18,10 @@ The `@qauth-labs/server-password` library provides:
 This library is part of the QAuth monorepo and is automatically available to other projects within the workspace.
 
 ```typescript
-import { createPasswordHasher, DEFAULT_PASSWORD_CONFIG } from '@qauth-labs/server-password';
+import {
+  createPasswordHasher,
+  DEFAULT_PASSWORD_CONFIG,
+} from '@qauth-labs/server-password';
 ```
 
 ## Usage
@@ -170,7 +173,10 @@ if (await hasher.verifyPassword(stored, typed)) {
   if (hasher.needsRehash(stored)) {
     // Hash the normalised (NFC) form and store it with its marker, only if
     // `stored` is still the stored hash: another sign-in may have replaced it.
-    await replaceHash({ from: stored, to: await hasher.hashPassword(normalizePassword(typed)) });
+    await replaceHash({
+      from: stored,
+      to: await hasher.hashPassword(normalizePassword(typed)),
+    });
   }
 }
 ```
@@ -202,7 +208,9 @@ and every `hashPassword`, wait in the third queue, which has no limit.
 import { Argon2QueueFullError } from '@qauth-labs/server-password';
 
 try {
-  const valid = await hasher.verifyPassword(hash, secret, { queue: 'client_secret' });
+  const valid = await hasher.verifyPassword(hash, secret, {
+    queue: 'client_secret',
+  });
 } catch (error) {
   if (error instanceof Argon2QueueFullError) {
     // Busy: refuse now, ask the caller to retry.
@@ -297,10 +305,12 @@ async function loginUser(email: string, password: string) {
   // Verify even when no credential exists: an unknown email then costs the same
   // Argon2id work and throws the same error as a wrong password, so neither
   // tells a caller which accounts exist.
-  decoyHash ??= hasher.hashPassword(randomBytes(32).toString('hex')).catch((err: unknown) => {
-    decoyHash = undefined; // a failed decoy is not cached: the next miss makes a new one
-    throw err;
-  });
+  decoyHash ??= hasher
+    .hashPassword(randomBytes(32).toString('hex'))
+    .catch((err: unknown) => {
+      decoyHash = undefined; // a failed decoy is not cached: the next miss makes a new one
+      throw err;
+    });
   const isValid = await hasher.verifyPassword(
     credential?.passwordHash ?? (await decoyHash),
     password

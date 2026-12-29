@@ -13,9 +13,17 @@ import {
   type SignatureBackend,
 } from '@qauth-labs/core-crypto';
 
-import { isNativeAddonAvailable, type NativeMlDsaAddon, requireAddon } from './addon';
+import {
+  isNativeAddonAvailable,
+  type NativeMlDsaAddon,
+  requireAddon,
+} from './addon';
 
-export { isNativeAddonAvailable, type NativeAddonStatus, nativeAddonStatus } from './addon';
+export {
+  isNativeAddonAvailable,
+  type NativeAddonStatus,
+  nativeAddonStatus,
+} from './addon';
 
 /**
  * Native ML-DSA (FIPS 204) signing backends over `aws-lc-rs` (ADR-005, #244):
@@ -54,7 +62,11 @@ const NATIVE_BACKEND: MlDsaBackendId = 'native';
 /** The three addon functions of one parameter set (`src/lib.rs`). */
 interface NativeParameterSet {
   publicKeyFromSeed(addon: NativeMlDsaAddon, seed: Uint8Array): Uint8Array;
-  sign(addon: NativeMlDsaAddon, seed: Uint8Array, message: Uint8Array): Uint8Array;
+  sign(
+    addon: NativeMlDsaAddon,
+    seed: Uint8Array,
+    message: Uint8Array
+  ): Uint8Array;
   verify(
     addon: NativeMlDsaAddon,
     publicKey: Uint8Array,
@@ -63,7 +75,9 @@ interface NativeParameterSet {
   ): boolean;
 }
 
-const NATIVE_PARAMETER_SETS: Readonly<Record<MlDsaAlgorithm, NativeParameterSet>> = Object.freeze({
+const NATIVE_PARAMETER_SETS: Readonly<
+  Record<MlDsaAlgorithm, NativeParameterSet>
+> = Object.freeze({
   'ML-DSA-44': {
     publicKeyFromSeed: (addon, seed) => addon.mldsa44PublicKeyFromSeed(seed),
     sign: (addon, seed, message) => addon.mldsa44Sign(seed, message),
@@ -84,7 +98,11 @@ const NATIVE_PARAMETER_SETS: Readonly<Record<MlDsaAlgorithm, NativeParameterSet>
   },
 });
 
-function privateKeyFromSeed(alg: MlDsaAlgorithm, seed: Uint8Array, extractable: boolean): MlDsaKey {
+function privateKeyFromSeed(
+  alg: MlDsaAlgorithm,
+  seed: Uint8Array,
+  extractable: boolean
+): MlDsaKey {
   const lengths = ML_DSA_LENGTHS[alg];
   if (seed.length !== lengths.seed) {
     throw new CryptoVerificationError('invalid', {
@@ -110,7 +128,9 @@ function nativeMlDsaBackend(alg: MlDsaAlgorithm): SignatureBackend {
   return Object.freeze({
     algorithm: alg,
 
-    generateKeyPair(options: GenerateRawKeyPairOptions = {}): RawSigningKeyPair {
+    generateKeyPair(
+      options: GenerateRawKeyPairOptions = {}
+    ): RawSigningKeyPair {
       const addon = requireAddon();
       const seed = new Uint8Array(randomBytes(lengths.seed));
       const publicKey = native.publicKeyFromSeed(addon, seed);
@@ -127,7 +147,11 @@ function nativeMlDsaBackend(alg: MlDsaAlgorithm): SignatureBackend {
       return native.sign(requireAddon(), privateKey.seed(), message);
     },
 
-    verify(publicKey: MlDsaKey, message: Uint8Array, signature: Uint8Array): void {
+    verify(
+      publicKey: MlDsaKey,
+      message: Uint8Array,
+      signature: Uint8Array
+    ): void {
       if (publicKey.alg !== alg || publicKey.kind !== 'public') {
         throw new CryptoVerificationError('invalid', {
           detail: `${alg} verify requires a public ${alg} key`,
@@ -135,7 +159,12 @@ function nativeMlDsaBackend(alg: MlDsaAlgorithm): SignatureBackend {
       }
       let ok: boolean;
       try {
-        ok = native.verify(requireAddon(), publicKey.material(), message, signature);
+        ok = native.verify(
+          requireAddon(),
+          publicKey.material(),
+          message,
+          signature
+        );
       } catch (cause) {
         throw new CryptoVerificationError('invalid', {
           detail: 'signature verification failed',
@@ -143,7 +172,9 @@ function nativeMlDsaBackend(alg: MlDsaAlgorithm): SignatureBackend {
         });
       }
       if (!ok) {
-        throw new CryptoVerificationError('invalid', { detail: 'signature verification failed' });
+        throw new CryptoVerificationError('invalid', {
+          detail: 'signature verification failed',
+        });
       }
     },
 
@@ -180,21 +211,25 @@ function nativeMlDsaBackend(alg: MlDsaAlgorithm): SignatureBackend {
 }
 
 /** Native ML-DSA-65 (`aws_lc_rs::signature::ML_DSA_65_SIGNING` / `ML_DSA_65`). */
-export const mlDsaNativeBackend: SignatureBackend = nativeMlDsaBackend('ML-DSA-65');
+export const mlDsaNativeBackend: SignatureBackend =
+  nativeMlDsaBackend('ML-DSA-65');
 
 /** Native ML-DSA-87 (`aws_lc_rs::signature::ML_DSA_87_SIGNING` / `ML_DSA_87`, #1198). */
-export const mlDsa87NativeBackend: SignatureBackend = nativeMlDsaBackend('ML-DSA-87');
+export const mlDsa87NativeBackend: SignatureBackend =
+  nativeMlDsaBackend('ML-DSA-87');
 
 /** Native ML-DSA-44 (`aws_lc_rs::signature::ML_DSA_44_SIGNING` / `ML_DSA_44`, #1241). */
-export const mlDsa44NativeBackend: SignatureBackend = nativeMlDsaBackend('ML-DSA-44');
+export const mlDsa44NativeBackend: SignatureBackend =
+  nativeMlDsaBackend('ML-DSA-44');
 
 /** Every native backend, one per ML-DSA parameter set, by its algorithm. */
-export const NATIVE_ML_DSA_BACKENDS: Readonly<Record<MlDsaAlgorithm, SignatureBackend>> =
-  Object.freeze({
-    'ML-DSA-44': mlDsa44NativeBackend,
-    'ML-DSA-65': mlDsaNativeBackend,
-    'ML-DSA-87': mlDsa87NativeBackend,
-  });
+export const NATIVE_ML_DSA_BACKENDS: Readonly<
+  Record<MlDsaAlgorithm, SignatureBackend>
+> = Object.freeze({
+  'ML-DSA-44': mlDsa44NativeBackend,
+  'ML-DSA-65': mlDsaNativeBackend,
+  'ML-DSA-87': mlDsa87NativeBackend,
+});
 
 /** The native ML-DSA-65 backend if its addon is built for this host, else null. */
 export function getNativeBackendIfAvailable(): SignatureBackend | null {

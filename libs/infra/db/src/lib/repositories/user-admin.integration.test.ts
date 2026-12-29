@@ -13,7 +13,15 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { sql } from 'drizzle-orm';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type { DbClient } from '../db';
 import { realms } from '../schema/core';
@@ -81,13 +89,20 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
    * credential takes the database's clock and must share the account's
    * creation time (0068), so both are back-dated together after the insert.
    */
-  async function account(realmId: string, address: string, createdAt = Date.now()) {
+  async function account(
+    realmId: string,
+    address: string,
+    createdAt = Date.now()
+  ) {
     const created = await users().create(
       { realmId },
       {
         providerType: 'password',
         externalSub: address,
-        credentialData: { password_hash: '$argon2id$hash', email_verified: true },
+        credentialData: {
+          password_hash: '$argon2id$hash',
+          email_verified: true,
+        },
       }
     );
     await inTransaction(async (tx) => {
@@ -101,7 +116,9 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     return { ...created, createdAt, updatedAt: createdAt };
   }
 
-  async function inTransaction<T>(work: (tx: DbClient) => Promise<T>): Promise<T> {
+  async function inTransaction<T>(
+    work: (tx: DbClient) => Promise<T>
+  ): Promise<T> {
     return db().transaction(async (tx) => work(tx));
   }
 
@@ -109,7 +126,11 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     return createHash('sha256').update(randomBytes(32)).digest();
   }
 
-  async function invite(realmId: string, address: string | null, createdAt = Date.now()) {
+  async function invite(
+    realmId: string,
+    address: string | null,
+    createdAt = Date.now()
+  ) {
     return inTransaction((tx) =>
       users().invite(
         realmId,
@@ -120,7 +141,11 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
           invitation:
             address === null
               ? null
-              : { address, tokenHash: tokenHash(), expiresAt: createdAt + DAY_MS },
+              : {
+                  address,
+                  tokenHash: tokenHash(),
+                  expiresAt: createdAt + DAY_MS,
+                },
         },
         tx
       )
@@ -133,7 +158,9 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     const base = Date.now() - 10_000;
     const made = [];
     for (let index = 0; index < 5; index += 1) {
-      made.push(await account(realmId, `person${index}@example.com`, base + index));
+      made.push(
+        await account(realmId, `person${index}@example.com`, base + index)
+      );
     }
     // Two of the same instant: the id breaks the tie.
     made.push(await account(realmId, 'twin@example.com', base + 4));
@@ -162,27 +189,41 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     const now = Date.now();
     const alice = await account(realmId, 'alice@example.com', now - 5 * DAY_MS);
     const bob = await account(realmId, 'bob_100%@example.com', now - DAY_MS);
-    const invited = await invite(realmId, 'carol@example.org', now - 2 * DAY_MS);
-    await pool().query('UPDATE users SET last_login_at = $1, first_name = $2 WHERE id = $3', [
-      now - 1000,
-      'Alicia',
-      alice.id,
+    const invited = await invite(
+      realmId,
+      'carol@example.org',
+      now - 2 * DAY_MS
+    );
+    await pool().query(
+      'UPDATE users SET last_login_at = $1, first_name = $2 WHERE id = $3',
+      [now - 1000, 'Alicia', alice.id]
+    );
+    await pool().query('UPDATE users SET enabled = false WHERE id = $1', [
+      bob.id,
     ]);
-    await pool().query('UPDATE users SET enabled = false WHERE id = $1', [bob.id]);
     await createUserAttributesRepository(db()).upsertMany(alice.id, [
-      { source: 'idp', attrKey: 'department', attrValue: 'research', verified: true },
+      {
+        source: 'idp',
+        attrKey: 'department',
+        attrValue: 'research',
+        verified: true,
+      },
     ]);
     const { rows: roleRows } = await pool().query<{ id: string }>(
       `INSERT INTO roles (realm_id, name) VALUES ($1, 'auditor') RETURNING id::text AS id`,
       [realmId]
     );
-    await pool().query('INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)', [
-      bob.id,
-      defined(roleRows[0]).id,
-    ]);
+    await pool().query(
+      'INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)',
+      [bob.id, defined(roleRows[0]).id]
+    );
 
-    const ids = async (filter: Parameters<ReturnType<typeof users>['pageForAdmin']>[2]) =>
-      (await users().pageForAdmin(realmId, { limit: 50 }, filter)).map((row) => row.id).sort();
+    const ids = async (
+      filter: Parameters<ReturnType<typeof users>['pageForAdmin']>[2]
+    ) =>
+      (await users().pageForAdmin(realmId, { limit: 50 }, filter))
+        .map((row) => row.id)
+        .sort();
     const sorted = (...list: string[]) => [...list].sort();
 
     expect(await ids({ search: 'ALICIA' })).toEqual([alice.id]);
@@ -193,11 +234,17 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     expect(await ids({ search: bob.id })).toEqual([bob.id]);
     expect(await ids({ enabled: false })).toEqual([bob.id]);
     expect(await ids({ attribute: { key: 'department' } })).toEqual([alice.id]);
-    expect(await ids({ attribute: { key: 'department', value: 'sales' } })).toEqual([]);
+    expect(
+      await ids({ attribute: { key: 'department', value: 'sales' } })
+    ).toEqual([]);
     expect(await ids({ roleId: defined(roleRows[0]).id })).toEqual([bob.id]);
     expect(await ids({ roleId: 'not-a-uuid' })).toEqual([]);
-    expect(await ids({ credentialType: 'password' })).toEqual(sorted(alice.id, bob.id));
-    expect(await ids({ createdAfter: now - 3 * DAY_MS })).toEqual(sorted(bob.id, invited.id));
+    expect(await ids({ credentialType: 'password' })).toEqual(
+      sorted(alice.id, bob.id)
+    );
+    expect(await ids({ createdAfter: now - 3 * DAY_MS })).toEqual(
+      sorted(bob.id, invited.id)
+    );
     expect(await ids({ createdBefore: now - 3 * DAY_MS })).toEqual([alice.id]);
     expect(await ids({ lastSignInAfter: now - DAY_MS })).toEqual([alice.id]);
     expect(await ids({ lastSignInBefore: now })).toEqual([alice.id]);
@@ -214,25 +261,36 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
       isServiceAccount: false,
       operatorVerifiedAt: null,
     });
-    const { rows } = await pool().query('SELECT 1 FROM user_credentials WHERE user_id = $1', [
-      created.id,
-    ]);
+    const { rows } = await pool().query(
+      'SELECT 1 FROM user_credentials WHERE user_id = $1',
+      [created.id]
+    );
     expect(rows).toEqual([]);
     expect(await users().findInvitations(realmId, [created.id])).toEqual([
-      expect.objectContaining({ userId: created.id, address: 'dora@example.com', usedAt: null }),
+      expect.objectContaining({
+        userId: created.id,
+        address: 'dora@example.com',
+        usedAt: null,
+      }),
     ]);
     // Another realm sees none of it.
     const other = await realm('invite-2');
     expect(await users().findInvitations(other, [created.id])).toEqual([]);
     // And an account with no address holds no invitation.
     const passkeyOnly = await invite(realmId, null);
-    expect(await users().findInvitations(realmId, [passkeyOnly.id])).toEqual([]);
+    expect(await users().findInvitations(realmId, [passkeyOnly.id])).toEqual(
+      []
+    );
   });
 
   it('refuses an invitation past 7 days, an address not normalized, or a realm that is not there', async () => {
     const realmId = await realm('invite-3');
     const createdAt = Date.now();
-    const call = (input: { realm?: string; address?: string; expiresAt?: number }) =>
+    const call = (input: {
+      realm?: string;
+      address?: string;
+      expiresAt?: number;
+    }) =>
       inTransaction((tx) =>
         users().invite(
           input.realm ?? realmId,
@@ -249,7 +307,9 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
           tx
         )
       );
-    await expect(call({ expiresAt: createdAt + 7 * DAY_MS + 1 })).rejects.toThrow();
+    await expect(
+      call({ expiresAt: createdAt + 7 * DAY_MS + 1 })
+    ).rejects.toThrow();
     await expect(call({ expiresAt: createdAt })).rejects.toThrow();
     await expect(call({ address: 'Eve@Example.com' })).rejects.toThrow();
     await expect(call({ realm: randomUUID() })).rejects.toThrow();
@@ -285,20 +345,34 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     const realmId = await realm('invite-4');
     const created = await invite(realmId, 'finn@example.com');
     const update = (statement: string) =>
-      pool().query(`UPDATE user_invitations SET ${statement} WHERE user_id = $1`, [created.id]);
+      pool().query(
+        `UPDATE user_invitations SET ${statement} WHERE user_id = $1`,
+        [created.id]
+      );
 
-    await expect(update(`address = 'other@example.com'`)).rejects.toMatchObject({
+    await expect(update(`address = 'other@example.com'`)).rejects.toMatchObject(
+      {
+        code: '23514',
+      }
+    );
+    await expect(update('expires_at = expires_at + 1')).rejects.toMatchObject({
       code: '23514',
     });
-    await expect(update('expires_at = expires_at + 1')).rejects.toMatchObject({ code: '23514' });
     await expect(update('used_at = created_at')).resolves.toBeDefined();
-    await expect(update('used_at = NULL')).rejects.toMatchObject({ code: '23514' });
+    await expect(update('used_at = NULL')).rejects.toMatchObject({
+      code: '23514',
+    });
 
-    const expired = await invite(realmId, 'gail@example.com', Date.now() - 2 * DAY_MS);
+    const expired = await invite(
+      realmId,
+      'gail@example.com',
+      Date.now() - 2 * DAY_MS
+    );
     await expect(
-      pool().query('UPDATE user_invitations SET used_at = created_at + 1 WHERE user_id = $1', [
-        expired.id,
-      ])
+      pool().query(
+        'UPDATE user_invitations SET used_at = created_at + 1 WHERE user_id = $1',
+        [expired.id]
+      )
     ).rejects.toMatchObject({ code: '23514' });
   });
 
@@ -315,7 +389,12 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     });
     const rename = (realm: string, id: string) =>
       inTransaction((tx) =>
-        users().updateProfile(realm, id, { firstName: 'Hana', lastName: null }, tx)
+        users().updateProfile(
+          realm,
+          id,
+          { firstName: 'Hana', lastName: null },
+          tx
+        )
       );
 
     expect(await rename(realmId, person.id)).toBe(true);
@@ -342,10 +421,14 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     const set = (id: string, enabled: boolean) =>
       inTransaction((tx) => users().setEnabled(realmId, id, enabled, tx));
 
-    expect(await inTransaction((tx) => users().lockForChange(realmId, person.id, tx))).toBe(true);
-    expect(await inTransaction((tx) => users().lockForChange(realmId, randomUUID(), tx))).toBe(
-      false
-    );
+    expect(
+      await inTransaction((tx) => users().lockForChange(realmId, person.id, tx))
+    ).toBe(true);
+    expect(
+      await inTransaction((tx) =>
+        users().lockForChange(realmId, randomUUID(), tx)
+      )
+    ).toBe(false);
     expect(await set(person.id, false)).toBe(true);
     const disabled = await users().findById(realmId, person.id);
     expect(disabled).toMatchObject({ enabled: false });
@@ -353,16 +436,20 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     // Already disabled: left as it is.
     expect(await set(person.id, false)).toBe(false);
     expect(await set(person.id, true)).toBe(true);
-    expect(await users().findById(realmId, person.id)).toMatchObject({ enabled: true });
+    expect(await users().findById(realmId, person.id)).toMatchObject({
+      enabled: true,
+    });
 
     expect(await set(admin.id, false)).toBe(false);
     await grants.revoke(realmId, grant.id);
     expect(await set(admin.id, false)).toBe(true);
     // Another realm's call reaches nothing.
     const other = await realm('switch-2');
-    expect(await inTransaction((tx) => users().setEnabled(other, person.id, false, tx))).toBe(
-      false
-    );
+    expect(
+      await inTransaction((tx) =>
+        users().setEnabled(other, person.id, false, tx)
+      )
+    ).toBe(false);
   });
 
   it('reads credential summaries without their data, and attributes of the realm’s account alone', async () => {
@@ -379,25 +466,36 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
       { source: 'idp', attrKey: 'locale', attrValue: 'tr-TR', verified: false },
     ]);
 
-    const summaries = await createUserCredentialsRepository(db()).listSummariesByUserIds(realmId, [
-      person.id,
-    ]);
+    const summaries = await createUserCredentialsRepository(
+      db()
+    ).listSummariesByUserIds(realmId, [person.id]);
     expect(summaries).toHaveLength(2);
-    expect(summaries.find((row) => row.providerType === 'password')?.identifier).toBe(
-      'kim@example.com'
-    );
-    expect(summaries.find((row) => row.providerType === 'webauthn')?.identifier).toBeNull();
+    expect(
+      summaries.find((row) => row.providerType === 'password')?.identifier
+    ).toBe('kim@example.com');
+    expect(
+      summaries.find((row) => row.providerType === 'webauthn')?.identifier
+    ).toBeNull();
     expect(JSON.stringify(summaries)).not.toContain('secret-ish');
     expect(JSON.stringify(summaries)).not.toContain('argon2id');
 
     const attributes = createUserAttributesRepository(db());
     expect(await attributes.listForAccount(realmId, person.id)).toEqual([
-      { key: 'locale', value: 'tr-TR', source: 'idp', verified: false, expiresAt: null },
+      {
+        key: 'locale',
+        value: 'tr-TR',
+        source: 'idp',
+        verified: false,
+        expiresAt: null,
+      },
     ]);
     const other = await realm('read-2');
     expect(await attributes.listForAccount(other, person.id)).toEqual([]);
     expect(
-      await createUserCredentialsRepository(db()).listSummariesByUserIds(other, [person.id])
+      await createUserCredentialsRepository(db()).listSummariesByUserIds(
+        other,
+        [person.id]
+      )
     ).toEqual([]);
   });
 });

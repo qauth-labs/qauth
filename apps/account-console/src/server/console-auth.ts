@@ -177,10 +177,16 @@ function seeOther(location: string, cookies: readonly string[] = []): Response {
 }
 
 /** The SDK's log fields the console's log takes: strings, numbers and booleans. */
-function plainFields(fields: Readonly<Record<string, unknown>> | undefined): LogFields {
+function plainFields(
+  fields: Readonly<Record<string, unknown>> | undefined
+): LogFields {
   const plain: Record<string, string | number | boolean> = {};
   for (const [name, value] of Object.entries(fields ?? {})) {
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    if (
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+    ) {
       plain[name] = value;
     }
   }
@@ -188,10 +194,13 @@ function plainFields(fields: Readonly<Record<string, unknown>> | undefined): Log
 }
 
 /** The name the ID token gives the person, if any. */
-function displayNameOf(claims: Readonly<Record<string, unknown>> | undefined): string | null {
+function displayNameOf(
+  claims: Readonly<Record<string, unknown>> | undefined
+): string | null {
   for (const claim of ['name', 'preferred_username', 'email']) {
     const value = claims?.[claim];
-    if (typeof value === 'string' && value.trim() !== '') return value.trim().slice(0, 200);
+    if (typeof value === 'string' && value.trim() !== '')
+      return value.trim().slice(0, 200);
   }
   return null;
 }
@@ -221,7 +230,9 @@ export function realmSetUpOf(url: URL): RealmSetUp | undefined {
 }
 
 /** The parameter of the authorization request that asks the realm for `setUp`, and its value. */
-function setUpParameter(setUp: RealmSetUp): readonly [name: string, value: string] {
+function setUpParameter(
+  setUp: RealmSetUp
+): readonly [name: string, value: string] {
   switch (setUp.kind) {
     case 'passkey':
       return ['qauth_action', SETUP_PASSKEY_ACTION];
@@ -258,7 +269,10 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     clientId: settings.clientId,
     redirectUri: `${settings.publicOrigin}${CALLBACK_PATH}`,
     scopes: CONSOLE_SCOPES,
-    clientAuthentication: { method: 'private_key_jwt', privateKey: settings.clientKey },
+    clientAuthentication: {
+      method: 'private_key_jwt',
+      privateKey: settings.clientKey,
+    },
     cookie: { secure },
     fetch: send,
   });
@@ -269,7 +283,9 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
     cookie: { secure },
     ttlSeconds: SESSION_TTL_SECONDS,
     fetch: send,
-    logger: { warn: (message, fields) => log('warn', message, plainFields(fields)) },
+    logger: {
+      warn: (message, fields) => log('warn', message, plainFields(fields)),
+    },
   });
 
   /**
@@ -316,7 +332,10 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         });
       } catch (error) {
         if (!(error instanceof LoginError)) throw error;
-        log('warn', 'a sign-in could not start', { code: error.code, status: error.status });
+        log('warn', 'a sign-in could not start', {
+          code: error.code,
+          status: error.status,
+        });
         return seeOther(FAILED_SIGN_IN_PATH, []);
       }
     },
@@ -329,17 +348,28 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
         if (!(error instanceof LoginError)) throw error;
         // The code, the state and the tokens stay out of the log: the code
         // names why, and the error carries none of them.
-        log('warn', 'a sign-in was refused', { code: error.code, status: error.status });
-        return seeOther(await afterRefusal(request, error, hooks), [client.login.clearCookie()]);
+        log('warn', 'a sign-in was refused', {
+          code: error.code,
+          status: error.status,
+        });
+        return seeOther(await afterRefusal(request, error, hooks), [
+          client.login.clearCookie(),
+        ]);
       }
       // A sign-in the browser makes while signed in (the answer to a
       // fresh-authentication challenge) replaces its session: the old one's
       // refresh token is revoked, not left live with no session to use it.
       const previous = await sessions.get(request).catch(() => undefined);
       if (previous !== undefined) {
-        const ended = await sessions.logout(previous).catch(() => ({ revoked: false }));
+        const ended = await sessions
+          .logout(previous)
+          .catch(() => ({ revoked: false }));
         if (!ended.revoked)
-          log('warn', 'a replaced session could not revoke its refresh token', {});
+          log(
+            'warn',
+            'a replaced session could not revoke its refresh token',
+            {}
+          );
       }
       let created;
       try {
@@ -361,7 +391,8 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
       const result = await sessions.logout(signedIn.session, {
         postLogoutRedirectUri: `${settings.publicOrigin}${SIGNED_OUT_PATH}`,
       });
-      if (!result.revoked) log('warn', 'a sign-out could not revoke its refresh token', {});
+      if (!result.revoked)
+        log('warn', 'a sign-out could not revoke its refresh token', {});
       return seeOther(result.url ?? SIGNED_OUT_PATH, [result.clearCookie]);
     },
 
@@ -384,7 +415,9 @@ export function createConsoleAuth(options: ConsoleAuthOptions): ConsoleAuth {
       return {
         session,
         csrf: csrfValue(settings.sessionSecret, session.id),
-        displayName: displayNameOf(session.claims as Readonly<Record<string, unknown>> | undefined),
+        displayName: displayNameOf(
+          session.claims as Readonly<Record<string, unknown>> | undefined
+        ),
       };
     },
   };

@@ -3,7 +3,8 @@ import type { ConfigKey, KeyDefault, KeyOwner, KeyTier } from './types';
 import { KEY_TIERS } from './types';
 
 /** Where the generated page lives, relative to the repository root. */
-export const CONFIGURATION_PAGE_PATH = 'apps/docs-site/src/content/docs/operate/configuration.md';
+export const CONFIGURATION_PAGE_PATH =
+  'apps/docs-site/src/content/docs/operate/configuration.md';
 
 /**
  * The page's `lastVerified` date. The `docs-checks` project's test
@@ -42,23 +43,30 @@ const TIER_HEADINGS: Readonly<Record<KeyTier, string>> = {
 };
 
 const ADR_018 = '/reference/records/adr/018-1-0-scope-and-stability/';
-const ADR_019 = '/reference/records/adr/019-deployment-topology-and-trust-boundaries/';
+const ADR_019 =
+  '/reference/records/adr/019-deployment-topology-and-trust-boundaries/';
 
 function code(value: string): string {
   return `\`${value}\``;
 }
 
-function table(header: readonly string[], rows: readonly (readonly string[])[]): string {
+function table(
+  header: readonly string[],
+  rows: readonly (readonly string[])[]
+): string {
   return [header, header.map(() => '---'), ...rows]
     .map((cells) => `| ${cells.join(' | ')} |`)
     .join('\n');
 }
 
 /** A key's default as the page prints it. A secret's literal value never appears. */
-export function describeDefault(key: Pick<ConfigKey, 'default' | 'secret'>): string {
+export function describeDefault(
+  key: Pick<ConfigKey, 'default' | 'secret'>
+): string {
   const value: KeyDefault = key.default;
   if (value === null) return 'unset';
-  if (typeof value === 'object') return 'required' in value ? 'required' : value.computed;
+  if (typeof value === 'object')
+    return 'required' in value ? 'required' : value.computed;
   if (key.secret) return 'not shown';
   return value === '' ? 'empty' : code(value);
 }
@@ -72,10 +80,14 @@ function describeKey(key: ConfigKey): string {
   if (key.secret) notes.push('Secret.');
   if (key.developmentOnly) notes.push('Development only.');
   if (key.experimentalValues.length > 0) {
-    notes.push(`Experimental values: ${key.experimentalValues.map(code).join(', ')}.`);
+    notes.push(
+      `Experimental values: ${key.experimentalValues.map(code).join(', ')}.`
+    );
   }
   if (key.aliases.length > 0) {
-    notes.push(`Old name: ${key.aliases.map((alias) => code(alias.name)).join(', ')}.`);
+    notes.push(
+      `Old name: ${key.aliases.map((alias) => code(alias.name)).join(', ')}.`
+    );
   }
   return notes.join(' ');
 }
@@ -136,7 +148,9 @@ function sharedSettingsSection(registry: readonly ConfigKey[]): string[] {
 }
 
 function experimentalValuesSection(registry: readonly ConfigKey[]): string[] {
-  const keys = registry.filter((key) => key.experimentalValues.length > 0).sort(byName);
+  const keys = registry
+    .filter((key) => key.experimentalValues.length > 0)
+    .sort(byName);
   if (keys.length === 0) return [];
   return [
     '### Experimental values',
@@ -145,7 +159,10 @@ function experimentalValuesSection(registry: readonly ConfigKey[]): string[] {
     '',
     table(
       ['Key', 'Experimental values'],
-      keys.map((key) => [code(key.name), key.experimentalValues.map(code).join(', ')])
+      keys.map((key) => [
+        code(key.name),
+        key.experimentalValues.map(code).join(', '),
+      ])
     ),
     '',
   ];
@@ -154,7 +171,11 @@ function experimentalValuesSection(registry: readonly ConfigKey[]): string[] {
 function aliasSection(registry: readonly ConfigKey[]): string[] {
   const rows = registry
     .flatMap((key) =>
-      key.aliases.map((alias) => [code(alias.name), code(key.name), alias.deprecatedSince])
+      key.aliases.map((alias) => [
+        code(alias.name),
+        code(key.name),
+        alias.deprecatedSince,
+      ])
     )
     .sort(([a = ''], [b = '']) => (a < b ? -1 : a > b ? 1 : 0));
   const lines = ['## Renamed keys', ''];

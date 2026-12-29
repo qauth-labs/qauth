@@ -58,9 +58,14 @@ scenarios:
     open: '{ceremonyApp}/ui/interaction/cmVzZXQtc3RhcnQtaW50ZXJhY3Rpb24tb2YtMzItYnk'
 
 states:
-  offeringCode: { url: '{ceremonyApp}/ui/interaction/cmVzZXQtY29kZS1rbm93bi1hZGRyZXNzLW9mLTMyYnk' }
+  offeringCode:
+    {
+      url: '{ceremonyApp}/ui/interaction/cmVzZXQtY29kZS1rbm93bi1hZGRyZXNzLW9mLTMyYnk',
+    }
   offeringNewPassword:
-    { url: '{ceremonyApp}/ui/interaction/bmV3LXBhc3N3b3JkLXJlc2V0LWludGVyYWN0aW9uLTM' }
+    {
+      url: '{ceremonyApp}/ui/interaction/bmV3LXBhc3N3b3JkLXJlc2V0LWludGVyYWN0aW9uLTM',
+    }
   recovered: { url: '{client}/**' }
 
 nodes:
@@ -75,4 +80,9 @@ nodes:
       - fill: { role: textbox, name: Code, value: '24681357' }
   saveButton:
     before:
-      - fill: { role: textbox, name: New password, value: correct horse battery staple }
+      - fill:
+          {
+            role: textbox,
+            name: New password,
+            value: correct horse battery staple,
+          }

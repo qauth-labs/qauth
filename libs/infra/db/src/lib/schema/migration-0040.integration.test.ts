@@ -74,7 +74,11 @@ describe('migration 0040 — no qauth: scope in the dynamic registration allowli
     await applyQauthMigrations(container.connectionString, through);
   }
 
-  async function seedRealm(name: string, scopes: unknown, updatedAt = 1_700_000_000_000) {
+  async function seedRealm(
+    name: string,
+    scopes: unknown,
+    updatedAt = 1_700_000_000_000
+  ) {
     await db().query(
       `INSERT INTO realms (name, dynamic_registration_allowed_scopes, updated_at)
        VALUES ($1, $2::jsonb, $3)`,
@@ -82,7 +86,9 @@ describe('migration 0040 — no qauth: scope in the dynamic registration allowli
     );
   }
 
-  async function allowlistOf(name: string): Promise<{ scopes: unknown; updatedAt: string }> {
+  async function allowlistOf(
+    name: string
+  ): Promise<{ scopes: unknown; updatedAt: string }> {
     const {
       rows: [row],
     } = await db().query<{ scopes: unknown; updated_at: string }>(
@@ -94,9 +100,10 @@ describe('migration 0040 — no qauth: scope in the dynamic registration allowli
 
   /** Whether the migration ran: its CHECK exists. */
   async function constraintExists(): Promise<boolean> {
-    const { rows } = await db().query(`SELECT 1 FROM pg_constraint WHERE conname = $1`, [
-      CONSTRAINT,
-    ]);
+    const { rows } = await db().query(
+      `SELECT 1 FROM pg_constraint WHERE conname = $1`,
+      [CONSTRAINT]
+    );
     return rows.length === 1;
   }
 
@@ -119,14 +126,30 @@ describe('migration 0040 — no qauth: scope in the dynamic registration allowli
       'QAUTH:security',
       'profile',
     ]);
-    await seedRealm('clean', ['openid', 'admin:read', 'admin:org', 'example:qauth', 'qauthx:read']);
+    await seedRealm('clean', [
+      'openid',
+      'admin:read',
+      'admin:org',
+      'example:qauth',
+      'qauthx:read',
+    ]);
     await seedRealm('empty', []);
     await migrate();
 
-    expect((await allowlistOf('mixed')).scopes).toEqual(['openid', 'mcp:read', 'profile']);
+    expect((await allowlistOf('mixed')).scopes).toEqual([
+      'openid',
+      'mcp:read',
+      'profile',
+    ]);
     // Other servers' admin: scopes are ordinary scopes: the row is untouched.
     expect(await allowlistOf('clean')).toEqual({
-      scopes: ['openid', 'admin:read', 'admin:org', 'example:qauth', 'qauthx:read'],
+      scopes: [
+        'openid',
+        'admin:read',
+        'admin:org',
+        'example:qauth',
+        'qauthx:read',
+      ],
       updatedAt: '1700000000000',
     });
     expect((await allowlistOf('empty')).scopes).toEqual([]);
@@ -144,7 +167,9 @@ describe('migration 0040 — no qauth: scope in the dynamic registration allowli
   it('marks a realm whose allowlist it changed as updated', async () => {
     await seedRealm('mixed', ['openid', 'qauth:admin:read']);
     await migrate();
-    expect(Number((await allowlistOf('mixed')).updatedAt)).toBeGreaterThan(1_700_000_000_000);
+    expect(Number((await allowlistOf('mixed')).updatedAt)).toBeGreaterThan(
+      1_700_000_000_000
+    );
   });
 
   // An empty list is read as unset and filled from the environment's default:
@@ -155,11 +180,15 @@ describe('migration 0040 — no qauth: scope in the dynamic registration allowli
     await seedRealm('mixed', ['openid', 'qauth:admin:read']);
 
     const error = await migrationError();
-    expect(error.message).toMatch(/^migration 0040: the dynamic registration allowlist of realm /);
+    expect(error.message).toMatch(
+      /^migration 0040: the dynamic registration allowlist of realm /
+    );
     expect(error.message).toContain('also-only (');
     expect(error.message).toContain('only-qauth (');
     expect(error.message).not.toContain('mixed');
-    expect(error.hint).toContain('UPDATE realms SET dynamic_registration_allowed_scopes');
+    expect(error.hint).toContain(
+      'UPDATE realms SET dynamic_registration_allowed_scopes'
+    );
 
     // Nothing changed: the run rolled back before the cleanup.
     expect(await constraintExists()).toBe(false);
@@ -167,7 +196,10 @@ describe('migration 0040 — no qauth: scope in the dynamic registration allowli
       'qauth:admin:write',
       'QAuth:admin:read',
     ]);
-    expect((await allowlistOf('mixed')).scopes).toEqual(['openid', 'qauth:admin:read']);
+    expect((await allowlistOf('mixed')).scopes).toEqual([
+      'openid',
+      'qauth:admin:read',
+    ]);
 
     // Once the operator sets the lists, the migration runs.
     await db().query(
@@ -184,12 +216,16 @@ describe('migration 0040 — no qauth: scope in the dynamic registration allowli
     const error = await migrationError();
     expect(error.message).toContain('string (');
     expect(await constraintExists()).toBe(false);
-    expect((await allowlistOf('string')).scopes).toBe('qauth:admin:read openid');
+    expect((await allowlistOf('string')).scopes).toBe(
+      'qauth:admin:read openid'
+    );
   });
 
   it('then refuses a qauth: scope on insert and on update, and accepts admin: scopes', async () => {
     await migrate();
-    await expect(seedRealm('new', ['openid', 'qauth:admin:read'])).rejects.toMatchObject({
+    await expect(
+      seedRealm('new', ['openid', 'qauth:admin:read'])
+    ).rejects.toMatchObject({
       code: '23514',
       constraint: CONSTRAINT,
     });
@@ -201,7 +237,9 @@ describe('migration 0040 — no qauth: scope in the dynamic registration allowli
       )
     ).rejects.toMatchObject({ code: '23514', constraint: CONSTRAINT });
     // Other columns of the row still change freely.
-    await db().query(`UPDATE realms SET verify_email = false WHERE name = 'existing'`);
+    await db().query(
+      `UPDATE realms SET verify_email = false WHERE name = 'existing'`
+    );
   });
 
   it('agrees with isReservedQauthScope on every case it is asked about', async () => {
@@ -226,7 +264,9 @@ describe('migration 0040 — no qauth: scope in the dynamic registration allowli
     for (const [index, scope] of cases.entries()) {
       const insert = seedRealm(`case-${index}`, [scope]);
       if (isReservedQauthScope(scope)) {
-        await expect(insert, scope).rejects.toMatchObject({ constraint: CONSTRAINT });
+        await expect(insert, scope).rejects.toMatchObject({
+          constraint: CONSTRAINT,
+        });
       } else {
         await expect(insert, scope).resolves.toBeUndefined();
       }

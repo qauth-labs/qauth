@@ -43,7 +43,11 @@ export interface FakeKeysOptions {
   /** What a retirement would end in the realm: its live sessions used since `since`. */
   readonly sessionsSince: (realmId: string, since: string) => number;
   /** Start the sign-out of a retirement (`fake-realm-sessions.ts`): its record, as it began. */
-  readonly signOut: (realmId: string, kid: string, since: string) => Record<string, unknown>;
+  readonly signOut: (
+    realmId: string,
+    kid: string,
+    since: string
+  ) => Record<string, unknown>;
 }
 
 export interface FakeKeys {
@@ -98,7 +102,11 @@ type FakePurpose = keyof typeof PURPOSES;
 const PURPOSE_ORDER = Object.keys(PURPOSES) as FakePurpose[];
 
 /** The deployment's rotation windows, in days. */
-const WINDOWS = { periodDays: 90, prepublishDays: 7, retiredRetentionDays: 1 } as const;
+const WINDOWS = {
+  periodDays: 90,
+  prepublishDays: 7,
+  retiredRetentionDays: 1,
+} as const;
 
 const DAY_MS = 86_400_000;
 
@@ -114,15 +122,29 @@ const TITLES: Readonly<Record<string, string>> = {
   'keys.retire': 'Retire a key of the realm in an emergency, at once',
 };
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   });
 
 const problem = (status: number, code: string, title: string): Response =>
   new Response(
-    JSON.stringify({ type: 'about:blank', title, status, code, traceId: 'fake-trace-0010' }),
+    JSON.stringify({
+      type: 'about:blank',
+      title,
+      status,
+      code,
+      traceId: 'fake-trace-0010',
+    }),
     { status, headers: { 'content-type': 'application/problem+json' } }
   );
 
@@ -131,7 +153,8 @@ const later = (at: string, days: number): string =>
   new Date(Date.parse(at) + days * DAY_MS).toISOString();
 
 const byStatus = (a: FakeKey, b: FakeKey): number =>
-  STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || b.createdAt.localeCompare(a.createdAt);
+  STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+  b.createdAt.localeCompare(a.createdAt);
 
 /** An active key created and published at `createdAt`, unless `fields` say otherwise. */
 const key = (
@@ -163,7 +186,8 @@ function jwkOf(entry: FakeKey): Record<string, string> {
   if (entry.algorithm === 'ES384') {
     return { kty: 'EC', ...common, crv: 'P-384', x: publicPart, y: publicPart };
   }
-  if (entry.algorithm === 'EdDSA') return { kty: 'OKP', ...common, crv: 'Ed25519', x: publicPart };
+  if (entry.algorithm === 'EdDSA')
+    return { kty: 'OKP', ...common, crv: 'Ed25519', x: publicPart };
   return { kty: 'AKP', ...common, pub: publicPart };
 }
 
@@ -175,33 +199,79 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
     [
       operatorRealmId,
       [
-        key(TOKEN_KEY_ID, 'token_signing', 'ES384', '2026-10-20T08:00:00.000Z', { setId: SET_ID }),
-        key(TOKEN_KEY_PARTNER_ID, 'token_signing', 'ML-DSA-87', '2026-10-20T08:00:00.000Z', {
-          setId: SET_ID,
-        }),
-        key(RETIRED_KEY_ID, 'token_signing', 'EdDSA', '2026-03-01T08:00:00.000Z', {
-          status: 'retired',
-          retireAt: '2026-06-10T08:00:00.000Z',
-          unpublishAt: '2026-06-11T08:00:00.000Z',
-        }),
-        key(COMPROMISED_KEY_ID, 'token_signing', 'ES384', '2026-06-10T08:00:00.000Z', {
-          status: 'compromised',
-          retireAt: '2026-10-20T08:00:00.000Z',
-          unpublishAt: '2026-10-20T08:00:00.000Z',
-          compromisedAt: '2026-10-20T08:00:00.000Z',
-        }),
+        key(
+          TOKEN_KEY_ID,
+          'token_signing',
+          'ES384',
+          '2026-10-20T08:00:00.000Z',
+          { setId: SET_ID }
+        ),
+        key(
+          TOKEN_KEY_PARTNER_ID,
+          'token_signing',
+          'ML-DSA-87',
+          '2026-10-20T08:00:00.000Z',
+          {
+            setId: SET_ID,
+          }
+        ),
+        key(
+          RETIRED_KEY_ID,
+          'token_signing',
+          'EdDSA',
+          '2026-03-01T08:00:00.000Z',
+          {
+            status: 'retired',
+            retireAt: '2026-06-10T08:00:00.000Z',
+            unpublishAt: '2026-06-11T08:00:00.000Z',
+          }
+        ),
+        key(
+          COMPROMISED_KEY_ID,
+          'token_signing',
+          'ES384',
+          '2026-06-10T08:00:00.000Z',
+          {
+            status: 'compromised',
+            retireAt: '2026-10-20T08:00:00.000Z',
+            unpublishAt: '2026-10-20T08:00:00.000Z',
+            compromisedAt: '2026-10-20T08:00:00.000Z',
+          }
+        ),
         key(EVENT_KEY_ID, 'event_signing', 'ES384', '2026-09-10T08:00:00.000Z'),
-        key(NEXT_EVENT_KEY_ID, 'event_signing', 'ES384', '2026-12-02T08:00:00.000Z', {
-          status: 'next',
-          activateAt: null,
-        }),
+        key(
+          NEXT_EVENT_KEY_ID,
+          'event_signing',
+          'ES384',
+          '2026-12-02T08:00:00.000Z',
+          {
+            status: 'next',
+            activateAt: null,
+          }
+        ),
         key(COOKIE_KEY_ID, 'cookie_hmac', 'HS256', '2026-10-20T08:00:00.000Z'),
-        key(WEBHOOK_KEY_ID, 'webhook_signing', 'HS256', '2026-11-05T08:00:00.000Z', {
-          owner: 'f2000000-0000-4000-8000-000000000001',
-        }),
+        key(
+          WEBHOOK_KEY_ID,
+          'webhook_signing',
+          'HS256',
+          '2026-11-05T08:00:00.000Z',
+          {
+            owner: 'f2000000-0000-4000-8000-000000000001',
+          }
+        ),
       ],
     ],
-    [tenantRealmId, [key(ACME_TOKEN_KEY_ID, 'token_signing', 'ES384', '2026-11-12T08:00:00.000Z')]],
+    [
+      tenantRealmId,
+      [
+        key(
+          ACME_TOKEN_KEY_ID,
+          'token_signing',
+          'ES384',
+          '2026-11-12T08:00:00.000Z'
+        ),
+      ],
+    ],
   ]);
   const versions = new Map<string, number>();
   let made = 0;
@@ -231,12 +301,20 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
 
   /** The key and the rest of its hybrid set. */
   const setOf = (keys: readonly FakeKey[], entry: FakeKey): FakeKey[] =>
-    entry.setId === null ? [entry] : keys.filter((other) => other.setId === entry.setId);
+    entry.setId === null
+      ? [entry]
+      : keys.filter((other) => other.setId === entry.setId);
 
   /** The next planned rotation of an active key, or `null`. */
-  function planOf(keys: readonly FakeKey[], entry: FakeKey): Record<string, unknown> | null {
-    if (entry.status !== 'active' || !PURPOSES[entry.purpose].automaticRotation) return null;
-    const next = keys.filter((other) => other.purpose === entry.purpose && other.status === 'next');
+  function planOf(
+    keys: readonly FakeKey[],
+    entry: FakeKey
+  ): Record<string, unknown> | null {
+    if (entry.status !== 'active' || !PURPOSES[entry.purpose].automaticRotation)
+      return null;
+    const next = keys.filter(
+      (other) => other.purpose === entry.purpose && other.status === 'next'
+    );
     const due = later(entry.activateAt ?? entry.createdAt, WINDOWS.periodDays);
     const published = next[0]?.createdAt ?? later(due, -WINDOWS.prepublishDays);
     return {
@@ -254,7 +332,9 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
     );
     return json(200, {
       purposes: purposes.map((purpose) => {
-        const held = keys.filter((entry) => entry.purpose === purpose).sort(byStatus);
+        const held = keys
+          .filter((entry) => entry.purpose === purpose)
+          .sort(byStatus);
         const lead = held.find((entry) => entry.status === 'active');
         const plan = lead === undefined ? null : planOf(keys, lead);
         return {
@@ -278,7 +358,10 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
         enabled: true,
         algorithmMode: 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f',
         tokenAlgorithms: keys
-          .filter((entry) => entry.purpose === 'token_signing' && entry.status === 'active')
+          .filter(
+            (entry) =>
+              entry.purpose === 'token_signing' && entry.status === 'active'
+          )
           .map((entry) => entry.algorithm)
           .sort(),
       },
@@ -287,8 +370,13 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
   }
 
   /** What `keys.retire` would end, or `null` for a key it does not take. */
-  function impactOf(realmId: string, entry: FakeKey): Record<string, unknown> | null {
-    const signsTokens = ['token_signing', 'ml_dsa_token_signing'].includes(entry.purpose);
+  function impactOf(
+    realmId: string,
+    entry: FakeKey
+  ): Record<string, unknown> | null {
+    const signsTokens = ['token_signing', 'ml_dsa_token_signing'].includes(
+      entry.purpose
+    );
     if (!signsTokens || entry.status === 'compromised') return null;
     const going = setOf(keysOf(realmId), entry);
     const since = entry.activateAt;
@@ -307,16 +395,24 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
     const active = keys.filter(
       (other) => other.purpose === entry.purpose && other.status === 'active'
     );
-    let next = keys.filter((other) => other.purpose === entry.purpose && other.status === 'next');
+    let next = keys.filter(
+      (other) => other.purpose === entry.purpose && other.status === 'next'
+    );
     const created = next.length === 0;
     if (created) {
       made += 1;
       const now = new Date().toISOString();
       next = active.map((other) =>
-        key(`${other.algorithm.toLowerCase()}-next-${made}`, other.purpose, other.algorithm, now, {
-          status: 'next',
-          activateAt: null,
-        })
+        key(
+          `${other.algorithm.toLowerCase()}-next-${made}`,
+          other.purpose,
+          other.algorithm,
+          now,
+          {
+            status: 'next',
+            activateAt: null,
+          }
+        )
       );
       keys.push(...next);
       raise(realmId);
@@ -327,7 +423,10 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
         {
           keys: next.map(({ kid, algorithm }) => ({ kid, algorithm })),
           created,
-          signsAt: later(next[0]?.createdAt ?? entry.createdAt, WINDOWS.prepublishDays),
+          signsAt: later(
+            next[0]?.createdAt ?? entry.createdAt,
+            WINDOWS.prepublishDays
+          ),
         },
       ],
     });
@@ -360,9 +459,13 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
     return json(200, {
       retired: going.map(({ kid, algorithm }) => ({ kid, algorithm })),
       retiredAt: now,
-      replacements: replacements.map(({ kid, algorithm }) => ({ kid, algorithm })),
+      replacements: replacements.map(({ kid, algorithm }) => ({
+        kid,
+        algorithm,
+      })),
       signedSince: since,
-      sessionRevocation: since === null ? null : options.signOut(realmId, entry.kid, since),
+      sessionRevocation:
+        since === null ? null : options.signOut(realmId, entry.kid, since),
     });
   }
 
@@ -375,7 +478,10 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
   ): AdministrationRoute | undefined {
     const [resource, id, action] = rest;
     if (resource !== 'keys') return undefined;
-    const read = (operation: string, run: () => Response): AdministrationRoute => ({
+    const read = (
+      operation: string,
+      run: () => Response
+    ): AdministrationRoute => ({
       operation,
       security: false,
       params: {},
@@ -383,7 +489,9 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
       run,
     });
     if (id === undefined)
-      return method === 'GET' ? read('keys.list', () => list(realmId)) : undefined;
+      return method === 'GET'
+        ? read('keys.list', () => list(realmId))
+        : undefined;
     const kid = decodeURIComponent(id);
     const entry = keysOf(realmId).find((candidate) => candidate.kid === kid);
     const missing = () => problem(404, 'not_found', 'Not Found');
@@ -403,7 +511,8 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
             )
       );
     }
-    if (method !== 'POST' || (action !== 'rotate' && action !== 'retire')) return undefined;
+    if (method !== 'POST' || (action !== 'rotate' && action !== 'retire'))
+      return undefined;
     const operation = action === 'rotate' ? 'keys.rotate' : 'keys.retire';
     /** What refuses the change before an approval is asked, and again as it runs. */
     const check = (): Response | undefined => {
@@ -416,7 +525,8 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
         return problem(400, 'invalid_request', 'Bad Request');
       }
       const version = headers.get('if-match');
-      if (version === null) return problem(428, 'precondition_required', 'Precondition Required');
+      if (version === null)
+        return problem(428, 'precondition_required', 'Precondition Required');
       if (version !== '*' && version !== etagOf(realmId, kid)) {
         return problem(412, 'precondition_failed', 'Precondition Failed');
       }
@@ -434,8 +544,11 @@ export function createFakeKeys(options: FakeKeysOptions): FakeKeys {
       check,
       run: () => {
         const refused = check();
-        if (refused !== undefined || entry === undefined) return refused ?? missing();
-        return action === 'rotate' ? rotate(realmId, entry) : retire(realmId, entry);
+        if (refused !== undefined || entry === undefined)
+          return refused ?? missing();
+        return action === 'rotate'
+          ? rotate(realmId, entry)
+          : retire(realmId, entry);
       },
     };
   }

@@ -81,8 +81,14 @@ export type FamilyOperationClass = 'read' | 'write';
 export const API_FAMILY_SCOPES: Readonly<
   Record<ScopedApiFamily, Readonly<Record<FamilyOperationClass, string>>>
 > = Object.freeze({
-  account: Object.freeze({ read: 'qauth:account:read', write: 'qauth:account:write' }),
-  developer: Object.freeze({ read: 'qauth:developer:read', write: 'qauth:developer:write' }),
+  account: Object.freeze({
+    read: 'qauth:account:read',
+    write: 'qauth:account:write',
+  }),
+  developer: Object.freeze({
+    read: 'qauth:developer:read',
+    write: 'qauth:developer:write',
+  }),
 });
 
 /** A scope of {@link API_FAMILY_SCOPES}: its family and the class it reaches. */
@@ -95,7 +101,10 @@ const FAMILY_SCOPE_BY_NAME: ReadonlyMap<string, FamilyScope> = new Map(
   (Object.keys(API_FAMILY_SCOPES) as ScopedApiFamily[]).flatMap((family) =>
     (Object.keys(API_FAMILY_SCOPES[family]) as FamilyOperationClass[]).map(
       (operationClass) =>
-        [API_FAMILY_SCOPES[family][operationClass], { family, operationClass }] as const
+        [
+          API_FAMILY_SCOPES[family][operationClass],
+          { family, operationClass },
+        ] as const
     )
   )
 );
@@ -113,7 +122,8 @@ export function familyScopeOf(scope: string): FamilyScope | undefined {
  * `/<family>/v<major>` or `/<family>/v<major>-rc.<M>` at the start of a path,
  * followed by `/` or the end.
  */
-const FAMILY_PATH = /^\/(admin|account|developer)\/v([1-9][0-9]*)(?:-rc\.(0|[1-9][0-9]*))?(?:\/|$)/;
+const FAMILY_PATH =
+  /^\/(admin|account|developer)\/v([1-9][0-9]*)(?:-rc\.(0|[1-9][0-9]*))?(?:\/|$)/;
 
 /** A path whose first segment is a family name, versioned or not. */
 const FAMILY_SEGMENT = /^\/(admin|account|developer)(?:\/|$)/;
@@ -143,7 +153,9 @@ export function apiFamilyOf(path: string): ApiFamilyPath | undefined {
   if (!match) return undefined;
   const family = match[1] as ApiFamily;
   const major = Number(match[2]);
-  return match[3] === undefined ? { family, major } : { family, major, rc: Number(match[3]) };
+  return match[3] === undefined
+    ? { family, major }
+    : { family, major, rc: Number(match[3]) };
 }
 
 /**

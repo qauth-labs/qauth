@@ -1,7 +1,11 @@
 import { UPSTREAM_OIDC_TYPE_PATTERN } from '@qauth-labs/plugin-sdk';
 import { describe, expect, it } from 'vitest';
 
-import { idJagSubjectIssuer, idJagSubjectType, isIdJagSubjectType } from './id-jag-subject';
+import {
+  idJagSubjectIssuer,
+  idJagSubjectType,
+  isIdJagSubjectType,
+} from './id-jag-subject';
 
 describe('an enterprise ID-JAG subject’s link type (#432)', () => {
   it('is oidc_ and the issuer identifier, read back whole', () => {
@@ -37,7 +41,9 @@ describe('an enterprise ID-JAG subject’s link type (#432)', () => {
   });
 
   it('cannot be taken by an upstream provider: no alias holds a colon', () => {
-    expect(UPSTREAM_OIDC_TYPE_PATTERN.test('oidc_https://idp.example.com')).toBe(false);
+    expect(
+      UPSTREAM_OIDC_TYPE_PATTERN.test('oidc_https://idp.example.com')
+    ).toBe(false);
     expect(UPSTREAM_OIDC_TYPE_PATTERN.test('oidc_https')).toBe(true);
     expect(isIdJagSubjectType('oidc_https')).toBe(false);
   });

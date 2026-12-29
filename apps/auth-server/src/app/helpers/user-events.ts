@@ -33,12 +33,17 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { isAdminActChain } from './admin-act-chain';
-import { recordAdminSecurityChange, securityChangeOfEvent } from './admin-security-change';
+import {
+  recordAdminSecurityChange,
+  securityChangeOfEvent,
+} from './admin-security-change';
 import { delegationChainColumn } from './agent-audit';
 import { requestRealm } from './request-realm';
 
 /** The transaction an event commits in: the one of the change it records. */
-export type EventTransaction = Parameters<FastifyInstance['repositories']['events']['emit']>[0];
+export type EventTransaction = Parameters<
+  FastifyInstance['repositories']['events']['emit']
+>[0];
 
 type EventActor = NonNullable<EventEnvelope['actor']>;
 type EventSubject = NonNullable<EventEnvelope['subject']>;
@@ -104,7 +109,9 @@ function actorOf(options: UserEventOptions): EventActor | undefined {
     return options.userId ? { type: 'user', id: options.userId } : undefined;
   }
   if (options.actor === 'client') {
-    return options.clientId ? { type: 'client', id: options.clientId } : undefined;
+    return options.clientId
+      ? { type: 'client', id: options.clientId }
+      : undefined;
   }
   return options.actor;
 }
@@ -115,7 +122,8 @@ function subjectOf(
   options: UserEventOptions
 ): EventSubject | undefined {
   if (options.subject !== undefined) return options.subject;
-  if (subjectType === 'user' && options.userId) return { type: 'user', id: options.userId };
+  if (subjectType === 'user' && options.userId)
+    return { type: 'user', id: options.userId };
   return undefined;
 }
 
@@ -210,7 +218,12 @@ export async function emitUserEvent<Type extends RegisteredEventType>(
   const change = securityChangeOfEvent(type);
   const userId = event.subject?.type === 'user' ? event.subject.id : undefined;
   if (change !== undefined && userId !== undefined) {
-    await recordAdminSecurityChange(fastify, { realmId, accountId: userId }, change, options.tx);
+    await recordAdminSecurityChange(
+      fastify,
+      { realmId, accountId: userId },
+      change,
+      options.tx
+    );
   }
   return id;
 }
@@ -257,11 +270,17 @@ export function oauthErrorCode(error: unknown): string {
   ) {
     return 'invalid_token';
   }
-  if (error instanceof ForbiddenError || error instanceof InvalidCredentialsError) {
+  if (
+    error instanceof ForbiddenError ||
+    error instanceof InvalidCredentialsError
+  ) {
     return 'access_denied';
   }
   if (error instanceof NotFoundError) return 'invalid_request';
-  if (error instanceof TooManyRequestsError || error instanceof TemporarilyUnavailableError) {
+  if (
+    error instanceof TooManyRequestsError ||
+    error instanceof TemporarilyUnavailableError
+  ) {
     return 'temporarily_unavailable';
   }
   return 'server_error';
@@ -279,7 +298,10 @@ const EVENT_REASON = Symbol('qauth.eventReason');
  * @returns the same error, to throw
  */
 export function withEventReason<E extends Error>(error: E, reason: string): E {
-  Object.defineProperty(error, EVENT_REASON, { value: reason, enumerable: false });
+  Object.defineProperty(error, EVENT_REASON, {
+    value: reason,
+    enumerable: false,
+  });
   return error;
 }
 
@@ -288,11 +310,17 @@ export function withEventReason<E extends Error>(error: E, reason: string): E {
  * OAuth `error` code ({@link oauthErrorCode}) and the reason given here or
  * tagged at the throw site ({@link withEventReason}), when there is one.
  */
-export function failureData(error: unknown, reason?: string): { error: string; reason?: string } {
+export function failureData(
+  error: unknown,
+  reason?: string
+): { error: string; reason?: string } {
   const tagged =
     error instanceof Error
       ? (error as Error & { [EVENT_REASON]?: string })[EVENT_REASON]
       : undefined;
   const why = reason ?? tagged;
-  return { error: oauthErrorCode(error), ...(why === undefined ? {} : { reason: why }) };
+  return {
+    error: oauthErrorCode(error),
+    ...(why === undefined ? {} : { reason: why }),
+  };
 }

@@ -210,12 +210,26 @@ effects:
 failures:
   testing:
     from: providerTestAction
-    refused: [forbidden, not_found, unprocessable_content, server_error, admin_api_unavailable]
+    refused:
+      [
+        forbidden,
+        not_found,
+        unprocessable_content,
+        server_error,
+        admin_api_unavailable,
+      ]
     session: [session_ended]
     unanswered: [network, timeout]
   sealing:
     from: stepUpFunction
-    refused: [forbidden, bad_request, server_error, bad_response, admin_api_unavailable]
+    refused:
+      [
+        forbidden,
+        bad_request,
+        server_error,
+        bad_response,
+        admin_api_unavailable,
+      ]
     session: [session_ended]
     unanswered: [network, timeout]
   steppingUp:
@@ -532,7 +546,10 @@ states:
     title: Say the provider is on, on its page loaded again
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:579
     response:
-      body: { outcome: 'enabled: the page loads again with ?done=enabled, and offers Turn off' }
+      body:
+        {
+          outcome: 'enabled: the page loads again with ?done=enabled, and offers Turn off',
+        }
 
   turnedOff:
     type: final
@@ -557,14 +574,20 @@ states:
     title: Go to the signed-out page
     source: apps/admin-console/src/components/provider-test.tsx:103
     response:
-      body: { outcome: 'signed out: the test did not run, and the page to sign in again loads' }
+      body:
+        {
+          outcome: 'signed out: the test did not run, and the page to sign in again loads',
+        }
 
   providerNotFound:
     type: final
     title: Say the realm has no such provider
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:95
     response:
-      body: { outcome: 'not found: the page says so, with the way back to the list' }
+      body:
+        {
+          outcome: 'not found: the page says so, with the way back to the list',
+        }
 
   left:
     type: final

@@ -5,7 +5,15 @@ import * as contract from '@qauth-labs/shared-account-contract';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -104,7 +112,12 @@ describe('the account API’s addresses and their change (#690, real containers)
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       mails.set(to, [...(mails.get(to) ?? []), mail]);
       return original(realm, to, mail, context);
     };
@@ -122,7 +135,8 @@ describe('the account API’s addresses and their change (#690, real containers)
     }
     await resetE2eState(booted.app);
     mails.clear();
-    const realm = await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     realmId = realm.id;
   });
@@ -206,8 +220,11 @@ describe('the account API’s addresses and their change (#690, real containers)
    */
   async function updatePolicies(patch: Record<string, unknown>): Promise<void> {
     const current = await app().policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
-    await app().policyStore.update(realmId, patch, { expectedVersion: current.version });
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
+    await app().policyStore.update(realmId, patch, {
+      expectedVersion: current.version,
+    });
     app().realmHostCache.clear();
   }
 
@@ -221,7 +238,12 @@ describe('the account API’s addresses and their change (#690, real containers)
   /** An account API token, as the code exchange mints it for the account console. */
   async function token(
     userId: string,
-    claims: { authTime?: number; amr?: readonly string[]; sid?: string; act?: { sub: string } } = {}
+    claims: {
+      authTime?: number;
+      amr?: readonly string[];
+      sid?: string;
+      act?: { sub: string };
+    } = {}
   ): Promise<string> {
     return signTestAccessToken(
       app(),
@@ -237,24 +259,44 @@ describe('the account API’s addresses and their change (#690, real containers)
   }
 
   /** A fresh token with `amr` (the password by default), naming `sid`, or a session of its own. */
-  async function freshToken(userId: string, sid?: string, amr: readonly string[] = ['pwd']) {
+  async function freshToken(
+    userId: string,
+    sid?: string,
+    amr: readonly string[] = ['pwd']
+  ) {
     const authTime = signedInAgo(5);
     return token(userId, {
       authTime,
       amr,
-      sid: sid ?? (await signedInSession(app(), realmId, userId, { authTime, amr })),
+      sid:
+        sid ??
+        (await signedInSession(app(), realmId, userId, { authTime, amr })),
     });
   }
 
-  function read(bearer: string, url = ADDRESSES): Promise<LightMyRequestResponse> {
-    return app().inject({ method: 'GET', url, headers: { authorization: `Bearer ${bearer}` } });
+  function read(
+    bearer: string,
+    url = ADDRESSES
+  ): Promise<LightMyRequestResponse> {
+    return app().inject({
+      method: 'GET',
+      url,
+      headers: { authorization: `Bearer ${bearer}` },
+    });
   }
 
-  function post(bearer: string, url: string, body: unknown): Promise<LightMyRequestResponse> {
+  function post(
+    bearer: string,
+    url: string,
+    body: unknown
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url,
-      headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        'content-type': 'application/json',
+      },
       payload: JSON.stringify(body),
     });
   }
@@ -280,9 +322,12 @@ describe('the account API’s addresses and their change (#690, real containers)
     await vi.waitFor(
       () => {
         const mail = (mails.get(address) ?? []).find(
-          (candidate) => candidate.template === 'code' && candidate.purpose === 'confirm_address'
+          (candidate) =>
+            candidate.template === 'code' &&
+            candidate.purpose === 'confirm_address'
         );
-        if (mail === undefined || mail.template !== 'code') throw new Error('no code yet');
+        if (mail === undefined || mail.template !== 'code')
+          throw new Error('no code yet');
         code = mail.code;
       },
       { timeout: 5_000, interval: 20 }
@@ -290,7 +335,10 @@ describe('the account API’s addresses and their change (#690, real containers)
     return code as string;
   }
 
-  async function eventsOf(type: string, userId: string): Promise<Record<string, unknown>[]> {
+  async function eventsOf(
+    type: string,
+    userId: string
+  ): Promise<Record<string, unknown>[]> {
     return query(
       'SELECT data, client_id, actor_type FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
       [type, userId]
@@ -302,7 +350,10 @@ describe('the account API’s addresses and their change (#690, real containers)
     const jar = new CookieJar();
     const opened = await app().inject({ method: 'GET', url: '/device' });
     jar.absorb(opened.headers['set-cookie']);
-    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+    const browser = {
+      jar,
+      interactionId: interactionIdOf(opened, 'the device page'),
+    };
     const answered = await answerPasswordSignIn(app(), browser, email);
     expect(answered.statusCode, answered.body).toBe(200);
     return answered.json<InteractionAnswerResult>().result === 'redirect';
@@ -339,10 +390,16 @@ describe('the account API’s addresses and their change (#690, real containers)
     expect(stale.headers['www-authenticate']).toBe(
       'Bearer error="insufficient_user_authentication", max_age="300"'
     );
-    expect(stale.json()).toMatchObject({ code: 'insufficient_user_authentication' });
+    expect(stale.json()).toMatchObject({
+      code: 'insufficient_user_authentication',
+    });
 
     const delegated = await start(
-      await token(userId, { authTime: signedInAgo(5), amr: ['pwd'], act: { sub: randomUUID() } }),
+      await token(userId, {
+        authTime: signedInAgo(5),
+        amr: ['pwd'],
+        act: { sub: randomUUID() },
+      }),
       'sign_in',
       target
     );
@@ -357,7 +414,9 @@ describe('the account API’s addresses and their change (#690, real containers)
 
     // Nothing was sent, and the address stays.
     expect(templatesTo(target)).toEqual([]);
-    expect((await read(await token(userId))).json()).toMatchObject({ signInAddress: email });
+    expect((await read(await token(userId))).json()).toMatchObject({
+      signInAddress: email,
+    });
     expect(
       (
         await query<{ data: Record<string, unknown> }>(
@@ -366,9 +425,17 @@ describe('the account API’s addresses and their change (#690, real containers)
         )
       ).map((row) => row.data)
     ).toEqual([
-      { operation: 'account.addressChange.create', reason: 'authentication_too_old', maxAge: 300 },
+      {
+        operation: 'account.addressChange.create',
+        reason: 'authentication_too_old',
+        maxAge: 300,
+      },
       { operation: 'account.addressChange.create', reason: 'delegated_token' },
-      { operation: 'account.addressChange.confirm', reason: 'authentication_too_old', maxAge: 300 },
+      {
+        operation: 'account.addressChange.confirm',
+        reason: 'authentication_too_old',
+        maxAge: 300,
+      },
     ]);
   });
 
@@ -425,28 +492,41 @@ describe('the account API’s addresses and their change (#690, real containers)
       )
     ).toEqual([{ attr_value: target, verified: true }]);
     // The old address is told, by the notice no realm switches off.
-    await vi.waitFor(() => expect(templatesTo(email)).toEqual(['address_changed']), {
-      timeout: 5_000,
-      interval: 20,
+    await vi.waitFor(
+      () => expect(templatesTo(email)).toEqual(['address_changed']),
+      {
+        timeout: 5_000,
+        interval: 20,
+      }
+    );
+    expect(mails.get(email)?.[0]).toEqual({
+      template: 'address_changed',
+      use: 'sign_in',
     });
-    expect(mails.get(email)?.[0]).toEqual({ template: 'address_changed', use: 'sign_in' });
     // Recorded by the person, naming the password and the client.
     const [credential] = await query<{ id: string }>(
       "SELECT id::text AS id FROM user_credentials WHERE user_id = $1 AND provider_type = 'password'",
       [userId]
     );
     expect(await eventsOf(IDENTIFIER_CHANGED, userId)).toEqual([
-      { data: { credentialId: credential?.id }, client_id: 'account-console', actor_type: 'user' },
+      {
+        data: { credentialId: credential?.id },
+        client_id: 'account-console',
+        actor_type: 'user',
+      },
     ]);
 
     // The other session and every refresh token ended; the token's own
     // session lives.
-    expect(await app().sessionService.get({ realmId, sid: own })).not.toBeNull();
+    expect(
+      await app().sessionService.get({ realmId, sid: own })
+    ).not.toBeNull();
     expect(await app().sessionService.get({ realmId, sid: other })).toBeNull();
     expect(
-      await query('SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1::uuid', [
-        refresh,
-      ])
+      await query(
+        'SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1::uuid',
+        [refresh]
+      )
     ).toEqual([{ revoked: true, revoked_reason: 'identifier_changed' }]);
 
     // The new address signs in; the old one no longer does.
@@ -482,7 +562,9 @@ describe('the account API’s addresses and their change (#690, real containers)
       expect(answer.statusCode, answer.body).toBe(202);
       expect(Object.keys(answer.json()).sort()).toEqual(['expiresAt', 'use']);
       expect(answer.json()).toMatchObject({ use: 'sign_in' });
-      expect(answer.headers['content-type']).toBe(free[0]?.answer.headers['content-type']);
+      expect(answer.headers['content-type']).toBe(
+        free[0]?.answer.headers['content-type']
+      );
       expect(answer.body.length).toBe(free[0]?.answer.body.length);
     }
     // The same time either way, to what a shared CI runner can show: a password
@@ -514,7 +596,9 @@ describe('the account API’s addresses and their change (#690, real containers)
       expect(answer.statusCode, answer.body).toBe(400);
       expect(answer.json()).toMatchObject({ code: 'invalid_code' });
     }
-    expect((await read(await token(userId))).json()).toMatchObject({ signInAddress: email });
+    expect((await read(await token(userId))).json()).toMatchObject({
+      signInAddress: email,
+    });
     expect((await read(await token(owner.userId))).json()).toMatchObject({
       signInAddress: owner.email,
     });
@@ -532,7 +616,9 @@ describe('the account API’s addresses and their change (#690, real containers)
 
     await updatePolicies({ accounts: { allowIdentifierChange: false } });
     try {
-      expect((await read(bearer)).json()).toMatchObject({ signInAddressChange: 'blocked' });
+      expect((await read(bearer)).json()).toMatchObject({
+        signInAddressChange: 'blocked',
+      });
       // …confirmed after it stopped allowing it.
       const confirmed = await confirm(bearer, code);
       expect(confirmed.statusCode, confirmed.body).toBe(403);
@@ -541,7 +627,9 @@ describe('the account API’s addresses and their change (#690, real containers)
       const refused = await start(bearer, 'sign_in', newAddress('blocked'));
       expect(refused.statusCode, refused.body).toBe(403);
       expect(refused.json()).toMatchObject({ code: 'disabled_by_realm' });
-      expect((await read(bearer)).json()).toMatchObject({ signInAddress: email });
+      expect((await read(bearer)).json()).toMatchObject({
+        signInAddress: email,
+      });
       expect(await eventsOf(IDENTIFIER_CHANGED, userId)).toEqual([]);
     } finally {
       await updatePolicies({ accounts: { allowIdentifierChange: true } });
@@ -575,7 +663,9 @@ describe('the account API’s addresses and their change (#690, real containers)
       const wrong = code === '00000000' ? '11111111' : '00000000';
       for (let attempt = 1; attempt <= tries; attempt++) {
         const answer = await confirm(bearer, wrong);
-        expect(answer.statusCode, `attempt ${attempt}: ${answer.body}`).toBe(400);
+        expect(answer.statusCode, `attempt ${attempt}: ${answer.body}`).toBe(
+          400
+        );
       }
     };
 
@@ -599,7 +689,9 @@ describe('the account API’s addresses and their change (#690, real containers)
 
     // Another account has its own.
     const neighbour = await freshToken((await passwordAccount()).userId);
-    expect((await start(neighbour, 'sign_in', newAddress('neighbour'))).statusCode).toBe(202);
+    expect(
+      (await start(neighbour, 'sign_in', newAddress('neighbour'))).statusCode
+    ).toBe(202);
   });
 
   it('compares at most five codes of a change, even sent at once', async () => {
@@ -612,7 +704,9 @@ describe('the account API’s addresses and their change (#690, real containers)
     const guesses = Array.from({ length: 12 }, (_, i) =>
       String((Number(code) + i + 1) % 100_000_000).padStart(8, '0')
     );
-    const answers = await Promise.all(guesses.map((guess) => confirm(bearer, guess)));
+    const answers = await Promise.all(
+      guesses.map((guess) => confirm(bearer, guess))
+    );
     const statuses = answers.map((answer) => answer.statusCode);
     expect(statuses.filter((status) => status === 400)).toHaveLength(5);
     expect(statuses.filter((status) => status === 404)).toHaveLength(7);
@@ -661,7 +755,9 @@ describe('the account API’s addresses and their change (#690, real containers)
     const bearer = await freshToken(userId);
 
     for (let n = 0; n < 10; n++) {
-      expect((await start(bearer, 'sign_in', newAddress('cap'))).statusCode).toBe(202);
+      expect(
+        (await start(bearer, 'sign_in', newAddress('cap'))).statusCode
+      ).toBe(202);
     }
     const capped = await start(bearer, 'sign_in', newAddress('cap'));
     expect(capped.statusCode, capped.body).toBe(429);
@@ -675,7 +771,9 @@ describe('the account API’s addresses and their change (#690, real containers)
     const bearer = await freshToken(userId);
 
     for (let n = 0; n < 10; n++) {
-      expect((await start(bearer, 'sign_in', owner.email)).statusCode).toBe(202);
+      expect((await start(bearer, 'sign_in', owner.email)).statusCode).toBe(
+        202
+      );
     }
     const capped = await start(bearer, 'sign_in', owner.email);
     expect(capped.statusCode, capped.body).toBe(429);
@@ -713,11 +811,16 @@ describe('the account API’s addresses and their change (#690, real containers)
     expect(confirmed.statusCode, confirmed.body).toBe(200);
     expect(confirmed.json()).toMatchObject({ contactAddress: target });
     // The link that went to the old address no longer sets anything up.
-    expect(await query('SELECT 1 FROM user_invitations WHERE user_id = $1', [userId])).toEqual([]);
-    await vi.waitFor(() => expect(templatesTo(linked)).toEqual(['address_changed']), {
-      timeout: 5_000,
-      interval: 20,
-    });
+    expect(
+      await query('SELECT 1 FROM user_invitations WHERE user_id = $1', [userId])
+    ).toEqual([]);
+    await vi.waitFor(
+      () => expect(templatesTo(linked)).toEqual(['address_changed']),
+      {
+        timeout: 5_000,
+        interval: 20,
+      }
+    );
   });
 
   it('refuses a contact address change that an admin’s new link overtook', async () => {
@@ -738,10 +841,12 @@ describe('the account API’s addresses and their change (#690, real containers)
 
     const confirmed = await confirm(bearer, code);
     expect(confirmed.statusCode, confirmed.body).toBe(404);
-    expect((await read(bearer)).json()).toMatchObject({ contactAddress: linked });
-    expect(await query('SELECT 1 FROM user_invitations WHERE user_id = $1', [userId])).toHaveLength(
-      1
-    );
+    expect((await read(bearer)).json()).toMatchObject({
+      contactAddress: linked,
+    });
+    expect(
+      await query('SELECT 1 FROM user_invitations WHERE user_id = $1', [userId])
+    ).toHaveLength(1);
     expect(await eventsOf(IDENTIFIER_CHANGED, userId)).toEqual([]);
   });
 
@@ -776,9 +881,11 @@ describe('the account API’s addresses and their change (#690, real containers)
       hasContactAddress: true,
     });
     // It is no identifier: no credential holds it.
-    expect(await query('SELECT 1 FROM user_credentials WHERE external_sub = $1', [first])).toEqual(
-      []
-    );
+    expect(
+      await query('SELECT 1 FROM user_credentials WHERE external_sub = $1', [
+        first,
+      ])
+    ).toEqual([]);
 
     // A realm that keeps sign-in address changes for an admin still lets
     // the person change the contact address.
@@ -794,13 +901,24 @@ describe('the account API’s addresses and their change (#690, real containers)
     }
     // The first address is told; nothing else was mailed to it but its code.
     await vi.waitFor(
-      () => expect(templatesTo(first)).toEqual(['code:confirm_address', 'address_changed']),
+      () =>
+        expect(templatesTo(first)).toEqual([
+          'code:confirm_address',
+          'address_changed',
+        ]),
       { timeout: 5_000, interval: 20 }
     );
-    expect(mails.get(first)?.[1]).toEqual({ template: 'address_changed', use: 'contact' });
+    expect(mails.get(first)?.[1]).toEqual({
+      template: 'address_changed',
+      use: 'contact',
+    });
     // No session ended.
-    expect(await app().sessionService.get({ realmId, sid: own })).not.toBeNull();
-    expect(await app().sessionService.get({ realmId, sid: other })).not.toBeNull();
+    expect(
+      await app().sessionService.get({ realmId, sid: own })
+    ).not.toBeNull();
+    expect(
+      await app().sessionService.get({ realmId, sid: other })
+    ).not.toBeNull();
     // Recorded twice by the person, naming no credential.
     expect(await eventsOf(IDENTIFIER_CHANGED, userId)).toEqual([
       { data: {}, client_id: 'account-console', actor_type: 'user' },
@@ -848,34 +966,55 @@ describe('the account API’s addresses and their change (#690, real containers)
           }).toString()}`,
         });
         jar.absorb(opened.headers['set-cookie']);
-        const browser = { jar, interactionId: interactionIdOf(opened, 'authorize') };
-        const step = (name: Parameters<typeof stepUrn>[0], fields: Record<string, string> = {}) =>
-          answerInteractionStep(app(), browser, { type: stepUrn(name), ...fields });
+        const browser = {
+          jar,
+          interactionId: interactionIdOf(opened, 'authorize'),
+        };
+        const step = (
+          name: Parameters<typeof stepUrn>[0],
+          fields: Record<string, string> = {}
+        ) =>
+          answerInteractionStep(app(), browser, {
+            type: stepUrn(name),
+            ...fields,
+          });
         await step('identifier', { login_hint: email });
         await step('password_reset');
         let code = '';
         await vi.waitFor(() => {
-          const mail = (mails.get(email) ?? []).find((sent) => sent.template === 'code');
+          const mail = (mails.get(email) ?? []).find(
+            (sent) => sent.template === 'code'
+          );
           if (mail?.template !== 'code') throw new Error('no reset code yet');
           code = mail.code;
         });
         await step('email_code', { otp: code });
         await step('new_password', { new_password: NEW_PASSWORD });
-        expect(await eventsOf('urn:qauth:event:user.password_reset:v1-rc.0', userId)).toHaveLength(
-          1
-        );
+        expect(
+          await eventsOf('urn:qauth:event:user.password_reset:v1-rc.0', userId)
+        ).toHaveLength(1);
       } else {
         const owner = await freshToken(userId);
-        const changed = await post(owner, `${contract.ACCOUNT_API_PREFIX}/password/change`, {
-          currentPassword: E2E_PASSWORD,
-          newPassword: NEW_PASSWORD,
-        });
+        const changed = await post(
+          owner,
+          `${contract.ACCOUNT_API_PREFIX}/password/change`,
+          {
+            currentPassword: E2E_PASSWORD,
+            newPassword: NEW_PASSWORD,
+          }
+        );
         expect(changed.statusCode, changed.body).toBeLessThan(300);
-        const ended = await post(owner, `${contract.ACCOUNT_API_PREFIX}/sessions/end-all`, {});
+        const ended = await post(
+          owner,
+          `${contract.ACCOUNT_API_PREFIX}/sessions/end-all`,
+          {}
+        );
         expect(ended.statusCode, ended.body).toBeLessThan(300);
       }
       // The attacker's session is over, and their password no longer signs in.
-      expect(await app().sessionService.get({ realmId, sid: attackerSid })).toBeNull();
+      expect(
+        await app().sessionService.get({ realmId, sid: attackerSid })
+      ).toBeNull();
       expect(await signsIn(email)).toBe(false);
 
       const mailbox = newAddress('attacker');
@@ -891,8 +1030,15 @@ describe('the account API’s addresses and their change (#690, real containers)
       expect({
         start: started.statusCode,
         confirm: confirmed?.statusCode,
-        signInAddress: credential?.external_sub === mailbox ? "the attacker's" : "the owner's",
-      }).toEqual({ start: 401, confirm: undefined, signInAddress: "the owner's" });
+        signInAddress:
+          credential?.external_sub === mailbox
+            ? "the attacker's"
+            : "the owner's",
+      }).toEqual({
+        start: 401,
+        confirm: undefined,
+        signInAddress: "the owner's",
+      });
     },
     60_000
   );

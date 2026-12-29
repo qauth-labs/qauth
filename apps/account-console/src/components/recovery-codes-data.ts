@@ -50,7 +50,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export const isDateTime = (value: unknown): value is string =>
   typeof value === 'string' &&
   value.length <= 64 &&
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+    value
+  ) &&
   !Number.isNaN(Date.parse(value));
 
 /** A set of codes the account API answered, or `undefined` when it is not what the contract states. */
@@ -58,7 +60,9 @@ export function recoveryCodeSetOf(value: unknown): RecoveryCodeSet | undefined {
   if (!isRecord(value) || !Array.isArray(value['codes'])) return undefined;
   const codes = value['codes'] as unknown[];
   if (codes.length !== RECOVERY_CODE_COUNT) return undefined;
-  if (!codes.every((code) => typeof code === 'string' && RECOVERY_CODE.test(code))) {
+  if (
+    !codes.every((code) => typeof code === 'string' && RECOVERY_CODE.test(code))
+  ) {
     return undefined;
   }
   const { issuedAt } = value;
@@ -87,7 +91,8 @@ export function recoveryCodesOf(
   }
   if (issuedAt !== null && !isDateTime(issuedAt)) return undefined;
   const { passkeys, totp } = methods;
-  if (!isRecord(passkeys) || typeof passkeys['count'] !== 'number') return undefined;
+  if (!isRecord(passkeys) || typeof passkeys['count'] !== 'number')
+    return undefined;
   if (!isRecord(totp) || typeof totp['enabled'] !== 'boolean') return undefined;
   return {
     remaining,
@@ -128,9 +133,21 @@ export const PREVIEW_RECOVERY_CODES: RecoveryCodeSet = {
  * factor, so no set.
  */
 export const RECOVERY_CODES_PREVIEWS = {
-  'with-codes': { remaining: 10, issuedAt: '2026-11-18T16:45:12Z', secondFactor: true },
-  'few-left': { remaining: 2, issuedAt: '2026-10-02T09:30:00Z', secondFactor: true },
-  'used-up': { remaining: 0, issuedAt: '2026-10-02T09:30:00Z', secondFactor: true },
+  'with-codes': {
+    remaining: 10,
+    issuedAt: '2026-11-18T16:45:12Z',
+    secondFactor: true,
+  },
+  'few-left': {
+    remaining: 2,
+    issuedAt: '2026-10-02T09:30:00Z',
+    secondFactor: true,
+  },
+  'used-up': {
+    remaining: 0,
+    issuedAt: '2026-10-02T09:30:00Z',
+    secondFactor: true,
+  },
 } as const satisfies Record<string, ConsoleRecoveryCodes>;
 
 export type RecoveryCodesPreview = keyof typeof RECOVERY_CODES_PREVIEWS;

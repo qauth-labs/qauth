@@ -14,7 +14,11 @@ names.
 ## Usage
 
 ```typescript
-import { createEgressClient, isEgressError, loadEgressAllowlist } from '@qauth-labs/server-egress';
+import {
+  createEgressClient,
+  isEgressError,
+  loadEgressAllowlist,
+} from '@qauth-labs/server-egress';
 
 const egress = createEgressClient({
   logger: fastify.log,
@@ -106,7 +110,11 @@ those two made.
 {
   "entries": [
     { "host": "idp.corp.example", "realms": ["master"] },
-    { "cidr": "10.20.0.0/16", "realms": ["master", "acme"], "note": "partner VPN" }
+    {
+      "cidr": "10.20.0.0/16",
+      "realms": ["master", "acme"],
+      "note": "partner VPN"
+    }
   ]
 }
 ```

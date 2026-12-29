@@ -86,7 +86,15 @@ nodes:
   verifiedBy:
     type: text
     component: Text
-    text: { oneOf: [Consent.verified.cimd, Consent.verified.cimdUrl, Consent.verified.admin] }
+    text:
+      {
+        oneOf:
+          [
+            Consent.verified.cimd,
+            Consent.verified.cimdUrl,
+            Consent.verified.admin,
+          ],
+      }
     in: [showingStep, showingStepForAgent, showingPersonal]
     when: verifiedClient
     source: apps/ceremony-app/src/screens/consent/client-block.tsx
@@ -101,14 +109,23 @@ nodes:
     type: alert
     component: Alert
     role: note
-    text: { oneOf: [Consent.unverified.description, Consent.unverified.noRedirect] }
+    text:
+      { oneOf: [Consent.unverified.description, Consent.unverified.noRedirect] }
     in: [showingStep, showingStepForAgent, showingPersonal]
     when: unverifiedClient
     source: apps/ceremony-app/src/screens/consent/client-block.tsx
   redirectLine:
     type: text
     component: Text
-    text: { oneOf: [Consent.redirect.host, Consent.redirect.thisDevice, Consent.redirect.app] }
+    text:
+      {
+        oneOf:
+          [
+            Consent.redirect.host,
+            Consent.redirect.thisDevice,
+            Consent.redirect.app,
+          ],
+      }
     in: [showingStep, showingStepForAgent, showingPersonal]
     source: apps/ceremony-app/src/screens/consent/client-block.tsx
   thisDeviceWarning:
@@ -130,7 +147,8 @@ nodes:
     component: Alert
     role: note
     name: { key: Consent.newClient }
-    text: { oneOf: [Consent.newClient.description, Consent.newClient.noRedirect] }
+    text:
+      { oneOf: [Consent.newClient.description, Consent.newClient.noRedirect] }
     in: [showingStep, showingStepForAgent, showingPersonal]
     when: newClient
     source: apps/ceremony-app/src/screens/consent/client-block.tsx

@@ -1,4 +1,8 @@
-import { type EgressClient, type EgressLimits, isEgressError } from '@qauth-labs/server-egress';
+import {
+  type EgressClient,
+  type EgressLimits,
+  isEgressError,
+} from '@qauth-labs/server-egress';
 import {
   type BotChallengeProvider,
   checkedChallengeParams,
@@ -43,12 +47,13 @@ export const BOT_CHALLENGE_PURPOSE = 'bot-challenge';
  * nobody named); two seconds to connect and five in all, since a visitor
  * waits on it; 16 KiB of answer, many times what a provider sends.
  */
-export const BOT_CHALLENGE_LIMITS: Readonly<Partial<EgressLimits>> = Object.freeze({
-  maxRedirects: 0,
-  connectTimeoutMs: 2_000,
-  totalTimeoutMs: 5_000,
-  maxResponseBytes: 16 * 1024,
-});
+export const BOT_CHALLENGE_LIMITS: Readonly<Partial<EgressLimits>> =
+  Object.freeze({
+    maxRedirects: 0,
+    connectTimeoutMs: 2_000,
+    totalTimeoutMs: 5_000,
+    maxResponseBytes: 16 * 1024,
+  });
 
 /**
  * The `error-codes` that blame the request rather than the visitor's token:
@@ -65,7 +70,9 @@ function requestFaults(answer: Record<string, unknown>): string[] {
   return codes
     .filter(
       (code): code is string =>
-        typeof code === 'string' && /^[a-z0-9-]{1,64}$/.test(code) && REQUEST_FAULT.test(code)
+        typeof code === 'string' &&
+        /^[a-z0-9-]{1,64}$/.test(code) &&
+        REQUEST_FAULT.test(code)
     )
     .slice(0, 5);
 }
@@ -93,7 +100,9 @@ export interface SiteVerifyChallengeOptions {
    * a realm, and such a host is refused. A lookup that throws refuses the
    * round, as the provider being down does.
    */
-  readonly realmName?: (input: { readonly realmId: string }) => string | Promise<string>;
+  readonly realmName?: (input: {
+    readonly realmId: string;
+  }) => string | Promise<string>;
 }
 
 /**
@@ -111,7 +120,9 @@ export function createSiteVerifyChallengeProvider(
       ? botChallengeProviderNameProblem(options.name)
       : 'is not a string';
   if (nameProblem !== undefined || options.name === PROOF_OF_WORK_PROVIDER) {
-    throw new TypeError(`the hosted bot challenge provider's name ${nameProblem ?? 'is reserved'}`);
+    throw new TypeError(
+      `the hosted bot challenge provider's name ${nameProblem ?? 'is reserved'}`
+    );
   }
   let params: StepParams<'captcha'>;
   try {
@@ -121,7 +132,9 @@ export function createSiteVerifyChallengeProvider(
       site_key: options.siteKey,
     });
   } catch {
-    throw new TypeError('the hosted bot challenge provider’s name or site key is out of shape');
+    throw new TypeError(
+      'the hosted bot challenge provider’s name or site key is out of shape'
+    );
   }
   if (typeof options.secret !== 'string' || options.secret === '') {
     throw new TypeError('the hosted bot challenge provider needs its secret');
@@ -159,7 +172,8 @@ export function createSiteVerifyChallengeProvider(
       ) {
         return false;
       }
-      const realm = realmName === undefined ? undefined : await realmName({ realmId });
+      const realm =
+        realmName === undefined ? undefined : await realmName({ realmId });
       let status: number;
       let body: Buffer;
       try {
@@ -190,7 +204,8 @@ export function createSiteVerifyChallengeProvider(
         status = 0;
         body = Buffer.alloc(0);
       }
-      if (status === 0) throw new Error('the bot challenge provider could not be asked');
+      if (status === 0)
+        throw new Error('the bot challenge provider could not be asked');
       if (status !== 200) {
         throw new Error(`the bot challenge provider answered status ${status}`);
       }
@@ -200,7 +215,11 @@ export function createSiteVerifyChallengeProvider(
       } catch {
         throw new Error('the bot challenge provider answered no JSON');
       }
-      if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) {
+      if (
+        typeof answer !== 'object' ||
+        answer === null ||
+        Array.isArray(answer)
+      ) {
         throw new Error('the bot challenge provider answered no success');
       }
       const fields = answer as Record<string, unknown>;

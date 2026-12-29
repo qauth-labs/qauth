@@ -16,7 +16,11 @@ The `@qauth-labs/server-config` library provides:
 This library is part of the QAuth monorepo and is automatically available to other projects within the workspace.
 
 ```typescript
-import { baseEnvSchema, databaseEnvSchema, parseEnv } from '@qauth-labs/server-config';
+import {
+  baseEnvSchema,
+  databaseEnvSchema,
+  parseEnv,
+} from '@qauth-labs/server-config';
 ```
 
 ## Usage
@@ -25,7 +29,11 @@ import { baseEnvSchema, databaseEnvSchema, parseEnv } from '@qauth-labs/server-c
 
 ```typescript
 import { z } from 'zod';
-import { baseEnvSchema, databaseEnvSchema, parseEnv } from '@qauth-labs/server-config';
+import {
+  baseEnvSchema,
+  databaseEnvSchema,
+  parseEnv,
+} from '@qauth-labs/server-config';
 
 // Compose only the schemas you need using spread syntax
 const envSchema = z.object({
@@ -283,7 +291,10 @@ warnings for deprecated names and experimental settings, and returns a `parse`
 whose errors name the old name when a value came from one:
 
 ```typescript
-import { CONFIG_KEY_REGISTRY, readConfiguredEnv } from '@qauth-labs/server-config';
+import {
+  CONFIG_KEY_REGISTRY,
+  readConfiguredEnv,
+} from '@qauth-labs/server-config';
 
 const configured = readConfiguredEnv(CONFIG_KEY_REGISTRY);
 const env = configured.parse(envSchema);

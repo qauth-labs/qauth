@@ -73,7 +73,15 @@ context:
       stale: 'If-Match names another ETag: the key, or another of its purpose, changed state since the caller read it'
       missing: 'the request sends no If-Match'
   key:
-    values: [activeToken, otherToken, compromised, activeScheduled, unscheduled, notHeld]
+    values:
+      [
+        activeToken,
+        otherToken,
+        compromised,
+        activeScheduled,
+        unscheduled,
+        notHeld,
+      ]
     initial: any
     say:
       activeToken: 'an active token-signing key of the realm'

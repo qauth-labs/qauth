@@ -30,21 +30,22 @@ export const SEARCH_OPERATION_IDS = Object.freeze({
 } as const);
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const SEARCH_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: SEARCH_OPERATION_IDS.run,
-    class: 'read',
-    effects: [],
-    permissions: ['users.read'],
-    description:
-      "Find the realm's accounts, clients, sessions and revoked access tokens for one query, in groups: by part of a name, an address or a client_id, or by a whole id, sid or jti.",
-  },
-  {
-    id: SEARCH_OPERATION_IDS.inspectToken,
-    class: 'read',
-    effects: [],
-    permissions: ['clients.read'],
-    description:
-      'Read a pasted JWT of the realm: the key that signed it and its state, its expiry, jti, sid, scopes and audience, and whether it, its session or its key was revoked. A token the realm did not issue is answered as such, and nothing of it.',
-  },
-]);
+export const SEARCH_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: SEARCH_OPERATION_IDS.run,
+      class: 'read',
+      effects: [],
+      permissions: ['users.read'],
+      description:
+        "Find the realm's accounts, clients, sessions and revoked access tokens for one query, in groups: by part of a name, an address or a client_id, or by a whole id, sid or jti.",
+    },
+    {
+      id: SEARCH_OPERATION_IDS.inspectToken,
+      class: 'read',
+      effects: [],
+      permissions: ['clients.read'],
+      description:
+        'Read a pasted JWT of the realm: the key that signed it and its state, its expiry, jti, sid, scopes and audience, and whether it, its session or its key was revoked. A token the realm did not issue is answered as such, and nothing of it.',
+    },
+  ]);

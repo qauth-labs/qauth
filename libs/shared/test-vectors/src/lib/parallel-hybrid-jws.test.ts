@@ -31,7 +31,9 @@ interface ParallelHybridInput {
 
 type Expected = { valid: true } | { valid: false; reason: string };
 
-const vectors = loadVectors<ParallelHybridInput, Expected>('pqc/parallel-hybrid-jws');
+const vectors = loadVectors<ParallelHybridInput, Expected>(
+  'pqc/parallel-hybrid-jws'
+);
 
 const VERSION_RC_0 = 'urn:qauth:jws:parallel-hybrid:v1-rc.0';
 const VERSION_RC_1 = 'urn:qauth:jws:parallel-hybrid:v1-rc.1';
@@ -47,9 +49,13 @@ const json = (segment: string): Record<string, unknown> =>
 /** The reader the file's description defines, step by step. */
 function read(input: ParallelHybridInput): Expected {
   const fail = (reason: string): Expected => ({ valid: false, reason });
-  const [encodedHeader = '', encodedPayload = '', signature = ''] = input.token.split('.');
+  const [encodedHeader = '', encodedPayload = '', signature = ''] =
+    input.token.split('.');
   const header = json(encodedHeader);
-  const signingInput = Buffer.from(`${encodedHeader}.${encodedPayload}`, 'ascii');
+  const signingInput = Buffer.from(
+    `${encodedHeader}.${encodedPayload}`,
+    'ascii'
+  );
 
   // (1) An ordinary JWS and JWT, with the key the header kid names, of the
   // type the header alg needs.
@@ -57,8 +63,14 @@ function read(input: ParallelHybridInput): Expected {
   const classical = input.jwks.keys.find(
     (key) =>
       key.kid === header['kid'] &&
-      ((alg === 'EdDSA' && key.kty === 'OKP' && key.crv === 'Ed25519' && key.alg === 'EdDSA') ||
-        (alg === 'ES384' && key.kty === 'EC' && key.crv === 'P-384' && key.alg === 'ES384'))
+      ((alg === 'EdDSA' &&
+        key.kty === 'OKP' &&
+        key.crv === 'Ed25519' &&
+        key.alg === 'EdDSA') ||
+        (alg === 'ES384' &&
+          key.kty === 'EC' &&
+          key.crv === 'P-384' &&
+          key.alg === 'ES384'))
   );
   if (classical === undefined) return fail('classical');
   const classicalKey = createPublicKey({
@@ -77,7 +89,12 @@ function read(input: ParallelHybridInput): Expected {
           { key: classicalKey, dsaEncoding: 'ieee-p1363' },
           Buffer.from(signature, 'base64url')
         )
-      : verify(null, signingInput, classicalKey, Buffer.from(signature, 'base64url'));
+      : verify(
+          null,
+          signingInput,
+          classicalKey,
+          Buffer.from(signature, 'base64url')
+        );
   if (!classicalVerified) return fail('classical');
   const exp = json(encodedPayload)['exp'];
   if (typeof exp !== 'number' || input.now >= exp) return fail('classical');
@@ -90,12 +107,16 @@ function read(input: ParallelHybridInput): Expected {
   }
   // (3) to (6). A v1-rc.0 header asserts no hash-based signature.
   const assertsHbs = HBS_MEMBERS.some((member) => header[member] !== undefined);
-  if (header['pqc_ver'] !== VERSION_RC_0 && header['pqc_ver'] !== VERSION_RC_1) {
+  if (
+    header['pqc_ver'] !== VERSION_RC_0 &&
+    header['pqc_ver'] !== VERSION_RC_1
+  ) {
     return fail('version');
   }
   if (header['pqc_ver'] === VERSION_RC_0 && assertsHbs) return fail('version');
   const pqcAlg = header['pqc_alg'];
-  if (pqcAlg !== 'ML-DSA-65' && pqcAlg !== 'ML-DSA-87') return fail('algorithm');
+  if (pqcAlg !== 'ML-DSA-65' && pqcAlg !== 'ML-DSA-87')
+    return fail('algorithm');
   if (!input.pqc_signature) return fail('signature-missing');
   if (input.pqc_alg !== undefined && input.pqc_alg !== header['pqc_alg']) {
     return fail('transport-alg');
@@ -105,7 +126,9 @@ function read(input: ParallelHybridInput): Expected {
   if (kid !== undefined && typeof kid !== 'string') return fail('key');
   const candidates = input.jwks.keys.filter(
     (key) =>
-      key.kty === 'AKP' && key.alg === header['pqc_alg'] && (kid === undefined || key.kid === kid)
+      key.kty === 'AKP' &&
+      key.alg === header['pqc_alg'] &&
+      (kid === undefined || key.kid === kid)
   );
   const [akp] = candidates;
   if (candidates.length !== 1 || akp === undefined) return fail('key');
@@ -114,23 +137,37 @@ function read(input: ParallelHybridInput): Expected {
     key: { kty: 'AKP', alg: pqcAlg, pub: akp.pub } as JsonWebKey,
     format: 'jwk',
   });
-  if (!verify(null, signingInput, pqcKey, Buffer.from(input.pqc_signature, 'base64url'))) {
+  if (
+    !verify(
+      null,
+      signingInput,
+      pqcKey,
+      Buffer.from(input.pqc_signature, 'base64url')
+    )
+  ) {
     return fail('pqc-signature');
   }
 
   // (9) No hash-based assertion: valid unless the policy requires one.
-  if (!assertsHbs) return input.require_pqc_hbs === true ? fail('hbs-required') : { valid: true };
+  if (!assertsHbs)
+    return input.require_pqc_hbs === true
+      ? fail('hbs-required')
+      : { valid: true };
   // (10) to (13).
   const hbsAlg = header['pqc_hbs_alg'];
   const hbsKid = header['pqc_hbs_kid'];
-  if (hbsAlg !== 'SLH-DSA-SHA2-128f' || typeof hbsKid !== 'string') return fail('hbs-algorithm');
+  if (hbsAlg !== 'SLH-DSA-SHA2-128f' || typeof hbsKid !== 'string')
+    return fail('hbs-algorithm');
   if (!input.pqc_hbs_signature) return fail('hbs-signature-missing');
   // (12) Unpadded base64url only: Buffer.from would also read +, /, = and whitespace.
   // A dangling final character is ignored too, so the bytes must spell it back.
-  if (!/^[A-Za-z0-9_-]+$/.test(input.pqc_hbs_signature)) return fail('hbs-signature');
+  if (!/^[A-Za-z0-9_-]+$/.test(input.pqc_hbs_signature))
+    return fail('hbs-signature');
   const hbsSignature = Buffer.from(input.pqc_hbs_signature, 'base64url');
-  if (hbsSignature.toString('base64url') !== input.pqc_hbs_signature) return fail('hbs-signature');
-  if (hbsSignature.length !== SLH_DSA_SHA2_128F_SIGNATURE_BYTES) return fail('hbs-signature');
+  if (hbsSignature.toString('base64url') !== input.pqc_hbs_signature)
+    return fail('hbs-signature');
+  if (hbsSignature.length !== SLH_DSA_SHA2_128F_SIGNATURE_BYTES)
+    return fail('hbs-signature');
   if (input.pqc_hbs_alg !== undefined && input.pqc_hbs_alg !== hbsAlg) {
     return fail('hbs-transport-alg');
   }
@@ -145,7 +182,8 @@ function read(input: ParallelHybridInput): Expected {
   if (
     !/^[A-Za-z0-9_-]+$/.test(hbsPub) ||
     Buffer.from(hbsPub, 'base64url').toString('base64url') !== hbsPub ||
-    Buffer.from(hbsPub, 'base64url').length !== SLH_DSA_SHA2_128F_PUBLIC_KEY_BYTES
+    Buffer.from(hbsPub, 'base64url').length !==
+      SLH_DSA_SHA2_128F_PUBLIC_KEY_BYTES
   ) {
     return fail('hbs-key');
   }
@@ -155,7 +193,8 @@ function read(input: ParallelHybridInput): Expected {
     key: { kty: 'AKP', alg: hbsAlg, pub: hbsPub } as JsonWebKey,
     format: 'jwk',
   });
-  if (!verify(null, signingInput, hbsKey, hbsSignature)) return fail('hbs-signature');
+  if (!verify(null, signingInput, hbsKey, hbsSignature))
+    return fail('hbs-signature');
   return { valid: true };
 }
 
@@ -185,10 +224,14 @@ describe('pqc/parallel-hybrid-jws vectors, checked with node:crypto (OpenSSL ML-
     expect(valid?.expected).toEqual({ valid: true });
     if (valid === undefined) return;
     // FIPS 204, Table 2: 4627 bytes.
-    expect(Buffer.from(valid.input.pqc_signature ?? '', 'base64url')).toHaveLength(4627);
+    expect(
+      Buffer.from(valid.input.pqc_signature ?? '', 'base64url')
+    ).toHaveLength(4627);
     const flipped = Buffer.from(valid.input.pqc_signature ?? '', 'base64url');
     flipped[0] = (flipped[0] ?? 0) ^ 0x80;
-    expect(read({ ...valid.input, pqc_signature: flipped.toString('base64url') })).toEqual({
+    expect(
+      read({ ...valid.input, pqc_signature: flipped.toString('base64url') })
+    ).toEqual({
       valid: false,
       reason: 'pqc-signature',
     });
@@ -198,13 +241,17 @@ describe('pqc/parallel-hybrid-jws vectors, checked with node:crypto (OpenSSL ML-
     const valid = vectors.cases.find(({ id }) => id === 'hybrid-es384');
     expect(valid?.expected).toEqual({ valid: true });
     if (valid === undefined) return;
-    const [header = '', payload = '', signature = ''] = valid.input.token.split('.');
+    const [header = '', payload = '', signature = ''] =
+      valid.input.token.split('.');
     // RFC 7518 §3.4: R || S, 48 bytes each.
     expect(Buffer.from(signature, 'base64url')).toHaveLength(96);
     const flipped = Buffer.from(signature, 'base64url');
     flipped[0] = (flipped[0] ?? 0) ^ 0x80;
     expect(
-      read({ ...valid.input, token: `${header}.${payload}.${flipped.toString('base64url')}` })
+      read({
+        ...valid.input,
+        token: `${header}.${payload}.${flipped.toString('base64url')}`,
+      })
     ).toEqual({ valid: false, reason: 'classical' });
   });
 
@@ -212,10 +259,17 @@ describe('pqc/parallel-hybrid-jws vectors, checked with node:crypto (OpenSSL ML-
     const valid = vectors.cases.find(({ id }) => id === 'hbs-es384-ml-dsa-87');
     expect(valid?.expected).toEqual({ valid: true });
     if (valid === undefined) return;
-    expect(Buffer.from(valid.input.pqc_hbs_signature ?? '', 'base64url')).toHaveLength(17088);
-    const flipped = Buffer.from(valid.input.pqc_hbs_signature ?? '', 'base64url');
+    expect(
+      Buffer.from(valid.input.pqc_hbs_signature ?? '', 'base64url')
+    ).toHaveLength(17088);
+    const flipped = Buffer.from(
+      valid.input.pqc_hbs_signature ?? '',
+      'base64url'
+    );
     flipped[0] = (flipped[0] ?? 0) ^ 0x80;
-    expect(read({ ...valid.input, pqc_hbs_signature: flipped.toString('base64url') })).toEqual({
+    expect(
+      read({ ...valid.input, pqc_hbs_signature: flipped.toString('base64url') })
+    ).toEqual({
       valid: false,
       reason: 'hbs-signature',
     });
@@ -232,7 +286,9 @@ describe('pqc/parallel-hybrid-jws vectors, checked with node:crypto (OpenSSL ML-
     if (valid === undefined) return;
     const flipped = Buffer.from(valid.input.pqc_signature ?? '', 'base64url');
     flipped[0] = (flipped[0] ?? 0) ^ 0x80;
-    expect(read({ ...valid.input, pqc_signature: flipped.toString('base64url') })).toEqual({
+    expect(
+      read({ ...valid.input, pqc_signature: flipped.toString('base64url') })
+    ).toEqual({
       valid: false,
       reason: 'pqc-signature',
     });

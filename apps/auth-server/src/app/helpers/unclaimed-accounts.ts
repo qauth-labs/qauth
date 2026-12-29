@@ -56,7 +56,10 @@ export interface ServerUnclaimedAccountOptions {
   /** The request of the round that ends the account: its events' request member. */
   readonly requestOf: () => FastifyRequest | undefined;
   /** Clear the password failures of the address in the realm (the failure ladder's). */
-  readonly clearPasswordFailures: (realmId: string, identifier: string) => Promise<void>;
+  readonly clearPasswordFailures: (
+    realmId: string,
+    identifier: string
+  ) => Promise<void>;
   /**
    * The `auth_session` transaction the ending round runs on, if any: it goes
    * on as the new address's registration, so the end spares it (#647).
@@ -69,15 +72,25 @@ export function createServerUnclaimedAccounts(
   fastify: FastifyInstance,
   options: ServerUnclaimedAccountOptions
 ): UnclaimedAccounts {
-  return createRepositoryUnclaimedAccounts<EventTransaction, AccountRemovalRead>(
+  return createRepositoryUnclaimedAccounts<
+    EventTransaction,
+    AccountRemovalRead
+  >(
     { users: fastify.repositories.users },
     (work) => fastify.db.transaction(work),
     {
-      ending: ({ realmId, userId }, tx) => endAccountForRemoval(fastify, { realmId, userId }, tx),
-      recorded: async ({ realmId, clientId, userId, successor, flow }, read, tx) => {
+      ending: ({ realmId, userId }, tx) =>
+        endAccountForRemoval(fastify, { realmId, userId }, tx),
+      recorded: async (
+        { realmId, clientId, userId, successor, flow },
+        read,
+        tx
+      ) => {
         const request = options.requestOf();
         if (request === undefined) {
-          throw new Error('an unclaimed account ended outside the request that proved its mailbox');
+          throw new Error(
+            'an unclaimed account ended outside the request that proved its mailbox'
+          );
         }
         const actor = { type: 'user' as const, id: successor };
         await recordRemovedClients(request, read, actor, tx);
@@ -97,7 +110,8 @@ export function createServerUnclaimedAccounts(
       committed: ({ realmId, userId, identifier }, read) =>
         tidyRemovedAccount(fastify, { realmId, userId }, read, {
           keepAuthSession: options.roundAuthSession?.(),
-          clearPasswordFailures: () => options.clearPasswordFailures(realmId, identifier),
+          clearPasswordFailures: () =>
+            options.clearPasswordFailures(realmId, identifier),
         }),
     }
   );

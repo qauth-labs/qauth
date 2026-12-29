@@ -35,7 +35,11 @@ import {
   type FakeSignIn,
 } from '../testing/fake-provider';
 import { pluginPackages } from '../testing/plugin-packages';
-import { type HostEgressCall, TEST_ORIGIN, testHost } from '../testing/test-host';
+import {
+  type HostEgressCall,
+  TEST_ORIGIN,
+  testHost,
+} from '../testing/test-host';
 import { createUpstreamOidcMethod } from './upstream-oidc-method';
 import { createUpstreamOidcPresetMethod } from './upstream-oidc-preset';
 
@@ -54,18 +58,24 @@ const PERSON: FakeSignIn = {
   claims: { email: 'ada@example.com', email_verified: true, name: 'Ada' },
 };
 
-function presetConfig(method: FakeClientAuthentication = 'client_secret_basic') {
+function presetConfig(
+  method: FakeClientAuthentication = 'client_secret_basic'
+) {
   return {
     clientId: CLIENT_ID,
     clientAuthentication:
-      method === 'private_key_jwt' ? { method } : { method, clientSecret: CLIENT_SECRET },
+      method === 'private_key_jwt'
+        ? { method }
+        : { method, clientSecret: CLIENT_SECRET },
   };
 }
 
 /** Every spelling of the client secret a call could carry it in. */
 function secretSpellings(secret: string): string[] {
-  const form = (value: string) => new URLSearchParams([['v', value]]).toString().slice(2);
-  const base64 = (value: string) => Buffer.from(value, 'utf8').toString('base64');
+  const form = (value: string) =>
+    new URLSearchParams([['v', value]]).toString().slice(2);
+  const base64 = (value: string) =>
+    Buffer.from(value, 'utf8').toString('base64');
   return [
     secret,
     encodeURIComponent(secret),
@@ -128,66 +138,82 @@ describe('a preset plugin through the plugin loader (#951)', () => {
   });
 
   it("reads the generic client's own secret member now, and still refuses the client as a plugin", async () => {
-    const generic = createUpstreamOidcMethod({ type: 'oidc_corp', display: { name: 'Corp' } });
-    expect(authMethodSecretPaths(generic)).toEqual(['clientAuthentication.clientSecret']);
+    const generic = createUpstreamOidcMethod({
+      type: 'oidc_corp',
+      display: { name: 'Corp' },
+    });
+    expect(authMethodSecretPaths(generic)).toEqual([
+      'clientAuthentication.clientSecret',
+    ]);
     const refusal = await describeAuthMethodPlugins({
       packages: ['@example/generic'],
       pluginApiEnabled: false,
       firstParty: ['@example/generic'],
-      readManifest: pluginPackages({ '@example/generic': { authMethod: generic } }).readManifest,
+      readManifest: pluginPackages({
+        '@example/generic': { authMethod: generic },
+      }).readManifest,
     }).catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(AuthMethodPluginError);
     // Only the reserved names: the secret inside the union no longer fails it.
     expect((refusal as AuthMethodPluginError).problems).toEqual([
-      expect.stringMatching(/its id oidc is the generic upstream OpenID Connect client's/),
-      expect.stringMatching(/its type oidc_corp is in the generic upstream OpenID Connect/),
+      expect.stringMatching(
+        /its id oidc is the generic upstream OpenID Connect client's/
+      ),
+      expect.stringMatching(
+        /its type oidc_corp is in the generic upstream OpenID Connect/
+      ),
     ]);
   });
 });
 
 describe('the contract test kit (#951)', () => {
   // Acceptance: it passes the contract kit.
-  it.each(['client_secret_basic', 'client_secret_post', 'private_key_jwt'] as const)(
-    'passes with %s',
-    async (authentication) => {
-      const provider = await createFakeProvider({ issuer: EXAMPLE_PRESET_ISSUER });
-      provider.register({
-        clientId: CLIENT_ID,
-        method: authentication,
-        clientSecret: CLIENT_SECRET,
-        redirectUris: [`https://realm.kit.invalid/upstream/${EXAMPLE_PRESET_TYPE}/callback`],
-        // The kit's signer hands back a stand-in assertion.
-        trustAssertion: (assertion) => assertion.split('.').length === 3,
-      });
-      const report = await checkAuthMethod(examplePresetMethod(), {
-        config: presetConfig(authentication),
-        egress: (request) => provider.answer(request),
-        callback: (url) => ({
-          path: '/callback',
-          method: 'GET',
-          query: provider.authorize(url, PERSON),
-        }),
-        declined: (url) => ({
-          path: '/callback',
-          method: 'GET',
-          query: {
-            error: 'access_denied',
-            state: url.searchParams.get('state') ?? '',
-            iss: EXAMPLE_PRESET_ISSUER,
-          },
-        }),
-      });
-      expect(report.checks).toEqual(
-        expect.arrayContaining([
-          'static',
-          'config-schema',
-          'pkce',
-          'declined',
-          'secrets-not-logged',
-        ])
-      );
-    }
-  );
+  it.each([
+    'client_secret_basic',
+    'client_secret_post',
+    'private_key_jwt',
+  ] as const)('passes with %s', async (authentication) => {
+    const provider = await createFakeProvider({
+      issuer: EXAMPLE_PRESET_ISSUER,
+    });
+    provider.register({
+      clientId: CLIENT_ID,
+      method: authentication,
+      clientSecret: CLIENT_SECRET,
+      redirectUris: [
+        `https://realm.kit.invalid/upstream/${EXAMPLE_PRESET_TYPE}/callback`,
+      ],
+      // The kit's signer hands back a stand-in assertion.
+      trustAssertion: (assertion) => assertion.split('.').length === 3,
+    });
+    const report = await checkAuthMethod(examplePresetMethod(), {
+      config: presetConfig(authentication),
+      egress: (request) => provider.answer(request),
+      callback: (url) => ({
+        path: '/callback',
+        method: 'GET',
+        query: provider.authorize(url, PERSON),
+      }),
+      declined: (url) => ({
+        path: '/callback',
+        method: 'GET',
+        query: {
+          error: 'access_denied',
+          state: url.searchParams.get('state') ?? '',
+          iss: EXAMPLE_PRESET_ISSUER,
+        },
+      }),
+    });
+    expect(report.checks).toEqual(
+      expect.arrayContaining([
+        'static',
+        'config-schema',
+        'pkce',
+        'declined',
+        'secrets-not-logged',
+      ])
+    );
+  });
 });
 
 describe('a sign-in through a preset (#951)', () => {
@@ -195,10 +221,14 @@ describe('a sign-in through a preset (#951)', () => {
     authentication: FakeClientAuthentication = 'client_secret_basic',
     config: unknown = presetConfig(authentication)
   ) {
-    const provider = await createFakeProvider({ issuer: EXAMPLE_PRESET_ISSUER });
+    const provider = await createFakeProvider({
+      issuer: EXAMPLE_PRESET_ISSUER,
+    });
     const method = examplePresetMethod();
     const secrets = new Map<string, string>(
-      authentication === 'private_key_jwt' ? [] : [[EXAMPLE_PRESET_SECRET_PATH, CLIENT_SECRET]]
+      authentication === 'private_key_jwt'
+        ? []
+        : [[EXAMPLE_PRESET_SECRET_PATH, CLIENT_SECRET]]
     );
     const host = await testHost(method, config, provider, {
       signerClientId: CLIENT_ID,
@@ -225,7 +255,11 @@ describe('a sign-in through a preset (#951)', () => {
     expect(method.id).toBe(EXAMPLE_PRESET_ID);
     expect(method.type).toBe(EXAMPLE_PRESET_TYPE);
 
-    const start = await startUpstreamStep(method, { uiLocales: [] }, host.context);
+    const start = await startUpstreamStep(
+      method,
+      { uiLocales: [] },
+      host.context
+    );
     const url = new URL(start.redirectTo);
     expect(`${url.origin}${url.pathname}`).toBe(provider.authorizationEndpoint);
     expect(url.searchParams.get('redirect_uri')).toBe(CALLBACK);
@@ -248,10 +282,14 @@ describe('a sign-in through a preset (#951)', () => {
     );
     const completion = await completeUpstreamStep(method, outcome);
     expect(completion.kind).toBe('identity');
-    const identity = (completion as { identity: { externalSub: string; rawClaims: object } })
-      .identity;
+    const identity = (
+      completion as { identity: { externalSub: string; rawClaims: object } }
+    ).identity;
     expect(identity.externalSub).toBe('user-1');
-    expect(identity.rawClaims).toMatchObject({ iss: EXAMPLE_PRESET_ISSUER, sub: 'user-1' });
+    expect(identity.rawClaims).toMatchObject({
+      iss: EXAMPLE_PRESET_ISSUER,
+      sub: 'user-1',
+    });
     expect(method.extractAttributes(identity as never)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -269,7 +307,11 @@ describe('a sign-in through a preset (#951)', () => {
     'sends the secret with %s only to the token endpoint, never in a log line or an egress label',
     async (authentication) => {
       const { provider, method, host } = await presetHost(authentication);
-      const start = await startUpstreamStep(method, { uiLocales: [] }, host.context);
+      const start = await startUpstreamStep(
+        method,
+        { uiLocales: [] },
+        host.context
+      );
       // A refused callback logs: its line must not carry the secret either.
       await callbackRoute(method).handle(
         {
@@ -283,7 +325,9 @@ describe('a sign-in through a preset (#951)', () => {
       await callbackRoute(method).handle(
         {
           method: 'GET',
-          query: authMethodParameters(provider.authorize(new URL(start.redirectTo), PERSON)),
+          query: authMethodParameters(
+            provider.authorize(new URL(start.redirectTo), PERSON)
+          ),
           form: authMethodParameters(undefined),
           transaction: start.transaction,
         },
@@ -293,7 +337,9 @@ describe('a sign-in through a preset (#951)', () => {
       const withSecret = host.egressCalls.filter((call) =>
         spellings.some((spelling) => callText(call).includes(spelling))
       );
-      expect(withSecret.map((call) => call.url)).toEqual([provider.tokenEndpoint]);
+      expect(withSecret.map((call) => call.url)).toEqual([
+        provider.tokenEndpoint,
+      ]);
       expect(provider.tokenRequests).toHaveLength(1);
       expect(host.logLines.length).toBeGreaterThan(0);
       for (const line of host.logLines) {
@@ -314,7 +360,9 @@ describe('a sign-in through a preset (#951)', () => {
     const plain = withoutConfigMembers(config, [path]);
     expect(JSON.stringify(plain)).not.toContain(CLIENT_SECRET);
     expect(configSpellsMemberOf(config, [path])).toBe(true);
-    expect(configSpellsMemberOf({ 'clientAuthentication.clientSecret': 'x' }, [path])).toBe(true);
+    expect(
+      configSpellsMemberOf({ 'clientAuthentication.clientSecret': 'x' }, [path])
+    ).toBe(true);
     expect(configSpellsMemberOf(plain, [path])).toBe(false);
     // Put back from the secret store, the config parses again.
     const opened = withConfigMembers(plain, new Map([[path, CLIENT_SECRET]]));
@@ -326,11 +374,17 @@ describe('a sign-in through a preset (#951)', () => {
 
   it('reaches its provider as a remote document: the egress allowlist never opens a private address for it', async () => {
     const { provider, method, host } = await presetHost();
-    const start = await startUpstreamStep(method, { uiLocales: [] }, host.context);
+    const start = await startUpstreamStep(
+      method,
+      { uiLocales: [] },
+      host.context
+    );
     const outcome = await callbackRoute(method).handle(
       {
         method: 'GET',
-        query: authMethodParameters(provider.authorize(new URL(start.redirectTo), PERSON)),
+        query: authMethodParameters(
+          provider.authorize(new URL(start.redirectTo), PERSON)
+        ),
         form: authMethodParameters(undefined),
         transaction: start.transaction,
       },
@@ -339,7 +393,11 @@ describe('a sign-in through a preset (#951)', () => {
     expect((outcome as { kind: string }).kind).toBe('result');
     // Discovery, the code exchange and the key set: every call of a sign-in.
     expect(host.egressCalls.map((call) => call.url)).toEqual(
-      expect.arrayContaining([provider.discoveryUrl, provider.tokenEndpoint, provider.jwksUri])
+      expect.arrayContaining([
+        provider.discoveryUrl,
+        provider.tokenEndpoint,
+        provider.jwksUri,
+      ])
     );
     expect(new Set(host.egressCalls.map((call) => call.source))).toEqual(
       new Set(['remote_document'])
@@ -347,33 +405,54 @@ describe('a sign-in through a preset (#951)', () => {
   });
 
   it.each<[string, Record<string, unknown>]>([
-    ['token endpoint', { token_endpoint: 'https://tokens.attacker.example/token' }],
-    ['authorization endpoint', { authorization_endpoint: 'https://attacker.example/authorize' }],
+    [
+      'token endpoint',
+      { token_endpoint: 'https://tokens.attacker.example/token' },
+    ],
+    [
+      'authorization endpoint',
+      { authorization_endpoint: 'https://attacker.example/authorize' },
+    ],
     ['JWKS URI', { jwks_uri: 'https://attacker.example/jwks' }],
-    ['userinfo endpoint', { userinfo_endpoint: 'https://attacker.example/userinfo' }],
+    [
+      'userinfo endpoint',
+      { userinfo_endpoint: 'https://attacker.example/userinfo' },
+    ],
   ])(
     'refuses a discovery document that names its %s off the origins, and never calls it',
     async (name, discovery) => {
       const { provider, method, host } = await presetHost();
       provider.tamper.discovery = discovery;
-      await expect(startUpstreamStep(method, { uiLocales: [] }, host.context)).rejects.toThrow(
+      await expect(
+        startUpstreamStep(method, { uiLocales: [] }, host.context)
+      ).rejects.toThrow(
         `the provider names its ${name} off the preset's origins`
       );
-      expect(host.egressCalls.map((call) => call.url)).toEqual([provider.discoveryUrl]);
+      expect(host.egressCalls.map((call) => call.url)).toEqual([
+        provider.discoveryUrl,
+      ]);
     }
   );
 
   it('refuses at the callback a discovery document that moved its token endpoint off the origins', async () => {
     const { provider, method, host } = await presetHost();
-    const start = await startUpstreamStep(method, { uiLocales: [] }, host.context);
+    const start = await startUpstreamStep(
+      method,
+      { uiLocales: [] },
+      host.context
+    );
     // Another method of the same preset, as after a restart: it reads the
     // document again, which now sends the code, and the secret, elsewhere.
     const restarted = examplePresetMethod();
-    provider.tamper.discovery = { token_endpoint: 'https://tokens.attacker.example/token' };
+    provider.tamper.discovery = {
+      token_endpoint: 'https://tokens.attacker.example/token',
+    };
     const outcome = await callbackRoute(restarted).handle(
       {
         method: 'GET',
-        query: authMethodParameters(provider.authorize(new URL(start.redirectTo), PERSON)),
+        query: authMethodParameters(
+          provider.authorize(new URL(start.redirectTo), PERSON)
+        ),
         form: authMethodParameters(undefined),
         transaction: start.transaction,
       },
@@ -391,29 +470,48 @@ describe('a sign-in through a preset (#951)', () => {
 
   it('signs a client assertion for the preset as its provider', async () => {
     const { provider, method, host } = await presetHost('private_key_jwt');
-    const start = await startUpstreamStep(method, { uiLocales: [] }, host.context);
+    const start = await startUpstreamStep(
+      method,
+      { uiLocales: [] },
+      host.context
+    );
     const outcome = await callbackRoute(method).handle(
       {
         method: 'GET',
-        query: authMethodParameters(provider.authorize(new URL(start.redirectTo), PERSON)),
+        query: authMethodParameters(
+          provider.authorize(new URL(start.redirectTo), PERSON)
+        ),
         form: authMethodParameters(undefined),
         transaction: start.transaction,
       },
       host.context
     );
     expect((outcome as { kind: string }).kind).toBe('result');
-    expect(host.signerCalls.filter((call) => call.operation === 'signClientAssertion')).toEqual([
-      expect.objectContaining({ caller: 'api', providerId: EXAMPLE_PRESET_TYPE }),
+    expect(
+      host.signerCalls.filter(
+        (call) => call.operation === 'signClientAssertion'
+      )
+    ).toEqual([
+      expect.objectContaining({
+        caller: 'api',
+        providerId: EXAMPLE_PRESET_TYPE,
+      }),
     ]);
   });
 
   it("refuses another method's transaction at its callback", async () => {
     const { provider, method, host } = await presetHost();
-    const start = await startUpstreamStep(method, { uiLocales: [] }, host.context);
+    const start = await startUpstreamStep(
+      method,
+      { uiLocales: [] },
+      host.context
+    );
     const outcome = await callbackRoute(method).handle(
       {
         method: 'GET',
-        query: authMethodParameters(provider.authorize(new URL(start.redirectTo), PERSON)),
+        query: authMethodParameters(
+          provider.authorize(new URL(start.redirectTo), PERSON)
+        ),
         form: authMethodParameters(undefined),
         transaction: { ...start.transaction, type: 'oidc_corp' },
       },
@@ -434,7 +532,10 @@ describe("the secret bound to the preset's provider (#951)", () => {
   const fromDomain = (config: WithDomain) => ({
     issuer: `https://${config.domain}`,
     clientId: config.clientId,
-    clientAuthentication: { method: 'client_secret_basic', clientSecret: config.clientSecret },
+    clientAuthentication: {
+      method: 'client_secret_basic',
+      clientSecret: config.clientSecret,
+    },
   });
 
   it('takes a config whose provider is on its origins', () => {
@@ -468,32 +569,46 @@ describe("the secret bound to the preset's provider (#951)", () => {
   });
 
   it('refuses an endpoint set by hand off its origins, the issuer on them', () => {
-    const schema = z.strictObject({ clientSecret: z.string().min(1).meta({ writeOnly: true }) });
+    const schema = z.strictObject({
+      clientSecret: z.string().min(1).meta({ writeOnly: true }),
+    });
     const method = presetWith(schema, (config: z.output<typeof schema>) => ({
       issuer: EXAMPLE_PRESET_ISSUER,
       clientId: CLIENT_ID,
-      clientAuthentication: { method: 'client_secret_post', clientSecret: config.clientSecret },
+      clientAuthentication: {
+        method: 'client_secret_post',
+        clientSecret: config.clientSecret,
+      },
       endpoints: {
         authorization: `${EXAMPLE_PRESET_ISSUER}/authorize`,
         token: 'https://tokens.attacker.example/token',
         jwks: `${EXAMPLE_PRESET_ISSUER}/jwks`,
       },
     }));
-    expect(() => parseAuthMethodConfig(method, { clientSecret: CLIENT_SECRET })).toThrow(
-      AuthMethodConfigError
-    );
+    expect(() =>
+      parseAuthMethodConfig(method, { clientSecret: CLIENT_SECRET })
+    ).toThrow(AuthMethodConfigError);
   });
 
   it('refuses a client secret taken from a member that is not secret, which would be stored in the clear', () => {
-    const schema = z.strictObject({ clientId: z.string(), clientSecret: z.string().min(1) });
+    const schema = z.strictObject({
+      clientId: z.string(),
+      clientSecret: z.string().min(1),
+    });
     const method = presetWith(schema, (config: z.output<typeof schema>) => ({
       issuer: EXAMPLE_PRESET_ISSUER,
       clientId: config.clientId,
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: config.clientSecret },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: config.clientSecret,
+      },
     }));
     expect(authMethodSecretPaths(method)).toEqual([]);
     expect(() =>
-      parseAuthMethodConfig(method, { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET })
+      parseAuthMethodConfig(method, {
+        clientId: CLIENT_ID,
+        clientSecret: CLIENT_SECRET,
+      })
     ).toThrow(AuthMethodConfigError);
   });
 
@@ -517,23 +632,36 @@ describe("the secret bound to the preset's provider (#951)", () => {
     [
       'a scope',
       'scopes.1',
-      (config) => ({ ...fromDomain(config), scopes: ['openid', config.clientSecret] }),
+      (config) => ({
+        ...fromDomain(config),
+        scopes: ['openid', config.clientSecret],
+      }),
     ],
   ])(
     "refuses a secret member's value in %s, which would go out in the clear",
     (_case, at, mapping) => {
       const method = presetWith(withDomain, mapping);
       const secret = 'secret-value-of-the-member';
-      const config = { domain: 'idp.example.com', clientId: CLIENT_ID, clientSecret: secret };
-      expect(() => parseAuthMethodConfig(method, config)).toThrow(AuthMethodConfigError);
+      const config = {
+        domain: 'idp.example.com',
+        clientId: CLIENT_ID,
+        clientSecret: secret,
+      };
+      expect(() => parseAuthMethodConfig(method, config)).toThrow(
+        AuthMethodConfigError
+      );
       // The schema's own issue names where, never the value.
       const parsed = method.configSchema.safeParse(config);
-      expect(parsed.success ? [] : parsed.error.issues.map((issue) => issue.message)).toEqual([
+      expect(
+        parsed.success ? [] : parsed.error.issues.map((issue) => issue.message)
+      ).toEqual([
         `the provider config carries the value of a secret member at ${at}, which would be sent in the clear`,
       ]);
       expect(() => parseAuthMethodConfig(method, config)).not.toThrow(secret);
       // The same mapping without the secret in it parses.
-      expect(parseAuthMethodConfig(presetWith(withDomain, fromDomain), config)).toEqual(config);
+      expect(
+        parseAuthMethodConfig(presetWith(withDomain, fromDomain), config)
+      ).toEqual(config);
     }
   );
 
@@ -545,19 +673,19 @@ describe("the secret bound to the preset's provider (#951)", () => {
       clientAuthentication: { method: 'private_key_jwt' },
       scopes: ['email'],
     }));
-    expect(() => parseAuthMethodConfig(noOpenid, { clientId: CLIENT_ID })).toThrow(
-      AuthMethodConfigError
-    );
+    expect(() =>
+      parseAuthMethodConfig(noOpenid, { clientId: CLIENT_ID })
+    ).toThrow(AuthMethodConfigError);
     const throwing = presetWith(schema, () => {
       throw new Error(`a mapping bug near ${CLIENT_SECRET}`);
     });
     // The mapping's own error, which may hold a value, is not passed on.
-    expect(() => parseAuthMethodConfig(throwing, { clientId: CLIENT_ID })).toThrow(
-      AuthMethodConfigError
-    );
-    expect(() => parseAuthMethodConfig(throwing, { clientId: CLIENT_ID })).not.toThrow(
-      CLIENT_SECRET
-    );
+    expect(() =>
+      parseAuthMethodConfig(throwing, { clientId: CLIENT_ID })
+    ).toThrow(AuthMethodConfigError);
+    expect(() =>
+      parseAuthMethodConfig(throwing, { clientId: CLIENT_ID })
+    ).not.toThrow(CLIENT_SECRET);
   });
 });
 
@@ -568,7 +696,9 @@ describe('what the admin side reads in place of the preset (#950)', () => {
       'tokenEndpoint',
     ]);
     expect(examplePresetMethod().secretDestinationMembers).toEqual([]);
-    const schema = z.strictObject({ clientSecret: z.string().min(1).meta({ writeOnly: true }) });
+    const schema = z.strictObject({
+      clientSecret: z.string().min(1).meta({ writeOnly: true }),
+    });
     expect(
       Object.hasOwn(
         presetWith(schema, () => ({})),
@@ -600,21 +730,29 @@ describe('what the admin side reads in place of the preset (#950)', () => {
       });
     const problems = (method: AuthMethod<never>) => {
       const parsed = method.configSchema.safeParse({ clientId: CLIENT_ID });
-      return parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
+      return parsed.success
+        ? []
+        : parsed.error.issues.map((issue) => issue.message);
     };
     const drift = [
       "the client the provider config authenticates by an assertion is not the one the preset's clientAssertions names for the config",
     ];
-    expect(problems(build([{ clientIdMember: 'clientId', algorithm: 'RS256' }]) as never)).toEqual(
-      []
-    );
+    expect(
+      problems(
+        build([{ clientIdMember: 'clientId', algorithm: 'RS256' }]) as never
+      )
+    ).toEqual([]);
     expect(problems(build() as never)).toEqual(drift);
-    expect(problems(build([{ clientIdMember: 'other', algorithm: 'RS256' }]) as never)).toEqual(
-      drift
-    );
-    expect(problems(build([{ clientIdMember: 'clientId', algorithm: 'ES256' }]) as never)).toEqual(
-      drift
-    );
+    expect(
+      problems(
+        build([{ clientIdMember: 'other', algorithm: 'RS256' }]) as never
+      )
+    ).toEqual(drift);
+    expect(
+      problems(
+        build([{ clientIdMember: 'clientId', algorithm: 'ES256' }]) as never
+      )
+    ).toEqual(drift);
   });
 });
 
@@ -630,7 +768,9 @@ describe('createUpstreamOidcPresetMethod (#951)', () => {
       clientId: config.clientId,
       clientAuthentication: { method: 'private_key_jwt' as const },
     }),
-    clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' as const }],
+    clientAssertions: [
+      { clientIdMember: 'clientId', algorithm: 'RS256' as const },
+    ],
   };
 
   it("calls upstreamConfig as the preset's own method, so it may read `this`", () => {
@@ -646,7 +786,9 @@ describe('createUpstreamOidcPresetMethod (#951)', () => {
         };
       },
     });
-    expect(parseAuthMethodConfig(method, { clientId: CLIENT_ID })).toEqual({ clientId: CLIENT_ID });
+    expect(parseAuthMethodConfig(method, { clientId: CLIENT_ID })).toEqual({
+      clientId: CLIENT_ID,
+    });
   });
 
   it.each<[string, Record<string, unknown>]>([
@@ -660,18 +802,21 @@ describe('createUpstreamOidcPresetMethod (#951)', () => {
     ['an origin list that is no list', { origins: 'https://idp.example.com' }],
     ['a mapping that is no function', { upstreamConfig: 'issuer' }],
   ])('refuses %s', (_case, change) => {
-    expect(() => createUpstreamOidcPresetMethod({ ...base, ...change } as never)).toThrow(
-      TypeError
-    );
+    expect(() =>
+      createUpstreamOidcPresetMethod({ ...base, ...change } as never)
+    ).toThrow(TypeError);
   });
 
   it('builds a method of its own id, type and config', () => {
     const method = createUpstreamOidcPresetMethod(base);
     expect(method).toMatchObject({ id: 'example-idp', type: 'example_idp' });
-    expect(method.routes.map((route) => `${route.method} ${route.path} ${route.kind}`)).toEqual([
-      'GET /callback callback',
-      'POST /callback bounce',
-    ]);
-    expect(parseAuthMethodConfig(method, { clientId: CLIENT_ID })).toEqual({ clientId: CLIENT_ID });
+    expect(
+      method.routes.map(
+        (route) => `${route.method} ${route.path} ${route.kind}`
+      )
+    ).toEqual(['GET /callback callback', 'POST /callback bounce']);
+    expect(parseAuthMethodConfig(method, { clientId: CLIENT_ID })).toEqual({
+      clientId: CLIENT_ID,
+    });
   });
 });

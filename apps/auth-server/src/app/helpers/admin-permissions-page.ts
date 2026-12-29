@@ -77,12 +77,20 @@ function permissionTable(permissions: readonly AdminPermission[]): string {
 }
 
 /** The Built-in roles table: each role's classes and the permission ids it grants. */
-function roleTable(roles: Readonly<Record<BuiltInRoleName, BuiltInRole>>): string {
-  const lines = ['| Role | Classes | Permissions | Description |', '| --- | --- | --- | --- |'];
+function roleTable(
+  roles: Readonly<Record<BuiltInRoleName, BuiltInRole>>
+): string {
+  const lines = [
+    '| Role | Classes | Permissions | Description |',
+    '| --- | --- | --- | --- |',
+  ];
   for (const role of Object.values(roles)) {
     const permissions =
-      role.permissionIds.length === 0 ? 'none' : role.permissionIds.map(code).join(', ');
-    const classes = role.classes.length === 0 ? 'none' : role.classes.join(', ');
+      role.permissionIds.length === 0
+        ? 'none'
+        : role.permissionIds.map(code).join(', ');
+    const classes =
+      role.classes.length === 0 ? 'none' : role.classes.join(', ');
     lines.push(
       `| ${code(role.name)} | ${classes} | ${permissions} | ${tableCell(role.description)} |`
     );
@@ -114,7 +122,9 @@ export function renderAdminPermissionsPage(
   registry: PermissionRegistry,
   roles: Readonly<Record<BuiltInRoleName, BuiltInRole>>
 ): string {
-  const retired = registry.all.filter((permission) => permission.retiredIn !== undefined);
+  const retired = registry.all.filter(
+    (permission) => permission.retiredIn !== undefined
+  );
   return `---
 title: Admin permissions
 description: The admin scopes, every permission of the admin API with its class, and the built-in admin roles, generated from the registry in apps/auth-server.

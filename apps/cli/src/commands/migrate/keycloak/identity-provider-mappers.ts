@@ -4,13 +4,22 @@ import {
   MAX_UPSTREAM_MAPPERS_PER_PROVIDER,
 } from '@qauth-labs/shared-claim-mappers';
 
-import type { KeycloakIdentityProviderMapper, KeycloakRealm } from './export-model';
+import type {
+  KeycloakIdentityProviderMapper,
+  KeycloakRealm,
+} from './export-model';
 import { claimPathOf, mapperNameFor } from './mappers';
 import type { ProfileFields } from './profile-fields';
 import { elementOf, type Finding } from './report';
 import { isOff, type Ledger, OFF } from './rules';
 import { writesSubject } from './upstream-links';
-import { elementNamed, filled, holdsSecret, textsOf, tooLongToApprove } from './values';
+import {
+  elementNamed,
+  filled,
+  holdsSecret,
+  textsOf,
+  tooLongToApprove,
+} from './values';
 
 /**
  * The mappers of the identity providers of an export (#1339): the `mappers` of
@@ -24,7 +33,9 @@ import { elementNamed, filled, holdsSecret, textsOf, tooLongToApprove } from './
 const MEMBER = 'identityProviderMappers';
 
 /** A mapper of an entry, before the realm file's parser reads it. */
-export type ProviderMapperEntry = NonNullable<RealmFileIdentityProvider['mappers']>[number];
+export type ProviderMapperEntry = NonNullable<
+  RealmFileIdentityProvider['mappers']
+>[number];
 
 /** What became of a provider, as its mappers need to know it. */
 export type ProviderOutcome =
@@ -51,7 +62,8 @@ const SESSION_NOTE: Finding = {
 };
 const USER_NAME: Finding = {
   status: 'dropped',
-  detail: 'QAuth has no user names: people sign in with their email address, or with the provider.',
+  detail:
+    'QAuth has no user names: people sign in with their email address, or with the provider.',
 };
 /** The same mapper, when it writes the id under which Keycloak keeps a person's link. */
 const OTHER_SUBJECT: Finding = {
@@ -110,12 +122,21 @@ class MapperConversion {
   }
 
   /** Convert `mapper` of a provider with `outcome`, and write what it becomes. */
-  convert(mapper: KeycloakIdentityProviderMapper, outcome: ProviderOutcome | undefined): Finding {
+  convert(
+    mapper: KeycloakIdentityProviderMapper,
+    outcome: ProviderOutcome | undefined
+  ): Finding {
     if (outcome === undefined) {
-      return { status: 'dropped', detail: 'The export does not hold its provider.' };
+      return {
+        status: 'dropped',
+        detail: 'The export does not hold its provider.',
+      };
     }
     if (outcome === 'left out') {
-      return { status: 'dropped', detail: 'Its provider is not in realm.json.' };
+      return {
+        status: 'dropped',
+        detail: 'Its provider is not in realm.json.',
+      };
     }
     const type = filled(mapper.identityProviderMapper) ?? '';
     if (writesSubject(mapper)) return OTHER_SUBJECT;
@@ -134,8 +155,11 @@ class MapperConversion {
   #attribute(mapper: KeycloakIdentityProviderMapper): Finding {
     const claimName = filled(mapper.config?.['claim']);
     const attribute = filled(mapper.config?.['user.attribute']);
-    if (claimName === undefined || attribute === undefined) return WRITES_NOTHING;
-    if ([claimName, attribute].some((text) => holdsSecret(text, this.#secrets))) {
+    if (claimName === undefined || attribute === undefined)
+      return WRITES_NOTHING;
+    if (
+      [claimName, attribute].some((text) => holdsSecret(text, this.#secrets))
+    ) {
       return {
         status: 'needs-operator',
         detail:

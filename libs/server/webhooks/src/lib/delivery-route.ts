@@ -1,4 +1,8 @@
-import { type EgressClient, type EgressLimits, isEgressError } from '@qauth-labs/server-egress';
+import {
+  type EgressClient,
+  type EgressLimits,
+  isEgressError,
+} from '@qauth-labs/server-egress';
 import {
   type Delivery,
   type DeliveryFinish,
@@ -63,7 +67,10 @@ export interface WebhookSubscriptionSource {
     readonly delivered: boolean;
     readonly at: number;
     readonly disableAfter: number;
-  }): Promise<{ readonly disabled: boolean; readonly consecutiveFailures: number } | undefined>;
+  }): Promise<
+    | { readonly disabled: boolean; readonly consecutiveFailures: number }
+    | undefined
+  >;
 }
 
 /** What the route logs: a subscription it disabled. */
@@ -95,7 +102,11 @@ const DEFAULT_LIMITS: Partial<EgressLimits> = {
 };
 
 /** A refusal no retry changes: the delivery ends `failed` at once. */
-const dropped = (errorClass: string): DeliveryOutcome => ({ ok: false, errorClass, retry: false });
+const dropped = (errorClass: string): DeliveryOutcome => ({
+  ok: false,
+  errorClass,
+  retry: false,
+});
 
 /** Whether the subscription takes the event now, as the fan-out would choose it. */
 function offered(
@@ -109,20 +120,33 @@ function offered(
   // `webhooks.test` queues its event for its own subscription alone, whatever
   // its filters.
   if (event.type === WEBHOOK_TEST_EVENT) {
-    return event.subject?.type === 'webhook_subscription' && event.subject.id === subscription.id;
+    return (
+      event.subject?.type === 'webhook_subscription' &&
+      event.subject.id === subscription.id
+    );
   }
-  if (!(subscription.categories as readonly string[]).includes(event.category)) return false;
-  return subscription.eventTypes === null || subscription.eventTypes.includes(event.type);
+  if (!(subscription.categories as readonly string[]).includes(event.category))
+    return false;
+  return (
+    subscription.eventTypes === null ||
+    subscription.eventTypes.includes(event.type)
+  );
 }
 
 /** The error class of an egress failure, and whether a later attempt may fare otherwise. */
-function egressFailure(reason: string, outcome: 'blocked' | 'failed'): DeliveryOutcome {
+function egressFailure(
+  reason: string,
+  outcome: 'blocked' | 'failed'
+): DeliveryOutcome {
   if (outcome === 'blocked') {
     switch (reason) {
       // An address may resolve elsewhere later. A URL's form never changes,
       // and refusing it is the egress policy's doing, not the receiver's.
       case 'address':
-        return { ok: false, errorClass: WEBHOOK_ERROR_CLASSES.destinationBlocked };
+        return {
+          ok: false,
+          errorClass: WEBHOOK_ERROR_CLASSES.destinationBlocked,
+        };
       case 'redirect':
         return { ok: false, errorClass: WEBHOOK_ERROR_CLASSES.redirect };
       case 'size':
@@ -133,7 +157,10 @@ function egressFailure(reason: string, outcome: 'blocked' | 'failed'): DeliveryO
   }
   switch (reason) {
     case 'timeout':
-      return { ok: false, errorClass: WEBHOOK_ERROR_CLASSES.destinationTimeout };
+      return {
+        ok: false,
+        errorClass: WEBHOOK_ERROR_CLASSES.destinationTimeout,
+      };
     case 'size':
       return { ok: false, errorClass: WEBHOOK_ERROR_CLASSES.responseTooLarge };
     case 'busy':
@@ -180,12 +207,17 @@ function egressFailure(reason: string, outcome: 'blocked' | 'failed'): DeliveryO
  *   and records `webhook.subscription_disabled`. Only the destination's own
  *   failures count (`WEBHOOK_COUNTED_FAILURES`), never QAuth's.
  */
-export function createWebhookRoute(options: WebhookRouteOptions): DeliveryRoute {
+export function createWebhookRoute(
+  options: WebhookRouteOptions
+): DeliveryRoute {
   const limits = { ...DEFAULT_LIMITS, ...options.limits };
   const now = options.now ?? Date.now;
-  const disableAfter = options.disableAfterFailures ?? DEFAULT_WEBHOOK_DISABLE_AFTER_FAILURES;
+  const disableAfter =
+    options.disableAfterFailures ?? DEFAULT_WEBHOOK_DISABLE_AFTER_FAILURES;
   if (!Number.isSafeInteger(disableAfter) || disableAfter < 1) {
-    throw new TypeError('createWebhookRoute: disableAfterFailures must be a positive integer');
+    throw new TypeError(
+      'createWebhookRoute: disableAfterFailures must be a positive integer'
+    );
   }
 
   return {
@@ -197,18 +229,28 @@ export function createWebhookRoute(options: WebhookRouteOptions): DeliveryRoute 
         id: subscription.id,
         realmId: subscription.realmId,
         categories: [...subscription.categories],
-        ...(subscription.eventTypes === null ? {} : { types: [...subscription.eventTypes] }),
+        ...(subscription.eventTypes === null
+          ? {}
+          : { types: [...subscription.eventTypes] }),
       }));
     },
 
     async deliver(delivery, event, context): Promise<DeliveryOutcome> {
-      const subscription = await options.subscriptions.findForDelivery(delivery.destinationId);
-      if (subscription === undefined) return dropped(WEBHOOK_ERROR_CLASSES.subscriptionDeleted);
-      if (subscription.realmId !== delivery.realmId || event.realm !== subscription.realmId) {
+      const subscription = await options.subscriptions.findForDelivery(
+        delivery.destinationId
+      );
+      if (subscription === undefined)
+        return dropped(WEBHOOK_ERROR_CLASSES.subscriptionDeleted);
+      if (
+        subscription.realmId !== delivery.realmId ||
+        event.realm !== subscription.realmId
+      ) {
         return dropped(WEBHOOK_ERROR_CLASSES.realmMismatch);
       }
-      if (!subscription.enabled) return dropped(WEBHOOK_ERROR_CLASSES.subscriptionDisabled);
-      if (!offered(subscription, event)) return dropped(WEBHOOK_ERROR_CLASSES.eventNotOffered);
+      if (!subscription.enabled)
+        return dropped(WEBHOOK_ERROR_CLASSES.subscriptionDisabled);
+      if (!offered(subscription, event))
+        return dropped(WEBHOOK_ERROR_CLASSES.eventNotOffered);
 
       // The exact bytes sent are the bytes signed.
       const body = Buffer.from(JSON.stringify(event), 'utf8');
@@ -249,7 +291,8 @@ export function createWebhookRoute(options: WebhookRouteOptions): DeliveryRoute 
 
       const responseExcerpt = responseExcerptOf(answer);
       const excerpt = responseExcerpt === undefined ? {} : { responseExcerpt };
-      if (status >= 200 && status < 300) return { ok: true, statusCode: status, ...excerpt };
+      if (status >= 200 && status < 300)
+        return { ok: true, statusCode: status, ...excerpt };
       return {
         ok: false,
         statusCode: status,
@@ -260,7 +303,11 @@ export function createWebhookRoute(options: WebhookRouteOptions): DeliveryRoute 
 
     async finished(delivery: Delivery, finish: DeliveryFinish): Promise<void> {
       // QAuth's own failures never count against a receiver.
-      if (finish.result === 'failed' && !WEBHOOK_COUNTED_FAILURES.has(finish.errorClass)) return;
+      if (
+        finish.result === 'failed' &&
+        !WEBHOOK_COUNTED_FAILURES.has(finish.errorClass)
+      )
+        return;
       const count = await options.subscriptions.recordFinished({
         realmId: delivery.realmId,
         subscriptionId: delivery.destinationId,

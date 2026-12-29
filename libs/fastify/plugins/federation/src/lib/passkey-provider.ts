@@ -12,6 +12,11 @@ import {
  * verifier of its own, so the rules of `webauthn.provider.ts` (algorithms,
  * user verification for a sign-in, the counter) hold on every path.
  */
-export function createPasskeyProvider(challenges: WebAuthnChallengeStore): WebAuthnProvider {
-  return createWebAuthnProvider({ verifier: createSimpleWebAuthnVerifier(), challenges });
+export function createPasskeyProvider(
+  challenges: WebAuthnChallengeStore
+): WebAuthnProvider {
+  return createWebAuthnProvider({
+    verifier: createSimpleWebAuthnVerifier(),
+    challenges,
+  });
 }

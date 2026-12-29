@@ -85,12 +85,15 @@ describe('migration 0065 — sign-in methods on codes and refresh families (seed
   }> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     const {
       rows: [user],
-    } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      defined(realm).id,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [defined(realm).id]
+    );
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -133,7 +136,13 @@ describe('migration 0065 — sign-in methods on codes and refresh families (seed
       `INSERT INTO authorization_codes
          (code, oauth_client_id, user_id, redirect_uri, code_challenge, auth_time, amr, expires_at)
        VALUES ($1, $2, $3, 'https://app.example.com/cb', 'challenge', $4, $5::jsonb, 1)`,
-      [code, seeded.clientId, seeded.userId, authTime, amr === null ? null : JSON.stringify(amr)]
+      [
+        code,
+        seeded.clientId,
+        seeded.userId,
+        authTime,
+        amr === null ? null : JSON.stringify(amr),
+      ]
     );
   }
 
@@ -164,9 +173,10 @@ describe('migration 0065 — sign-in methods on codes and refresh families (seed
       'SELECT * FROM authorization_codes WHERE id = $1',
       [seeded.codeId]
     );
-    const { rows: tokenBefore } = await db().query('SELECT * FROM refresh_tokens WHERE id = $1', [
-      seeded.refreshId,
-    ]);
+    const { rows: tokenBefore } = await db().query(
+      'SELECT * FROM refresh_tokens WHERE id = $1',
+      [seeded.refreshId]
+    );
 
     await migrate();
 
@@ -174,11 +184,14 @@ describe('migration 0065 — sign-in methods on codes and refresh families (seed
       'SELECT * FROM authorization_codes WHERE id = $1',
       [seeded.codeId]
     );
-    const { rows: tokenAfter } = await db().query('SELECT * FROM refresh_tokens WHERE id = $1', [
-      seeded.refreshId,
-    ]);
+    const { rows: tokenAfter } = await db().query(
+      'SELECT * FROM refresh_tokens WHERE id = $1',
+      [seeded.refreshId]
+    );
     expect(codeAfter).toEqual([{ ...codeBefore[0], amr: null }]);
-    expect(tokenAfter).toEqual([{ ...tokenBefore[0], auth_time: null, amr: null }]);
+    expect(tokenAfter).toEqual([
+      { ...tokenBefore[0], auth_time: null, amr: null },
+    ]);
   });
 
   it('adds nullable columns with no default', async () => {
@@ -236,7 +249,9 @@ describe('migration 0065 — sign-in methods on codes and refresh families (seed
               (SELECT auth_time FROM refresh_tokens WHERE token_hash = repeat('b', 64)) AS token_auth_time,
               (SELECT amr FROM refresh_tokens WHERE token_hash = repeat('b', 64)) AS token_amr`
     );
-    expect(rows).toEqual([{ code_amr: null, token_auth_time: null, token_amr: null }]);
+    expect(rows).toEqual([
+      { code_amr: null, token_auth_time: null, token_amr: null },
+    ]);
   });
 
   it('stores a sign-in: its time and a non-empty list of methods', async () => {
@@ -264,7 +279,9 @@ describe('migration 0065 — sign-in methods on codes and refresh families (seed
     const seeded = await seedGrant();
     await migrate();
 
-    await expect(insertCode(seeded, 'code-bad', authTime, amr)).rejects.toMatchObject({
+    await expect(
+      insertCode(seeded, 'code-bad', authTime, amr)
+    ).rejects.toMatchObject({
       code: '23514',
       constraint: 'authorization_codes_amr_valid',
     });
@@ -274,21 +291,28 @@ describe('migration 0065 — sign-in methods on codes and refresh families (seed
     ['an empty list', AUTH_TIME, []],
     ['a value that is not a list', AUTH_TIME, { pwd: true }],
     ['methods with no auth_time', null, ['pwd']],
-  ])('refuses a refresh token whose amr is %s', async (_name, authTime, amr) => {
-    const seeded = await seedGrant();
-    await migrate();
+  ])(
+    'refuses a refresh token whose amr is %s',
+    async (_name, authTime, amr) => {
+      const seeded = await seedGrant();
+      await migrate();
 
-    await expect(insertToken(seeded, 'e'.repeat(64), authTime, amr)).rejects.toMatchObject({
-      code: '23514',
-      constraint: 'refresh_tokens_amr_valid',
-    });
-  });
+      await expect(
+        insertToken(seeded, 'e'.repeat(64), authTime, amr)
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'refresh_tokens_amr_valid',
+      });
+    }
+  );
 
   it('refuses a refresh token whose auth_time is not positive', async () => {
     const seeded = await seedGrant();
     await migrate();
 
-    await expect(insertToken(seeded, 'f'.repeat(64), 0, null)).rejects.toMatchObject({
+    await expect(
+      insertToken(seeded, 'f'.repeat(64), 0, null)
+    ).rejects.toMatchObject({
       code: '23514',
       constraint: 'refresh_tokens_auth_time_positive',
     });

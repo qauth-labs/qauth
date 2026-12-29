@@ -17,14 +17,19 @@ const OUT = 'test-vectors/webhooks/signature.json';
 
 const packageDir = process.argv[2];
 if (!packageDir)
-  throw new Error('usage: webhooks-signature.mjs <path to the standardwebhooks package>');
+  throw new Error(
+    'usage: webhooks-signature.mjs <path to the standardwebhooks package>'
+  );
 const pkg = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'));
 if (pkg.name !== 'standardwebhooks' || pkg.version !== PINNED) {
-  throw new Error(`expected standardwebhooks@${PINNED}, found ${pkg.name}@${pkg.version}`);
+  throw new Error(
+    `expected standardwebhooks@${PINNED}, found ${pkg.name}@${pkg.version}`
+  );
 }
 const { Webhook } = createRequire(import.meta.url)(resolve(packageDir));
 
-const secret = (text) => `whsec_${Buffer.from(text, 'ascii').toString('base64')}`;
+const secret = (text) =>
+  `whsec_${Buffer.from(text, 'ascii').toString('base64')}`;
 const THROWAWAY = secret('qauth throwaway test #01');
 const EVENT = {
   id: '0199f2b4-7c3e-7a51-9d2b-3a6c8e1f0a42',
@@ -51,7 +56,12 @@ const cases = [
   },
   {
     id: 'qauth-event',
-    input: { secret: THROWAWAY, id: EVENT.id, timestamp: 1792661400, body: JSON.stringify(EVENT) },
+    input: {
+      secret: THROWAWAY,
+      id: EVENT.id,
+      timestamp: 1792661400,
+      body: JSON.stringify(EVENT),
+    },
     notes: 'A QAuth event as a webhook body: the webhook-id is the event id.',
   },
   {
@@ -67,13 +77,24 @@ const cases = [
   },
   {
     id: 'non-ascii-body',
-    input: { secret: THROWAWAY, id: 'msg_utf8', timestamp: 1792661400, body: '{"name":"Zoë 🔐"}' },
+    input: {
+      secret: THROWAWAY,
+      id: 'msg_utf8',
+      timestamp: 1792661400,
+      body: '{"name":"Zoë 🔐"}',
+    },
     notes: 'The body is signed as UTF-8 bytes.',
   },
   {
     id: 'empty-body',
-    input: { secret: THROWAWAY, id: 'msg_empty', timestamp: 1792661400, body: '' },
-    notes: 'The signed content still has both full stops: "msg_empty.1792661400.".',
+    input: {
+      secret: THROWAWAY,
+      id: 'msg_empty',
+      timestamp: 1792661400,
+      body: '',
+    },
+    notes:
+      'The signed content still has both full stops: "msg_empty.1792661400.".',
   },
   {
     id: 'other-secret',
@@ -83,7 +104,8 @@ const cases = [
       timestamp: 1792661400,
       body: JSON.stringify(EVENT),
     },
-    notes: 'qauth-event under another secret: the signature depends on the key.',
+    notes:
+      'qauth-event under another secret: the signature depends on the key.',
   },
 ];
 

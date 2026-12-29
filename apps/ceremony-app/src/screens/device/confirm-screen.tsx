@@ -1,4 +1,11 @@
-import { Alert, Button, buttonVariants, Heading, Text, VisuallyHidden } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  buttonVariants,
+  Heading,
+  Text,
+  VisuallyHidden,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import type { ReactNode } from 'react';
 
@@ -16,8 +23,15 @@ const MINUTE_S = 60;
  * minutes ago"), by this server's clock when it drew the page: in seconds
  * under a minute, else in whole minutes. A time ahead of this clock is "now".
  */
-export function startedAgo(locale: string, requestedAt: string, now = Date.now()): string {
-  const seconds = Math.max(0, Math.floor((now - Date.parse(requestedAt)) / 1000));
+export function startedAgo(
+  locale: string,
+  requestedAt: string,
+  now = Date.now()
+): string {
+  const seconds = Math.max(
+    0,
+    Math.floor((now - Date.parse(requestedAt)) / 1000)
+  );
   const inMinutes = seconds >= MINUTE_S;
   return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(
     -(inMinutes ? Math.floor(seconds / MINUTE_S) : seconds),
@@ -53,7 +67,10 @@ export function startedAgo(locale: string, requestedAt: string, now = Date.now()
  * - "Continue" and "Deny" are two submit buttons of one plain form, the same
  *   size, so denying is as plain a choice.
  */
-export function DeviceConfirmScreen({ interactionId, interaction }: ScreenProps) {
+export function DeviceConfirmScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t, rich, locale } = useTranslator();
   const params = deviceConfirmParams(interaction);
   // A read without them shows the error page instead (`screenFor`).
@@ -79,10 +96,15 @@ export function DeviceConfirmScreen({ interactionId, interaction }: ScreenProps)
       </div>
       <Section id="device-app" heading={t('ceremony.device.confirm.app')}>
         <ClientBlock
-          {...(interaction.client === undefined ? {} : { client: interaction.client })}
+          {...(interaction.client === undefined
+            ? {}
+            : { client: interaction.client })}
         />
       </Section>
-      <Section id="device-request" heading={t('ceremony.device.request.heading')}>
+      <Section
+        id="device-request"
+        heading={t('ceremony.device.request.heading')}
+      >
         <div>
           <Text data-device-started="">
             {rich('ceremony.device.request.started', {
@@ -181,7 +203,11 @@ function Section({
 }) {
   return (
     <section className="flex flex-col gap-2" aria-labelledby={id}>
-      <Heading level={2} id={id} className="font-sans text-lg leading-snug font-semibold">
+      <Heading
+        level={2}
+        id={id}
+        className="font-sans text-lg leading-snug font-semibold"
+      >
         {heading}
       </Heading>
       {children}
@@ -208,7 +234,11 @@ function Detail({
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-muted-foreground text-sm">{label}</dt>
-      <dd className="text-foreground wrap-anywhere" dir="auto" {...{ [`data-device-${name}`]: '' }}>
+      <dd
+        className="text-foreground wrap-anywhere"
+        dir="auto"
+        {...{ [`data-device-${name}`]: '' }}
+      >
         {unknown}
       </dd>
       <dd className="text-muted-foreground text-sm" hidden>

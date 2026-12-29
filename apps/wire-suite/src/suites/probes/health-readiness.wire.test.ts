@@ -28,7 +28,9 @@ describe('[GET /health] liveness: the process answers, with its service roles', 
     const response = await call('GET /health');
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-type') ?? '').toMatch(JSON_CONTENT_TYPE);
+    expect(response.headers.get('content-type') ?? '').toMatch(
+      JSON_CONTENT_TYPE
+    );
     expect(response.headers.get('cache-control')).toBe('no-store');
     const body = (await response.json()) as Record<string, unknown>;
     expect(Object.keys(body).sort()).toEqual(['roles', 'status', 'timestamp']);
@@ -43,7 +45,9 @@ describe('[GET /ready] readiness: every check of the process roles passes', () =
     const response = await call('GET /ready');
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-type') ?? '').toMatch(JSON_CONTENT_TYPE);
+    expect(response.headers.get('content-type') ?? '').toMatch(
+      JSON_CONTENT_TYPE
+    );
     expect(response.headers.get('cache-control')).toBe('no-store');
     const body = (await response.json()) as Record<string, unknown>;
     expect(Object.keys(body).sort()).toEqual(['checks', 'roles', 'status']);

@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { REALM_POLICY_REGISTRY } from '@qauth-labs/fastify-plugin-realm-policy';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -152,7 +155,10 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
   async function viewerOf(realmId: string): Promise<string> {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -169,7 +175,10 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
   }
 
   /** A client of `realmId` as the seed manifest or the admin API stores it. */
-  async function operatorClient(realmId: string, overrides: Record<string, unknown> = {}) {
+  async function operatorClient(
+    realmId: string,
+    overrides: Record<string, unknown> = {}
+  ) {
     return app().repositories.oauthClients.create({
       realmId,
       clientId: 'portal',
@@ -182,10 +191,13 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
       tokenEndpointAuthMethod: 'client_secret_basic',
       provisionedByOperator: true,
       ...overrides,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
   }
 
-  const importsPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}/imports`;
+  const importsPath = (realmId: string) =>
+    `/admin/v1-rc.0/realms/${realmId}/imports`;
 
   /** The dry run of `body`, with `token` under the `DPoP` scheme (#520). */
   async function plan(
@@ -290,8 +302,14 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
     expect(body.secretsToSet).toEqual(['mail.smtp.password']);
     // The harness's realms send mail with the mock transport: the file moves
     // them to smtp, which is the change that needs the password.
-    const provider = body.changes.find((change) => change.path === 'mail.provider');
-    expect(provider).toMatchObject({ before: 'mock', after: 'smtp', needsSecret: true });
+    const provider = body.changes.find(
+      (change) => change.path === 'mail.provider'
+    );
+    expect(provider).toMatchObject({
+      before: 'mock',
+      after: 'smtp',
+      needsSecret: true,
+    });
     expect(response.body).not.toContain(SECRET_HASH);
   });
 
@@ -348,13 +366,33 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
         class: changeClass,
       }));
     expect(clientChanges).toEqual([
-      { key: 'portal', path: 'name', op: 'update', direction: 'neutral', class: 'write' },
+      {
+        key: 'portal',
+        path: 'name',
+        op: 'update',
+        direction: 'neutral',
+        class: 'write',
+      },
       // A scope outside the reserved qauth: namespace is a write, as
       // clients.update has it, though it loosens.
-      { key: 'portal', path: 'scopes', op: 'update', direction: 'loosening', class: 'write' },
-      { key: 'reports', path: '', op: 'create', direction: 'loosening', class: 'security' },
+      {
+        key: 'portal',
+        path: 'scopes',
+        op: 'update',
+        direction: 'loosening',
+        class: 'write',
+      },
+      {
+        key: 'reports',
+        path: '',
+        op: 'create',
+        direction: 'loosening',
+        class: 'security',
+      },
     ]);
-    expect(body.changes.find((change) => change.path === 'password.minScore')).toMatchObject({
+    expect(
+      body.changes.find((change) => change.path === 'password.minScore')
+    ).toMatchObject({
       direction: 'loosening',
       class: 'security',
     });
@@ -385,19 +423,28 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
     expect(kept.statusCode, kept.body).toBe(200);
     expect(kept.json<PlanBody>().changes).toEqual([]);
 
-    const pruned = await plan(realm.id, token, { mode: 'dry-run', file, prune: true });
+    const pruned = await plan(realm.id, token, {
+      mode: 'dry-run',
+      file,
+      prune: true,
+    });
     expect(pruned.statusCode, pruned.body).toBe(200);
-    expect(pruned.json<PlanBody>().changes.map(({ key, op }) => ({ key, op }))).toEqual([
-      { key: 'portal', op: 'delete' },
-    ]);
-    expect(pruned.json<PlanBody>().digest).not.toBe(kept.json<PlanBody>().digest);
+    expect(
+      pruned.json<PlanBody>().changes.map(({ key, op }) => ({ key, op }))
+    ).toEqual([{ key: 'portal', op: 'delete' }]);
+    expect(pruned.json<PlanBody>().digest).not.toBe(
+      kept.json<PlanBody>().digest
+    );
   });
 
   it('refuses another mode, a file the format refuses, and a client no realm file manages', async () => {
     const realm = await tenant('delta');
     // A developer is an account of the realm.
     const developerId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await operatorClient(realm.id, {
       clientId: 'owned',
@@ -407,15 +454,23 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
     const token = await viewerOf(realm.id);
     const before = await stored(realm.id);
 
-    const apply = await plan(realm.id, token, { mode: 'apply', file: { realm: 'delta' } });
+    const apply = await plan(realm.id, token, {
+      mode: 'apply',
+      file: { realm: 'delta' },
+    });
     expect(apply.statusCode, apply.body).toBe(400);
 
     const invalid = await plan(realm.id, token, {
       mode: 'dry-run',
-      file: { realm: 'delta', clients: [{ client_id: 'x', name: 'X', grant_types: ['password'] }] },
+      file: {
+        realm: 'delta',
+        clients: [{ client_id: 'x', name: 'X', grant_types: ['password'] }],
+      },
     });
     expect(invalid.statusCode, invalid.body).toBe(422);
-    expect(JSON.stringify(invalid.json())).toContain('/file/clients/0/grant_types');
+    expect(JSON.stringify(invalid.json())).toContain(
+      '/file/clients/0/grant_types'
+    );
 
     // A failure ladder looser than the floor, named setting by setting (#1603).
     const loose = await plan(realm.id, token, {
@@ -427,14 +482,22 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
     });
     expect(loose.statusCode, loose.body).toBe(422);
     for (const setting of ['maxAttempts', 'lockoutSeconds']) {
-      expect(JSON.stringify(loose.json())).toContain(`/file/policies/bruteForce/${setting}`);
+      expect(JSON.stringify(loose.json())).toContain(
+        `/file/policies/bruteForce/${setting}`
+      );
     }
 
     const owned = await plan(realm.id, token, {
       mode: 'dry-run',
       file: {
         realm: 'delta',
-        clients: [{ client_id: 'owned', name: 'Owned', grant_types: ['client_credentials'] }],
+        clients: [
+          {
+            client_id: 'owned',
+            name: 'Owned',
+            grant_types: ['client_credentials'],
+          },
+        ],
       },
     });
     expect(owned.statusCode, owned.body).toBe(422);
@@ -444,7 +507,9 @@ describe('the dry run of a realm-file import (#518, real containers)', () => {
       mode: 'dry-run',
       file: {
         realm: 'delta',
-        system_client: { redirect_uris: ['https://portal.example.com/callback'] },
+        system_client: {
+          redirect_uris: ['https://portal.example.com/callback'],
+        },
       },
     });
     expect(unplanned.statusCode, unplanned.body).toBe(422);

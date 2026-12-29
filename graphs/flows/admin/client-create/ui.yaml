@@ -167,14 +167,32 @@ nodes:
     role: heading
     text: { key: ClientCreate.advancedHeading }
     when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, revealing, createUnread]
+    in:
+      [
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        revealing,
+        createUnread,
+      ]
     source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:286
   advancedBody:
     type: text
     component: Text
     text: { key: ClientCreate.advancedBody }
     when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, revealing, createUnread]
+    in:
+      [
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        revealing,
+        createUnread,
+      ]
     source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:288
   missingAlert:
     type: alert
@@ -200,7 +218,15 @@ nodes:
     text: { key: ClientCreate.name }
     value: { literal: '' }
     when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    in:
+      [
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        createUnread,
+      ]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/clients.tsx:1563
   descriptionField:
@@ -210,7 +236,15 @@ nodes:
     text: { key: ClientCreate.description }
     value: { literal: '' }
     when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    in:
+      [
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        createUnread,
+      ]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/clients.tsx:1576
   methodSelect:
@@ -220,7 +254,15 @@ nodes:
     text: { key: ClientCreate.authMethod }
     value: { key: ClientCreate.basic }
     when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    in:
+      [
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        createUnread,
+      ]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/clients.tsx:1588
   grantsLegend:
@@ -228,7 +270,15 @@ nodes:
     component: Text
     text: { key: ClientCreate.grants }
     when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    in:
+      [
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        createUnread,
+      ]
     source: apps/admin-console/src/components/clients.tsx:1624
   grantCheckbox:
     type: field
@@ -236,7 +286,15 @@ nodes:
     role: checkbox
     text: { key: ClientCreate.grantCode }
     when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    in:
+      [
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        createUnread,
+      ]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/clients.tsx:1628
   redirectsField:
@@ -246,7 +304,15 @@ nodes:
     text: { key: ClientCreate.redirects }
     value: { literal: '' }
     when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    in:
+      [
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        createUnread,
+      ]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/clients.tsx:1642
   scopesField:
@@ -256,7 +322,15 @@ nodes:
     text: { key: ClientCreate.scopes }
     value: { literal: 'openid profile email' }
     when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    in:
+      [
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        createUnread,
+      ]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/clients.tsx:1654
   environmentSelect:
@@ -265,7 +339,15 @@ nodes:
     role: combobox
     text: { key: ClientCreate.environment }
     when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    in:
+      [
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        createUnread,
+      ]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/clients.tsx:1666
   reviewChange:
@@ -277,7 +359,15 @@ nodes:
     text: { key: ClientCreate.reviewChange }
     emits: SUBMIT
     when: advancedForm
-    in: [advancedShown, advancedRefused, reviewing, steppingUp, notMade, createUnread]
+    in:
+      [
+        advancedShown,
+        advancedRefused,
+        reviewing,
+        steppingUp,
+        notMade,
+        createUnread,
+      ]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:302
   wizardLink:

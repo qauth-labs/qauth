@@ -2,7 +2,12 @@ import { APP_TYPES, detailsFor, planOf } from '@qauth-labs/ui/client-wizard';
 import { describe, expect, it } from 'vitest';
 
 import { normalizeCreateInput } from '../server/actions/clients';
-import { createdClientOf, createInputOf, PORTAL_HOST, PORTAL_WIZARD_LINKS } from './add-app';
+import {
+  createdClientOf,
+  createInputOf,
+  PORTAL_HOST,
+  PORTAL_WIZARD_LINKS,
+} from './add-app';
 
 const REDIRECT = {
   web: 'https://notes.example.com/callback',
@@ -41,7 +46,9 @@ describe('the add-app wizard on the developer portal', () => {
         redirectUris: [...plan.redirectUris],
         scopes: [...plan.scopes],
         grantTypes: [...plan.grantTypes],
-        responseTypes: plan.grantTypes.includes('authorization_code') ? ['code'] : [],
+        responseTypes: plan.grantTypes.includes('authorization_code')
+          ? ['code']
+          : [],
         tokenEndpointAuthMethod: plan.tokenEndpointAuthMethod,
       });
     }
@@ -78,7 +85,11 @@ describe('the add-app wizard on the developer portal', () => {
       tokenEndpointAuthMethod: 'none' as const,
       enabled: true,
     };
-    expect(createdClientOf(base as never)).toEqual({ id: 'c-1', clientId: 'app-1', name: 'Notes' });
+    expect(createdClientOf(base as never)).toEqual({
+      id: 'c-1',
+      clientId: 'app-1',
+      name: 'Notes',
+    });
     expect(
       createdClientOf({
         ...base,

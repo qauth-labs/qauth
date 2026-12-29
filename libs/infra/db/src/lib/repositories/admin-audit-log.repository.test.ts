@@ -26,21 +26,40 @@ interface CapturedQuery {
  * order, the way Postgres returns a row it stored unchanged. `stored` can
  * alter that row, the way Postgres would by cutting a value.
  */
-function createRecordingDb(stored: (row: unknown[]) => unknown[] = (row) => row): {
+function createRecordingDb(
+  stored: (row: unknown[]) => unknown[] = (row) => row
+): {
   db: Database;
   queries: CapturedQuery[];
 } {
   const queries: CapturedQuery[] = [];
   const client = {
-    query: (config: { text?: string; values?: unknown[] } | string, values?: unknown[]) => {
+    query: (
+      config: { text?: string; values?: unknown[] } | string,
+      values?: unknown[]
+    ) => {
       const text = typeof config === 'string' ? config : (config.text ?? '');
-      const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
+      const params =
+        typeof config === 'string'
+          ? (values ?? [])
+          : (config.values ?? values ?? []);
       queries.push({ text, values: params });
-      const rows = text.toLowerCase().startsWith('insert into') ? [stored([...params])] : [];
-      return Promise.resolve({ rows, rowCount: rows.length, fields: [], command: '', oid: 0 });
+      const rows = text.toLowerCase().startsWith('insert into')
+        ? [stored([...params])]
+        : [];
+      return Promise.resolve({
+        rows,
+        rowCount: rows.length,
+        fields: [],
+        command: '',
+        oid: 0,
+      });
     },
   };
-  return { db: drizzle(client as unknown as Pool) as unknown as Database, queries };
+  return {
+    db: drizzle(client as unknown as Pool) as unknown as Database,
+    queries,
+  };
 }
 
 const REALM_ID = '0192f1c4-1111-7000-8000-000000000001';
@@ -78,12 +97,19 @@ describe('appendAdminAudit', () => {
   it('takes the realm chain lock before it reads the chain head and inserts', async () => {
     const { db, queries } = createRecordingDb();
 
-    await createAdminAuditLogRepository(db).appendAdminAudit(db as unknown as DbTransaction, ENTRY);
+    await createAdminAuditLogRepository(db).appendAdminAudit(
+      db as unknown as DbTransaction,
+      ENTRY
+    );
 
     const texts = queries.map((q) => q.text.toLowerCase());
     const lock = texts.findIndex((t) => t.includes('pg_advisory_xact_lock('));
-    const head = texts.findIndex((t) => t.startsWith('select') && t.includes('"admin_audit_log"'));
-    const insert = texts.findIndex((t) => t.startsWith('insert into "admin_audit_log"'));
+    const head = texts.findIndex(
+      (t) => t.startsWith('select') && t.includes('"admin_audit_log"')
+    );
+    const insert = texts.findIndex((t) =>
+      t.startsWith('insert into "admin_audit_log"')
+    );
     expect(lock).toBe(0);
     expect(head).toBeGreaterThan(lock);
     expect(insert).toBeGreaterThan(head);
@@ -94,17 +120,17 @@ describe('appendAdminAudit', () => {
   it('starts an empty chain at seq 1 on the genesis hash', async () => {
     const { db, queries } = createRecordingDb();
 
-    await createAdminAuditLogRepository(db, { now: () => 1_800_000_000_000 }).appendAdminAudit(
-      db as unknown as DbTransaction,
-      ENTRY
-    );
+    await createAdminAuditLogRepository(db, {
+      now: () => 1_800_000_000_000,
+    }).appendAdminAudit(db as unknown as DbTransaction, ENTRY);
 
     const insert = insertQuery(queries);
     expect(insert.values).toContain(1);
     expect(insert.values).toContain(1_800_000_000_000);
     expect(
       insert.values.some(
-        (value) => Buffer.isBuffer(value) && value.equals(ADMIN_AUDIT_GENESIS_HASH)
+        (value) =>
+          Buffer.isBuffer(value) && value.equals(ADMIN_AUDIT_GENESIS_HASH)
       )
     ).toBe(true);
   });
@@ -114,23 +140,32 @@ describe('appendAdminAudit', () => {
     const oldHash = '$argon2id$v=19$m=19456,t=2,p=1$old-salt$old-hash';
     const newHash = '$argon2id$v=19$m=19456,t=2,p=1$new-salt$new-hash';
 
-    await createAdminAuditLogRepository(db).appendAdminAudit(db as unknown as DbTransaction, {
-      ...ENTRY,
-      operationId: 'clients.secret.rotate',
-      operationClass: 'security',
-      diff: {
-        change: {
-          before: { clientId: 'portal', clientSecretHash: oldHash },
-          after: { clientId: 'portal', clientSecretHash: newHash },
+    await createAdminAuditLogRepository(db).appendAdminAudit(
+      db as unknown as DbTransaction,
+      {
+        ...ENTRY,
+        operationId: 'clients.secret.rotate',
+        operationClass: 'security',
+        diff: {
+          change: {
+            before: { clientId: 'portal', clientSecretHash: oldHash },
+            after: { clientId: 'portal', clientSecretHash: newHash },
+          },
+          annotations: { clientSecretHash: 'secret' },
         },
-        annotations: { clientSecretHash: 'secret' },
-      },
-    });
+      }
+    );
 
     const insert = insertQuery(queries);
     expect(jsonValues(insert)).toContainEqual({
-      before: { clientId: 'portal', clientSecretHash: ADMIN_AUDIT_SECRET_MARKER },
-      after: { clientId: 'portal', clientSecretHash: ADMIN_AUDIT_SECRET_MARKER },
+      before: {
+        clientId: 'portal',
+        clientSecretHash: ADMIN_AUDIT_SECRET_MARKER,
+      },
+      after: {
+        clientId: 'portal',
+        clientSecretHash: ADMIN_AUDIT_SECRET_MARKER,
+      },
     });
     const bound = JSON.stringify(insert.values);
     expect(bound).not.toContain('old-hash');
@@ -151,16 +186,22 @@ describe('appendAdminAudit', () => {
           client_id: 'console',
           act: {
             sub: 'agent-c',
-            act: { sub: 'agent-b', act: { sub: 'agent-a', iss: 'https://idp.example.test' } },
+            act: {
+              sub: 'agent-b',
+              act: { sub: 'agent-a', iss: 'https://idp.example.test' },
+            },
           },
         },
       },
     };
 
-    await createAdminAuditLogRepository(db).appendAdminAudit(db as unknown as DbTransaction, {
-      ...ENTRY,
-      actChain,
-    });
+    await createAdminAuditLogRepository(db).appendAdminAudit(
+      db as unknown as DbTransaction,
+      {
+        ...ENTRY,
+        actChain,
+      }
+    );
 
     expect(jsonValues(insertQuery(queries))).toContainEqual(actChain);
   });
@@ -175,14 +216,20 @@ describe('appendAdminAudit', () => {
       assertion: 'webauthn-assertion-bytes',
     };
 
-    await createAdminAuditLogRepository(db).appendAdminAudit(db as unknown as DbTransaction, {
-      ...ENTRY,
-      actChain: {
-        sub: USER_ID,
-        act: { sub: ADMIN_ID, token: 'eyJ.raw.token' } as AdminAuditActChain['act'],
-      },
-      approvals: [approval],
-    });
+    await createAdminAuditLogRepository(db).appendAdminAudit(
+      db as unknown as DbTransaction,
+      {
+        ...ENTRY,
+        actChain: {
+          sub: USER_ID,
+          act: {
+            sub: ADMIN_ID,
+            token: 'eyJ.raw.token',
+          } as AdminAuditActChain['act'],
+        },
+        approvals: [approval],
+      }
+    );
 
     const bound = JSON.stringify(insertQuery(queries).values);
     expect(bound).not.toContain('eyJ.raw.token');
@@ -201,21 +248,29 @@ describe('appendAdminAudit', () => {
     );
 
     await expect(
-      createAdminAuditLogRepository(db).appendAdminAudit(db as unknown as DbTransaction, {
-        ...ENTRY,
-        traceId: 'trace-1',
-      })
+      createAdminAuditLogRepository(db).appendAdminAudit(
+        db as unknown as DbTransaction,
+        {
+          ...ENTRY,
+          traceId: 'trace-1',
+        }
+      )
     ).rejects.toThrow('does not hash to its row_hash');
   });
 
   it('calls the outbox hook after the insert, in the same transaction', async () => {
     const { db, queries } = createRecordingDb();
     const afterAppend = vi.fn(async () => {
-      expect(queries.some((q) => q.text.toLowerCase().startsWith('insert into'))).toBe(true);
+      expect(
+        queries.some((q) => q.text.toLowerCase().startsWith('insert into'))
+      ).toBe(true);
     });
     const tx = db as unknown as DbTransaction;
 
-    await createAdminAuditLogRepository(db, { afterAppend }).appendAdminAudit(tx, ENTRY);
+    await createAdminAuditLogRepository(db, { afterAppend }).appendAdminAudit(
+      tx,
+      ENTRY
+    );
 
     expect(afterAppend).toHaveBeenCalledOnce();
     expect(afterAppend.mock.calls[0]).toContain(tx);
@@ -223,33 +278,52 @@ describe('appendAdminAudit', () => {
 
   it.each<[string, Partial<AdminAuditEntry>]>([
     ['a realm id that is not a UUID', { realmId: 'master' }],
-    ['a realm id Postgres would print differently', { realmId: `{${REALM_ID}}` }],
+    [
+      'a realm id Postgres would print differently',
+      { realmId: `{${REALM_ID}}` },
+    ],
     ['a human admin without an actor realm', { actorRealmId: null }],
     [
       'a host operator with an actor realm',
       { actorKind: 'host_operator', actorRealmId: OPERATOR_REALM_ID },
     ],
-    ['a request digest that is not 32 bytes', { requestDigest: Buffer.alloc(31) }],
+    [
+      'a request digest that is not 32 bytes',
+      { requestDigest: Buffer.alloc(31) },
+    ],
     ['a trace id longer than its column', { traceId: `${'a'.repeat(128)}   ` }],
     ['an actor id longer than its column', { actorId: 'a'.repeat(256) }],
-    ['an operation id longer than its column', { operationId: 'o'.repeat(129) }],
+    [
+      'an operation id longer than its column',
+      { operationId: 'o'.repeat(129) },
+    ],
     [
       'an act chain actor without a sub',
       { actChain: { sub: USER_ID, act: {} as AdminAuditActChain['act'] } },
     ],
     [
       'a diff value outside I-JSON',
-      { diff: { change: { before: null, after: { n: Number.NaN } }, annotations: {} } },
+      {
+        diff: {
+          change: { before: null, after: { n: Number.NaN } },
+          annotations: {},
+        },
+      },
     ],
   ])('refuses %s and inserts nothing', async (_label, change) => {
     const { db, queries } = createRecordingDb();
 
     await expect(
-      createAdminAuditLogRepository(db).appendAdminAudit(db as unknown as DbTransaction, {
-        ...ENTRY,
-        ...change,
-      })
+      createAdminAuditLogRepository(db).appendAdminAudit(
+        db as unknown as DbTransaction,
+        {
+          ...ENTRY,
+          ...change,
+        }
+      )
     ).rejects.toThrow(TypeError);
-    expect(queries.filter((q) => q.text.toLowerCase().startsWith('insert'))).toEqual([]);
+    expect(
+      queries.filter((q) => q.text.toLowerCase().startsWith('insert'))
+    ).toEqual([]);
   });
 });

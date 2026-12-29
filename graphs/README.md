@@ -1035,7 +1035,11 @@ server's side of a flow with screens.
 const { id, walk } = flowWalks('core/backchannel-logout');
 
 await walk(
-  { given: { answer: 'refused' }, events: ['DONE', 'FAN_OUT', 'ATTEMPT'], ends: 'refusedByApp' },
+  {
+    given: { answer: 'refused' },
+    events: ['DONE', 'FAN_OUT', 'ATTEMPT'],
+    ends: 'refusedByApp',
+  },
   async () => {
     // make it happen in the real code, and return what that code answered
   }

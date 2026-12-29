@@ -119,7 +119,11 @@ import {
 } from 'jose';
 
 import { SECURITY_LOG_KINDS } from '../components/security-log-data.ts';
-import { FAKE_PROFILE, type FakeProfile, type FakeProfileField } from './fake-profile.ts';
+import {
+  FAKE_PROFILE,
+  type FakeProfile,
+  type FakeProfileField,
+} from './fake-profile.ts';
 
 export { FAKE_PROFILE, type FakeProfile, type FakeProfileField };
 
@@ -176,7 +180,11 @@ function base32(bytes: Uint8Array): string {
  * (milliseconds), RFC 6238 as ADR-020 §3 fixes it: HMAC-SHA-1, six digits,
  * 30-second steps. `step` moves it a step before or after.
  */
-export function fakeTotpCode(secret: string, at = Date.now(), step = 0): string {
+export function fakeTotpCode(
+  secret: string,
+  at = Date.now(),
+  step = 0
+): string {
   let bits = 0;
   let value = 0;
   const key: number[] = [];
@@ -287,7 +295,10 @@ interface FakeLogEntry {
     readonly region?: string;
     readonly city?: string;
   };
-  readonly client?: { readonly client_id: string; readonly client_name?: string };
+  readonly client?: {
+    readonly client_id: string;
+    readonly client_name?: string;
+  };
   readonly credentialType?: 'password' | 'passkey' | 'totp' | 'recovery_codes';
   /** For a sign-in: the session it started, which a report ends. */
   readonly session?: string;
@@ -321,7 +332,8 @@ const SHIBUYA = { country: 'JP', region: 'Tokyo', city: 'Shibuya' } as const;
  * already; and another person's sign-in.
  */
 function seededLog(): FakeLogEntry[] {
-  const id = (n: number) => `e${String(n).padStart(7, '0')}-1a2b-4c3d-8e4f-5a6b7c8d9e0f`;
+  const id = (n: number) =>
+    `e${String(n).padStart(7, '0')}-1a2b-4c3d-8e4f-5a6b7c8d9e0f`;
   const person = PERSON_SUBJECT;
   return [
     {
@@ -339,7 +351,10 @@ function seededLog(): FakeLogEntry[] {
       occurredAt: '2026-12-20T14:02:33Z',
       device: 'Firefox on Linux',
       location: BERLIN,
-      client: { client_id: 'https://notes.example.com', client_name: 'Example Notes' },
+      client: {
+        client_id: 'https://notes.example.com',
+        client_name: 'Example Notes',
+      },
     },
     {
       id: id(3),
@@ -564,7 +579,11 @@ export interface FakeMail {
   readonly to: string;
   /** The account it is about. */
   readonly account: string;
-  readonly kind: 'address-code' | 'account-exists' | 'address-changed' | 'account-deleted';
+  readonly kind:
+    | 'address-code'
+    | 'account-exists'
+    | 'address-changed'
+    | 'account-deleted';
   /** The code of an `address-code` mail. */
   readonly code?: string;
 }
@@ -668,7 +687,11 @@ const SEEDED_CONSENTS: readonly FakeConsent[] = [
     id: PRINTER_CONSENT_ID,
     client_id: 'dcr-1a2b3c4d5e6f',
     client_name: 'Photo Printer',
-    client: { kind: 'unverified', declaredName: 'Photo Printer', newClient: true },
+    client: {
+      kind: 'unverified',
+      declaredName: 'Photo Printer',
+      newClient: true,
+    },
     scopes: ['openid', 'photos:read'],
     grantedAt: '2026-12-19T19:41:10Z',
   },
@@ -731,7 +754,11 @@ const OTHER_CONSENTS: readonly FakeConsent[] = [
     id: OTHER_PERSON_CONSENT_ID,
     client_id: 'dcr-9f8e7d6c5b4a',
     client_name: 'Private Journal',
-    client: { kind: 'unverified', declaredName: 'Private Journal', newClient: false },
+    client: {
+      kind: 'unverified',
+      declaredName: 'Private Journal',
+      newClient: false,
+    },
     scopes: ['openid'],
     grantedAt: '2026-12-01T10:05:00Z',
   },
@@ -774,7 +801,9 @@ interface IssuedToken {
 }
 
 /** A realm's own texts, by locale and message key. */
-export type FakeTextOverrides = Readonly<Record<string, Readonly<Record<string, string>>>>;
+export type FakeTextOverrides = Readonly<
+  Record<string, Readonly<Record<string, string>>>
+>;
 
 export interface FakeAccountRealmOptions {
   /** The realm's issuer, its OpenID endpoints under it and the account API on its origin. */
@@ -809,7 +838,10 @@ export interface FakeAccountRealm {
   /** Every request the console sent, in order. */
   readonly requests: RecordedRequest[];
   /** The `fetch` to hand the console. */
-  readonly fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  readonly fetch: (
+    input: string | URL | Request,
+    init?: RequestInit
+  ) => Promise<Response>;
   /** Answer one request. */
   handle(request: Request): Promise<Response>;
   /** The authorization endpoint's answer to `authorizationUrl`: the console's callback URL. */
@@ -825,7 +857,10 @@ export interface FakeAccountRealm {
   /** The changes the account API made, in order. */
   readonly changes: () => readonly PerformedChange[];
   /** Make the account API answer every call `status` (default 503), or nothing at all (`unreachable`). */
-  failAccountApi(options?: { readonly status?: number; readonly unreachable?: boolean }): void;
+  failAccountApi(options?: {
+    readonly status?: number;
+    readonly unreachable?: boolean;
+  }): void;
   /** Give `subject` these sign-in methods, from now on. */
   setSignInMethods(subject: string, methods: FakeSignInMethods): void;
   /** `subject`'s password now. */
@@ -861,7 +896,10 @@ export interface FakeAccountRealm {
     readonly wallets: boolean;
   }): void;
   /** Give `subject` these accounts at other providers, from now on. */
-  setLinkedAccounts(subject: string, accounts: readonly FakeLinkedAccount[]): void;
+  setLinkedAccounts(
+    subject: string,
+    accounts: readonly FakeLinkedAccount[]
+  ): void;
   /** `subject`'s linked accounts now, the newest first. */
   linkedAccountsOf(subject: string): readonly FakeLinkedAccount[];
   /** Give `subject` these wallets, from now on. */
@@ -904,7 +942,10 @@ export interface FakeAccountRealm {
   /** Give `subject` these addresses, from now on. */
   setAddresses(
     subject: string,
-    addresses: { readonly signInAddress: string | null; readonly contactAddress: string | null }
+    addresses: {
+      readonly signInAddress: string | null;
+      readonly contactAddress: string | null;
+    }
   ): void;
   /** Whether the realm lets only an admin change a sign-in address from now on (`accounts.allowIdentifierChange` off). */
   blockAddressChanges(blocked: boolean): void;
@@ -928,8 +969,13 @@ export interface FakeAccountRealm {
 }
 
 /** A private JWK and its public half, for the console's client. */
-export async function createClientKeyPair(): Promise<{ privateJwk: JWK; publicJwk: JWK }> {
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+export async function createClientKeyPair(): Promise<{
+  privateJwk: JWK;
+  publicJwk: JWK;
+}> {
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
   const kid = 'account-console-test-key';
   return {
     privateJwk: { ...(await exportJWK(privateKey)), alg: 'ES256', kid },
@@ -937,13 +983,18 @@ export async function createClientKeyPair(): Promise<{ privateJwk: JWK; publicJw
   };
 }
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json', ...headers },
   });
 
-const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
+const redirect = (location: string) =>
+  new Response(null, { status: 302, headers: { location } });
 
 const problem = (
   status: number,
@@ -953,7 +1004,14 @@ const problem = (
   headers: Record<string, string> = {}
 ) =>
   new Response(
-    JSON.stringify({ type: 'about:blank', title, status, code, trace_id: FAKE_TRACE_ID, ...extra }),
+    JSON.stringify({
+      type: 'about:blank',
+      title,
+      status,
+      code,
+      trace_id: FAKE_TRACE_ID,
+      ...extra,
+    }),
     {
       status,
       headers: { 'content-type': 'application/problem+json', ...headers },
@@ -971,12 +1029,17 @@ function profileRefusal(
   if (value.length < (field.minLength ?? 1)) return 'too_short';
   if (value.length > field.maxLength) return 'too_long';
   if (/[<>]/.test(value)) return 'invalid_format';
-  if (field.format === 'url' && !/^https?:\/\/[^\s/]+/.test(value)) return 'invalid_format';
+  if (field.format === 'url' && !/^https?:\/\/[^\s/]+/.test(value))
+    return 'invalid_format';
   if (field.type === 'date') {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'invalid_format';
-    if (value < (field.min ?? value) || value > (field.max ?? value)) return 'not_allowed';
+    if (value < (field.min ?? value) || value > (field.max ?? value))
+      return 'not_allowed';
   }
-  if (field.options !== undefined && !field.options.some((option) => option.value === value)) {
+  if (
+    field.options !== undefined &&
+    !field.options.some((option) => option.value === value)
+  ) {
     return 'not_allowed';
   }
   return undefined;
@@ -991,7 +1054,11 @@ export async function createFakeAccountRealm(
   const tokenSeconds = options.tokenSeconds ?? 900;
   const accountOrigin = new URL(issuer).origin;
   const { privateKey, publicKey } = await generateKeyPair('ES256');
-  const signingJwk = { ...(await exportJWK(publicKey)), kid: 'fake-realm-key', alg: 'ES256' };
+  const signingJwk = {
+    ...(await exportJWK(publicKey)),
+    kid: 'fake-realm-key',
+    alg: 'ES256',
+  };
   const clientKey = (await importJWK(options.clientKey, 'ES256')) as CryptoKey;
   const metadata = {
     issuer,
@@ -1025,13 +1092,20 @@ export async function createFakeAccountRealm(
   const changes: PerformedChange[] = [];
   const methodsOf = new Map<string, FakeSignInMethods>();
   const passwords = new Map<string, string>();
-  const signInMethods = (subject: string) => methodsOf.get(subject) ?? DEFAULT_SIGN_IN_METHODS;
-  const passwordOf = (subject: string) => passwords.get(subject) ?? FAKE_PASSWORD;
-  let failure: { readonly status?: number; readonly unreachable?: boolean } | undefined;
+  const signInMethods = (subject: string) =>
+    methodsOf.get(subject) ?? DEFAULT_SIGN_IN_METHODS;
+  const passwordOf = (subject: string) =>
+    passwords.get(subject) ?? FAKE_PASSWORD;
+  let failure:
+    | { readonly status?: number; readonly unreachable?: boolean }
+    | undefined;
   let counter = 0;
   const passkeys = new Map<string, FakePasskey[]>();
   let setUpsDeclined = false;
-  let offers: { readonly providers: readonly FakeProvider[]; readonly wallets: boolean } = {
+  let offers: {
+    readonly providers: readonly FakeProvider[];
+    readonly wallets: boolean;
+  } = {
     providers: [],
     wallets: false,
   };
@@ -1044,21 +1118,37 @@ export async function createFakeAccountRealm(
   /** Each person's authenticator app, once the realm changed it: when it was added, or `null` once removed. */
   const totpApps = new Map<string, string | null>();
   /** Each person's set-up waiting for its first code. */
-  const enrolments = new Map<string, { readonly secret: string; readonly expiresAt: number }>();
+  const enrolments = new Map<
+    string,
+    { readonly secret: string; readonly expiresAt: number }
+  >();
   /** Each person's recovery code set, once the realm made one. */
   const recoverySets = new Map<
     string,
-    { readonly codes: readonly string[]; readonly issuedAt: string; used: number }
+    {
+      readonly codes: readonly string[];
+      readonly issuedAt: string;
+      used: number;
+    }
   >();
   const secondFactorRequired = new Set<string>();
   /** Each person's profile, once a test or a change set it. */
   const profiles = new Map<string, FakeProfile>();
-  const profileHeld = (subject: string) => profiles.get(subject) ?? FAKE_PROFILE;
+  const profileHeld = (subject: string) =>
+    profiles.get(subject) ?? FAKE_PROFILE;
   /** Each person's addresses, once a test or a change set them. */
   const addresses = new Map<
     string,
-    { readonly signInAddress: string | null; readonly contactAddress: string | null }
-  >([[OTHER_SUBJECT, { signInAddress: OTHER_ADDRESS, contactAddress: OTHER_ADDRESS }]]);
+    {
+      readonly signInAddress: string | null;
+      readonly contactAddress: string | null;
+    }
+  >([
+    [
+      OTHER_SUBJECT,
+      { signInAddress: OTHER_ADDRESS, contactAddress: OTHER_ADDRESS },
+    ],
+  ]);
   /** Each person's started address change, waiting for its code. */
   const addressChanges = new Map<
     string,
@@ -1086,36 +1176,50 @@ export async function createFakeAccountRealm(
       ? { signInAddress: FAKE_ADDRESS, contactAddress: FAKE_ADDRESS }
       : {
           signInAddress: null,
-          contactAddress: methods.hasContactAddress ? FAKE_CONTACT_ADDRESS : null,
+          contactAddress: methods.hasContactAddress
+            ? FAKE_CONTACT_ADDRESS
+            : null,
         };
   };
   /** The account other than `subject` that signs in with `address`, if any. */
   const holderOf = (subject: string, address: string): string | undefined =>
     [...addresses].find(
-      ([other, held]) => other !== subject && held.signInAddress?.toLowerCase() === address
+      ([other, held]) =>
+        other !== subject && held.signInAddress?.toLowerCase() === address
     )?.[0];
   /** Whether `subject` has an authenticator app: as the realm changed it, else as a test set it. */
   const totpOn = (subject: string): boolean => {
     const app = totpApps.get(subject);
-    return app === undefined ? signInMethods(subject).totp.enabled : app !== null;
+    return app === undefined
+      ? signInMethods(subject).totp.enabled
+      : app !== null;
   };
   let selfDeletionBlocked = false;
   /** What each developer owns, once a test said so. */
-  const developerOwned = new Map<string, { readonly clients: number; readonly apiKeys: number }>();
+  const developerOwned = new Map<
+    string,
+    { readonly clients: number; readonly apiKeys: number }
+  >();
   const deletedAccounts = new Set<string>();
   /** `subject`'s passkeys, the newest first. */
   const consents = new Map<string, readonly FakeConsent[]>();
   const consentsHeld = (subject: string): readonly FakeConsent[] =>
-    consents.get(subject) ?? (subject === OTHER_SUBJECT ? OTHER_CONSENTS : SEEDED_CONSENTS);
+    consents.get(subject) ??
+    (subject === OTHER_SUBJECT ? OTHER_CONSENTS : SEEDED_CONSENTS);
   const passkeysHeld = (subject: string): readonly FakePasskey[] =>
     [...(passkeys.get(subject) ?? [])].sort(
-      (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
+      (a, b) =>
+        b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
     );
   /** `subject`'s linked accounts and wallets, the newest first. */
   const linkedHeld = (subject: string): readonly FakeLinkedAccount[] =>
-    [...(linkedAccounts.get(subject) ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    [...(linkedAccounts.get(subject) ?? [])].sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
+    );
   const walletsHeld = (subject: string): readonly FakeWallet[] =>
-    [...(wallets.get(subject) ?? [])].sort((a, b) => b.linkedAt.localeCompare(a.linkedAt));
+    [...(wallets.get(subject) ?? [])].sort((a, b) =>
+      b.linkedAt.localeCompare(a.linkedAt)
+    );
   /**
    * `subject`'s sign-in methods, their passkeys and links counted once the
    * realm keeps any for them, with what the realm offers to link.
@@ -1126,9 +1230,13 @@ export async function createFakeAccountRealm(
     const set = recoverySets.get(subject);
     return {
       ...methods,
-      ...(held === undefined ? {} : { passkeys: { ...methods.passkeys, count: held.length } }),
+      ...(held === undefined
+        ? {}
+        : { passkeys: { ...methods.passkeys, count: held.length } }),
       totp: { enabled: totpOn(subject) },
-      ...(set === undefined ? {} : { recoveryCodes: { remaining: set.codes.length - set.used } }),
+      ...(set === undefined
+        ? {}
+        : { recoveryCodes: { remaining: set.codes.length - set.used } }),
       linkedAccounts: {
         count:
           linkedAccounts.has(subject) || wallets.has(subject)
@@ -1136,7 +1244,10 @@ export async function createFakeAccountRealm(
             : methods.linkedAccounts.count,
         providers: offers.providers,
       },
-      wallets: { count: walletsHeld(subject).length, available: offers.wallets },
+      wallets: {
+        count: walletsHeld(subject).length,
+        available: offers.wallets,
+      },
     };
   };
 
@@ -1145,7 +1256,8 @@ export async function createFakeAccountRealm(
     const assertion = body.get('client_assertion');
     if (
       assertion === null ||
-      body.get('client_assertion_type') !== 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
+      body.get('client_assertion_type') !==
+        'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
     ) {
       return false;
     }
@@ -1155,7 +1267,8 @@ export async function createFakeAccountRealm(
         subject: FAKE_CLIENT_ID,
         audience: issuer,
       });
-      if (typeof payload.jti !== 'string' || usedAssertions.has(payload.jti)) return false;
+      if (typeof payload.jti !== 'string' || usedAssertions.has(payload.jti))
+        return false;
       usedAssertions.add(payload.jti);
       return true;
     } catch {
@@ -1201,17 +1314,27 @@ export async function createFakeAccountRealm(
 
   async function token(text: string): Promise<Response> {
     const body = new URLSearchParams(text);
-    if (!(await clientAuthenticated(body))) return json(401, { error: 'invalid_client' });
+    if (!(await clientAuthenticated(body)))
+      return json(401, { error: 'invalid_client' });
     if (body.get('grant_type') === 'refresh_token') {
       const presented = refreshTokens.get(body.get('refresh_token') ?? '');
-      if (presented === undefined || presented.used) return json(400, { error: 'invalid_grant' });
+      if (presented === undefined || presented.used)
+        return json(400, { error: 'invalid_grant' });
       presented.used = true;
-      return json(200, issueTokens(presented.subject, presented.authTime, presented.sid, false));
+      return json(
+        200,
+        issueTokens(presented.subject, presented.authTime, presented.sid, false)
+      );
     }
     const code = codes.get(body.get('code') ?? '');
     const verifier = body.get('code_verifier') ?? '';
     const challenge = base64url.encode(
-      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+      new Uint8Array(
+        await crypto.subtle.digest(
+          'SHA-256',
+          new TextEncoder().encode(verifier)
+        )
+      )
     );
     if (
       code === undefined ||
@@ -1275,9 +1398,14 @@ export async function createFakeAccountRealm(
   }
 
   /** What an authorization request asks to link: a provider the realm offers, a wallet, or nothing. */
-  function linkAsked(query: URLSearchParams): FakeProvider | 'wallet' | undefined {
-    if (query.get('qauth_action') === 'link_wallet') return offers.wallets ? 'wallet' : undefined;
-    return offers.providers.find(({ provider }) => provider === query.get('qauth_link'));
+  function linkAsked(
+    query: URLSearchParams
+  ): FakeProvider | 'wallet' | undefined {
+    if (query.get('qauth_action') === 'link_wallet')
+      return offers.wallets ? 'wallet' : undefined;
+    return offers.providers.find(
+      ({ provider }) => provider === query.get('qauth_link')
+    );
   }
 
   /**
@@ -1302,7 +1430,12 @@ export async function createFakeAccountRealm(
           linkedAt: FAKE_LINKED_AT,
         },
       ]);
-      changes.push({ subject, method: 'LINK', path: `/wallets/${id}`, body: undefined });
+      changes.push({
+        subject,
+        method: 'LINK',
+        path: `/wallets/${id}`,
+        body: undefined,
+      });
       return;
     }
     const id = crypto.randomUUID();
@@ -1313,14 +1446,20 @@ export async function createFakeAccountRealm(
       ...held,
       { id, provider, label: FAKE_LINK_LABEL, createdAt: FAKE_LINKED_AT },
     ]);
-    changes.push({ subject, method: 'LINK', path: `/linked-accounts/${id}`, body: undefined });
+    changes.push({
+      subject,
+      method: 'LINK',
+      path: `/linked-accounts/${id}`,
+      body: undefined,
+    });
   }
 
   function authorize(authorizationUrl: string): string {
     const query = new URL(authorizationUrl).searchParams;
     if (signInsCancelled) return cancelledCallback(query);
     const callback = issueCode(query, nextSubject);
-    if (query.get('qauth_action') === 'setup_passkey') setUpPasskey(nextSubject);
+    if (query.get('qauth_action') === 'setup_passkey')
+      setUpPasskey(nextSubject);
     const target = linkAsked(query);
     if (target !== undefined) link(nextSubject, target);
     return callback;
@@ -1340,14 +1479,22 @@ export async function createFakeAccountRealm(
   /** The set-ups a browser is on, by the id its page carries. */
   const setUps = new Map<
     string,
-    { readonly flow: string; readonly subject: string; readonly callback: string }
+    {
+      readonly flow: string;
+      readonly subject: string;
+      readonly callback: string;
+    }
   >();
 
   /** The person a browser's {@link FAKE_REALM_PERSON_COOKIE} names, else the person. */
   function personOf(request: Request): string {
     for (const pair of (request.headers.get('cookie') ?? '').split(';')) {
       const [name, value] = pair.trim().split('=');
-      if (name === FAKE_REALM_PERSON_COOKIE && value !== undefined && UUID.test(value)) {
+      if (
+        name === FAKE_REALM_PERSON_COOKIE &&
+        value !== undefined &&
+        UUID.test(value)
+      ) {
         return value;
       }
     }
@@ -1369,13 +1516,15 @@ export async function createFakeAccountRealm(
       return redirect(`${accountOrigin}${LINK_PAGE_PATH}?flow=${id}`);
     }
     const callback = issueCode(query, subject);
-    if (query.get('qauth_action') !== 'setup_passkey') return redirect(callback);
+    if (query.get('qauth_action') !== 'setup_passkey')
+      return redirect(callback);
     const flow = crypto.randomUUID();
     setUps.set(flow, { flow, subject, callback });
     return redirect(`${passkeyOrigin}${SET_UP_PAGE_PATH}?flow=${flow}`);
   }
 
-  const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+  const escape = (text: string) =>
+    text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
   /**
    * The mock provider's page, or the mock wallet's: Continue links the
@@ -1385,7 +1534,10 @@ export async function createFakeAccountRealm(
   function linkPage(flow: string): Response {
     const asked = linking.get(flow);
     if (asked === undefined) return new Response('not found', { status: 404 });
-    const name = asked.target === 'wallet' ? 'Mock wallet' : escape(asked.target.providerName);
+    const name =
+      asked.target === 'wallet'
+        ? 'Mock wallet'
+        : escape(asked.target.providerName);
     return new Response(
       `<!doctype html>
 <html lang="en">
@@ -1404,7 +1556,10 @@ export async function createFakeAccountRealm(
 `,
       {
         status: 200,
-        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+        },
       }
     );
   }
@@ -1438,7 +1593,9 @@ export async function createFakeAccountRealm(
       .map(
         (sent) =>
           `<li data-mail="${sent.kind}">${escape(sent.to)}${
-            sent.code === undefined ? '' : ` <code data-mail-code="">${sent.code}</code>`
+            sent.code === undefined
+              ? ''
+              : ` <code data-mail-code="">${sent.code}</code>`
           }</li>`
       )
       .join('');
@@ -1450,7 +1607,10 @@ export async function createFakeAccountRealm(
 </html>`,
       {
         status: 200,
-        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+        },
       }
     );
   }
@@ -1504,7 +1664,10 @@ document.getElementById('create').addEventListener('click', async () => {
 `;
     return new Response(html, {
       status: 200,
-      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+      },
     });
   }
 
@@ -1516,7 +1679,10 @@ document.getElementById('create').addEventListener('click', async () => {
     if (setUp === undefined) return new Response('not found', { status: 404 });
     setUps.delete(flow);
     if ((form.get('credential') ?? '') !== '') setUpPasskey(setUp.subject);
-    return new Response(null, { status: 303, headers: { location: setUp.callback } });
+    return new Response(null, {
+      status: 303,
+      headers: { location: setUp.callback },
+    });
   }
 
   /**
@@ -1538,20 +1704,31 @@ document.getElementById('create').addEventListener('click', async () => {
         lastUsedAt: null,
       },
     ]);
-    changes.push({ subject, method: 'SETUP', path: `/passkeys/${id}`, body: undefined });
+    changes.push({
+      subject,
+      method: 'SETUP',
+      path: `/passkeys/${id}`,
+      body: undefined,
+    });
   }
 
   /**
    * `GET /linked-accounts` and `GET /wallets`, as QAuth answers them: `items`,
    * the newest first, a page at a time.
    */
-  function listLinks(items: readonly unknown[], query: URLSearchParams): Response {
+  function listLinks(
+    items: readonly unknown[],
+    query: URLSearchParams
+  ): Response {
     const limitText = query.get('limit') ?? '50';
     const limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : 0;
-    if (limit < 1 || limit > 200) return problem(400, 'validation_error', 'Bad Request');
+    if (limit < 1 || limit > 200)
+      return problem(400, 'validation_error', 'Bad Request');
     const cursor = query.get('cursor');
     const offset =
-      cursor === null ? 0 : Number(Buffer.from(cursor, 'base64url').toString('utf8') || 'none');
+      cursor === null
+        ? 0
+        : Number(Buffer.from(cursor, 'base64url').toString('utf8') || 'none');
     if (!Number.isInteger(offset) || offset < 0) {
       return problem(400, 'invalid_cursor', 'Bad Request');
     }
@@ -1577,10 +1754,15 @@ document.getElementById('create').addEventListener('click', async () => {
     const challenged = freshChallenge(held);
     if (challenged !== undefined) return challenged;
     const { subject } = held;
-    const [, list, id] = /^\/(linked-accounts|wallets)\/([0-9a-f-]{36})$/.exec(path) ?? [];
+    const [, list, id] =
+      /^\/(linked-accounts|wallets)\/([0-9a-f-]{36})$/.exec(path) ?? [];
     const accounts = linkedHeld(subject);
     const cards = walletsHeld(subject);
-    if (!(list === 'wallets' ? cards : accounts).some((candidate) => candidate.id === id)) {
+    if (
+      !(list === 'wallets' ? cards : accounts).some(
+        (candidate) => candidate.id === id
+      )
+    ) {
       return problem(404, 'not_found', 'Not Found');
     }
     const methods = methodsAnswered(subject);
@@ -1603,7 +1785,10 @@ document.getElementById('create').addEventListener('click', async () => {
       );
     }
     changes.push({ subject, method: 'DELETE', path, body: undefined });
-    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    return new Response(null, {
+      status: 204,
+      headers: { 'cache-control': 'no-store' },
+    });
   }
 
   /** A passkey's strong `ETag`, from its name, as QAuth's changes with its representation. */
@@ -1614,7 +1799,8 @@ document.getElementById('create').addEventListener('click', async () => {
   function listPasskeys(held: IssuedToken, query: URLSearchParams): Response {
     const limitText = query.get('limit') ?? '50';
     const limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : 0;
-    if (limit < 1 || limit > 200) return problem(400, 'validation_error', 'Bad Request');
+    if (limit < 1 || limit > 200)
+      return problem(400, 'validation_error', 'Bad Request');
     const cursor = query.get('cursor');
     let offset: number;
     try {
@@ -1630,7 +1816,8 @@ document.getElementById('create').addEventListener('click', async () => {
       200,
       {
         items: all.slice(offset, offset + limit),
-        nextCursor: offset + limit < all.length ? btoa(String(offset + limit)) : null,
+        nextCursor:
+          offset + limit < all.length ? btoa(String(offset + limit)) : null,
       },
       { 'cache-control': 'no-store' }
     );
@@ -1643,26 +1830,42 @@ document.getElementById('create').addEventListener('click', async () => {
    * refused for the account's last way to sign in. Another person's passkey
    * is not found, as one that never was.
    */
-  function onePasskey(held: IssuedToken, request: Request, path: string, text: string): Response {
+  function onePasskey(
+    held: IssuedToken,
+    request: Request,
+    path: string,
+    text: string
+  ): Response {
     const id = /^\/passkeys\/([0-9a-f-]{36})$/.exec(path)?.[1];
     const mine = passkeys.get(held.subject) ?? [];
     const passkey = mine.find((candidate) => candidate.id === id);
-    if (id === undefined || passkey === undefined) return problem(404, 'not_found', 'Not Found');
+    if (id === undefined || passkey === undefined)
+      return problem(404, 'not_found', 'Not Found');
     if (request.method === 'GET') {
-      return json(200, passkey, { etag: passkeyTag(passkey), 'cache-control': 'no-store' });
+      return json(200, passkey, {
+        etag: passkeyTag(passkey),
+        'cache-control': 'no-store',
+      });
     }
     if (request.method === 'PATCH') {
-      if (request.headers.get('content-type') !== 'application/merge-patch+json') {
+      if (
+        request.headers.get('content-type') !== 'application/merge-patch+json'
+      ) {
         return problem(415, 'unsupported_media_type', 'Unsupported Media Type');
       }
       const match = request.headers.get('if-match');
-      if (match === null) return problem(428, 'precondition_required', 'Precondition Required');
+      if (match === null)
+        return problem(428, 'precondition_required', 'Precondition Required');
       if (match !== passkeyTag(passkey)) {
         return problem(412, 'precondition_failed', 'Precondition Failed');
       }
       const body = JSON.parse(text) as Record<string, unknown>;
       const nickname = body['nickname'];
-      if (typeof nickname !== 'string' || nickname.length < 1 || nickname.length > 64) {
+      if (
+        typeof nickname !== 'string' ||
+        nickname.length < 1 ||
+        nickname.length > 64
+      ) {
         return problem(400, 'validation_error', 'Bad Request', {
           errors: [{ field: 'nickname', reason: 'invalid' }],
         });
@@ -1673,22 +1876,37 @@ document.getElementById('create').addEventListener('click', async () => {
         mine.map((candidate) => (candidate.id === id ? renamed : candidate))
       );
       changes.push({ subject: held.subject, method: 'PATCH', path, body });
-      return json(200, renamed, { etag: passkeyTag(renamed), 'cache-control': 'no-store' });
+      return json(200, renamed, {
+        etag: passkeyTag(renamed),
+        'cache-control': 'no-store',
+      });
     }
     if (request.method !== 'DELETE')
       return problem(405, 'method_not_allowed', 'Method Not Allowed');
     const challenged = freshChallenge(held);
     if (challenged !== undefined) return challenged;
     const methods = methodsAnswered(held.subject);
-    if (!methods.password.set && mine.length === 1 && methods.linkedAccounts.count === 0) {
+    if (
+      !methods.password.set &&
+      mine.length === 1 &&
+      methods.linkedAccounts.count === 0
+    ) {
       return problem(409, 'last_credential', 'Conflict');
     }
     passkeys.set(
       held.subject,
       mine.filter((candidate) => candidate.id !== id)
     );
-    changes.push({ subject: held.subject, method: 'DELETE', path, body: undefined });
-    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    changes.push({
+      subject: held.subject,
+      method: 'DELETE',
+      path,
+      body: undefined,
+    });
+    return new Response(null, {
+      status: 204,
+      headers: { 'cache-control': 'no-store' },
+    });
   }
 
   /** The profile's strong `ETag`: a digest of its fields. The groups are not the person's to change. */
@@ -1696,22 +1914,35 @@ document.getElementById('create').addEventListener('click', async () => {
     `"${createHash('sha256').update(JSON.stringify(fields)).digest('base64url')}"`;
 
   /** `GET` and `PATCH /profile`, as QAuth answers them. */
-  function profile(held: IssuedToken, request: Request, text: string): Response {
+  function profile(
+    held: IssuedToken,
+    request: Request,
+    text: string
+  ): Response {
     const current = profileHeld(held.subject);
     const answer = (shown: FakeProfile) =>
-      json(200, shown, { etag: profileTag(shown), 'cache-control': 'no-store' });
+      json(200, shown, {
+        etag: profileTag(shown),
+        'cache-control': 'no-store',
+      });
     if (request.method === 'GET') return answer(current);
-    if (request.headers.get('content-type') !== 'application/merge-patch+json') {
+    if (
+      request.headers.get('content-type') !== 'application/merge-patch+json'
+    ) {
       return problem(415, 'unsupported_media_type', 'Unsupported Media Type');
     }
     const match = request.headers.get('if-match');
-    if (match === null) return problem(428, 'precondition_required', 'Precondition Required');
+    if (match === null)
+      return problem(428, 'precondition_required', 'Precondition Required');
     if (match !== profileTag(current)) {
       return problem(412, 'precondition_failed', 'Precondition Failed');
     }
-    const body = JSON.parse(text) as { readonly fields?: Record<string, string | null> };
+    const body = JSON.parse(text) as {
+      readonly fields?: Record<string, string | null>;
+    };
     const change = body.fields;
-    if (change === undefined) return problem(400, 'validation_error', 'Bad Request');
+    if (change === undefined)
+      return problem(400, 'validation_error', 'Bad Request');
     const errors = Object.entries(change).flatMap(([name, value]) => {
       const reason = profileRefusal(
         current.fields.find((field) => field.name === name),
@@ -1719,26 +1950,42 @@ document.getElementById('create').addEventListener('click', async () => {
       );
       return reason === undefined
         ? []
-        : [{ pointer: `/fields/${name}`, message: 'The value was refused.', reason }];
+        : [
+            {
+              pointer: `/fields/${name}`,
+              message: 'The value was refused.',
+              reason,
+            },
+          ];
     });
     if (errors.length > 0) {
-      return problem(422, 'unprocessable_content', 'Unprocessable Content', { errors });
+      return problem(422, 'unprocessable_content', 'Unprocessable Content', {
+        errors,
+      });
     }
     const changed = {
       ...current,
       fields: current.fields.map((field) => ({
         ...field,
-        value: Object.hasOwn(change, field.name) ? (change[field.name] ?? null) : field.value,
+        value: Object.hasOwn(change, field.name)
+          ? (change[field.name] ?? null)
+          : field.value,
       })),
     };
     profiles.set(held.subject, changed);
-    changes.push({ subject: held.subject, method: 'PATCH', path: '/profile', body });
+    changes.push({
+      subject: held.subject,
+      method: 'PATCH',
+      path: '/profile',
+      body,
+    });
     return answer(changed);
   }
 
   /** The fresh-authentication challenge, while the token's sign-in is older than the rule. */
   function freshChallenge(held: IssuedToken): Response | undefined {
-    if (Math.floor(Date.now() / 1000) - held.authTime <= freshSeconds) return undefined;
+    if (Math.floor(Date.now() / 1000) - held.authTime <= freshSeconds)
+      return undefined;
     return problem(
       401,
       'insufficient_user_authentication',
@@ -1757,7 +2004,10 @@ document.getElementById('create').addEventListener('click', async () => {
    */
   function browserSessionFor(subject: string): string {
     const live = browserSessions.get(subject);
-    if (live !== undefined && sessions.some((session) => session.id === live && !session.ended)) {
+    if (
+      live !== undefined &&
+      sessions.some((session) => session.id === live && !session.ended)
+    ) {
       return live;
     }
     const id = crypto.randomUUID();
@@ -1797,7 +2047,8 @@ document.getElementById('create').addEventListener('click', async () => {
   function listSessions(held: IssuedToken, query: URLSearchParams): Response {
     const limitText = query.get('limit') ?? '20';
     const limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : 0;
-    if (limit < 1 || limit > 100) return problem(400, 'validation_error', 'Bad Request');
+    if (limit < 1 || limit > 100)
+      return problem(400, 'validation_error', 'Bad Request');
     const cursor = query.get('cursor');
     let offset: number;
     try {
@@ -1821,9 +2072,12 @@ document.getElementById('create').addEventListener('click', async () => {
           createdAt: session.createdAt,
           lastSeenAt: session.lastSeenAt,
           device: { label: session.device },
-          ...(session.location === undefined ? {} : { location: session.location }),
+          ...(session.location === undefined
+            ? {}
+            : { location: session.location }),
         })),
-        nextCursor: offset + limit < live.length ? btoa(String(offset + limit)) : null,
+        nextCursor:
+          offset + limit < live.length ? btoa(String(offset + limit)) : null,
       },
       { 'cache-control': 'no-store' }
     );
@@ -1846,7 +2100,11 @@ document.getElementById('create').addEventListener('click', async () => {
       }
       const keep = keepCurrent === true ? held.sid : undefined;
       for (const session of sessions) {
-        if (session.subject === held.subject && !session.ended && session.id !== keep) {
+        if (
+          session.subject === held.subject &&
+          !session.ended &&
+          session.id !== keep
+        ) {
           endSession(session);
         }
       }
@@ -1855,18 +2113,30 @@ document.getElementById('create').addEventListener('click', async () => {
         if (token.subject === held.subject) token.used = true;
       }
       changes.push({ subject: held.subject, method, path, body });
-      return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+      return new Response(null, {
+        status: 204,
+        headers: { 'cache-control': 'no-store' },
+      });
     }
-    const id = method === 'DELETE' ? /^\/sessions\/([0-9a-f-]{36})$/.exec(path)?.[1] : undefined;
+    const id =
+      method === 'DELETE'
+        ? /^\/sessions\/([0-9a-f-]{36})$/.exec(path)?.[1]
+        : undefined;
     if (id === undefined) return problem(404, 'not_found', 'Not Found');
     // Another person's session, or one that has ended, is not found, as one that never was.
     const session = sessions.find(
-      (candidate) => candidate.id === id && candidate.subject === held.subject && !candidate.ended
+      (candidate) =>
+        candidate.id === id &&
+        candidate.subject === held.subject &&
+        !candidate.ended
     );
     if (session === undefined) return problem(404, 'not_found', 'Not Found');
     endSession(session);
     changes.push({ subject: held.subject, method, path, body });
-    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    return new Response(null, {
+      status: 204,
+      headers: { 'cache-control': 'no-store' },
+    });
   }
 
   /**
@@ -1875,7 +2145,10 @@ document.getElementById('create').addEventListener('click', async () => {
    * caller runs through.
    */
   function reportable(held: IssuedToken, entry: FakeLogEntry): boolean {
-    return entry.reported === false && (held.sid === undefined || entry.session !== held.sid);
+    return (
+      entry.reported === false &&
+      (held.sid === undefined || entry.session !== held.sid)
+    );
   }
 
   /**
@@ -1883,14 +2156,18 @@ document.getElementById('create').addEventListener('click', async () => {
    * first, of one kind when asked, a page at a time; the cursor names where
    * the next page starts (base64url, opaque to the console).
    */
-  function listSecurityLog(held: IssuedToken, query: URLSearchParams): Response {
+  function listSecurityLog(
+    held: IssuedToken,
+    query: URLSearchParams
+  ): Response {
     const limitText = query.get('limit') ?? '50';
     const limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : 0;
     const kind = query.get('kind');
     if (
       limit < 1 ||
       limit > 200 ||
-      (kind !== null && !(SECURITY_LOG_KINDS as readonly string[]).includes(kind))
+      (kind !== null &&
+        !(SECURITY_LOG_KINDS as readonly string[]).includes(kind))
     ) {
       return problem(400, 'validation_error', 'Bad Request');
     }
@@ -1907,7 +2184,11 @@ document.getElementById('create').addEventListener('click', async () => {
     // The newest first; of two at the same time, the one recorded last.
     const theirs = [...log]
       .reverse()
-      .filter((entry) => entry.subject === held.subject && (kind === null || entry.kind === kind))
+      .filter(
+        (entry) =>
+          entry.subject === held.subject &&
+          (kind === null || entry.kind === kind)
+      )
       .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
     const page = theirs.slice(offset, offset + limit);
     return json(
@@ -1919,10 +2200,14 @@ document.getElementById('create').addEventListener('click', async () => {
           occurredAt: entry.occurredAt,
           initiator: entry.initiator ?? 'user',
           delegated: entry.delegated === true,
-          ...(entry.device === undefined ? {} : { device: { label: entry.device } }),
+          ...(entry.device === undefined
+            ? {}
+            : { device: { label: entry.device } }),
           ...(entry.location === undefined ? {} : { location: entry.location }),
           ...(entry.client === undefined ? {} : { client: entry.client }),
-          ...(entry.credentialType === undefined ? {} : { credentialType: entry.credentialType }),
+          ...(entry.credentialType === undefined
+            ? {}
+            : { credentialType: entry.credentialType }),
           reportable: reportable(held, entry),
         })),
         nextCursor:
@@ -1952,8 +2237,16 @@ document.getElementById('create').addEventListener('click', async () => {
       (candidate) => candidate.id === entry.session && !candidate.ended
     );
     if (session !== undefined) endSession(session);
-    changes.push({ subject: held.subject, method: 'POST', path, body: undefined });
-    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    changes.push({
+      subject: held.subject,
+      method: 'POST',
+      path,
+      body: undefined,
+    });
+    return new Response(null, {
+      status: 204,
+      headers: { 'cache-control': 'no-store' },
+    });
   }
 
   /**
@@ -1964,10 +2257,13 @@ document.getElementById('create').addEventListener('click', async () => {
   function listConsents(held: IssuedToken, query: URLSearchParams): Response {
     const limitText = query.get('limit') ?? '50';
     const limit = /^\d{1,3}$/.test(limitText) ? Number(limitText) : 0;
-    if (limit < 1 || limit > 200) return problem(400, 'validation_error', 'Bad Request');
+    if (limit < 1 || limit > 200)
+      return problem(400, 'validation_error', 'Bad Request');
     const cursor = query.get('cursor');
     const offset =
-      cursor === null ? 0 : Number(Buffer.from(cursor, 'base64url').toString('utf8') || 'none');
+      cursor === null
+        ? 0
+        : Number(Buffer.from(cursor, 'base64url').toString('utf8') || 'none');
     if (!Number.isInteger(offset) || offset < 0) {
       return problem(400, 'invalid_cursor', 'Bad Request');
     }
@@ -1999,8 +2295,16 @@ document.getElementById('create').addEventListener('click', async () => {
       held.subject,
       theirs.filter((consent) => consent.id !== id)
     );
-    changes.push({ subject: held.subject, method: 'DELETE', path, body: undefined });
-    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    changes.push({
+      subject: held.subject,
+      method: 'DELETE',
+      path,
+      body: undefined,
+    });
+    return new Response(null, {
+      status: 204,
+      headers: { 'cache-control': 'no-store' },
+    });
   }
 
   /** `GET /deletion`, as QAuth answers it: whether the person may delete the account, and what goes. */
@@ -2011,8 +2315,9 @@ document.getElementById('create').addEventListener('click', async () => {
       200,
       {
         allowed: !selfDeletionBlocked,
-        sessions: sessions.filter((session) => session.subject === subject && !session.ended)
-          .length,
+        sessions: sessions.filter(
+          (session) => session.subject === subject && !session.ended
+        ).length,
         consents: consentsHeld(subject).length,
         credentials:
           (methods.password.set ? 1 : 0) +
@@ -2045,7 +2350,8 @@ document.getElementById('create').addEventListener('click', async () => {
         errors: [{ field: 'confirmation', reason: 'invalid' }],
       });
     }
-    if (selfDeletionBlocked) return problem(403, 'disabled_by_realm', 'Forbidden');
+    if (selfDeletionBlocked)
+      return problem(403, 'disabled_by_realm', 'Forbidden');
     const { contactAddress } = addressesHeld(subject);
     for (const session of sessions) {
       if (session.subject === subject && !session.ended) endSession(session);
@@ -2059,10 +2365,17 @@ document.getElementById('create').addEventListener('click', async () => {
     consents.set(subject, []);
     deletedAccounts.add(subject);
     if (contactAddress !== null) {
-      mail.push({ to: contactAddress, account: subject, kind: 'account-deleted' });
+      mail.push({
+        to: contactAddress,
+        account: subject,
+        kind: 'account-deleted',
+      });
     }
     changes.push({ subject, method: 'POST', path: '/deletion', body });
-    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    return new Response(null, {
+      status: 204,
+      headers: { 'cache-control': 'no-store' },
+    });
   }
 
   /** The account API: a live Bearer token, then a read at once or a change with a recent sign-in. */
@@ -2070,11 +2383,21 @@ document.getElementById('create').addEventListener('click', async () => {
     if (failure !== undefined) {
       // What fetch does when nothing answers.
       if (failure.unreachable === true) throw new TypeError('fetch failed');
-      return problem(failure.status ?? 503, 'service_unavailable', 'Service Unavailable');
+      return problem(
+        failure.status ?? 503,
+        'service_unavailable',
+        'Service Unavailable'
+      );
     }
-    const [scheme, accessToken] = (request.headers.get('authorization') ?? '').split(' ');
+    const [scheme, accessToken] = (
+      request.headers.get('authorization') ?? ''
+    ).split(' ');
     const held = accessTokens.get(accessToken ?? '');
-    if (scheme !== 'Bearer' || held === undefined || held.expiresAt <= Date.now() / 1000) {
+    if (
+      scheme !== 'Bearer' ||
+      held === undefined ||
+      held.expiresAt <= Date.now() / 1000
+    ) {
       return problem(
         401,
         'invalid_token',
@@ -2115,7 +2438,10 @@ document.getElementById('create').addEventListener('click', async () => {
         text === '' ? undefined : (JSON.parse(text) as unknown)
       );
     }
-    if (path === '/profile' && (request.method === 'GET' || request.method === 'PATCH')) {
+    if (
+      path === '/profile' &&
+      (request.method === 'GET' || request.method === 'PATCH')
+    ) {
       return profile(held, request, text);
     }
     if (request.method === 'GET' && path === '/text-overrides') {
@@ -2123,7 +2449,9 @@ document.getElementById('create').addEventListener('click', async () => {
       return json(200, { overrides }, { 'cache-control': 'no-store' });
     }
     if (request.method === 'GET' && path === '/sign-in-methods') {
-      return json(200, methodsAnswered(held.subject), { 'cache-control': 'no-store' });
+      return json(200, methodsAnswered(held.subject), {
+        'cache-control': 'no-store',
+      });
     }
     if (request.method === 'GET' && path === '/addresses') {
       return json(
@@ -2138,16 +2466,21 @@ document.getElementById('create').addEventListener('click', async () => {
     if (request.method === 'POST' && path.startsWith('/address-change')) {
       return changeAddress(held, path, text);
     }
-    if (request.method === 'GET' && path === '/deletion') return previewDeletion(held);
-    if (request.method === 'POST' && path === '/deletion') return deleteAccount(held, text);
+    if (request.method === 'GET' && path === '/deletion')
+      return previewDeletion(held);
+    if (request.method === 'POST' && path === '/deletion')
+      return deleteAccount(held, text);
     if (request.method === 'GET' && path === '/passkeys') {
       return listPasskeys(held, url.searchParams);
     }
-    if (path.startsWith('/passkeys/')) return onePasskey(held, request, path, text);
+    if (path.startsWith('/passkeys/'))
+      return onePasskey(held, request, path, text);
     if (request.method === 'GET' && path === '/linked-accounts') {
       return listLinks(
         linkedHeld(held.subject).map((account) => {
-          const offered = offers.providers.find(({ provider }) => provider === account.provider);
+          const offered = offers.providers.find(
+            ({ provider }) => provider === account.provider
+          );
           return offered === undefined
             ? account
             : { ...account, providerName: offered.providerName };
@@ -2158,7 +2491,10 @@ document.getElementById('create').addEventListener('click', async () => {
     if (request.method === 'GET' && path === '/wallets') {
       return listLinks(walletsHeld(held.subject), url.searchParams);
     }
-    if (request.method === 'DELETE' && /^\/(?:linked-accounts|wallets)\//.test(path)) {
+    if (
+      request.method === 'DELETE' &&
+      /^\/(?:linked-accounts|wallets)\//.test(path)
+    ) {
       return removeLink(held, path);
     }
     if (request.method === 'GET' && path === '/recovery-codes') {
@@ -2168,7 +2504,9 @@ document.getElementById('create').addEventListener('click', async () => {
         200,
         {
           remaining,
-          issuedAt: set?.issuedAt ?? (remaining > 0 ? FAKE_RECOVERY_CODES_ISSUED_AT : null),
+          issuedAt:
+            set?.issuedAt ??
+            (remaining > 0 ? FAKE_RECOVERY_CODES_ISSUED_AT : null),
         },
         { 'cache-control': 'no-store' }
       );
@@ -2193,7 +2531,10 @@ document.getElementById('create').addEventListener('click', async () => {
   }
 
   /** A new recovery code set for `subject`, which stops the old one. */
-  function newRecoverySet(subject: string): { codes: string[]; issuedAt: string } {
+  function newRecoverySet(subject: string): {
+    codes: string[];
+    issuedAt: string;
+  } {
     const codes = Array.from({ length: 10 }, () =>
       (base32(randomBytes(10)).match(/.{4}/g) ?? []).join('-')
     );
@@ -2207,13 +2548,19 @@ document.getElementById('create').addEventListener('click', async () => {
    * as QAuth answers them (#1109): each asks for a recent sign-in first, as
    * QAuth's guard does, before it reads the body.
    */
-  function secondFactors(held: IssuedToken, method: string, path: string, text: string): Response {
+  function secondFactors(
+    held: IssuedToken,
+    method: string,
+    path: string,
+    text: string
+  ): Response {
     const challenged = freshChallenge(held);
     if (challenged !== undefined) return challenged;
     const { subject } = held;
     const noStore = { 'cache-control': 'no-store' };
     /** Whether the account has no second factor yet: a new one is its first. */
-    const firstFactor = () => !totpOn(subject) && methodsAnswered(subject).passkeys.count === 0;
+    const firstFactor = () =>
+      !totpOn(subject) && methodsAnswered(subject).passkeys.count === 0;
     if (path === '/totp/enrollment') {
       if (text !== '') return problem(400, 'validation_error', 'Bad Request');
       if (totpOn(subject)) return problem(409, 'conflict', 'Conflict');
@@ -2250,7 +2597,11 @@ document.getElementById('create').addEventListener('click', async () => {
         enrolments.delete(subject);
         return problem(404, 'not_found', 'Not Found');
       }
-      if (![-1, 0, 1].some((step) => fakeTotpCode(enrolment.secret, Date.now(), step) === code)) {
+      if (
+        ![-1, 0, 1].some(
+          (step) => fakeTotpCode(enrolment.secret, Date.now(), step) === code
+        )
+      ) {
         return problem(400, 'invalid_code', 'Bad Request');
       }
       const first = firstFactor();
@@ -2260,13 +2611,19 @@ document.getElementById('create').addEventListener('click', async () => {
       changes.push({ subject, method: 'POST', path, body: undefined });
       return json(
         200,
-        { enabledAt, ...(first ? { recoveryCodes: newRecoverySet(subject) } : {}) },
+        {
+          enabledAt,
+          ...(first ? { recoveryCodes: newRecoverySet(subject) } : {}),
+        },
         noStore
       );
     }
     if (path === '/totp') {
       if (!totpOn(subject)) return problem(404, 'not_found', 'Not Found');
-      if (secondFactorRequired.has(subject) && methodsAnswered(subject).passkeys.count === 0) {
+      if (
+        secondFactorRequired.has(subject) &&
+        methodsAnswered(subject).passkeys.count === 0
+      ) {
         return problem(409, 'second_factor_required', 'Conflict');
       }
       totpApps.set(subject, null);
@@ -2285,7 +2642,11 @@ document.getElementById('create').addEventListener('click', async () => {
    * each asks for a recent sign-in first, as QAuth's guard does, before it
    * reads the body.
    */
-  function changeAddress(held: IssuedToken, path: string, text: string): Response {
+  function changeAddress(
+    held: IssuedToken,
+    path: string,
+    text: string
+  ): Response {
     const challenged = freshChallenge(held);
     if (challenged !== undefined) return challenged;
     const { subject } = held;
@@ -2293,7 +2654,11 @@ document.getElementById('create').addEventListener('click', async () => {
     let body: Record<string, unknown> = {};
     try {
       const parsed: unknown = JSON.parse(text);
-      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        !Array.isArray(parsed)
+      ) {
         body = parsed as Record<string, unknown>;
       }
     } catch {
@@ -2314,16 +2679,25 @@ document.getElementById('create').addEventListener('click', async () => {
         });
       }
       const password = signInMethods(subject).password.set;
-      if ((use === 'sign_in') !== password) return problem(409, 'conflict', 'Conflict');
+      if ((use === 'sign_in') !== password)
+        return problem(409, 'conflict', 'Conflict');
       if (use === 'sign_in' && addressChangesBlocked) {
         return problem(403, 'disabled_by_realm', 'Forbidden');
       }
       const normalised = address.toLowerCase();
-      const current = use === 'sign_in' ? before.signInAddress : before.contactAddress;
-      if (current?.toLowerCase() === normalised) return problem(409, 'conflict', 'Conflict');
+      const current =
+        use === 'sign_in' ? before.signInAddress : before.contactAddress;
+      if (current?.toLowerCase() === normalised)
+        return problem(409, 'conflict', 'Conflict');
       const sent = codesSent.get(subject) ?? 0;
       if (sent >= FAKE_ADDRESS_CODE_CAP) {
-        return problem(429, 'too_many_requests', 'Too Many Requests', {}, { 'retry-after': '600' });
+        return problem(
+          429,
+          'too_many_requests',
+          'Too Many Requests',
+          {},
+          { 'retry-after': '600' }
+        );
       }
       codesSent.set(subject, sent + 1);
       // The same answer either way: another account's owner is told instead, and no code goes out.
@@ -2331,21 +2705,42 @@ document.getElementById('create').addEventListener('click', async () => {
       let code: string | null = null;
       if (holder === undefined) {
         code = String(randomInt(100_000_000)).padStart(8, '0');
-        mail.push({ to: normalised, account: subject, kind: 'address-code', code });
+        mail.push({
+          to: normalised,
+          account: subject,
+          kind: 'address-code',
+          code,
+        });
       } else {
         mail.push({ to: normalised, account: holder, kind: 'account-exists' });
       }
       const expiresAt = Date.now() + ADDRESS_CODE_MS;
-      addressChanges.set(subject, { use, address: normalised, code, expiresAt, attempts: 0 });
+      addressChanges.set(subject, {
+        use,
+        address: normalised,
+        code,
+        expiresAt,
+        attempts: 0,
+      });
       return json(
         202,
-        { use, expiresAt: new Date(expiresAt).toISOString().replace(/\.\d{3}Z$/, 'Z') },
+        {
+          use,
+          expiresAt: new Date(expiresAt)
+            .toISOString()
+            .replace(/\.\d{3}Z$/, 'Z'),
+        },
         noStore
       );
     }
-    if (path !== '/address-change/confirm') return problem(404, 'not_found', 'Not Found');
+    if (path !== '/address-change/confirm')
+      return problem(404, 'not_found', 'Not Found');
     const { code } = body;
-    if (typeof code !== 'string' || !/^\d{8}$/.test(code) || Object.keys(body).length !== 1) {
+    if (
+      typeof code !== 'string' ||
+      !/^\d{8}$/.test(code) ||
+      Object.keys(body).length !== 1
+    ) {
       return problem(400, 'validation_error', 'Bad Request');
     }
     const change = addressChanges.get(subject);
@@ -2358,7 +2753,8 @@ document.getElementById('create').addEventListener('click', async () => {
     }
     if (change.code === null || change.code !== code) {
       change.attempts += 1;
-      if (change.attempts >= ADDRESS_CODE_ATTEMPTS) addressChanges.delete(subject);
+      if (change.attempts >= ADDRESS_CODE_ATTEMPTS)
+        addressChanges.delete(subject);
       return problem(400, 'invalid_code', 'Bad Request');
     }
     addressChanges.delete(subject);
@@ -2368,16 +2764,27 @@ document.getElementById('create').addEventListener('click', async () => {
     const after =
       change.use === 'sign_in'
         ? { signInAddress: change.address, contactAddress: change.address }
-        : { signInAddress: before.signInAddress, contactAddress: change.address };
+        : {
+            signInAddress: before.signInAddress,
+            contactAddress: change.address,
+          };
     addresses.set(subject, after);
     if (change.use === 'contact') {
-      methodsOf.set(subject, { ...signInMethods(subject), hasContactAddress: true });
+      methodsOf.set(subject, {
+        ...signInMethods(subject),
+        hasContactAddress: true,
+      });
     }
-    if (old !== null) mail.push({ to: old, account: subject, kind: 'address-changed' });
+    if (old !== null)
+      mail.push({ to: old, account: subject, kind: 'address-changed' });
     if (change.use === 'sign_in') {
       // Every other session of the person ends, and every refresh token of theirs, the caller's own too.
       for (const session of sessions) {
-        if (session.subject === subject && !session.ended && session.id !== held.sid) {
+        if (
+          session.subject === subject &&
+          !session.ended &&
+          session.id !== held.sid
+        ) {
           endSession(session);
         }
       }
@@ -2388,15 +2795,24 @@ document.getElementById('create').addEventListener('click', async () => {
     changes.push({ subject, method: 'POST', path, body: undefined });
     return json(
       200,
-      { ...after, signInAddressChange: addressChangesBlocked ? 'blocked' : 'allowed' },
+      {
+        ...after,
+        signInAddressChange: addressChangesBlocked ? 'blocked' : 'allowed',
+      },
       noStore
     );
   }
 
   /** `POST /password/change`, as QAuth answers it. */
   function changePassword(subject: string, body: unknown): Response {
-    const { currentPassword, newPassword } = (body ?? {}) as Record<string, unknown>;
-    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
+    const { currentPassword, newPassword } = (body ?? {}) as Record<
+      string,
+      unknown
+    >;
+    if (
+      typeof currentPassword !== 'string' ||
+      typeof newPassword !== 'string'
+    ) {
       return problem(400, 'validation_error', 'Bad Request', {
         errors: [{ field: 'newPassword', reason: 'required' }],
       });
@@ -2407,11 +2823,15 @@ document.getElementById('create').addEventListener('click', async () => {
       return problem(400, 'invalid_current_password', 'Bad Request');
     }
     const reasons = [
-      ...(Array.from(newPassword).length < methods.password.minLength ? ['too_short'] : []),
+      ...(Array.from(newPassword).length < methods.password.minLength
+        ? ['too_short']
+        : []),
       ...(newPassword === FAKE_LISTED_PASSWORD ? ['breached'] : []),
     ];
     if (reasons.length > 0) {
-      return problem(422, 'weak_password', 'Unprocessable Content', { reasons });
+      return problem(422, 'weak_password', 'Unprocessable Content', {
+        reasons,
+      });
     }
     passwords.set(subject, newPassword);
     methodsOf.set(subject, {
@@ -2423,11 +2843,17 @@ document.getElementById('create').addEventListener('click', async () => {
       if (token.subject === subject) token.used = true;
     }
     changes.push({ subject, method: 'POST', path: '/password/change', body });
-    return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    return new Response(null, {
+      status: 204,
+      headers: { 'cache-control': 'no-store' },
+    });
   }
 
   async function handle(request: Request): Promise<Response> {
-    const text = request.method === 'GET' || request.method === 'HEAD' ? '' : await request.text();
+    const text =
+      request.method === 'GET' || request.method === 'HEAD'
+        ? ''
+        : await request.text();
     requests.push({
       method: request.method,
       url: request.url,
@@ -2436,10 +2862,14 @@ document.getElementById('create').addEventListener('click', async () => {
     });
     const url = new URL(request.url);
     const href = `${url.origin}${url.pathname}`;
-    if (url.origin === accountOrigin && url.pathname.startsWith(ACCOUNT_PREFIX)) {
+    if (
+      url.origin === accountOrigin &&
+      url.pathname.startsWith(ACCOUNT_PREFIX)
+    ) {
       return account(request, text);
     }
-    if (href === `${issuer}/.well-known/openid-configuration`) return json(200, metadata);
+    if (href === `${issuer}/.well-known/openid-configuration`)
+      return json(200, metadata);
     if (href === metadata.jwks_uri) return json(200, { keys: [signingJwk] });
     if (href === metadata.authorization_endpoint && request.method === 'GET') {
       return options.browser === undefined
@@ -2450,17 +2880,21 @@ document.getElementById('create').addEventListener('click', async () => {
       if (request.method === 'GET') return mailboxPage(personOf(request));
     }
     if (options.browser !== undefined && url.pathname === LINK_PAGE_PATH) {
-      if (request.method === 'GET') return linkPage(url.searchParams.get('flow') ?? '');
+      if (request.method === 'GET')
+        return linkPage(url.searchParams.get('flow') ?? '');
       if (request.method === 'POST') return linkAnswered(text);
     }
     if (options.browser !== undefined && url.pathname === SET_UP_PAGE_PATH) {
-      if (request.method === 'GET') return setUpPage(url.searchParams.get('flow') ?? '');
+      if (request.method === 'GET')
+        return setUpPage(url.searchParams.get('flow') ?? '');
       if (request.method === 'POST') return setUpDone(text);
     }
-    if (href === metadata.token_endpoint && request.method === 'POST') return token(text);
+    if (href === metadata.token_endpoint && request.method === 'POST')
+      return token(text);
     if (href === metadata.revocation_endpoint && request.method === 'POST') {
       const body = new URLSearchParams(text);
-      if (!(await clientAuthenticated(body))) return json(401, { error: 'invalid_client' });
+      if (!(await clientAuthenticated(body)))
+        return json(401, { error: 'invalid_client' });
       const presented = refreshTokens.get(body.get('token') ?? '');
       if (presented !== undefined) {
         presented.used = true;
@@ -2480,7 +2914,9 @@ document.getElementById('create').addEventListener('click', async () => {
   return {
     requests,
     fetch: (input, init) =>
-      handle(input instanceof Request ? input : new Request(String(input), init)),
+      handle(
+        input instanceof Request ? input : new Request(String(input), init)
+      ),
     handle,
     authorize,
     signInAs(subject) {
@@ -2488,7 +2924,10 @@ document.getElementById('create').addEventListener('click', async () => {
     },
     ageSignIn(seconds) {
       for (const [held, value] of accessTokens) {
-        accessTokens.set(held, { ...value, authTime: value.authTime - seconds });
+        accessTokens.set(held, {
+          ...value,
+          authTime: value.authTime - seconds,
+        });
       }
       for (const value of refreshTokens.values()) value.authTime -= seconds;
     },
@@ -2508,9 +2947,12 @@ document.getElementById('create').addEventListener('click', async () => {
         .map((session) => session.id),
     browserSession(subject) {
       const live = browserSessions.get(subject);
-      return sessions.some((session) => session.id === live && !session.ended) ? live : undefined;
+      return sessions.some((session) => session.id === live && !session.ended)
+        ? live
+        : undefined;
     },
-    refreshTokenLive: (refreshToken) => refreshTokens.get(refreshToken)?.used === false,
+    refreshTokenLive: (refreshToken) =>
+      refreshTokens.get(refreshToken)?.used === false,
     nameSessionInTokens(named) {
       namesSession = named;
     },
@@ -2564,7 +3006,9 @@ document.getElementById('create').addEventListener('click', async () => {
     },
     addressCodeOf(subject) {
       const change = addressChanges.get(subject);
-      return change === undefined || change.code === null ? undefined : change.code;
+      return change === undefined || change.code === null
+        ? undefined
+        : change.code;
     },
     mailbox: () => [...mail],
     consentsOf: consentsHeld,

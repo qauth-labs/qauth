@@ -39,7 +39,16 @@ nodes:
   tabPage:
     type: page
     component: Page
-    in: [historyShown, reviewing, steppingUp, notMade, sentAgain, historyRefused, historyFailed]
+    in:
+      [
+        historyShown,
+        reviewing,
+        steppingUp,
+        notMade,
+        sentAgain,
+        historyRefused,
+        historyFailed,
+      ]
     script: optional
     frame: never
     source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:153
@@ -47,8 +56,18 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { key: Deliveries.destinationValue, params: { destination: destination } }
-    in: [historyShown, reviewing, steppingUp, notMade, sentAgain, historyRefused, historyFailed]
+    text:
+      { key: Deliveries.destinationValue, params: { destination: destination } }
+    in:
+      [
+        historyShown,
+        reviewing,
+        steppingUp,
+        notMade,
+        sentAgain,
+        historyRefused,
+        historyFailed,
+      ]
     source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:122
   settingsTab:
     type: action
@@ -65,7 +84,16 @@ nodes:
     role: link
     name: { key: Deliveries.deliveriesTab }
     text: { key: Deliveries.deliveriesTab }
-    in: [historyShown, reviewing, steppingUp, notMade, sentAgain, historyRefused, historyFailed]
+    in:
+      [
+        historyShown,
+        reviewing,
+        steppingUp,
+        notMade,
+        sentAgain,
+        historyRefused,
+        historyFailed,
+      ]
     source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:105
   # The redelivery before this page load: a success alert that takes the focus.
   doneNotice:
@@ -192,7 +220,12 @@ nodes:
     value:
       {
         oneOf:
-          [Deliveries.anyResult, Deliveries.delivered, Deliveries.failedResult, Deliveries.pending],
+          [
+            Deliveries.anyResult,
+            Deliveries.delivered,
+            Deliveries.failedResult,
+            Deliveries.pending,
+          ],
       }
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
     source: apps/admin-console/src/components/webhook-deliveries.tsx:393
@@ -201,7 +234,11 @@ nodes:
     component: Select
     role: combobox
     text: { key: Deliveries.filterType }
-    value: { oneOf: [Deliveries.anyType, Deliveries.eventValue], params: { event: event } }
+    value:
+      {
+        oneOf: [Deliveries.anyType, Deliveries.eventValue],
+        params: { event: event },
+      }
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
     source: apps/admin-console/src/components/webhook-deliveries.tsx:409
   filterButton:
@@ -228,7 +265,16 @@ nodes:
   emptyText:
     type: text
     component: Text
-    text: { oneOf: [Deliveries.none, Deliveries.noMatch, Deliveries.readOn, Deliveries.cursorLost] }
+    text:
+      {
+        oneOf:
+          [
+            Deliveries.none,
+            Deliveries.noMatch,
+            Deliveries.readOn,
+            Deliveries.cursorLost,
+          ],
+      }
     when: "found == 'none'"
     in: [historyShown]
     source: apps/admin-console/src/components/webhook-deliveries.tsx:305
@@ -251,7 +297,11 @@ nodes:
   deliveryResult:
     type: text
     component: Text
-    text: { oneOf: [Deliveries.delivered, Deliveries.failedResult, Deliveries.pending] }
+    text:
+      {
+        oneOf:
+          [Deliveries.delivered, Deliveries.failedResult, Deliveries.pending],
+      }
     when: "found == 'some'"
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
     source: apps/admin-console/src/components/webhook-deliveries.tsx:468
@@ -265,7 +315,11 @@ nodes:
   nextAttempt:
     type: text
     component: Text
-    text: { oneOf: [Deliveries.nextAttempt, Deliveries.firstAttempt], params: { time: time } }
+    text:
+      {
+        oneOf: [Deliveries.nextAttempt, Deliveries.firstAttempt],
+        params: { time: time },
+      }
     when: "found == 'some' and delivery == 'pending'"
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
     source: apps/admin-console/src/components/webhook-deliveries.tsx:473
@@ -281,7 +335,8 @@ nodes:
     component: Button
     role: button
     intent: secondary
-    name: { key: Deliveries.sendAgainLabel, params: { event: event, time: time } }
+    name:
+      { key: Deliveries.sendAgainLabel, params: { event: event, time: time } }
     text: { key: Deliveries.sendAgain }
     emits: SEND_AGAIN
     when: canSendAgain

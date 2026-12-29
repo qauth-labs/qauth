@@ -19,12 +19,16 @@ export const holdsCredentials = (text: string): boolean =>
 /** Whether `text` holds one of `secrets`. */
 export const holdsOneOf = (text: string, secrets: readonly string[]): boolean =>
   secrets.some(
-    (secret) => text === secret || (secret.length >= MIN_LENGTH_IN_TEXT && text.includes(secret))
+    (secret) =>
+      text === secret ||
+      (secret.length >= MIN_LENGTH_IN_TEXT && text.includes(secret))
   );
 
 /** Whether `text` holds one of `secrets`, or a URL with a user name or a password: what no output shows. */
-export const holdsSecret = (text: string, secrets: readonly string[]): boolean =>
-  holdsCredentials(text) || holdsOneOf(text, secrets);
+export const holdsSecret = (
+  text: string,
+  secrets: readonly string[]
+): boolean => holdsCredentials(text) || holdsOneOf(text, secrets);
 
 /** What a line says of a text that {@link holdsSecret}. */
 export const HOLDS_SECRET =
@@ -36,7 +40,8 @@ export const elementNamed = (
   name: string,
   index: number,
   secrets: readonly string[]
-): string => (holdsSecret(name, secrets) ? `${member}[${index}]` : elementOf(member, name));
+): string =>
+  holdsSecret(name, secrets) ? `${member}[${index}]` : elementOf(member, name);
 
 /** `text`, at most `max` UTF-16 units long, with no character cut in half. */
 export const cut = (text: string, max: number): string =>
@@ -45,7 +50,9 @@ export const cut = (text: string, max: number): string =>
 /** Every text within `value`, at any depth. */
 export function textsOf(value: unknown): string[] {
   if (typeof value === 'string') return [value];
-  return typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsOf) : [];
+  return typeof value === 'object' && value !== null
+    ? Object.values(value).flatMap(textsOf)
+    : [];
 }
 
 /** `line` without its value when that holds one of `secrets`. */
@@ -53,16 +60,22 @@ export const withholding =
   (secrets: readonly string[]) =>
   (line: ReportLine): ReportLine => {
     const { value, ...rest } = line;
-    return typeof value === 'string' && holdsSecret(value, secrets) ? rest : line;
+    return typeof value === 'string' && holdsSecret(value, secrets)
+      ? rest
+      : line;
   };
 
 /** The values among `values` that are secrets in clear. */
-export const clearSecrets = (values: readonly (string | null | undefined)[]): string[] =>
+export const clearSecrets = (
+  values: readonly (string | null | undefined)[]
+): string[] =>
   values.filter((value): value is string => secretState(value) === 'clear');
 
 /** `value` unless it is missing or blank. */
 export function filled(value: string | null | undefined): string | undefined {
-  return value === null || value === undefined || value.trim() === '' ? undefined : value;
+  return value === null || value === undefined || value.trim() === ''
+    ? undefined
+    : value;
 }
 
 /** Whether QAuth calls `host`, by the look of it, only when the deployment allows it. */
@@ -73,7 +86,9 @@ export function needsAllowedHost(host: string): boolean {
     .replace(/^\[(.*)\]$/, '$1');
   if (name === 'localhost' || name.endsWith('.localhost')) return true;
   // A name is resolved, and its addresses checked, when QAuth connects.
-  return (/^[\d.]+$/.test(name) || name.includes(':')) && !isPublicAddress(name);
+  return (
+    (/^[\d.]+$/.test(name) || name.includes(':')) && !isPublicAddress(name)
+  );
 }
 
 /** What a member that holds a secret holds: nothing, Keycloak's mask, a reference to its vault, or the secret. */
@@ -89,12 +104,13 @@ export function secretState(value: string | null | undefined): SecretState {
 }
 
 /** Where a secret is, in words that go in the report. */
-export const SECRET_PLACE: Readonly<Record<SecretState, string>> = Object.freeze({
-  absent: 'The export holds none.',
-  masked: 'The export masks it.',
-  vault: 'It is in Keycloak’s vault.',
-  clear: 'It stays in the export.',
-});
+export const SECRET_PLACE: Readonly<Record<SecretState, string>> =
+  Object.freeze({
+    absent: 'The export holds none.',
+    masked: 'The export masks it.',
+    vault: 'It is in Keycloak’s vault.',
+    clear: 'It stays in the export.',
+  });
 
 /** The longest value one line of an approval shows (`DISPLAY_LIMITS.value` in the auth server). */
 const APPROVAL_LINE_MAX = 1000;
@@ -115,7 +131,9 @@ export function fitsApprovalLine(text: string): boolean {
 }
 
 /** The members of `entry` that no line of an approval shows whole, for which the server refuses an import. */
-export const tooLongToApprove = <Entry extends object>(entry: Entry): (keyof Entry)[] =>
+export const tooLongToApprove = <Entry extends object>(
+  entry: Entry
+): (keyof Entry)[] =>
   (Object.keys(entry) as (keyof Entry & string)[]).filter(
     (member) => !fitsApprovalLine(`${member}: ${JSON.stringify(entry[member])}`)
   );

@@ -5,7 +5,10 @@ import {
   type SigningKey,
   verifyIssuerPqcSignatures,
 } from '@qauth-labs/core-crypto';
-import { type EgressSource, hostForLog } from '@qauth-labs/fastify-plugin-egress';
+import {
+  type EgressSource,
+  hostForLog,
+} from '@qauth-labs/fastify-plugin-egress';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -100,7 +103,9 @@ export async function checkIssuerPqcSignature(
       key: check.key,
       alg: check.alg,
       requirement: postQuantum,
-      ...(check.clockTolerance === undefined ? {} : { clockTolerance: check.clockTolerance }),
+      ...(check.clockTolerance === undefined
+        ? {}
+        : { clockTolerance: check.clockTolerance }),
     });
   } catch (error) {
     throw new IssuerPqcSignatureError(
@@ -192,7 +197,9 @@ async function fetchReference(
       ? {}
       : {
           pqcHbsSignature: answer.pqc_hbs_signature,
-          ...(answer.pqc_hbs_alg === undefined ? {} : { pqcHbsAlg: answer.pqc_hbs_alg }),
+          ...(answer.pqc_hbs_alg === undefined
+            ? {}
+            : { pqcHbsAlg: answer.pqc_hbs_alg }),
         }),
   };
 }

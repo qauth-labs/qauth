@@ -46,9 +46,13 @@ describe('migration 0066 (recovery-code lookup digest)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0065', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0065_token_sign_in_methods');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0065_token_sign_in_methods'
+    );
   });
 
   it('adds one nullable column with no default, its partial index and its CHECK, and nothing else', () => {
@@ -57,7 +61,9 @@ describe('migration 0066 (recovery-code lookup digest)', () => {
       'CREATE INDEX "idx_user_recovery_codes_lookup" ON "user_recovery_codes" USING btree ("realm_id","lookup_digest") WHERE "user_recovery_codes"."lookup_digest" IS NOT NULL AND "user_recovery_codes"."used_at" IS NULL;',
       'ALTER TABLE "user_recovery_codes" ADD CONSTRAINT "user_recovery_codes_lookup_digest_not_empty" CHECK ("user_recovery_codes"."lookup_digest" IS NULL OR length("user_recovery_codes"."lookup_digest") > 0);',
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/
+    );
   });
 
   it('matches the schema: a nullable text column', () => {

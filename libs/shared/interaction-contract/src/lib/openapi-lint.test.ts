@@ -19,8 +19,13 @@ import { STEPS } from './steps';
  */
 
 const document = INTERACTION_OPENAPI as Record<string, unknown>;
-const components = (document['components'] as { schemas: Record<string, JsonSchema> }).schemas;
-const paths = document['paths'] as Record<string, Record<string, Record<string, unknown>>>;
+const components = (
+  document['components'] as { schemas: Record<string, JsonSchema> }
+).schemas;
+const paths = document['paths'] as Record<
+  string,
+  Record<string, Record<string, unknown>>
+>;
 
 /** Every `$ref` value anywhere in `value`. */
 function refsOf(value: unknown, out: string[] = []): string[] {
@@ -75,7 +80,9 @@ describe('the Interaction API OpenAPI document', () => {
   });
 
   it('is deterministic', () => {
-    expect(JSON.stringify(buildInteractionOpenApi())).toBe(JSON.stringify(INTERACTION_OPENAPI));
+    expect(JSON.stringify(buildInteractionOpenApi())).toBe(
+      JSON.stringify(INTERACTION_OPENAPI)
+    );
   });
 
   it('resolves every reference inside itself', () => {
@@ -89,10 +96,15 @@ describe('the Interaction API OpenAPI document', () => {
 
   it('uses every component it declares', () => {
     const used = new Set(
-      refsOf({ paths, schemas: components }).map((ref) => ref.split('/').slice(0, 4).join('/'))
+      refsOf({ paths, schemas: components }).map((ref) =>
+        ref.split('/').slice(0, 4).join('/')
+      )
     );
     for (const name of Object.keys(components)) {
-      expect(used.has(`#/components/schemas/${name}`), `${name} is referenced`).toBe(true);
+      expect(
+        used.has(`#/components/schemas/${name}`),
+        `${name} is referenced`
+      ).toBe(true);
     }
   });
 
@@ -105,30 +117,46 @@ describe('the Interaction API OpenAPI document', () => {
 
   it('is refused by strict mode when a schema has a misspelt keyword', () => {
     const ajv = strictValidator();
-    expect(() => ajv.compile({ type: 'string', maxLenght: 3 })).toThrow(/unknown keyword/);
+    expect(() => ajv.compile({ type: 'string', maxLenght: 3 })).toThrow(
+      /unknown keyword/
+    );
   });
 
   it('compiles every step schema file under strict mode', () => {
     for (const step of STEPS) {
-      expect(() => strictValidator().compile(stepJsonSchema(step)), step.name).not.toThrow();
+      expect(
+        () => strictValidator().compile(stepJsonSchema(step)),
+        step.name
+      ).not.toThrow();
     }
   });
 
   it('maps each discriminator value to the variant whose constant it is', () => {
-    const unions = Object.entries(components).filter(([, schema]) => 'discriminator' in schema);
-    expect(unions.map(([name]) => name).sort()).toEqual(['AnswerRequest', 'AnswerResult']);
+    const unions = Object.entries(components).filter(
+      ([, schema]) => 'discriminator' in schema
+    );
+    expect(unions.map(([name]) => name).sort()).toEqual([
+      'AnswerRequest',
+      'AnswerResult',
+    ]);
     for (const [name, schema] of unions) {
       const { propertyName, mapping } = schema['discriminator'] as {
         propertyName: string;
         mapping: Record<string, string>;
       };
-      const variants = (schema['oneOf'] as Array<{ $ref: string }>).map((variant) => variant.$ref);
+      const variants = (schema['oneOf'] as Array<{ $ref: string }>).map(
+        (variant) => variant.$ref
+      );
       expect(Object.values(mapping).sort(), name).toEqual([...variants].sort());
       for (const [value, target] of Object.entries(mapping)) {
         const variant = resolvePointer(document, target) as JsonSchema;
-        const property = (variant['properties'] as Record<string, JsonSchema>)[propertyName];
+        const property = (variant['properties'] as Record<string, JsonSchema>)[
+          propertyName
+        ];
         expect(property?.['const'], `${name}: ${value}`).toBe(value);
-        expect(variant['required'], `${name}: ${value}`).toContain(propertyName);
+        expect(variant['required'], `${name}: ${value}`).toContain(
+          propertyName
+        );
       }
     }
   });
@@ -140,7 +168,9 @@ describe('the Interaction API OpenAPI document', () => {
         const at = `${method.toUpperCase()} ${path}`;
         // The API conventions' form (`openapi-conventions.ts` in the auth
         // server): `<resource>.<verb>`, each segment lower camel case.
-        expect(operation['operationId'], at).toMatch(/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/);
+        expect(operation['operationId'], at).toMatch(
+          /^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/
+        );
         expect(operation['summary'], at).toEqual(expect.any(String));
         expect(operation['description'], at).toEqual(expect.any(String));
         expect(operation['tags'], at).toEqual(['Interaction']);
@@ -152,9 +182,13 @@ describe('the Interaction API OpenAPI document', () => {
 
   it('declares every path parameter its path names', () => {
     for (const [path, item] of Object.entries(paths)) {
-      const names = [...path.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]).sort();
+      const names = [...path.matchAll(/\{([^}]+)\}/g)]
+        .map((match) => match[1])
+        .sort();
       for (const operation of Object.values(item)) {
-        const declared = ((operation['parameters'] ?? []) as Array<{ in: string; name: string }>)
+        const declared = (
+          (operation['parameters'] ?? []) as Array<{ in: string; name: string }>
+        )
           .filter((parameter) => parameter.in === 'path')
           .map((parameter) => parameter.name)
           .sort();

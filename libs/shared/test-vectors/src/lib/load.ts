@@ -24,10 +24,10 @@ export interface LoadOptions {
  * it.each(vectors.cases)('$id', ({ input, expected }) => { ... });
  * ```
  */
-export function loadVectors<TInput = Record<string, unknown>, TExpected = Record<string, unknown>>(
-  id: string,
-  options: LoadOptions = {}
-): VectorFile<TInput, TExpected> {
+export function loadVectors<
+  TInput = Record<string, unknown>,
+  TExpected = Record<string, unknown>,
+>(id: string, options: LoadOptions = {}): VectorFile<TInput, TExpected> {
   if (!VECTOR_FILE_ID_PATTERN.test(id)) {
     throw new Error(`"${id}" is not a vector file id (such as "pkce/s256")`);
   }

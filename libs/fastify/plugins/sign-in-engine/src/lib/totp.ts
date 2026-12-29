@@ -69,7 +69,12 @@ export interface TotpRepositories<Tx> {
       tx?: Tx
     ): Promise<TotpCredentialRow | undefined>;
     findAllByUserId(userId: string, tx?: Tx): Promise<TotpCredentialRow[]>;
-    acceptTotpStep(realmId: string, userId: string, step: number, tx?: Tx): Promise<boolean>;
+    acceptTotpStep(
+      realmId: string,
+      userId: string,
+      step: number,
+      tx?: Tx
+    ): Promise<boolean>;
     upsertTotp(
       input: {
         readonly realmId: string;
@@ -107,7 +112,9 @@ export interface TotpRepositories<Tx> {
 }
 
 /** One database transaction: `work` commits with it, and a throw rolls it back. */
-export type TotpTransaction<Tx> = <T>(work: (tx: Tx) => Promise<T>) => Promise<T>;
+export type TotpTransaction<Tx> = <T>(
+  work: (tx: Tx) => Promise<T>
+) => Promise<T>;
 
 /** Options of {@link createRepositoryTotp}. */
 export interface RepositoryTotpOptions<Tx = unknown> {
@@ -127,7 +134,9 @@ export interface RepositoryTotpOptions<Tx = unknown> {
    * secret's codes) and send the "TOTP added" notice. A throw is reported and
    * the binding stands.
    */
-  readonly bound: (input: TotpAccount & { readonly clientId: string }) => Promise<void>;
+  readonly bound: (
+    input: TotpAccount & { readonly clientId: string }
+  ) => Promise<void>;
   /**
    * In the binding's transaction, once the row is written: record the
    * binding (the auth server's `user.credential_added` event, #844), so a
@@ -205,7 +214,10 @@ export function createRepositoryTotp<Tx>(
 ): TotpCredentials {
   const credentials = repos.userCredentials;
   const clock = options.clock ?? SYSTEM_CLOCK;
-  const after = async (what: string, work: () => Promise<void>): Promise<void> => {
+  const after = async (
+    what: string,
+    work: () => Promise<void>
+  ): Promise<void> => {
     try {
       await work();
     } catch (error) {
@@ -215,14 +227,21 @@ export function createRepositoryTotp<Tx>(
 
   const store: TotpStore = {
     async read({ realmId, userId }) {
-      const row = await credentials.findByRealmProviderSub(realmId, TOTP_PROVIDER_TYPE, userId);
-      if (row === undefined || row.realmId !== realmId || row.userId !== userId) return null;
+      const row = await credentials.findByRealmProviderSub(
+        realmId,
+        TOTP_PROVIDER_TYPE,
+        userId
+      );
+      if (row === undefined || row.realmId !== realmId || row.userId !== userId)
+        return null;
       const stored = storedOf(row);
       // A row the TOTP cannot read is a store fault, never a code to refuse quietly.
-      if (stored === null) throw new Error('a TOTP credential whose data is not one');
+      if (stored === null)
+        throw new Error('a TOTP credential whose data is not one');
       return stored;
     },
-    accept: ({ realmId, userId, step }) => credentials.acceptTotpStep(realmId, userId, step),
+    accept: ({ realmId, userId, step }) =>
+      credentials.acceptTotpStep(realmId, userId, step),
     bind: ({ realmId, userId, sealed, step, isNew }) =>
       transaction(async (tx): Promise<TotpBinding> => {
         if ((await options.signInStands?.({ realmId, userId }, tx)) === false) {
@@ -232,7 +251,8 @@ export function createRepositoryTotp<Tx>(
         if (user === undefined || user.id !== userId) {
           return { kind: 'refused', reason: 'subject_mismatch' };
         }
-        if (!user.enabled) return { kind: 'refused', reason: 'account_disabled' };
+        if (!user.enabled)
+          return { kind: 'refused', reason: 'account_disabled' };
         const held = (await credentials.findAllByUserId(userId, tx)).filter(
           (row) => row.realmId === realmId
         );
@@ -245,7 +265,8 @@ export function createRepositoryTotp<Tx>(
         // A binding after a password-only sign-in is new (#1064): its window
         // replaces whatever the old secret's row held; any other clears it.
         // A realm with no window (#1143) binds it as not new.
-        const windowMs = isNew === true ? await options.newFactorWindowMs(realmId) : 0;
+        const windowMs =
+          isNew === true ? await options.newFactorWindowMs(realmId) : 0;
         const newUntil = windowMs > 0 ? at + windowMs : null;
         const row = await credentials.upsertTotp(
           {
@@ -257,9 +278,15 @@ export function createRepositoryTotp<Tx>(
           },
           tx
         );
-        if (row === undefined) return { kind: 'refused', reason: 'subject_mismatch' };
+        if (row === undefined)
+          return { kind: 'refused', reason: 'subject_mismatch' };
         await options.recorded?.(
-          { realmId, userId, credentialId: row.id, ...(newUntil === null ? {} : { newUntil }) },
+          {
+            realmId,
+            userId,
+            credentialId: row.id,
+            ...(newUntil === null ? {} : { newUntil }),
+          },
           tx
         );
         return { kind: 'bound', credentialId: row.id };
@@ -272,7 +299,8 @@ export function createRepositoryTotp<Tx>(
     issuerOf: options.issuerOf,
     clock,
     notices: {
-      bound: (input) => after('the TOTP-added notice', () => options.bound(input)),
+      bound: (input) =>
+        after('the TOTP-added notice', () => options.bound(input)),
       async ceilingReached(account) {
         let armed: boolean;
         try {
@@ -290,7 +318,9 @@ export function createRepositoryTotp<Tx>(
         );
         // Marked already, or none: the notice went out with the first mark.
         if (marked === undefined) return;
-        await after('the second-factor-disabled notice', () => options.disabled(account));
+        await after('the second-factor-disabled notice', () =>
+          options.disabled(account)
+        );
       },
       failedAfterPassword: (input) => options.failedAfterPassword(input),
     },

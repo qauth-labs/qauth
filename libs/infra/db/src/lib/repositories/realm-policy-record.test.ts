@@ -4,7 +4,11 @@ import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../db';
-import { REALM_POLICY_COLUMNS, realmPolicyRecord, splitRealmPolicies } from './realm-policy-record';
+import {
+  REALM_POLICY_COLUMNS,
+  realmPolicyRecord,
+  splitRealmPolicies,
+} from './realm-policy-record';
 import {
   createRealmsRepository,
   type NewRealm,
@@ -74,27 +78,46 @@ interface CapturedQuery {
 function createRecordingDb(): { db: DbClient; queries: CapturedQuery[] } {
   const queries: CapturedQuery[] = [];
   const client = {
-    query: (config: { text?: string; values?: unknown[] } | string, values?: unknown[]) => {
+    query: (
+      config: { text?: string; values?: unknown[] } | string,
+      values?: unknown[]
+    ) => {
       const text = typeof config === 'string' ? config : (config.text ?? '');
-      const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
+      const params =
+        typeof config === 'string'
+          ? (values ?? [])
+          : (config.values ?? values ?? []);
       queries.push({ text, values: params });
       const rows = INSERT_RETURNING.test(text) ? [[]] : [];
-      return Promise.resolve({ rows, rowCount: rows.length, fields: [], command: '', oid: 0 });
+      return Promise.resolve({
+        rows,
+        rowCount: rows.length,
+        fields: [],
+        command: '',
+        oid: 0,
+      });
     },
   };
-  return { db: drizzle(client as unknown as Pool) as unknown as DbClient, queries };
+  return {
+    db: drizzle(client as unknown as Pool) as unknown as DbClient,
+    queries,
+  };
 }
 
 /** The value an INSERT into `realms` bound for one column. */
 function insertedValue(query: CapturedQuery, column: string): unknown {
   const columns = /insert into "realms" \(([^)]*)\)/.exec(query.text)?.[1];
-  if (columns === undefined) throw new Error(`not an insert into realms: ${query.text}`);
+  if (columns === undefined)
+    throw new Error(`not an insert into realms: ${query.text}`);
   const names = columns.split(', ').map((name) => name.replaceAll('"', ''));
-  const values = defined(/values \(([^)]*)\)/.exec(query.text)?.[1]).split(', ') ?? [];
+  const values =
+    defined(/values \(([^)]*)\)/.exec(query.text)?.[1]).split(', ') ?? [];
   const placeholder = values[names.indexOf(column)];
   if (placeholder === 'default') return 'default';
   const value = query.values[Number(placeholder?.slice(1)) - 1];
-  return typeof value === 'string' && /^[[{]/.test(value) ? JSON.parse(value) : value;
+  return typeof value === 'string' && /^[[{]/.test(value)
+    ? JSON.parse(value)
+    : value;
 }
 
 /** A whole policy document, as `defaultsFromEnv` gives one. */
@@ -117,10 +140,15 @@ const SEED_DOCUMENT = {
 
 describe('REALM_POLICY_COLUMNS', () => {
   it('keeps exactly the columns of #516 and #695 as storage of their fields', () => {
-    expect(REALM_POLICY_COLUMNS.map(({ column, path }) => [column, path])).toEqual([
+    expect(
+      REALM_POLICY_COLUMNS.map(({ column, path }) => [column, path])
+    ).toEqual([
       ['accessTokenLifespan', 'tokens.accessTokenLifespanSeconds'],
       ['refreshTokenLifespan', 'tokens.refreshTokenLifespanSeconds'],
-      ['dynamicRegistrationAllowedScopes', 'registration.dynamicRegistrationAllowedScopes'],
+      [
+        'dynamicRegistrationAllowedScopes',
+        'registration.dynamicRegistrationAllowedScopes',
+      ],
       ['maxEnvironmentLaxity', 'posture.maxEnvironmentLaxity'],
       ['ssoMaxLifespan', 'sessions.maxLifespanSeconds'],
       ['ssoIdleTimeout', 'sessions.idleTimeoutSeconds'],
@@ -158,10 +186,14 @@ describe('realmPolicyRecord', () => {
 
   it('takes a column-backed field from its column, never from a member of the same path', () => {
     const record = realmPolicyRecord(
-      realmRow({ policies: { posture: { maxEnvironmentLaxity: 'development' } } })
+      realmRow({
+        policies: { posture: { maxEnvironmentLaxity: 'development' } },
+      })
     );
 
-    expect(record.document['posture']).toEqual({ maxEnvironmentLaxity: 'staging' });
+    expect(record.document['posture']).toEqual({
+      maxEnvironmentLaxity: 'staging',
+    });
   });
 
   it('copies the row, so a change of the record leaves the row as it was', () => {
@@ -183,7 +215,9 @@ describe('realmPolicyRecord', () => {
 
   describe('a realm with no policies yet (counter 0)', () => {
     it('keeps the ceiling and a scope list that holds a scope, which the server read before', () => {
-      const record = realmPolicyRecord(realmRow({ policies: {}, policiesVersion: 0 }));
+      const record = realmPolicyRecord(
+        realmRow({ policies: {}, policiesVersion: 0 })
+      );
 
       expect(record.keptOnFill).toEqual({
         registration: { dynamicRegistrationAllowedScopes: ['openid'] },
@@ -204,13 +238,22 @@ describe('realmPolicyRecord', () => {
         })
       );
 
-      expect(record.keptOnFill['sessions']).toEqual({ maxLifespanSeconds: 86400 });
-      expect(record.keptOnFill['retention']).toEqual({ userEventDays: 90, adminEventDays: 400 });
+      expect(record.keptOnFill['sessions']).toEqual({
+        maxLifespanSeconds: 86400,
+      });
+      expect(record.keptOnFill['retention']).toEqual({
+        userEventDays: 90,
+        adminEventDays: 400,
+      });
     });
 
     it('keeps no empty scope list, for which the server used DEFAULT_DYNAMIC_REGISTRATION_SCOPES', () => {
       const record = realmPolicyRecord(
-        realmRow({ policies: {}, policiesVersion: 0, dynamicRegistrationAllowedScopes: [] })
+        realmRow({
+          policies: {},
+          policiesVersion: 0,
+          dynamicRegistrationAllowedScopes: [],
+        })
       );
 
       expect(record.keptOnFill).toEqual({
@@ -220,7 +263,9 @@ describe('realmPolicyRecord', () => {
     });
 
     it('keeps no token lifetime: nothing read those columns, the server ran on the environment', () => {
-      const record = realmPolicyRecord(realmRow({ policies: {}, policiesVersion: 0 }));
+      const record = realmPolicyRecord(
+        realmRow({ policies: {}, policiesVersion: 0 })
+      );
 
       expect(record.keptOnFill['tokens']).toBeUndefined();
     });
@@ -253,7 +298,9 @@ describe('splitRealmPolicies', () => {
 
   it('round-trips through realmPolicyRecord', () => {
     const { columns, members } = splitRealmPolicies(SEED_DOCUMENT);
-    const record = realmPolicyRecord(realmRow({ ...columns, policies: members }));
+    const record = realmPolicyRecord(
+      realmRow({ ...columns, policies: members })
+    );
 
     expect(record.document).toEqual(SEED_DOCUMENT);
   });
@@ -273,20 +320,27 @@ describe('splitRealmPolicies', () => {
 });
 
 describe('createRealmsRepository — the policy seed (#516)', () => {
-  const seeds = { policies: { document: SEED_DOCUMENT, schemaVersion: '1-rc.0' } };
+  const seeds = {
+    policies: { document: SEED_DOCUMENT, schemaVersion: '1-rc.0' },
+  };
 
   it('gives a new realm the seeded document, its schema version and counter 1', async () => {
     const { db, queries } = createRecordingDb();
 
     await createRealmsRepository(db, { seeds }).create({ name: 'seeded' });
 
-    expect(insertedValue(defined(queries[0]), 'access_token_lifespan')).toBe(900);
-    expect(insertedValue(defined(queries[0]), 'refresh_token_lifespan')).toBe(604800);
-    expect(insertedValue(defined(queries[0]), 'dynamic_registration_allowed_scopes')).toEqual([
-      'openid',
-      'profile',
-    ]);
-    expect(insertedValue(defined(queries[0]), 'max_environment_laxity')).toBe('production');
+    expect(insertedValue(defined(queries[0]), 'access_token_lifespan')).toBe(
+      900
+    );
+    expect(insertedValue(defined(queries[0]), 'refresh_token_lifespan')).toBe(
+      604800
+    );
+    expect(
+      insertedValue(defined(queries[0]), 'dynamic_registration_allowed_scopes')
+    ).toEqual(['openid', 'profile']);
+    expect(insertedValue(defined(queries[0]), 'max_environment_laxity')).toBe(
+      'production'
+    );
     expect(insertedValue(defined(queries[0]), 'policies')).toEqual({
       tokens: {
         developmentAccessTokenLifespanSeconds: 28800,
@@ -295,7 +349,9 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
       registration: { cimd: { enabled: true } },
       password: { minScore: 2 },
     });
-    expect(insertedValue(defined(queries[0]), 'policy_schema_version')).toBe('1-rc.0');
+    expect(insertedValue(defined(queries[0]), 'policy_schema_version')).toBe(
+      '1-rc.0'
+    );
     expect(insertedValue(defined(queries[0]), 'policies_version')).toBe(1);
   });
 
@@ -314,13 +370,18 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
     await createRealmsRepository(db, { seeds }).create(forged);
     await createRealmsRepository(db).create(forged);
 
-    expect(insertedValue(defined(queries[0]), 'access_token_lifespan')).toBe(900);
-    expect(insertedValue(defined(queries[0]), 'refresh_token_lifespan')).toBe(604800);
-    expect(insertedValue(defined(queries[0]), 'dynamic_registration_allowed_scopes')).toEqual([
-      'openid',
-      'profile',
-    ]);
-    expect(insertedValue(defined(queries[0]), 'max_environment_laxity')).toBe('production');
+    expect(insertedValue(defined(queries[0]), 'access_token_lifespan')).toBe(
+      900
+    );
+    expect(insertedValue(defined(queries[0]), 'refresh_token_lifespan')).toBe(
+      604800
+    );
+    expect(
+      insertedValue(defined(queries[0]), 'dynamic_registration_allowed_scopes')
+    ).toEqual(['openid', 'profile']);
+    expect(insertedValue(defined(queries[0]), 'max_environment_laxity')).toBe(
+      'production'
+    );
     expect(insertedValue(defined(queries[0]), 'policies_version')).toBe(1);
     // Without the policy seed, the column defaults, until the boot step fills them.
     for (const column of [
@@ -329,7 +390,9 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
       'dynamic_registration_allowed_scopes',
       'max_environment_laxity',
     ]) {
-      expect(insertedValue(defined(queries[1]), column), column).toBe('default');
+      expect(insertedValue(defined(queries[1]), column), column).toBe(
+        'default'
+      );
     }
   });
 
@@ -351,7 +414,10 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
 
     for (const [column, value] of Object.entries(columns)) {
       await expect(
-        realms.update(id, { enabled: false, [column]: value } as unknown as UpdateRealm),
+        realms.update(id, {
+          enabled: false,
+          [column]: value,
+        } as unknown as UpdateRealm),
         column
       ).rejects.toThrow(
         new RegExp(
@@ -360,14 +426,20 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
       );
     }
     await expect(
-      realms.update(id, { enabled: false, ...columns } as unknown as UpdateRealm)
+      realms.update(id, {
+        enabled: false,
+        ...columns,
+      } as unknown as UpdateRealm)
     ).rejects.toThrow(TypeError);
     expect(queries).toEqual([]);
 
     // A member left undefined names nothing: the recording database has no
     // such realm, so the update finds none.
     await expect(
-      realms.update(id, { enabled: false, policies: undefined } as unknown as UpdateRealm)
+      realms.update(id, {
+        enabled: false,
+        policies: undefined,
+      } as unknown as UpdateRealm)
     ).rejects.toThrow('not found');
     expect(queries).toHaveLength(1);
     expect(queries[0]?.text).toMatch(
@@ -381,7 +453,9 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
     await createRealmsRepository(db).create({ name: 'plain' });
 
     expect(insertedValue(defined(queries[0]), 'policies')).toBe('default');
-    expect(insertedValue(defined(queries[0]), 'policies_version')).toBe('default');
+    expect(insertedValue(defined(queries[0]), 'policies_version')).toBe(
+      'default'
+    );
   });
 
   it('stores the seed whatever policies the creator passes, so nothing unparsed reaches realms.policies', async () => {
@@ -399,11 +473,15 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
     expect(insertedValue(defined(queries[0]), 'policies')).toEqual(
       splitRealmPolicies(SEED_DOCUMENT).members
     );
-    expect(insertedValue(defined(queries[0]), 'policy_schema_version')).toBe('1-rc.0');
+    expect(insertedValue(defined(queries[0]), 'policy_schema_version')).toBe(
+      '1-rc.0'
+    );
     expect(insertedValue(defined(queries[0]), 'policies_version')).toBe(1);
     // Without the policy seed, the column defaults: no policies.
     expect(insertedValue(defined(queries[1]), 'policies')).toBe('default');
-    expect(insertedValue(defined(queries[1]), 'policies_version')).toBe('default');
+    expect(insertedValue(defined(queries[1]), 'policies_version')).toBe(
+      'default'
+    );
     expect(JSON.stringify(queries)).not.toContain('a-secret-value');
   });
 
@@ -412,7 +490,9 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
 
     expect(() =>
       createRealmsRepository(db, {
-        seeds: { policies: { document: { tokens: {} }, schemaVersion: '1-rc.0' } },
+        seeds: {
+          policies: { document: { tokens: {} }, schemaVersion: '1-rc.0' },
+        },
       })
     ).toThrow(TypeError);
   });

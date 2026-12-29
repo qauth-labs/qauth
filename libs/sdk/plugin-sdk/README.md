@@ -51,7 +51,11 @@ server reads it (its JSON Schema, its `writeOnly` marks) with its own copy.
 The package exports its method as `authMethod`:
 
 ```ts
-import { AUTH_METHOD_CONTRACT, type AuthMethod, UPSTREAM_STEP_URN } from '@qauth-labs/plugin-sdk';
+import {
+  AUTH_METHOD_CONTRACT,
+  type AuthMethod,
+  UPSTREAM_STEP_URN,
+} from '@qauth-labs/plugin-sdk';
 import { z } from 'zod';
 
 const configSchema = z.object({
@@ -60,7 +64,10 @@ const configSchema = z.object({
   clientSecret: z.string().min(1).meta({ writeOnly: true }),
 });
 
-export const authMethod: AuthMethod<z.output<typeof configSchema>, MyTransaction> = {
+export const authMethod: AuthMethod<
+  z.output<typeof configSchema>,
+  MyTransaction
+> = {
   contract: AUTH_METHOD_CONTRACT,
   type: 'corp_sso', // its route segment: /upstream/corp_sso/…
   id: 'corp-sso', // the name the admin API gives the plugin
@@ -103,7 +110,8 @@ await checkAuthMethod(authMethod, {
   config: { clientId: 'kit-client', clientSecret: 'kit-client-secret-0123' },
   egress: (request) => fakeProvider.answer(request),
   callback: (authorizationRequest) => fakeProvider.signIn(authorizationRequest),
-  declined: (authorizationRequest) => fakeProvider.decline(authorizationRequest),
+  declined: (authorizationRequest) =>
+    fakeProvider.decline(authorizationRequest),
 });
 ```
 
@@ -138,7 +146,10 @@ export const upstreamOidcPreset = defineUpstreamOidcPreset({
   upstreamConfig: (config) => ({
     issuer: 'https://idp.example.com',
     clientId: config.clientId,
-    clientAuthentication: { method: 'client_secret_basic', clientSecret: config.clientSecret },
+    clientAuthentication: {
+      method: 'client_secret_basic',
+      clientSecret: config.clientSecret,
+    },
   }),
   // The issuer is fixed: no member of the config moves the secret.
   secretDestinationMembers: [],
@@ -166,7 +177,10 @@ manifest at the end of the build:
 // build-manifest.ts, run once the package is compiled
 import { writeFileSync } from 'node:fs';
 
-import { AUTH_METHOD_PLUGIN_MANIFEST_FILE, authMethodPluginManifest } from '@qauth-labs/plugin-sdk';
+import {
+  AUTH_METHOD_PLUGIN_MANIFEST_FILE,
+  authMethodPluginManifest,
+} from '@qauth-labs/plugin-sdk';
 
 import * as plugin from './index.js';
 

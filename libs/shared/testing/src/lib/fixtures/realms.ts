@@ -10,7 +10,9 @@ type RealmFixture = {
 /**
  * Create a test realm fixture
  */
-export function createRealmFixture(overrides?: Partial<RealmFixture>): RealmFixture {
+export function createRealmFixture(
+  overrides?: Partial<RealmFixture>
+): RealmFixture {
   const timestamp = Date.now();
   return {
     name: `test-realm-${timestamp}`,

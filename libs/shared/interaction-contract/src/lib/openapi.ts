@@ -54,7 +54,12 @@ import {
   RECOVERY_CODES_FILE_PATTERN,
   recoveryCodesFile,
 } from './recovery-codes-file';
-import { API_RULES, DOCUMENT_PATH_RULE, RESERVED_PREFIX_RULE, VERSIONING_RULES } from './rules';
+import {
+  API_RULES,
+  DOCUMENT_PATH_RULE,
+  RESERVED_PREFIX_RULE,
+  VERSIONING_RULES,
+} from './rules';
 import { extensibleEnum, type JsonSchema, whenEquals } from './schema-kit';
 import { stepAnswerSchema, type StepDefinition } from './step-definition';
 import { stepErrorCodes, stepNamed, STEPS } from './steps';
@@ -190,7 +195,9 @@ function interactionComponent(): JsonSchema {
               params: { type: 'object', required: [step.urn] },
               client: {
                 type: 'object',
-                ...whenEquals('kind', ['unverified'], { required: ['redirect'] }),
+                ...whenEquals('kind', ['unverified'], {
+                  required: ['redirect'],
+                }),
               },
             },
           })
@@ -202,11 +209,16 @@ function interactionComponent(): JsonSchema {
 }
 
 /** An object with one optional member per step, keyed by the step name. */
-function keyedByStep(description: string, component: (step: StepDefinition) => string): JsonSchema {
+function keyedByStep(
+  description: string,
+  component: (step: StepDefinition) => string
+): JsonSchema {
   return {
     type: 'object',
     description,
-    properties: Object.fromEntries(STEPS.map((step) => [step.urn, ref(component(step))])),
+    properties: Object.fromEntries(
+      STEPS.map((step) => [step.urn, ref(component(step))])
+    ),
   };
 }
 
@@ -219,7 +231,10 @@ function answerUnion(): JsonSchema {
     discriminator: {
       propertyName: 'type',
       mapping: Object.fromEntries(
-        STEPS.map((step) => [step.urn, `#/components/schemas/${stepComponentNames(step).answer}`])
+        STEPS.map((step) => [
+          step.urn,
+          `#/components/schemas/${stepComponentNames(step).answer}`,
+        ])
       ),
     },
   };
@@ -237,16 +252,23 @@ function exampleClient(step: StepDefinition) {
 }
 
 /** The step read of an interaction whose current step is `step`, as its example shows it. */
-export function exampleInteraction(step: StepDefinition, options: { withError?: boolean } = {}) {
+export function exampleInteraction(
+  step: StepDefinition,
+  options: { withError?: boolean } = {}
+) {
   const client = exampleClient(step);
   const alternatives = (step.example.alternatives ?? []).map(stepNamed);
-  const error = options.withError === false ? undefined : step.example.step.error;
+  const error =
+    options.withError === false ? undefined : step.example.step.error;
   return {
     step: step.urn,
     ...(error === undefined ? {} : { error }),
     alternatives: alternatives.map((alternative) => alternative.urn),
     params: Object.fromEntries(
-      [step, ...alternatives].map((offered) => [offered.urn, offered.example.step.params])
+      [step, ...alternatives].map((offered) => [
+        offered.urn,
+        offered.example.step.params,
+      ])
     ),
     csrf: EXAMPLE_CSRF,
     ...(client === undefined ? {} : { client }),
@@ -264,7 +286,8 @@ export function exampleAnswer(step: StepDefinition) {
 /** What the example answer of `step` leads to. */
 export function exampleAnswerResult(step: StepDefinition) {
   const { next } = step.example;
-  if ('redirect' in next) return { result: 'redirect', location: next.redirect };
+  if ('redirect' in next)
+    return { result: 'redirect', location: next.redirect };
   return {
     result: 'step',
     interaction: exampleInteraction(stepNamed(next.step), { withError: false }),
@@ -275,25 +298,34 @@ export function exampleAnswerResult(step: StepDefinition) {
 export function examplePersonal(step: StepDefinition) {
   return {
     step: step.urn,
-    data: step.example.personal === undefined ? {} : { [step.urn]: step.example.personal },
+    data:
+      step.example.personal === undefined
+        ? {}
+        : { [step.urn]: step.example.personal },
   };
 }
 
 const examplesByStep = (value: (step: StepDefinition) => unknown) =>
-  Object.fromEntries(STEPS.map((step) => [step.name, { summary: step.urn, value: value(step) }]));
+  Object.fromEntries(
+    STEPS.map((step) => [step.name, { summary: step.urn, value: value(step) }])
+  );
 
 // ---------------------------------------------------------------------------
 // Operations
 // ---------------------------------------------------------------------------
 
-const NO_STORE = { 'Cache-Control': { $ref: '#/components/headers/CacheControl' } };
+const NO_STORE = {
+  'Cache-Control': { $ref: '#/components/headers/CacheControl' },
+};
 
 /**
  * The problem codes only some operations send, by code: `already_shown`, of
  * the reads that take a new recovery-code set (#650). Another operation's
  * response with the same status does not list them.
  */
-const OPERATION_CODES: ReadonlySet<InteractionProblemCodeName> = new Set(['already_shown']);
+const OPERATION_CODES: ReadonlySet<InteractionProblemCodeName> = new Set([
+  'already_shown',
+]);
 
 /**
  * The problem responses for `statuses`, each naming the codes it may carry:
@@ -310,7 +342,8 @@ function problemResponses(
         (code) => !OPERATION_CODES.has(code) || also.includes(code)
       );
       const [first] = codes;
-      if (first === undefined) throw new Error(`no problem code is sent with ${status}`);
+      if (first === undefined)
+        throw new Error(`no problem code is sent with ${status}`);
       return [
         String(status),
         {
@@ -428,7 +461,10 @@ function paths() {
               },
             },
           },
-          ...problemResponses([403, 410, 421, 429, 500, 503], ['already_shown']),
+          ...problemResponses(
+            [403, 410, 421, 429, 500, 503],
+            ['already_shown']
+          ),
         },
       },
     },
@@ -449,7 +485,10 @@ function paths() {
               ...NO_STORE,
               'Content-Disposition': {
                 description: `Always \`${RECOVERY_CODES_CONTENT_DISPOSITION}\`.`,
-                schema: { type: 'string', const: RECOVERY_CODES_CONTENT_DISPOSITION },
+                schema: {
+                  type: 'string',
+                  const: RECOVERY_CODES_CONTENT_DISPOSITION,
+                },
               },
             },
             content: {
@@ -462,12 +501,19 @@ function paths() {
                   description: 'The ten codes, each followed by a line feed.',
                 },
                 example: recoveryCodesFile(
-                  (stepNamed('recovery_codes').example.personal as { codes: string[] }).codes
+                  (
+                    stepNamed('recovery_codes').example.personal as {
+                      codes: string[];
+                    }
+                  ).codes
                 ),
               },
             },
           },
-          ...problemResponses([403, 410, 421, 429, 500, 503], ['already_shown']),
+          ...problemResponses(
+            [403, 410, 421, 429, 500, 503],
+            ['already_shown']
+          ),
         },
       },
     },
@@ -497,7 +543,10 @@ function paths() {
               },
             },
           },
-          ...problemResponses([403, 410, 421, 429, 500, 503], ['already_shown']),
+          ...problemResponses(
+            [403, 410, 421, 429, 500, 503],
+            ['already_shown']
+          ),
         },
       },
     },
@@ -528,7 +577,10 @@ function paths() {
               },
             },
           },
-          ...problemResponses([403, 410, 421, 429, 500, 503], ['already_shown']),
+          ...problemResponses(
+            [403, 410, 421, 429, 500, 503],
+            ['already_shown']
+          ),
         },
       },
     },
@@ -561,7 +613,10 @@ function paths() {
               },
             },
           },
-          ...problemResponses([403, 410, 421, 429, 500, 503], ['already_shown']),
+          ...problemResponses(
+            [403, 410, 421, 429, 500, 503],
+            ['already_shown']
+          ),
         },
       },
     },
@@ -605,7 +660,9 @@ function paths() {
               schema: ref('AnswerRequest'),
               examples: examplesByStep(exampleAnswer),
             },
-            'application/x-www-form-urlencoded': { schema: ref('AnswerRequest') },
+            'application/x-www-form-urlencoded': {
+              schema: ref('AnswerRequest'),
+            },
           },
         },
         responses: {
@@ -644,7 +701,9 @@ function paths() {
               schema: ref('CancelRequest'),
               example: { csrf: EXAMPLE_CSRF },
             },
-            'application/x-www-form-urlencoded': { schema: ref('CancelRequest') },
+            'application/x-www-form-urlencoded': {
+              schema: ref('CancelRequest'),
+            },
           },
         },
         responses: {
@@ -684,7 +743,9 @@ function paths() {
               schema: ref('LocaleRequest'),
               example: { csrf: EXAMPLE_CSRF, locale: 'de' },
             },
-            'application/x-www-form-urlencoded': { schema: ref('LocaleRequest') },
+            'application/x-www-form-urlencoded': {
+              schema: ref('LocaleRequest'),
+            },
           },
         },
         responses: {
@@ -698,7 +759,9 @@ function paths() {
                 example: {
                   result: 'step',
                   interaction: {
-                    ...exampleInteraction(stepNamed('identifier'), { withError: false }),
+                    ...exampleInteraction(stepNamed('identifier'), {
+                      withError: false,
+                    }),
                     chosenLocale: 'de',
                   },
                 },
@@ -708,7 +771,10 @@ function paths() {
           '303': {
             description:
               'For a form post: the interaction’s ceremony page on the realm origin, where the step is read again, now in the chosen language.',
-            headers: { ...NO_STORE, Location: { $ref: '#/components/headers/Location' } },
+            headers: {
+              ...NO_STORE,
+              Location: { $ref: '#/components/headers/Location' },
+            },
           },
           ...problemResponses([400, 403, 410, 413, 415, 421, 429, 500, 503]),
         },
@@ -721,7 +787,8 @@ function paths() {
 // The document
 // ---------------------------------------------------------------------------
 
-const bullets = (lines: readonly string[]) => lines.map((line) => `- ${line}`).join('\n');
+const bullets = (lines: readonly string[]) =>
+  lines.map((line) => `- ${line}`).join('\n');
 
 /** `info.description`: what the API is, its rules and its versioning rules. */
 export function documentDescription(): string {
@@ -755,7 +822,8 @@ export function buildInteractionOpenApi(): OpenApiDocument {
     tags: [
       {
         name: 'Interaction',
-        description: 'The current step of an interaction: read it, answer it, or cancel.',
+        description:
+          'The current step of an interaction: read it, answer it, or cancel.',
       },
     ],
     'x-qauth-reserved-prefixes': [WALLET_RETURN_PREFIX],

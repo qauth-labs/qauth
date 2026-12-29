@@ -1,5 +1,10 @@
 import { JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
-import { type CryptoKey, generateKeyPair, type JWTPayload, SignJWT } from 'jose';
+import {
+  type CryptoKey,
+  generateKeyPair,
+  type JWTPayload,
+  SignJWT,
+} from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { verifyIdTokenHint } from './id-token-hint';
@@ -37,7 +42,14 @@ function token(
 
 function idClaims(overrides: JWTPayload = {}): JWTPayload {
   const now = NOW();
-  return { iss: ISSUER, sub: 'user-1', aud: 'client-1', iat: now, exp: now + 900, ...overrides };
+  return {
+    iss: ISSUER,
+    sub: 'user-1',
+    aud: 'client-1',
+    iat: now,
+    exp: now + 900,
+    ...overrides,
+  };
 }
 
 function expiredClaims(overrides: JWTPayload = {}): JWTPayload {
@@ -62,7 +74,9 @@ describe('verifyIdTokenHint (#675)', () => {
       ISSUER,
       900
     );
-    const hint = await verifyIdTokenHint(idToken, ed.publicKey, { issuer: ISSUER });
+    const hint = await verifyIdTokenHint(idToken, ed.publicKey, {
+      issuer: ISSUER,
+    });
     expect(hint).toMatchObject({
       sub: 'user-1',
       aud: ['client-1'],
@@ -87,7 +101,10 @@ describe('verifyIdTokenHint (#675)', () => {
     ).resolves.toMatchObject({ sub: 'user-1', expired: false });
     // Narrowed to EdDSA, the same token is refused.
     await refused(
-      verifyIdTokenHint(idToken, p384.publicKey, { issuer: ISSUER, algorithms: ['EdDSA'] })
+      verifyIdTokenHint(idToken, p384.publicKey, {
+        issuer: ISSUER,
+        algorithms: ['EdDSA'],
+      })
     );
   });
 
@@ -99,16 +116,26 @@ describe('verifyIdTokenHint (#675)', () => {
       900,
       'RS256'
     );
-    const hint = await verifyIdTokenHint(idToken, rsa.publicKey, { issuer: ISSUER });
-    expect(hint).toMatchObject({ sub: 'user-1', aud: ['client-1'], expired: false });
+    const hint = await verifyIdTokenHint(idToken, rsa.publicKey, {
+      issuer: ISSUER,
+    });
+    expect(hint).toMatchObject({
+      sub: 'user-1',
+      aud: ['client-1'],
+      expired: false,
+    });
     expect(hint.sid).toBeUndefined();
   });
 
   it('accepts an expired ID token with expired: true', async () => {
     const claims = expiredClaims({ sid: 'session-1' });
-    const hint = await verifyIdTokenHint(await token(ed.privateKey, claims), ed.publicKey, {
-      issuer: ISSUER,
-    });
+    const hint = await verifyIdTokenHint(
+      await token(ed.privateKey, claims),
+      ed.publicKey,
+      {
+        issuer: ISSUER,
+      }
+    );
     expect(hint).toEqual({
       sub: 'user-1',
       aud: ['client-1'],
@@ -136,7 +163,9 @@ describe('verifyIdTokenHint (#675)', () => {
       expiredClaims({ iss: undefined }),
     ]) {
       await refused(
-        verifyIdTokenHint(await token(ed.privateKey, claims), ed.publicKey, { issuer: ISSUER })
+        verifyIdTokenHint(await token(ed.privateKey, claims), ed.publicKey, {
+          issuer: ISSUER,
+        })
       );
     }
   });
@@ -144,29 +173,44 @@ describe('verifyIdTokenHint (#675)', () => {
   it('refuses a signature another key made, expired or not', async () => {
     for (const claims of [idClaims(), expiredClaims()]) {
       await refused(
-        verifyIdTokenHint(await token(otherEd.privateKey, claims), ed.publicKey, {
-          issuer: ISSUER,
-        })
+        verifyIdTokenHint(
+          await token(otherEd.privateKey, claims),
+          ed.publicKey,
+          {
+            issuer: ISSUER,
+          }
+        )
       );
     }
   });
 
   it('refuses a tampered payload, expired or not', async () => {
     for (const claims of [idClaims(), expiredClaims()]) {
-      const [header, , signature] = (await token(ed.privateKey, claims)).split('.');
-      const forged = Buffer.from(JSON.stringify({ ...claims, sub: 'admin' })).toString('base64url');
+      const [header, , signature] = (await token(ed.privateKey, claims)).split(
+        '.'
+      );
+      const forged = Buffer.from(
+        JSON.stringify({ ...claims, sub: 'admin' })
+      ).toString('base64url');
       await refused(
-        verifyIdTokenHint(`${header}.${forged}.${signature}`, ed.publicKey, { issuer: ISSUER })
+        verifyIdTokenHint(`${header}.${forged}.${signature}`, ed.publicKey, {
+          issuer: ISSUER,
+        })
       );
     }
   });
 
   it('refuses alg none and HS256', async () => {
-    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const encode = (value: unknown) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
     const unsigned = `${encode({ alg: 'none', typ: 'JWT' })}.${encode(expiredClaims())}.`;
-    await refused(verifyIdTokenHint(unsigned, ed.publicKey, { issuer: ISSUER }));
+    await refused(
+      verifyIdTokenHint(unsigned, ed.publicKey, { issuer: ISSUER })
+    );
 
-    const secret = new TextEncoder().encode('a-shared-secret-of-at-least-32-bytes!');
+    const secret = new TextEncoder().encode(
+      'a-shared-secret-of-at-least-32-bytes!'
+    );
     const hs256 = await new SignJWT(idClaims())
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .sign(secret);
@@ -175,17 +219,34 @@ describe('verifyIdTokenHint (#675)', () => {
 
   it('refuses an algorithm the options narrow away', async () => {
     const rs = await token(rsa.privateKey, idClaims(), { alg: 'RS256' });
-    await refused(verifyIdTokenHint(rs, rsa.publicKey, { issuer: ISSUER, algorithms: ['EdDSA'] }));
-    await refused(verifyIdTokenHint(rs, rsa.publicKey, { issuer: ISSUER, algorithms: [] }));
+    await refused(
+      verifyIdTokenHint(rs, rsa.publicKey, {
+        issuer: ISSUER,
+        algorithms: ['EdDSA'],
+      })
+    );
+    await refused(
+      verifyIdTokenHint(rs, rsa.publicKey, { issuer: ISSUER, algorithms: [] })
+    );
   });
 
   it('refuses a token whose typ is not JWT, expired or not', async () => {
-    for (const typ of ['at+jwt', 'oauth-id-jag+jwt', 'logout+jwt', 'jwt', null]) {
+    for (const typ of [
+      'at+jwt',
+      'oauth-id-jag+jwt',
+      'logout+jwt',
+      'jwt',
+      null,
+    ]) {
       for (const claims of [idClaims(), expiredClaims()]) {
         await refused(
-          verifyIdTokenHint(await token(ed.privateKey, claims, { typ }), ed.publicKey, {
-            issuer: ISSUER,
-          })
+          verifyIdTokenHint(
+            await token(ed.privateKey, claims, { typ }),
+            ed.publicKey,
+            {
+              issuer: ISSUER,
+            }
+          )
         );
       }
     }
@@ -193,9 +254,13 @@ describe('verifyIdTokenHint (#675)', () => {
 
   it('refuses a token not yet valid', async () => {
     await refused(
-      verifyIdTokenHint(await token(ed.privateKey, idClaims({ nbf: NOW() + 3600 })), ed.publicKey, {
-        issuer: ISSUER,
-      })
+      verifyIdTokenHint(
+        await token(ed.privateKey, idClaims({ nbf: NOW() + 3600 })),
+        ed.publicKey,
+        {
+          issuer: ISSUER,
+        }
+      )
     );
   });
 
@@ -215,7 +280,9 @@ describe('verifyIdTokenHint (#675)', () => {
     for (const overrides of malformed) {
       for (const claims of [idClaims(overrides), expiredClaims(overrides)]) {
         await refused(
-          verifyIdTokenHint(await token(ed.privateKey, claims), ed.publicKey, { issuer: ISSUER })
+          verifyIdTokenHint(await token(ed.privateKey, claims), ed.publicKey, {
+            issuer: ISSUER,
+          })
         );
       }
     }
@@ -252,6 +319,8 @@ describe('verifyIdTokenHint (#675)', () => {
   });
 
   it('refuses a token that is not a JWT', async () => {
-    await refused(verifyIdTokenHint('not-a-jwt', ed.publicKey, { issuer: ISSUER }));
+    await refused(
+      verifyIdTokenHint('not-a-jwt', ed.publicKey, { issuer: ISSUER })
+    );
   });
 });

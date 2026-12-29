@@ -11,7 +11,11 @@ import {
 } from './testing/fake-account-realm';
 import { readPage } from './testing/page-code';
 import { CONSOLE_ORIGIN, NONCE } from './testing/render';
-import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './testing/signed-in';
+import {
+  createSignedInApp,
+  TEST_SESSION_SECRET,
+  type TestBrowser,
+} from './testing/signed-in';
 
 /**
  * THE ACCOUNT'S DELETION (#692, ACC-12), signed in to the fake realm through
@@ -21,7 +25,9 @@ import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './test
  * realm answers the account API's deletion as QAuth does.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -35,17 +41,26 @@ const DELETE = {
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const postFrom = async (browser: TestBrowser, body: Record<string, unknown>) => {
+  const postFrom = async (
+    browser: TestBrowser,
+    body: Record<string, unknown>
+  ) => {
     const response = await browser.fetch('/actions/account', {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
       body: JSON.stringify({
-        csrf: csrfValue(TEST_SESSION_SECRET, browser.cookies.get(SESSION_COOKIE) ?? ''),
+        csrf: csrfValue(
+          TEST_SESSION_SECRET,
+          browser.cookies.get(SESSION_COOKIE) ?? ''
+        ),
         returnTo: PATH,
         ...body,
       }),
@@ -63,13 +78,21 @@ async function signedIn() {
 describe('the way to the page', () => {
   it('is on the sign-in and security section, a passkey-only account’s too', async () => {
     const { page, realm } = await signedIn();
-    expect((await page('/security')).html).toMatch(/<a [^>]*href="\/security\/delete-account"/);
+    expect((await page('/security')).html).toMatch(
+      /<a [^>]*href="\/security\/delete-account"/
+    );
     realm.setSignInMethods(PERSON_SUBJECT, {
       ...DEFAULT_SIGN_IN_METHODS,
-      password: { ...DEFAULT_SIGN_IN_METHODS.password, set: false, changedAt: null },
+      password: {
+        ...DEFAULT_SIGN_IN_METHODS.password,
+        set: false,
+        changedAt: null,
+      },
       passkeys: { count: 1, available: true },
     });
-    expect((await page('/security')).html).toMatch(/<a [^>]*href="\/security\/delete-account"/);
+    expect((await page('/security')).html).toMatch(
+      /<a [^>]*href="\/security\/delete-account"/
+    );
   });
 });
 
@@ -79,17 +102,23 @@ describe('the account deletion page', () => {
     const { status, html, response } = await page();
     expect(status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(html).toContain(`<title>${en.t('account.deletion.title')} · Account</title>`);
+    expect(html).toContain(
+      `<title>${en.t('account.deletion.title')} · Account</title>`
+    );
     expect(html).toContain('<a href="/security" aria-current="page">');
     const count = realm.liveSessions(PERSON_SUBJECT).length;
     expect(count).toBeGreaterThan(1);
-    expect(html).toContain(en.t('account.deletion.goes.sessions.value', { count }));
+    expect(html).toContain(
+      en.t('account.deletion.goes.sessions.value', { count })
+    );
     expect(html).toContain(
       en.t('account.deletion.goes.consents.value', {
         count: realm.consentsOf(PERSON_SUBJECT).length,
       })
     );
-    expect(html).toContain(en.t('account.deletion.goes.credentials.value', { count: 1 }));
+    expect(html).toContain(
+      en.t('account.deletion.goes.credentials.value', { count: 1 })
+    );
     // Nothing of a developer's for a person who owns none.
     expect(html).not.toContain(en.t('account.deletion.goes.clients'));
     expect(html).not.toContain(en.t('account.deletion.goes.api-keys'));
@@ -106,7 +135,9 @@ describe('the account deletion page', () => {
     const { page, realm } = await signedIn();
     realm.setDeveloperOwned(PERSON_SUBJECT, { clients: 1, apiKeys: 0 });
     const { html } = await page();
-    expect(html).toContain(en.t('account.deletion.goes.clients.value', { count: 1 }));
+    expect(html).toContain(
+      en.t('account.deletion.goes.clients.value', { count: 1 })
+    );
     expect(html).toContain(en.t('account.deletion.goes.api-keys'));
   });
 
@@ -160,7 +191,9 @@ describe('the deletion', () => {
     ]);
     // The session is gone from the console, and its cookie from the browser.
     expect(await store.get(sessionId)).toBeUndefined();
-    expect(response.headers.get('set-cookie')).toMatch(/^__Host-qauth-session=;.*Max-Age=0/i);
+    expect(response.headers.get('set-cookie')).toMatch(
+      /^__Host-qauth-session=;.*Max-Age=0/i
+    );
     expect(browser.cookies.get(SESSION_COOKIE) ?? '').toBe('');
     const after = await page('/');
     expect(after.status).toBe(307);
@@ -183,10 +216,19 @@ describe('the deletion', () => {
     // The sign-in alone deletes nothing: the page's resume does.
     expect(realm.accountDeleted(PERSON_SUBJECT)).toBe(false);
 
-    const { body: ended } = await post({ action: 'resume', id, confirmed: true });
-    expect(ended).toMatchObject({ kind: 'ended', url: '/signed-out?deleted=true' });
+    const { body: ended } = await post({
+      action: 'resume',
+      id,
+      confirmed: true,
+    });
+    expect(ended).toMatchObject({
+      kind: 'ended',
+      url: '/signed-out?deleted=true',
+    });
     expect(realm.accountDeleted(PERSON_SUBJECT)).toBe(true);
-    expect((await post({ action: 'resume', id, confirmed: true })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id, confirmed: true })).body
+    ).toEqual({
       kind: 'signedOut',
     });
   });
@@ -198,10 +240,13 @@ describe('the deletion', () => {
     const url = new URL((challenged as { url: string }).url, CONSOLE_ORIGIN);
     realm.signInAs(OTHER_SUBJECT);
     const back = await browser.signIn(`${url.pathname}${url.search}`);
-    const id = new URL(back.headers.get('location') ?? '', CONSOLE_ORIGIN).searchParams.get(
-      'resume'
-    );
-    expect((await post({ action: 'resume', id, confirmed: true })).body).toEqual({
+    const id = new URL(
+      back.headers.get('location') ?? '',
+      CONSOLE_ORIGIN
+    ).searchParams.get('resume');
+    expect(
+      (await post({ action: 'resume', id, confirmed: true })).body
+    ).toEqual({
       kind: 'closed',
     });
     expect(realm.accountDeleted(PERSON_SUBJECT)).toBe(false);
@@ -217,13 +262,18 @@ describe('the deletion', () => {
       { confirmation: 'delete-account', subject: OTHER_SUBJECT },
       'delete-account',
     ]) {
-      expect((await post({ ...DELETE, input })).body, JSON.stringify(input)).toEqual({
+      expect(
+        (await post({ ...DELETE, input })).body,
+        JSON.stringify(input)
+      ).toEqual({
         kind: 'refused',
         status: 400,
         code: 'bad_request',
       });
     }
-    expect(realm.requests.some((request) => request.url.endsWith('/deletion'))).toBe(false);
+    expect(
+      realm.requests.some((request) => request.url.endsWith('/deletion'))
+    ).toBe(false);
   });
 
   it('keeps the account and the session when the realm refuses', async () => {
@@ -268,7 +318,9 @@ describe('the deletion', () => {
     const { body, response } = await post(DELETE);
     expect(body.kind).toBe('ended');
     expect(realm.accountDeleted(PERSON_SUBJECT)).toBe(true);
-    expect(response.headers.get('set-cookie')).toMatch(/^__Host-qauth-session=;/);
+    expect(response.headers.get('set-cookie')).toMatch(
+      /^__Host-qauth-session=;/
+    );
     expect(JSON.stringify(app.logged)).not.toContain('SECRET-DETAIL');
   });
 });
@@ -279,7 +331,9 @@ describe('the signed-out page after a deletion', () => {
     const response = await newBrowser().fetch('/signed-out?deleted=true');
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain(`<title>${en.t('account.signed-out.deleted.title')} · Account</title>`);
+    expect(html).toContain(
+      `<title>${en.t('account.signed-out.deleted.title')} · Account</title>`
+    );
     expect(html).toContain(en.t('account.signed-out.deleted.heading'));
     expect(html).toContain(en.t('account.signed-out.deleted.status'));
     expect(html).not.toContain(`>${en.t('account.signed-out.heading')}<`);

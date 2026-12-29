@@ -30,21 +30,28 @@ const setting = (name: string): string => {
  */
 export async function workloadToken(audience: string): Promise<string> {
   const requestUrl = process.env['ACTIONS_ID_TOKEN_REQUEST_URL'];
-  if (requestUrl === undefined || requestUrl === '') return setting('QAUTH_WORKLOAD_TOKEN');
+  if (requestUrl === undefined || requestUrl === '')
+    return setting('QAUTH_WORKLOAD_TOKEN');
   const url = new URL(requestUrl);
   url.searchParams.set('audience', audience);
   const response = await fetch(url, {
-    headers: { authorization: `bearer ${setting('ACTIONS_ID_TOKEN_REQUEST_TOKEN')}` },
+    headers: {
+      authorization: `bearer ${setting('ACTIONS_ID_TOKEN_REQUEST_TOKEN')}`,
+    },
   });
   if (!response.ok)
-    throw new Error(`the CI platform gave no workload token: HTTP ${response.status}`);
+    throw new Error(
+      `the CI platform gave no workload token: HTTP ${response.status}`
+    );
   const { value } = (await response.json()) as { value?: unknown };
-  if (typeof value !== 'string') throw new Error('the CI platform gave no workload token');
+  if (typeof value !== 'string')
+    throw new Error('the CI platform gave no workload token');
   return value;
 }
 
 async function main(path: string | undefined): Promise<void> {
-  if (path === undefined) throw new Error('usage: node dist/main.js <realm file>');
+  if (path === undefined)
+    throw new Error('usage: node dist/main.js <realm file>');
   const audience = setting('QAUTH_WORKLOAD_AUDIENCE');
   const client = createAdminClient({
     baseUrl: setting('QAUTH_ADMIN_URL'),
@@ -63,9 +70,14 @@ async function main(path: string | undefined): Promise<void> {
   const given = process.env['QAUTH_CLIENT_SECRETS_FILE'];
   const secretsFile = given === undefined || given === '' ? undefined : given;
   if (secretsFile !== undefined && existsSync(secretsFile)) {
-    throw new Error(`QAUTH_CLIENT_SECRETS_FILE names a file that exists: name a new one`);
+    throw new Error(
+      `QAUTH_CLIENT_SECRETS_FILE names a file that exists: name a new one`
+    );
   }
-  const file = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+  const file = JSON.parse(await readFile(path, 'utf8')) as Record<
+    string,
+    unknown
+  >;
   const result = await applyRealmFile({
     client,
     realmId: setting('QAUTH_REALM_ID'),
@@ -76,15 +88,23 @@ async function main(path: string | undefined): Promise<void> {
       ? {}
       : {
           keepSecrets: async (secrets) => {
-            await writeFile(secretsFile, `${JSON.stringify(secrets, null, 2)}\n`, {
-              mode: 0o600,
-              flag: 'wx',
-            });
-            console.log(`kept ${secrets.length} client secret(s) in QAUTH_CLIENT_SECRETS_FILE`);
+            await writeFile(
+              secretsFile,
+              `${JSON.stringify(secrets, null, 2)}\n`,
+              {
+                mode: 0o600,
+                flag: 'wx',
+              }
+            );
+            console.log(
+              `kept ${secrets.length} client secret(s) in QAUTH_CLIENT_SECRETS_FILE`
+            );
           },
         }),
   });
-  console.log(result.applied ? `done: ${result.changes} change(s)` : 'nothing to apply');
+  console.log(
+    result.applied ? `done: ${result.changes} change(s)` : 'nothing to apply'
+  );
 }
 
 if (process.argv[1]?.endsWith('main.js')) {

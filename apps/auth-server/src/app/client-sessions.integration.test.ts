@@ -3,10 +3,21 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -59,7 +70,8 @@ const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
 const DEVELOPER = '/developer/v1-rc.1';
 const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
-const CLIENT_SESSION_ENDED = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
+const CLIENT_SESSION_ENDED =
+  'urn:qauth:event:user.client_session_ended:v1-rc.0';
 const ACCESS_REVOKED = 'urn:qauth:event:client.access_revoked:v1-rc.0';
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
 
@@ -69,7 +81,8 @@ async function freePort(): Promise<number> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  if (address === null || typeof address === 'string') throw new Error('no port');
+  if (address === null || typeof address === 'string')
+    throw new Error('no port');
   return address.port;
 }
 
@@ -111,7 +124,9 @@ function fixtures(app: () => FastifyInstance, stored: string[]) {
   }
 
   /** An account of the default realm, with a name when given. */
-  async function account(names: { firstName?: string; lastName?: string } = {}): Promise<string> {
+  async function account(
+    names: { firstName?: string; lastName?: string } = {}
+  ): Promise<string> {
     const realm = await defaultRealm();
     const user = await app().repositories.users.create(
       { realmId: realm.id, ...names } as Parameters<
@@ -139,7 +154,9 @@ function fixtures(app: () => FastifyInstance, stored: string[]) {
       backchannelLogoutUri: 'https://reports.example.com/backchannel',
       developerId,
       enabled: true,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
   }
 
   /** A live refresh token of `userId` for `oauthClientId`, in a family of its own; its value. */
@@ -164,12 +181,18 @@ function fixtures(app: () => FastifyInstance, stored: string[]) {
       amr: null,
       upstream: null,
       expiresAt: Date.now() + 3_600_000,
-    } as Parameters<FastifyInstance['repositories']['refreshTokens']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['refreshTokens']['create']
+    >[0]);
     return { familyId: row.familyId, value };
   }
 
   /** `userId`'s consent to `oauthClientId`, for `scopes`. */
-  async function consent(userId: string, oauthClientId: string, scopes: string[]): Promise<void> {
+  async function consent(
+    userId: string,
+    oauthClientId: string,
+    scopes: string[]
+  ): Promise<void> {
     const realm = await defaultRealm();
     await app().repositories.oauthConsents.create({
       userId,
@@ -194,13 +217,23 @@ function fixtures(app: () => FastifyInstance, stored: string[]) {
     });
     for (const id of clients) {
       await app().db.transaction(async (tx) => {
-        expect(await app().repositories.sessions.recordClient(realm.id, row.id, id, tx)).toBe(true);
+        expect(
+          await app().repositories.sessions.recordClient(
+            realm.id,
+            row.id,
+            id,
+            tx
+          )
+        ).toBe(true);
       });
     }
     return row;
   }
 
-  async function refresh(clientId: string, value: string): Promise<LightMyRequestResponse> {
+  async function refresh(
+    clientId: string,
+    value: string
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -214,14 +247,26 @@ function fixtures(app: () => FastifyInstance, stored: string[]) {
   }
 
   async function revokedState(familyId: string) {
-    const { rows } = await app().dbPool.query<{ revoked: boolean; revoked_reason: string | null }>(
+    const { rows } = await app().dbPool.query<{
+      revoked: boolean;
+      revoked_reason: string | null;
+    }>(
       'SELECT revoked, revoked_reason FROM refresh_tokens WHERE family_id = $1',
       [familyId]
     );
     return rows;
   }
 
-  return { defaultRealm, account, client, consent, family, session, refresh, revokedState };
+  return {
+    defaultRealm,
+    account,
+    client,
+    consent,
+    family,
+    session,
+    refresh,
+    revokedState,
+  };
 }
 
 describe("a client's sessions and refresh families (#625, real containers)", () => {
@@ -252,7 +297,8 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     }
     await resetE2eState(booted.app);
     stored.length = 0;
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -266,8 +312,16 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     return booted.admin;
   }
 
-  const { defaultRealm, account, client, consent, family, session, refresh, revokedState } =
-    fixtures(app, stored);
+  const {
+    defaultRealm,
+    account,
+    client,
+    consent,
+    family,
+    session,
+    refresh,
+    revokedState,
+  } = fixtures(app, stored);
 
   /** A developer's token for the developer API, with both of its scopes. */
   async function developerToken(developerId: string): Promise<string> {
@@ -287,7 +341,10 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
   type Admin = Awaited<ReturnType<typeof adminWith>>;
 
   /** An admin of the default realm with `role` on it: its token and its account as an approver. */
-  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope = ALL_ADMIN_SCOPES) {
+  async function adminWith(
+    role: 'viewer' | 'editor' | 'security-admin',
+    scope = ALL_ADMIN_SCOPES
+  ) {
     const realm = await defaultRealm();
     const userId = await account();
     await app().repositories.adminGrants.create({
@@ -302,7 +359,11 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
@@ -318,7 +379,9 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, path)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -352,7 +415,8 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
         operation,
         params,
         ...(body === undefined ? {} : { body }),
-        reason: 'Every user of the client must sign in again after the incident.',
+        reason:
+          'Every user of the client must sign in again after the incident.',
       }
     );
     expect(filed.statusCode, filed.body).toBe(201);
@@ -364,7 +428,11 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -377,7 +445,10 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       subject_id: string;
       client_id: string | null;
       data: Record<string, unknown>;
-    }>('SELECT subject_id, client_id, data FROM events WHERE type = $1 ORDER BY seq', [type]);
+    }>(
+      'SELECT subject_id, client_id, data FROM events WHERE type = $1 ORDER BY seq',
+      [type]
+    );
     return rows;
   }
 
@@ -426,7 +497,11 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       ])
     );
     expect(families.body).not.toContain('Grace');
-    const sessions = await call('GET', `${DEVELOPER}/clients/${reports.id}/sessions`, token);
+    const sessions = await call(
+      'GET',
+      `${DEVELOPER}/clients/${reports.id}/sessions`,
+      token
+    );
     expect(sessions.statusCode, sessions.body).toBe(200);
     expect(sessions.json<{ items: SessionBody[] }>().items).toEqual([
       expect.objectContaining({
@@ -457,7 +532,9 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       [own.familyId, hers.familyId].sort()
     );
     // An admin sees every user's name.
-    expect(adminFamilies.find((item) => item.familyId === hers.familyId)?.user).toEqual({
+    expect(
+      adminFamilies.find((item) => item.familyId === hers.familyId)?.user
+    ).toEqual({
       id: quiet,
       displayName: 'Grace Hopper',
     });
@@ -481,17 +558,23 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     expect(await revokedState(revoked.familyId)).toEqual([
       { revoked: true, revoked_reason: 'client_access_revoked' },
     ]);
-    expect(await revokedState(kept.familyId)).toEqual([{ revoked: false, revoked_reason: null }]);
+    expect(await revokedState(kept.familyId)).toEqual([
+      { revoked: false, revoked_reason: null },
+    ]);
 
     const refused = await refresh(reports.clientId, revoked.value);
     expect(refused.statusCode, refused.body).toBe(400);
     expect(refused.json<{ error: string }>().error).toBe('invalid_grant');
 
     // Gone from the list, and a second revocation finds nothing.
-    const listed = await call('GET', `${DEVELOPER}/clients/${reports.id}/refresh-families`, token);
-    expect(listed.json<{ items: FamilyBody[] }>().items.map((item) => item.familyId)).toEqual([
-      kept.familyId,
-    ]);
+    const listed = await call(
+      'GET',
+      `${DEVELOPER}/clients/${reports.id}/refresh-families`,
+      token
+    );
+    expect(
+      listed.json<{ items: FamilyBody[] }>().items.map((item) => item.familyId)
+    ).toEqual([kept.familyId]);
     const again = await call(
       'DELETE',
       `${DEVELOPER}/clients/${reports.id}/refresh-families/${revoked.familyId}`,
@@ -532,13 +615,18 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     // The session stays live, and still serves the other client.
     const row = await app().repositories.sessions.findById(realm.id, both.id);
     expect(row?.revokedAt).toBeNull();
-    const served = await app().repositories.sessions.listClientsForSession(realm.id, both.id);
+    const served = await app().repositories.sessions.listClientsForSession(
+      realm.id,
+      both.id
+    );
     expect(served.map((entry) => entry.oauthClientId)).toEqual([mail.id]);
     // The client's families of that sign-in are revoked; the other client's stay.
     expect(await revokedState(ofSignIn.familyId)).toEqual([
       { revoked: true, revoked_reason: 'client_access_revoked' },
     ]);
-    expect(await revokedState(ofMail.familyId)).toEqual([{ revoked: false, revoked_reason: null }]);
+    expect(await revokedState(ofMail.familyId)).toEqual([
+      { revoked: false, revoked_reason: null },
+    ]);
     // One notice, to this client alone.
     expect(await eventsOf(CLIENT_SESSION_ENDED)).toEqual([
       expect.objectContaining({
@@ -547,7 +635,11 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
         data: { sid: both.id, reason: 'client_owner' },
       }),
     ]);
-    const listed = await call('GET', `${DEVELOPER}/clients/${reports.id}/sessions`, token);
+    const listed = await call(
+      'GET',
+      `${DEVELOPER}/clients/${reports.id}/sessions`,
+      token
+    );
     expect(listed.json<{ items: SessionBody[] }>().items).toEqual([]);
     const again = await call(
       'DELETE',
@@ -590,9 +682,13 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     );
     expect(codes).toEqual([{ used: true }]);
     expect(
-      (await app().repositories.sessions.findById(realm.id, signedIn.id))?.revokedAt
+      (await app().repositories.sessions.findById(realm.id, signedIn.id))
+        ?.revokedAt
     ).toBeNull();
-    const served = await app().repositories.sessions.listClientsForSession(realm.id, signedIn.id);
+    const served = await app().repositories.sessions.listClientsForSession(
+      realm.id,
+      signedIn.id
+    );
     expect(served.map((entry) => entry.oauthClientId)).toEqual([mail.id]);
     expect(await eventsOf(CLIENT_SESSION_ENDED)).toEqual([]);
     expect((await call('DELETE', url, token)).statusCode).toBe(404);
@@ -619,10 +715,17 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       expect(refused.statusCode, `${method} ${url}`).toBe(404);
       expect(carriesToken(refused)).toBe(false);
     }
-    expect(await revokedState(held.familyId)).toEqual([{ revoked: false, revoked_reason: null }]);
+    expect(await revokedState(held.familyId)).toEqual([
+      { revoked: false, revoked_reason: null },
+    ]);
     const realm = await defaultRealm();
     expect(
-      (await app().repositories.sessions.listClientsForSession(realm.id, signedIn.id)).length
+      (
+        await app().repositories.sessions.listClientsForSession(
+          realm.id,
+          signedIn.id
+        )
+      ).length
     ).toBe(1);
   });
 
@@ -632,7 +735,10 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     const second = await account();
     const reports = await client(owner);
     const mail = await client(owner);
-    const families = [await family(first, reports.id), await family(second, reports.id)];
+    const families = [
+      await family(first, reports.id),
+      await family(second, reports.id),
+    ];
     const ofMail = await family(first, mail.id);
     await session(first, [reports.id, mail.id]);
     await session(second, [reports.id]);
@@ -655,8 +761,14 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       const refused = await refresh(reports.clientId, value);
       expect(refused.json<{ error: string }>().error).toBe('invalid_grant');
     }
-    expect(await revokedState(ofMail.familyId)).toEqual([{ revoked: false, revoked_reason: null }]);
-    const sessions = await call('GET', `${DEVELOPER}/clients/${reports.id}/sessions`, token);
+    expect(await revokedState(ofMail.familyId)).toEqual([
+      { revoked: false, revoked_reason: null },
+    ]);
+    const sessions = await call(
+      'GET',
+      `${DEVELOPER}/clients/${reports.id}/sessions`,
+      token
+    );
     expect(sessions.json<{ items: SessionBody[] }>().items).toEqual([]);
     expect(await eventsOf(CLIENT_SESSION_ENDED)).toHaveLength(2);
     expect(await eventsOf(ACCESS_REVOKED)).toEqual([
@@ -683,18 +795,41 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     const etag = String(read.headers['etag']);
 
     // A security admin's role holds every permission; its token's scopes stop at write.
-    const writer = await adminWith('security-admin', 'qauth:admin:read qauth:admin:write');
-    const refused = await send('POST', path, writer.token, {}, { 'if-match': etag });
+    const writer = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:write'
+    );
+    const refused = await send(
+      'POST',
+      path,
+      writer.token,
+      {},
+      { 'if-match': etag }
+    );
     expect(refused.statusCode, refused.body).toBe(403);
-    expect(refused.headers['www-authenticate']).toContain('error="insufficient_scope"');
-    expect(refused.headers['www-authenticate']).toContain('qauth:admin:security');
-    expect(await revokedState(held.familyId)).toEqual([{ revoked: false, revoked_reason: null }]);
+    expect(refused.headers['www-authenticate']).toContain(
+      'error="insufficient_scope"'
+    );
+    expect(refused.headers['www-authenticate']).toContain(
+      'qauth:admin:security'
+    );
+    expect(await revokedState(held.familyId)).toEqual([
+      { revoked: false, revoked_reason: null },
+    ]);
 
     const securityAdmin = await adminWith('security-admin');
-    const unapproved = await send('POST', path, securityAdmin.token, {}, { 'if-match': etag });
+    const unapproved = await send(
+      'POST',
+      path,
+      securityAdmin.token,
+      {},
+      { 'if-match': etag }
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
-    expect(await revokedState(held.familyId)).toEqual([{ revoked: false, revoked_reason: null }]);
+    expect(await revokedState(held.familyId)).toEqual([
+      { revoked: false, revoked_reason: null },
+    ]);
 
     const approvalId = await fileAndApprove(
       realm.id,
@@ -717,7 +852,9 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       { revoked: true, revoked_reason: 'client_access_revoked' },
     ]);
     expect(await eventsOf(CLIENT_SESSION_ENDED)).toEqual([
-      expect.objectContaining({ data: expect.objectContaining({ reason: 'admin' }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({ reason: 'admin' }),
+      }),
     ]);
   });
 
@@ -727,15 +864,26 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     const reports = await client(null);
     const held = await family(user, reports.id);
     const signedIn = await session(user, [reports.id]);
-    const editor = await adminWith('editor', 'qauth:admin:read qauth:admin:write');
+    const editor = await adminWith(
+      'editor',
+      'qauth:admin:read qauth:admin:write'
+    );
     const base = `/admin/v1-rc.0/realms/${realm.id}/clients/${reports.id}`;
 
-    const family1 = await send('DELETE', `${base}/refresh-families/${held.familyId}`, editor.token);
+    const family1 = await send(
+      'DELETE',
+      `${base}/refresh-families/${held.familyId}`,
+      editor.token
+    );
     expect(family1.statusCode, family1.body).toBe(204);
     expect(await revokedState(held.familyId)).toEqual([
       { revoked: true, revoked_reason: 'client_access_revoked' },
     ]);
-    const ended = await send('DELETE', `${base}/sessions/${signedIn.id}`, editor.token);
+    const ended = await send(
+      'DELETE',
+      `${base}/sessions/${signedIn.id}`,
+      editor.token
+    );
     expect(ended.statusCode, ended.body).toBe(204);
     expect(await eventsOf(CLIENT_SESSION_ENDED)).toEqual([
       expect.objectContaining({ data: { sid: signedIn.id, reason: 'admin' } }),
@@ -743,10 +891,15 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
 
     // A client of another realm is not found under this one.
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
-    const { realm: other } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
-      host
-    );
+    const { realm: other } =
+      await app().repositories.realms.createWithPrimaryHost(
+        {
+          name: `other-${randomUUID()}`,
+          issuer: `https://${host}`,
+          enabled: true,
+        },
+        host
+      );
     const foreign = await app().repositories.oauthClients.create({
       realmId: other.id,
       clientId: `foreign-${randomUUID()}`,
@@ -757,7 +910,9 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       responseTypes: ['code'],
       scopes: ['openid'],
       tokenEndpointAuthMethod: 'none',
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
     const missing = await send(
       'GET',
       `/admin/v1-rc.0/realms/${realm.id}/clients/${foreign.id}/sessions`,
@@ -794,7 +949,10 @@ describe('the developer portal, end to end (#625, real containers)', () => {
     infra = await startE2eInfrastructure();
     const port = await freePort();
     origin = `http://localhost:${port}`;
-    booted = await bootAuthServer({ ...baseEnvironment(infra, jwt), JWT_ISSUER: origin });
+    booted = await bootAuthServer({
+      ...baseEnvironment(infra, jwt),
+      JWT_ISSUER: origin,
+    });
     await booted.app.listen({ host: 'localhost', port });
   }, 240_000);
 
@@ -825,7 +983,10 @@ describe('the developer portal, end to end (#625, real containers)', () => {
     return booted.app;
   }
 
-  const { account, client, family, session, refresh, revokedState } = fixtures(app, stored);
+  const { account, client, family, session, refresh, revokedState } = fixtures(
+    app,
+    stored
+  );
 
   /**
    * Load `apps/developer-portal/src/server/auth-server-client.ts` pointed at
@@ -845,7 +1006,9 @@ describe('the developer portal, end to end (#625, real containers)', () => {
       'server',
       'auth-server-client.ts'
     );
-    const module = (await import(/* @vite-ignore */ pathToFileURL(path).href)) as {
+    const module = (await import(
+      /* @vite-ignore */ pathToFileURL(path).href
+    )) as {
       authServerClient: PortalClient;
     };
     return module.authServerClient;
@@ -853,7 +1016,10 @@ describe('the developer portal, end to end (#625, real containers)', () => {
 
   it("revokes one refresh family, then all of the client's access once its client_id is typed", async () => {
     const portal = await portalClient();
-    const owner = await registerPasswordAccount(app(), `sessions-${Date.now()}@example.com`);
+    const owner = await registerPasswordAccount(
+      app(),
+      `sessions-${Date.now()}@example.com`
+    );
     // A developer token, as the portal's session holds one.
     const token = await developerPortalToken(app(), owner);
     const reports = await client(owner);
@@ -864,37 +1030,75 @@ describe('the developer portal, end to end (#625, real containers)', () => {
     await session(first, [reports.id]);
     await session(second, [reports.id]);
 
-    type Families = PortalResult<{ items: Array<{ familyId: string }>; nextCursor: null }>;
-    const listed = (await portal['listClientRefreshFamilies'](token, reports.id)) as Families;
+    type Families = PortalResult<{
+      items: Array<{ familyId: string }>;
+      nextCursor: null;
+    }>;
+    const listed = (await portal['listClientRefreshFamilies'](
+      token,
+      reports.id
+    )) as Families;
     expect(listed.ok, JSON.stringify(listed.error)).toBe(true);
     expect(listed.data?.items.map((item) => item.familyId).sort()).toEqual(
       [revoked.familyId, kept.familyId].sort()
     );
-    expect(stored.some((value) => JSON.stringify(listed.data).includes(value))).toBe(false);
+    expect(
+      stored.some((value) => JSON.stringify(listed.data).includes(value))
+    ).toBe(false);
 
     // One family: its refresh token answers invalid_grant, the other still works.
-    const one = await portal['revokeClientRefreshFamily'](token, reports.id, revoked.familyId);
-    expect(one.ok, JSON.stringify(one.error)).toBe(true);
-    expect((await refresh(reports.clientId, revoked.value)).json<{ error: string }>().error).toBe(
-      'invalid_grant'
+    const one = await portal['revokeClientRefreshFamily'](
+      token,
+      reports.id,
+      revoked.familyId
     );
-    const left = (await portal['listClientRefreshFamilies'](token, reports.id)) as Families;
-    expect(left.data?.items.map((item) => item.familyId)).toEqual([kept.familyId]);
+    expect(one.ok, JSON.stringify(one.error)).toBe(true);
+    expect(
+      (await refresh(reports.clientId, revoked.value)).json<{ error: string }>()
+        .error
+    ).toBe('invalid_grant');
+    const left = (await portal['listClientRefreshFamilies'](
+      token,
+      reports.id
+    )) as Families;
+    expect(left.data?.items.map((item) => item.familyId)).toEqual([
+      kept.familyId,
+    ]);
 
     // All of it: a confirmation that is not the client_id revokes nothing.
-    const unconfirmed = await portal['revokeAllClientAccess'](token, reports.id, 'Reports');
-    expect(unconfirmed.error).toMatchObject({ code: 'VALIDATION_ERROR', status: 400 });
-    expect(await revokedState(kept.familyId)).toEqual([{ revoked: false, revoked_reason: null }]);
+    const unconfirmed = await portal['revokeAllClientAccess'](
+      token,
+      reports.id,
+      'Reports'
+    );
+    expect(unconfirmed.error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      status: 400,
+    });
+    expect(await revokedState(kept.familyId)).toEqual([
+      { revoked: false, revoked_reason: null },
+    ]);
 
-    const all = await portal['revokeAllClientAccess'](token, reports.id, reports.clientId);
+    const all = await portal['revokeAllClientAccess'](
+      token,
+      reports.id,
+      reports.clientId
+    );
     expect(all.ok, JSON.stringify(all.error)).toBe(true);
     expect(all.data).toEqual({ revokedRefreshTokens: 1, endedSessions: 2 });
-    expect((await refresh(reports.clientId, kept.value)).json<{ error: string }>().error).toBe(
-      'invalid_grant'
-    );
-    const families = (await portal['listClientRefreshFamilies'](token, reports.id)) as Families;
+    expect(
+      (await refresh(reports.clientId, kept.value)).json<{ error: string }>()
+        .error
+    ).toBe('invalid_grant');
+    const families = (await portal['listClientRefreshFamilies'](
+      token,
+      reports.id
+    )) as Families;
     expect(families.data?.items).toEqual([]);
-    const sessions = (await portal['listClientSessions'](token, reports.id)) as Families;
+    const sessions = (await portal['listClientSessions'](
+      token,
+      reports.id
+    )) as Families;
     expect(sessions.data?.items).toEqual([]);
   });
 });

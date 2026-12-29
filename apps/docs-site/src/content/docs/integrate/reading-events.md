@@ -38,7 +38,10 @@ route may change in a minor release.
       "realm": "0192f1c4-1111-7000-8000-000000000001",
       "category": "user",
       "actor": { "type": "user", "id": "0192f1c4-2222-7000-8000-000000000002" },
-      "subject": { "type": "user", "id": "0192f1c4-2222-7000-8000-000000000002" },
+      "subject": {
+        "type": "user",
+        "id": "0192f1c4-2222-7000-8000-000000000002"
+      },
       "data": { "method": "password" }
     }
   ],

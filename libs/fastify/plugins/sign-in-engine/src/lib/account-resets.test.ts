@@ -35,7 +35,11 @@ interface Options {
 
 /** Repositories that record every write in one array, as one transaction's would. */
 function build(options: Options = {}) {
-  const writes: { readonly what: string; readonly data: unknown; readonly tx: unknown }[] = [];
+  const writes: {
+    readonly what: string;
+    readonly data: unknown;
+    readonly tx: unknown;
+  }[] = [];
   let committed: typeof writes = [];
   const write = (what: string, data: unknown, tx: unknown) => {
     if (options.failAt === what) throw new Error(`${what} failed`);
@@ -66,7 +70,9 @@ function build(options: Options = {}) {
     },
     users: {
       findById: async (_realmId, id) =>
-        options.user === 'none' ? undefined : { id, enabled: options.enabled ?? true },
+        options.user === 'none'
+          ? undefined
+          : { id, enabled: options.enabled ?? true },
       endSetupLink: async (realmId, userId, tx) => {
         write('setup_link', { realmId, userId }, tx);
       },
@@ -104,14 +110,18 @@ function build(options: Options = {}) {
   const policy = {
     allowed: vi.fn(async () => true),
     hash: vi.fn(async (password: string) => `argon2id(${password})`),
-    verify: vi.fn(async (_hash: string, password: string) => password === options.current),
+    verify: vi.fn(
+      async (_hash: string, password: string) => password === options.current
+    ),
     now: () => AT,
     recorded: vi.fn(async (reset, tx) => {
       write('event', reset, tx);
     }),
     committed: vi.fn(async () => undefined),
   } satisfies AccountResetPolicy<string>;
-  const transaction = async <T>(work: (tx: string) => Promise<T>): Promise<T> => {
+  const transaction = async <T>(
+    work: (tx: string) => Promise<T>
+  ): Promise<T> => {
     const before = writes.length;
     try {
       const result = await work('tx-1');
@@ -129,19 +139,32 @@ function build(options: Options = {}) {
 describe('createRepositoryAccountResets', () => {
   it('keeps a required update when the reset sets the password the account had', async () => {
     const same = build({ current: RESET.password });
-    await expect(same.resets.reset(RESET)).resolves.toEqual({ kind: 'reset', epoch: 3 });
-    expect(same.policy.verify).toHaveBeenCalledWith('$argon2id$old', RESET.password);
-    expect(same.committed().map(({ what }) => what)).not.toContain('required_action');
+    await expect(same.resets.reset(RESET)).resolves.toEqual({
+      kind: 'reset',
+      epoch: 3,
+    });
+    expect(same.policy.verify).toHaveBeenCalledWith(
+      '$argon2id$old',
+      RESET.password
+    );
+    expect(same.committed().map(({ what }) => what)).not.toContain(
+      'required_action'
+    );
 
     const other = build({ current: 'another password' });
     await other.resets.reset(RESET);
-    expect(other.committed().map(({ what }) => what)).toContain('required_action');
+    expect(other.committed().map(({ what }) => what)).toContain(
+      'required_action'
+    );
   });
 
   it('replaces the password, verifies the address and ends what the old one opened, in one transaction', async () => {
     const { resets, policy, committed } = build();
 
-    await expect(resets.reset(RESET)).resolves.toEqual({ kind: 'reset', epoch: 3 });
+    await expect(resets.reset(RESET)).resolves.toEqual({
+      kind: 'reset',
+      epoch: 3,
+    });
 
     expect(policy.hash).toHaveBeenCalledWith(RESET.password);
     const reset = {
@@ -170,7 +193,12 @@ describe('createRepositoryAccountResets', () => {
       },
       {
         what: 'attribute',
-        data: { userId: USER, source: 'self_reported', attrKey: 'email', verified: true },
+        data: {
+          userId: USER,
+          source: 'self_reported',
+          attrKey: 'email',
+          verified: true,
+        },
         tx: 'tx-1',
       },
       {
@@ -178,7 +206,11 @@ describe('createRepositoryAccountResets', () => {
         data: { realmId: REALM, userId: USER, action: 'update_password' },
         tx: 'tx-1',
       },
-      { what: 'setup_link', data: { realmId: REALM, userId: USER }, tx: 'tx-1' },
+      {
+        what: 'setup_link',
+        data: { realmId: REALM, userId: USER },
+        tx: 'tx-1',
+      },
       // A code the old password's sign-in minted is never exchanged: the
       // codes before the families, so one being exchanged opens none after.
       { what: 'authorization_codes', data: { userId: USER }, tx: 'tx-1' },
@@ -187,7 +219,11 @@ describe('createRepositoryAccountResets', () => {
         data: { userId: USER, reason: RESET_REFRESH_REVOCATION_REASON },
         tx: 'tx-1',
       },
-      { what: 'epoch', data: { realmId: REALM, userId: USER, at: AT }, tx: 'tx-1' },
+      {
+        what: 'epoch',
+        data: { realmId: REALM, userId: USER, at: AT },
+        tx: 'tx-1',
+      },
       { what: 'event', data: reset, tx: 'tx-1' },
     ]);
     // After the commit, once.
@@ -203,7 +239,10 @@ describe('createRepositoryAccountResets', () => {
   ] as const)('writes nothing for %s', async (_name, options, reason) => {
     const { resets, policy, writes } = build(options);
 
-    await expect(resets.reset(RESET)).resolves.toEqual({ kind: 'refused', reason });
+    await expect(resets.reset(RESET)).resolves.toEqual({
+      kind: 'refused',
+      reason,
+    });
 
     expect(writes).toEqual([]);
     expect(policy.committed).not.toHaveBeenCalled();
@@ -212,13 +251,20 @@ describe('createRepositoryAccountResets', () => {
   it('throws, writing nothing, for a credential whose data it cannot read', async () => {
     const { resets, writes, policy } = build({ credential: 'malformed' });
 
-    await expect(resets.reset(RESET)).rejects.toThrow(/malformed credential_data/);
+    await expect(resets.reset(RESET)).rejects.toThrow(
+      /malformed credential_data/
+    );
     expect(writes).toEqual([]);
     expect(policy.committed).not.toHaveBeenCalled();
   });
 
   it('rolls everything back when a write fails, and runs nothing after it', async () => {
-    for (const failAt of ['refresh_families', 'authorization_codes', 'epoch', 'event']) {
+    for (const failAt of [
+      'refresh_families',
+      'authorization_codes',
+      'epoch',
+      'event',
+    ]) {
       const { resets, writes, policy } = build({ failAt });
       await expect(resets.reset(RESET)).rejects.toThrow(`${failAt} failed`);
       expect(writes).toEqual([]);
@@ -245,7 +291,10 @@ describe('createRepositoryAccountResets', () => {
     it('spends the link in the reset’s transaction, after the password, for no client', async () => {
       const { resets, policy, committed } = build();
       const redeem = vi.fn(async (credentialId: string, tx: string) => {
-        expect({ credentialId, tx }).toEqual({ credentialId: 'credential-1', tx: 'tx-1' });
+        expect({ credentialId, tx }).toEqual({
+          credentialId: 'credential-1',
+          tx: 'tx-1',
+        });
       });
 
       await expect(
@@ -263,7 +312,9 @@ describe('createRepositoryAccountResets', () => {
         'epoch',
         'event',
       ]);
-      expect(policy.committed).toHaveBeenCalledWith(expect.objectContaining({ clientId: null }));
+      expect(policy.committed).toHaveBeenCalledWith(
+        expect.objectContaining({ clientId: null })
+      );
     });
 
     it('keeps the address’s proof as it was when the link proved no mailbox', async () => {
@@ -277,7 +328,9 @@ describe('createRepositoryAccountResets', () => {
 
       const writes = committed();
       expect(writes.map((entry) => entry.what)).not.toContain('attribute');
-      expect(writes[0]?.data).toMatchObject({ passwordData: { email_verified: false } });
+      expect(writes[0]?.data).toMatchObject({
+        passwordData: { email_verified: false },
+      });
     });
 
     it('rolls the whole reset back when the link cannot be spent', async () => {
@@ -311,7 +364,12 @@ describe('createRepositoryAccountResets', () => {
     const { resets, policy } = build();
     policy.allowed.mockResolvedValueOnce(false);
 
-    await expect(resets.allowed({ realmId: REALM, clientId: 'notes-web' })).resolves.toBe(false);
-    expect(policy.allowed).toHaveBeenCalledWith({ realmId: REALM, clientId: 'notes-web' });
+    await expect(
+      resets.allowed({ realmId: REALM, clientId: 'notes-web' })
+    ).resolves.toBe(false);
+    expect(policy.allowed).toHaveBeenCalledWith({
+      realmId: REALM,
+      clientId: 'notes-web',
+    });
   });
 });

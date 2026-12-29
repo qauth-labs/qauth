@@ -1,6 +1,17 @@
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -111,11 +122,15 @@ describe('the approval list and the security operation list (#1321, real contain
   };
   const delegate: ApprovalFactor = {
     name: 'test',
-    createChallenge: (approval, approver) => factorNow().createChallenge(approval, approver),
+    createChallenge: (approval, approver) =>
+      factorNow().createChallenge(approval, approver),
     verify: (assertion) => factorNow().verify(assertion),
-    isRegisteredTo: (credentialId, account) => factorNow().isRegisteredTo(credentialId, account),
+    isRegisteredTo: (credentialId, account) =>
+      factorNow().isRegisteredTo(credentialId, account),
     credentialsOf: async (account) =>
-      withoutPasskey.has(account.accountId) ? [] : factorNow().credentialsOf(account),
+      withoutPasskey.has(account.accountId)
+        ? []
+        : factorNow().credentialsOf(account),
   };
 
   beforeAll(async () => {
@@ -138,7 +153,8 @@ describe('the approval list and the security operation list (#1321, real contain
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
     withoutPasskey.clear();
   });
@@ -178,10 +194,16 @@ describe('the approval list and the security operation list (#1321, real contain
   type Admin = Awaited<ReturnType<typeof realmAdmin>>;
 
   /** An operator-realm admin of `realmId` with the built-in role `role`: its token, and its account as an approver. */
-  async function realmAdmin(realmId: string, role: 'security-admin' | 'viewer' = 'security-admin') {
+  async function realmAdmin(
+    realmId: string,
+    role: 'security-admin' | 'viewer' = 'security-admin'
+  ) {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -195,7 +217,11 @@ describe('the approval list and the security operation list (#1321, real contain
       aud: ADMIN,
       scope: ALL_ADMIN_SCOPES,
     });
-    return { userId, token, approver: { realmId: operator.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: operator.id, accountId: userId },
+    };
   }
 
   const realmPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}`;
@@ -212,7 +238,9 @@ describe('the approval list and the security operation list (#1321, real contain
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -220,12 +248,22 @@ describe('the approval list and the security operation list (#1321, real contain
   async function read(realmId: string, token: string) {
     const response = await send('GET', realmPath(realmId), token);
     expect(response.statusCode, response.body).toBe(200);
-    const { policies } = response.json<{ policies: { password: { minScore: number } } }>();
-    return { etag: response.headers['etag'] as string, minScore: policies.password.minScore };
+    const { policies } = response.json<{
+      policies: { password: { minScore: number } };
+    }>();
+    return {
+      etag: response.headers['etag'] as string,
+      minScore: policies.password.minScore,
+    };
   }
 
   /** File the approval of the policy patch `body`, as `requester`, with `reason`. */
-  async function file(realmId: string, requester: Admin, body: unknown, reason?: string) {
+  async function file(
+    realmId: string,
+    requester: Admin,
+    body: unknown,
+    reason?: string
+  ) {
     return send('POST', `${realmPath(realmId)}/approvals`, requester.token, {
       operation: UPDATE,
       body,
@@ -242,7 +280,11 @@ describe('the approval list and the security operation list (#1321, real contain
       approver: approver.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), factor().factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      factor().factor,
+      decision
+    );
     return engine.completeApproval(app(), factor().factor, {
       ...decision,
       response: factor().answer(challenge, approver.approver),
@@ -275,13 +317,19 @@ describe('the approval list and the security operation list (#1321, real contain
     const first = await file(realmId, requester, tighten);
     expect(first.statusCode, first.body).toBe(201);
     const firstId = first.json<{ id: string }>().id;
-    expect((await approve(realmId, firstId, requester)).status).toBe('approved');
+    expect((await approve(realmId, firstId, requester)).status).toBe(
+      'approved'
+    );
     const applied = await send(
       'PATCH',
       `${realmPath(realmId)}/policies`,
       requester.token,
       JSON.stringify(tighten),
-      { 'content-type': MERGE_PATCH, 'if-match': etag, 'qauth-approval': firstId }
+      {
+        'content-type': MERGE_PATCH,
+        'if-match': etag,
+        'qauth-approval': firstId,
+      }
     );
     expect(applied.statusCode, applied.body).toBe(200);
 
@@ -337,10 +385,20 @@ describe('the approval list and the security operation list (#1321, real contain
     const { realmId, second, requestId } = await waitingRequest();
     // A viewer reads approvals but holds no approvals.approve.
     const viewer = await realmAdmin(realmId, 'viewer');
-    for (const query of ['', 'view=waiting', 'view=mine', 'status=pending', 'status=consumed']) {
+    for (const query of [
+      '',
+      'view=waiting',
+      'view=mine',
+      'status=pending',
+      'status=consumed',
+    ]) {
       expect((await list(realmId, viewer, query)).items, query).toEqual([]);
     }
-    const read = await send('GET', `${realmPath(realmId)}/approvals/${requestId}`, viewer.token);
+    const read = await send(
+      'GET',
+      `${realmPath(realmId)}/approvals/${requestId}`,
+      viewer.token
+    );
     expect(read.statusCode).toBe(404);
 
     // An admin granted its role after the request was filed is no approver
@@ -356,21 +414,28 @@ describe('the approval list and the security operation list (#1321, real contain
     const beta = await tenant('beta');
     const outsider = await realmAdmin(beta);
     await ageAdminAccount(app().dbPool, outsider.userId);
-    const elsewhere = await send('GET', `${realmPath(realmId)}/approvals`, outsider.token);
+    const elsewhere = await send(
+      'GET',
+      `${realmPath(realmId)}/approvals`,
+      outsider.token
+    );
     expect(elsewhere.statusCode).toBe(404);
 
     // Once the second approval is in, a third admin that could have given it
     // reads nothing of the request either.
     const third = await realmAdmin(realmId);
     await ageAdminAccount(app().dbPool, third.userId);
-    expect((await list(realmId, third)).items.map((item) => item.id)).toEqual([requestId]);
+    expect((await list(realmId, third)).items.map((item) => item.id)).toEqual([
+      requestId,
+    ]);
     await approve(realmId, requestId, second);
     expect((await list(realmId, third)).items).toEqual([]);
   }, 120_000);
 
   // Acceptance criterion: an ineligible approver gets the reason in the item.
   it('gives an admin the rule refuses the reason in the item', async () => {
-    const { realmId, requester, second, firstId, requestId } = await waitingRequest();
+    const { realmId, requester, second, firstId, requestId } =
+      await waitingRequest();
 
     // Made just now: created and granted a role in the 7 days before a
     // request filed now. Granted none before the one filed earlier, it is no
@@ -378,11 +443,16 @@ describe('the approval list and the security operation list (#1321, real contain
     await pastTheSecond();
     const fresh = await realmAdmin(realmId);
     await pastTheSecond();
-    const freshFiled = await file(realmId, requester, { password: { minScore: 0 } });
+    const freshFiled = await file(realmId, requester, {
+      password: { minScore: 0 },
+    });
     expect(freshFiled.statusCode, freshFiled.body).toBe(201);
     const listed = await list(realmId, fresh);
     expect(listed.items.map((item) => [item.id, item.caller])).toEqual([
-      [freshFiled.json<{ id: string }>().id, { mayApprove: false, refusal: 'recent_change' }],
+      [
+        freshFiled.json<{ id: string }>().id,
+        { mayApprove: false, refusal: 'recent_change' },
+      ],
     ]);
 
     // The requester's own requests, the used one included.
@@ -391,13 +461,18 @@ describe('the approval list and the security operation list (#1321, real contain
       new Set([firstId, requestId, freshFiled.json<{ id: string }>().id])
     );
     for (const item of mine.items) {
-      expect(item.caller).toEqual({ mayApprove: false, refusal: 'own_request' });
+      expect(item.caller).toEqual({
+        mayApprove: false,
+        refusal: 'own_request',
+      });
     }
 
     // An approver the deployment's factor holds no passkey of.
     withoutPasskey.add(second.userId);
     const unkeyed = await list(realmId, second, 'status=pending');
-    expect(unkeyed.items.find((listed) => listed.id === requestId)?.caller).toEqual({
+    expect(
+      unkeyed.items.find((listed) => listed.id === requestId)?.caller
+    ).toEqual({
       mayApprove: false,
       refusal: 'no_passkey',
     });
@@ -405,10 +480,16 @@ describe('the approval list and the security operation list (#1321, real contain
     withoutPasskey.delete(second.userId);
 
     // A passkey of the approver's that is registered to the requester too.
-    factor().register(requester.approver, factor().credentialOf(second.approver));
+    factor().register(
+      requester.approver,
+      factor().credentialOf(second.approver)
+    );
     const shared = await list(realmId, second, 'status=pending');
     const item = shared.items.find((listed) => listed.id === requestId);
-    expect(item?.caller).toEqual({ mayApprove: false, refusal: 'requester_passkey' });
+    expect(item?.caller).toEqual({
+      mayApprove: false,
+      refusal: 'requester_passkey',
+    });
     expect((await list(realmId, second, 'view=waiting')).items).toEqual([]);
   }, 120_000);
 
@@ -430,7 +511,11 @@ describe('the approval list and the security operation list (#1321, real contain
     expect(item.display?.title).not.toContain('<b>');
 
     // The same display data approvals.get answers, and the same approval page.
-    const read = await send('GET', `${realmPath(realmId)}/approvals/${requestId}`, second.token);
+    const read = await send(
+      'GET',
+      `${realmPath(realmId)}/approvals/${requestId}`,
+      second.token
+    );
     expect(read.statusCode, read.body).toBe(200);
     const single = read.json<Omit<ListedApproval, 'caller'>>();
     expect(item.display).toEqual(single.display);
@@ -451,19 +536,19 @@ describe('the approval list and the security operation list (#1321, real contain
     expect(second.items.map((item) => item.id)).toEqual([firstId]);
     expect(second.nextCursor).toBeNull();
 
-    expect((await list(realmId, requester, 'status=consumed')).items.map((i) => i.id)).toEqual([
-      firstId,
-    ]);
+    expect(
+      (await list(realmId, requester, 'status=consumed')).items.map((i) => i.id)
+    ).toEqual([firstId]);
     const consumed = await list(realmId, requester, 'status=consumed');
     // A used approval shows no display any more, as approvals.get answers it.
     expect(consumed.items[0]?.display).toBeNull();
-    expect((await list(realmId, requester, 'status=pending')).items.map((i) => i.id)).toEqual([
-      requestId,
-    ]);
+    expect(
+      (await list(realmId, requester, 'status=pending')).items.map((i) => i.id)
+    ).toEqual([requestId]);
 
-    const forged = Buffer.from(JSON.stringify({ l: 'admin.clients', t: 1, i: requestId })).toString(
-      'base64url'
-    );
+    const forged = Buffer.from(
+      JSON.stringify({ l: 'admin.clients', t: 1, i: requestId })
+    ).toString('base64url');
     const refused = await send(
       'GET',
       `${realmPath(realmId)}/approvals?cursor=${forged}`,
@@ -478,14 +563,20 @@ describe('the approval list and the security operation list (#1321, real contain
   it('lists every registered security operation, and nothing else', async () => {
     const realmId = await tenant('alpha');
     const caller = await realmAdmin(realmId, 'viewer');
-    const listed: Array<{ operation: string; description: string; effects: string[] }> = [];
+    const listed: Array<{
+      operation: string;
+      description: string;
+      effects: string[];
+    }> = [];
     let cursor: string | null = null;
     do {
       const url = `${realmPath(realmId)}/security-operations?limit=7${cursor === null ? '' : `&cursor=${cursor}`}`;
       const response = await send('GET', url, caller.token);
       expect(response.statusCode, response.body).toBe(200);
       const page =
-        response.json<Page<{ operation: string; description: string; effects: string[] }>>();
+        response.json<
+          Page<{ operation: string; description: string; effects: string[] }>
+        >();
       expect(page.items.length).toBeLessThanOrEqual(7);
       listed.push(...page.items);
       cursor = page.nextCursor;
@@ -509,11 +600,18 @@ describe('the approval list and the security operation list (#1321, real contain
     expect(expected.length).toBeGreaterThan(0);
     expect(listed).toEqual(expected);
     expect(listed.map((listedOne) => listedOne.operation)).toContain(UPDATE);
-    for (const id of ['realms.get', 'approvals.list', 'approvals.create', 'approvals.cancel']) {
+    for (const id of [
+      'realms.get',
+      'approvals.list',
+      'approvals.create',
+      'approvals.cancel',
+    ]) {
       expect(listed.map((listedOne) => listedOne.operation)).not.toContain(id);
     }
 
-    const forged = Buffer.from(JSON.stringify({ l: 'admin.securityOperations', i: 'nope.no' }));
+    const forged = Buffer.from(
+      JSON.stringify({ l: 'admin.securityOperations', i: 'nope.no' })
+    );
     const refused = await send(
       'GET',
       `${realmPath(realmId)}/security-operations?cursor=${forged.toString('base64url')}`,

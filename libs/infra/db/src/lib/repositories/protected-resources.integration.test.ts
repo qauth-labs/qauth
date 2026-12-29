@@ -10,7 +10,15 @@
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { realms, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -29,7 +37,11 @@ const SETTINGS: ProtectedResourceSettings = {
       text: { en: 'Read your files', tr: 'Dosyalarınızı okuma' },
       sensitive: false,
     },
-    { scope: 'files:write', text: { en: 'Change your files' }, sensitive: true },
+    {
+      scope: 'files:write',
+      text: { en: 'Change your files' },
+      sensitive: true,
+    },
   ],
   anyClient: true,
   clientIds: [],
@@ -91,12 +103,20 @@ describe('protected resources (real Postgres, #1087)', () => {
     // The same indicator again in the realm: nothing written.
     expect(await repo.create(alpha, RESOURCE, SETTINGS)).toBeUndefined();
     // Another realm registers its own.
-    expect(await repo.create(beta, RESOURCE, SETTINGS)).toMatchObject({ realmId: beta });
+    expect(await repo.create(beta, RESOURCE, SETTINGS)).toMatchObject({
+      realmId: beta,
+    });
 
-    expect(await repo.findById(alpha, created.id)).toMatchObject({ id: created.id });
+    expect(await repo.findById(alpha, created.id)).toMatchObject({
+      id: created.id,
+    });
     expect(await repo.findById(beta, created.id)).toBeUndefined();
-    expect(await repo.findByResource(alpha, RESOURCE)).toMatchObject({ id: created.id });
-    expect((await repo.listByRealm(alpha)).map((row) => row.id)).toEqual([created.id]);
+    expect(await repo.findByResource(alpha, RESOURCE)).toMatchObject({
+      id: created.id,
+    });
+    expect((await repo.listByRealm(alpha)).map((row) => row.id)).toEqual([
+      created.id,
+    ]);
     expect(await repo.listByRealm('not-a-uuid')).toEqual([]);
   });
 
@@ -113,22 +133,37 @@ describe('protected resources (real Postgres, #1087)', () => {
     await repo.create(beta, 'https://a.example', scoped('a:read'));
 
     const names = async (lookup: { resources: string[]; scopes: string[] }) =>
-      (await repo.listForRequest(alpha, lookup)).map((row) => row.resource).sort();
-    expect(await names({ resources: ['https://a.example'], scopes: ['b:read', 'none'] })).toEqual([
-      'https://a.example',
-      'https://b.example',
+      (await repo.listForRequest(alpha, lookup))
+        .map((row) => row.resource)
+        .sort();
+    expect(
+      await names({
+        resources: ['https://a.example'],
+        scopes: ['b:read', 'none'],
+      })
+    ).toEqual(['https://a.example', 'https://b.example']);
+    expect(
+      await names({ resources: ['https://a.exampl'], scopes: [] })
+    ).toEqual([]);
+    expect(await names({ resources: [], scopes: ['c:read'] })).toEqual([
+      'https://c.example',
     ]);
-    expect(await names({ resources: ['https://a.exampl'], scopes: [] })).toEqual([]);
-    expect(await names({ resources: [], scopes: ['c:read'] })).toEqual(['https://c.example']);
     expect(await names({ resources: [], scopes: [] })).toEqual([]);
     // What no row can hold matches none, and is no error.
-    expect(await names({ resources: ['https://a.example\u0000'], scopes: ['a\u0000'] })).toEqual(
-      []
-    );
-    expect(await repo.listForRequest('not-a-uuid', { resources: [], scopes: ['x'] })).toEqual([]);
-    expect((await repo.listForRequest(alpha, { resources: [], scopes: ['c:read'] }))[0]).toEqual(
-      await repo.findByResource(alpha, 'https://c.example')
-    );
+    expect(
+      await names({
+        resources: ['https://a.example\u0000'],
+        scopes: ['a\u0000'],
+      })
+    ).toEqual([]);
+    expect(
+      await repo.listForRequest('not-a-uuid', { resources: [], scopes: ['x'] })
+    ).toEqual([]);
+    expect(
+      (
+        await repo.listForRequest(alpha, { resources: [], scopes: ['c:read'] })
+      )[0]
+    ).toEqual(await repo.findByResource(alpha, 'https://c.example'));
   });
 
   it("vouches for an operator's registration, not for a developer's until an admin's write does, and keeps it", async () => {
@@ -139,7 +174,9 @@ describe('protected resources (real Postgres, #1087)', () => {
       .returning({ id: users.id });
     assert.isDefined(owner);
     assert.isDefined(other);
-    expect(await repo.create(alpha, 'https://op.example', SETTINGS)).toMatchObject({
+    expect(
+      await repo.create(alpha, 'https://op.example', SETTINGS)
+    ).toMatchObject({
       vouched: true,
     });
     const developed = await repo.create(alpha, RESOURCE, {
@@ -154,7 +191,12 @@ describe('protected resources (real Postgres, #1087)', () => {
 
     const settings = { ...SETTINGS, name: 'Notes' };
     // A write that says nothing of it, as a developer's, leaves it as it is.
-    const changed = await repo.update(alpha, developed.id, { ...settings, status: 'approved' }, 1);
+    const changed = await repo.update(
+      alpha,
+      developed.id,
+      { ...settings, status: 'approved' },
+      1
+    );
     expect(changed?.vouched).toBe(false);
     const approved = await repo.update(
       alpha,
@@ -163,18 +205,33 @@ describe('protected resources (real Postgres, #1087)', () => {
       2
     );
     expect(approved?.vouched).toBe(true);
-    const again = await repo.update(alpha, developed.id, { ...settings, status: 'pending' }, 3);
+    const again = await repo.update(
+      alpha,
+      developed.id,
+      { ...settings, status: 'pending' },
+      3
+    );
     expect(again?.vouched).toBe(true);
 
     expect(
-      await repo.scopesDefinedByOthers(alpha, owner.id, ['files:read', 'files:write', 'none'])
+      await repo.scopesDefinedByOthers(alpha, owner.id, [
+        'files:read',
+        'files:write',
+        'none',
+      ])
     ).toEqual(expect.arrayContaining(['files:read', 'files:write']));
-    expect(await repo.scopesDefinedByOthers(alpha, owner.id, ['none'])).toEqual([]);
-    await database().pool.query('DELETE FROM protected_resources WHERE owner_user_id IS NULL');
-    expect(await repo.scopesDefinedByOthers(alpha, owner.id, ['files:read'])).toEqual([]);
-    expect(await repo.scopesDefinedByOthers(alpha, other.id, ['files:read'])).toEqual([
-      'files:read',
-    ]);
+    expect(await repo.scopesDefinedByOthers(alpha, owner.id, ['none'])).toEqual(
+      []
+    );
+    await database().pool.query(
+      'DELETE FROM protected_resources WHERE owner_user_id IS NULL'
+    );
+    expect(
+      await repo.scopesDefinedByOthers(alpha, owner.id, ['files:read'])
+    ).toEqual([]);
+    expect(
+      await repo.scopesDefinedByOthers(alpha, other.id, ['files:read'])
+    ).toEqual(['files:read']);
   });
 
   it('updates and deletes only at the version the caller read', async () => {
@@ -202,7 +259,10 @@ describe('protected resources (real Postgres, #1087)', () => {
 
   it('stores no client list beside any_client, and refuses one written by hand', async () => {
     const alpha = await realm('alpha');
-    const created = await repo.create(alpha, RESOURCE, { ...SETTINGS, clientIds: ['app'] });
+    const created = await repo.create(alpha, RESOURCE, {
+      ...SETTINGS,
+      clientIds: ['app'],
+    });
     expect(created?.clientIds).toEqual([]);
 
     await expect(
@@ -211,13 +271,17 @@ describe('protected resources (real Postgres, #1087)', () => {
          VALUES ($1, 'https://other.example', true, '["app"]'::jsonb)`,
         [alpha]
       )
-    ).rejects.toMatchObject({ constraint: 'protected_resources_any_client_lists_none' });
+    ).rejects.toMatchObject({
+      constraint: 'protected_resources_any_client_lists_none',
+    });
     await expect(
       database().pool.query(
         `INSERT INTO protected_resources (realm_id, resource) VALUES ($1, 'https://other.example#x')`,
         [alpha]
       )
-    ).rejects.toMatchObject({ constraint: 'protected_resources_resource_form' });
+    ).rejects.toMatchObject({
+      constraint: 'protected_resources_resource_form',
+    });
   });
 
   it("stores the access-token algorithm, NULL for the realm's own, and refuses another (#1177)", async () => {
@@ -233,9 +297,16 @@ describe('protected resources (real Postgres, #1087)', () => {
       1
     );
     expect(rsa).toMatchObject({ version: 2, accessTokenSigningAlg: 'RS256' });
-    expect((await repo.listByRealm(alpha))[0]?.accessTokenSigningAlg).toBe('RS256');
+    expect((await repo.listByRealm(alpha))[0]?.accessTokenSigningAlg).toBe(
+      'RS256'
+    );
     expect(
-      await repo.update(alpha, created.id, { ...SETTINGS, accessTokenSigningAlg: null }, 2)
+      await repo.update(
+        alpha,
+        created.id,
+        { ...SETTINGS, accessTokenSigningAlg: null },
+        2
+      )
     ).toMatchObject({ version: 3, accessTokenSigningAlg: null });
 
     // A row written before the column, or by hand without it: the realm's own.
@@ -244,7 +315,8 @@ describe('protected resources (real Postgres, #1087)', () => {
       [alpha]
     );
     expect(
-      (await repo.findByResource(alpha, 'https://other.example'))?.accessTokenSigningAlg
+      (await repo.findByResource(alpha, 'https://other.example'))
+        ?.accessTokenSigningAlg
     ).toBeNull();
     for (const algorithm of ['EdDSA', 'ES384', 'rs256', '']) {
       await expect(
@@ -252,13 +324,18 @@ describe('protected resources (real Postgres, #1087)', () => {
           `UPDATE protected_resources SET access_token_signing_alg = $2 WHERE realm_id = $1`,
           [alpha, algorithm]
         )
-      ).rejects.toMatchObject({ constraint: 'protected_resources_access_token_signing_alg' });
+      ).rejects.toMatchObject({
+        constraint: 'protected_resources_access_token_signing_alg',
+      });
     }
   });
 
   /** A user of the realm, the developer who registers a resource (#605). */
   async function developer(realmId: string): Promise<string> {
-    const [row] = await database().db.insert(users).values({ realmId }).returning({ id: users.id });
+    const [row] = await database()
+      .db.insert(users)
+      .values({ realmId })
+      .returning({ id: users.id });
     assert.isDefined(row);
     return row.id;
   }
@@ -277,24 +354,37 @@ describe('protected resources (real Postgres, #1087)', () => {
     const beta = await realm('beta');
     const ann = await developer(alpha);
     const bob = await developer(alpha);
-    const operators = await repo.create(alpha, 'https://ops.example/mcp', SETTINGS);
+    const operators = await repo.create(
+      alpha,
+      'https://ops.example/mcp',
+      SETTINGS
+    );
     const anns = await repo.create(alpha, RESOURCE, {
       ...SETTINGS,
       name: 'Ann’s files',
       status: 'pending',
       ownerUserId: ann,
     });
-    if (anns === undefined || operators === undefined) throw new Error('not created');
-    expect(anns).toMatchObject({ name: 'Ann’s files', ownerUserId: ann, status: 'pending' });
+    if (anns === undefined || operators === undefined)
+      throw new Error('not created');
+    expect(anns).toMatchObject({
+      name: 'Ann’s files',
+      ownerUserId: ann,
+      status: 'pending',
+    });
 
     // The owner's list and reads: never another developer's, never an operator's.
     const page = { limit: 10 };
-    expect((await repo.pageByOwner(alpha, ann, page)).map((row) => row.id)).toEqual([anns.id]);
+    expect(
+      (await repo.pageByOwner(alpha, ann, page)).map((row) => row.id)
+    ).toEqual([anns.id]);
     expect(await repo.pageByOwner(alpha, bob, page)).toEqual([]);
     expect(await repo.pageByOwner(beta, ann, page)).toEqual([]);
     expect(await repo.countByOwner(alpha, ann)).toBe(1);
     expect(await repo.countByOwner(alpha, bob)).toBe(0);
-    expect(await repo.findOwned(alpha, ann, anns.id)).toMatchObject({ id: anns.id });
+    expect(await repo.findOwned(alpha, ann, anns.id)).toMatchObject({
+      id: anns.id,
+    });
     expect(await repo.findOwned(alpha, bob, anns.id)).toBeUndefined();
     expect(await repo.findOwned(alpha, ann, operators.id)).toBeUndefined();
     expect(await repo.findOwned(beta, ann, anns.id)).toBeUndefined();
@@ -302,15 +392,35 @@ describe('protected resources (real Postgres, #1087)', () => {
 
     // A change that names no status or name keeps them; one that does writes them.
     const kept = await repo.update(alpha, anns.id, SETTINGS, 1);
-    expect(kept).toMatchObject({ name: 'Ann’s files', status: 'pending', version: 2 });
-    const approved = await repo.update(alpha, anns.id, { ...SETTINGS, status: 'approved' }, 2);
-    expect(approved).toMatchObject({ status: 'approved', ownerUserId: ann, version: 3 });
-    const unnamed = await repo.update(alpha, anns.id, { ...SETTINGS, name: null }, 3);
+    expect(kept).toMatchObject({
+      name: 'Ann’s files',
+      status: 'pending',
+      version: 2,
+    });
+    const approved = await repo.update(
+      alpha,
+      anns.id,
+      { ...SETTINGS, status: 'approved' },
+      2
+    );
+    expect(approved).toMatchObject({
+      status: 'approved',
+      ownerUserId: ann,
+      version: 3,
+    });
+    const unnamed = await repo.update(
+      alpha,
+      anns.id,
+      { ...SETTINGS, name: null },
+      3
+    );
     expect(unnamed).toMatchObject({ name: null, status: 'approved' });
 
     // A locked read inside a transaction sees the same row.
     await database().db.transaction(async (tx) => {
-      expect(await repo.findOwned(alpha, ann, anns.id, tx, { forUpdate: true })).toMatchObject({
+      expect(
+        await repo.findOwned(alpha, ann, anns.id, tx, { forUpdate: true })
+      ).toMatchObject({
         id: anns.id,
       });
     });
@@ -320,22 +430,31 @@ describe('protected resources (real Postgres, #1087)', () => {
     const alpha = await realm('alpha');
     await repo.create(alpha, RESOURCE, SETTINGS);
     await expect(
-      database().pool.query(`UPDATE protected_resources SET status = 'live' WHERE realm_id = $1`, [
-        alpha,
-      ])
+      database().pool.query(
+        `UPDATE protected_resources SET status = 'live' WHERE realm_id = $1`,
+        [alpha]
+      )
     ).rejects.toMatchObject({ constraint: 'protected_resources_status' });
     await expect(
-      database().pool.query(`UPDATE protected_resources SET name = '' WHERE realm_id = $1`, [alpha])
+      database().pool.query(
+        `UPDATE protected_resources SET name = '' WHERE realm_id = $1`,
+        [alpha]
+      )
     ).rejects.toMatchObject({ constraint: 'protected_resources_name_form' });
   });
 
   it("leaves a deleted developer's resource to the operator (#605)", async () => {
     const alpha = await realm('alpha');
     const ann = await developer(alpha);
-    const anns = await repo.create(alpha, RESOURCE, { ...SETTINGS, ownerUserId: ann });
+    const anns = await repo.create(alpha, RESOURCE, {
+      ...SETTINGS,
+      ownerUserId: ann,
+    });
     if (anns === undefined) throw new Error('not created');
     await database().pool.query('DELETE FROM users WHERE id = $1', [ann]);
-    expect(await repo.findById(alpha, anns.id)).toMatchObject({ ownerUserId: null });
+    expect(await repo.findById(alpha, anns.id)).toMatchObject({
+      ownerUserId: null,
+    });
   });
 
   it('goes with its realm', async () => {

@@ -2,7 +2,10 @@ import type { ClientRequest, IncomingMessage } from 'node:http';
 import https from 'node:https';
 import { gunzipSync } from 'node:zlib';
 
-import { MAX_STATUS_LIST_TOKEN_BYTES, STATUS_LIST_TOKEN_MEDIA_TYPE } from './status-list-spec';
+import {
+  MAX_STATUS_LIST_TOKEN_BYTES,
+  STATUS_LIST_TOKEN_MEDIA_TYPE,
+} from './status-list-spec';
 
 /**
  * The outbound HTTP seam of the status path (draft-14 §6, issue #297).
@@ -70,7 +73,9 @@ export type StatusListFetchResult =
   | { readonly outcome: 'failed' };
 
 /** The transport seam. Implementations must never throw. */
-export type StatusListFetch = (request: StatusListFetchRequest) => Promise<StatusListFetchResult>;
+export type StatusListFetch = (
+  request: StatusListFetchRequest
+) => Promise<StatusListFetchResult>;
 
 /** 1xx responses tolerated ahead of the final one (e.g. 103 Early Hints). */
 const MAX_INTERIM_RESPONSES = 3;
@@ -92,7 +97,10 @@ function isStatusListMediaType(contentType: string | undefined): boolean {
  * @returns the decoded body, or `undefined` for any other coding, a stream that
  * is not gzip, or one that would inflate past the bound.
  */
-function decodeBody(body: Buffer, contentEncoding: string | undefined): Buffer | undefined {
+function decodeBody(
+  body: Buffer,
+  contentEncoding: string | undefined
+): Buffer | undefined {
   const coding = (contentEncoding ?? 'identity').trim().toLowerCase();
   if (coding === 'identity') return body;
   if (coding !== 'gzip') return undefined;
@@ -118,8 +126,13 @@ function readBoundedBody(
   response: IncomingMessage,
   done: (body: string | undefined) => void
 ): void {
-  const declaredLength = Number(response.headers['content-length'] ?? Number.NaN);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_STATUS_LIST_TOKEN_BYTES) {
+  const declaredLength = Number(
+    response.headers['content-length'] ?? Number.NaN
+  );
+  if (
+    Number.isFinite(declaredLength) &&
+    declaredLength > MAX_STATUS_LIST_TOKEN_BYTES
+  ) {
     done(undefined);
     return;
   }
@@ -136,7 +149,12 @@ function readBoundedBody(
     chunks.push(chunk);
   });
   response.on('end', () => {
-    done(decodeBody(Buffer.concat(chunks), response.headers['content-encoding'])?.toString('utf8'));
+    done(
+      decodeBody(
+        Buffer.concat(chunks),
+        response.headers['content-encoding']
+      )?.toString('utf8')
+    );
   });
 }
 
@@ -161,8 +179,13 @@ function readBoundedBody(
  * the default transport too.
  * @returns a {@link StatusListFetch}.
  */
-export function createHttpsStatusListFetch(requestImpl?: typeof https.request): StatusListFetch {
-  return ({ uri, timeoutMs }: StatusListFetchRequest): Promise<StatusListFetchResult> =>
+export function createHttpsStatusListFetch(
+  requestImpl?: typeof https.request
+): StatusListFetch {
+  return ({
+    uri,
+    timeoutMs,
+  }: StatusListFetchRequest): Promise<StatusListFetchResult> =>
     new Promise((resolve) => {
       let req: ClientRequest;
       try {

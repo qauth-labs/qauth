@@ -3,7 +3,12 @@ import { translatorFor } from '@qauth-labs/ui/i18n';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ruleMovedSince, setChangeNeeds } from './components/approvals';
-import { approvalLinkOf, loadApproverCount, statusOf, tabOf } from './server/approvals';
+import {
+  approvalLinkOf,
+  loadApproverCount,
+  statusOf,
+  tabOf,
+} from './server/approvals';
 import { csrfValue } from './server/csrf';
 import {
   ADMIN_SUBJECT,
@@ -14,7 +19,11 @@ import {
 } from './testing/fake-operator-realm';
 import { readPage } from './testing/page-code';
 import { CONSOLE_ORIGIN, NONCE } from './testing/render';
-import { createSignedInApp, TEST_ISSUER, TEST_SESSION_SECRET } from './testing/signed-in';
+import {
+  createSignedInApp,
+  TEST_ISSUER,
+  TEST_SESSION_SECRET,
+} from './testing/signed-in';
 
 /**
  * THE APPROVALS INBOX AND THE TWO-ADMIN RULE (#680), signed in to the fake
@@ -25,7 +34,9 @@ import { createSignedInApp, TEST_ISSUER, TEST_SESSION_SECRET } from './testing/s
  * API previews as one admin's or two.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -34,7 +45,10 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 /** The requests the fake realm files before the run. */
 const SEEDED = {
@@ -55,11 +69,13 @@ const SEEDED = {
 /** The operations a server-rendered list of checkboxes has checked, in its order. */
 const checkedOperations = (html: string) => {
   const checked = new Set(
-    [...html.matchAll(/<input id="([^"]+)" type="checkbox"[^>]* checked=""/g)].map(
-      (match) => match[1]
-    )
+    [
+      ...html.matchAll(/<input id="([^"]+)" type="checkbox"[^>]* checked=""/g),
+    ].map((match) => match[1])
   );
-  return [...html.matchAll(/<label for="([^"]+)"[^>]*><code[^>]*>([^<]+)<\/code>/g)]
+  return [
+    ...html.matchAll(/<label for="([^"]+)"[^>]*><code[^>]*>([^<]+)<\/code>/g),
+  ]
     .filter((match) => checked.has(match[1]))
     .map((match) => match[2]);
 };
@@ -71,20 +87,30 @@ const cards = (html: string) =>
 async function signedIn(options: Parameters<typeof createSignedInApp>[0] = {}) {
   const setup = await createSignedInApp(options);
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
       body: JSON.stringify({ csrf, returnTo: '/approvals', ...body }),
     });
-    return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+    return {
+      status: response.status,
+      body: (await response.json()) as Record<string, unknown>,
+    };
   };
   /** Start `operation`, approve its approval as the approval page would, and run it. */
-  const runApproved = async (operation: string, request: Record<string, unknown>) => {
+  const runApproved = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const started = await post({ action: 'start', operation, request });
     expect(started.body['kind'], JSON.stringify(started.body)).toBe('approval');
-    const approvalId = (started.body['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started.body['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return (await post({ action: 'continue', approvalId })).body;
   };
@@ -97,15 +123,25 @@ describe('the approvals page', () => {
     const { page } = await signedIn();
     const html = await page('/approvals');
     expect(html).toContain('<title>Approvals · Admin console</title>');
-    expect(html).toMatch(/<a href="\/approvals" aria-current="page">Approvals<\/a>/);
+    expect(html).toMatch(
+      /<a href="\/approvals" aria-current="page">Approvals<\/a>/
+    );
     // The tabs, the admin's own requests current.
-    expect(html).toMatch(/<a href="\/approvals" aria-current="page"[^>]*>My requests<\/a>/);
-    expect(html).toMatch(/<a href="\/approvals\?tab=waiting"[^>]*>Waiting for me<\/a>/);
+    expect(html).toMatch(
+      /<a href="\/approvals" aria-current="page"[^>]*>My requests<\/a>/
+    );
+    expect(html).toMatch(
+      /<a href="\/approvals\?tab=waiting"[^>]*>Waiting for me<\/a>/
+    );
     // Their own requests, newest first, and no one else's.
     expect(cards(html)).toEqual([SEEDED.own, SEEDED.used]);
     expect(html).toContain(`${ADMIN_SUBJECT} ${en.t('admin.admins.you')}`);
-    expect(html).toContain(en.t('admin.approvals.count', { given: 1, required: 2 }));
-    expect(html).toContain(escaped(en.t('admin.approvals.refusal.own-request')));
+    expect(html).toContain(
+      en.t('admin.approvals.count', { given: 1, required: 2 })
+    );
+    expect(html).toContain(
+      escaped(en.t('admin.approvals.refusal.own-request'))
+    );
     expect(html).toContain(en.t('admin.approvals.status.pending'));
     expect(html).toContain(en.t('admin.approvals.status.consumed'));
     // Each is shown in UTC; the used one by when it ran.
@@ -113,7 +149,11 @@ describe('the approvals page', () => {
     expect(html).toContain(en.t('admin.approvals.field.used'));
     // The requester withdraws the pending one alone; no one approves their own.
     expect(html).toContain(
-      escaped(en.t('admin.approvals.cancel.label', { operation: 'Change the realm policies' }))
+      escaped(
+        en.t('admin.approvals.cancel.label', {
+          operation: 'Change the realm policies',
+        })
+      )
     );
     expect(html.match(/aria-label="Withdraw the request/g)).toHaveLength(1);
     expect(html).not.toContain(en.t('admin.approvals.approve'));
@@ -131,19 +171,26 @@ describe('the approvals page', () => {
       en.t('admin.approvals.none.mine-status')
     );
     // A status the admin API does not hold is no filter.
-    expect(cards(await page('/approvals?status=bogus'))).toEqual([SEEDED.own, SEEDED.used]);
+    expect(cards(await page('/approvals?status=bogus'))).toEqual([
+      SEEDED.own,
+      SEEDED.used,
+    ]);
   });
 
   it('lists on Waiting for me the requests the admin may approve, linking each to its approval page', async () => {
     const { page } = await signedIn();
     const html = await page('/approvals?tab=waiting');
-    expect(html).toMatch(/<a href="\/approvals\?tab=waiting" aria-current="page"/);
+    expect(html).toMatch(
+      /<a href="\/approvals\?tab=waiting" aria-current="page"/
+    );
     const [serviceImport, waiting, ...blocked] = cards(html);
     // A service account's request, filed from CI, waits for a person's approval like any other,
     // its requester marked as a service account (#707).
     expect(serviceImport).toBe(SEEDED.serviceImport);
     expect(html).toContain('Apply a realm-file import');
-    expect(html).toContain(`${CI_SERVICE_ACCOUNT_USER} ${en.t('admin.approvals.service-account')}`);
+    expect(html).toContain(
+      `${CI_SERVICE_ACCOUNT_USER} ${en.t('admin.approvals.service-account')}`
+    );
     expect(waiting).toBe(SEEDED.waiting);
     expect(html).toContain(
       `data-approval="${SEEDED.waiting}" data-status="pending" data-standing="may-approve"`
@@ -167,17 +214,25 @@ describe('the approvals page', () => {
       /<th scope="row"[^>]*>Passkey<\/th><td[^>]*>7d5e6f7a-8b9c-4d0e-8f1a-3b4c5d6e7f80<\/td>/
     );
     // The requester's note is quoted text, never markup.
-    expect(html).toContain('Lost the &lt;b&gt;security key&lt;/b&gt; on the train');
+    expect(html).toContain(
+      'Lost the &lt;b&gt;security key&lt;/b&gt; on the train'
+    );
     expect(html).not.toContain('<b>security key</b>');
-    expect(html).toMatch(/<blockquote data-note="true"[^>]*>Lost the &lt;b&gt;/);
+    expect(html).toMatch(
+      /<blockquote data-note="true"[^>]*>Lost the &lt;b&gt;/
+    );
     // Beneath, the other admins' requests the two-admin rule keeps them from approving, with why.
     expect(blocked).toEqual([SEEDED.passkey, SEEDED.recent]);
     expect(html).toContain(en.t('admin.approvals.blocked.heading'));
     expect(html).toContain(
       `data-approval="${SEEDED.recent}" data-status="pending" data-standing="recent_change"`
     );
-    expect(html).toContain(escaped(en.t('admin.approvals.refusal.recent-change')));
-    expect(html).toContain(escaped(en.t('admin.approvals.refusal.requester-passkey')));
+    expect(html).toContain(
+      escaped(en.t('admin.approvals.refusal.recent-change'))
+    );
+    expect(html).toContain(
+      escaped(en.t('admin.approvals.refusal.requester-passkey'))
+    );
     // Their own requests are not waiting for them.
     expect(html).not.toContain(`data-approval="${SEEDED.own}"`);
     expect(html.match(/>Approve on the approval page<\/a>/g)).toHaveLength(2);
@@ -189,8 +244,12 @@ describe('the approvals page', () => {
     const html = await page('/approvals');
     expect(html).toContain('data-approvers="1"');
     expect(html).toContain(en.t('admin.approvers.title'));
-    expect(html).toContain(escaped(en.t('admin.approvers.few', { count: 1, realm: 'Operator' })));
-    expect(html).toContain('href="https://docs.qauth.dev/operate/break-glass/"');
+    expect(html).toContain(
+      escaped(en.t('admin.approvers.few', { count: 1, realm: 'Operator' }))
+    );
+    expect(html).toContain(
+      'href="https://docs.qauth.dev/operate/break-glass/"'
+    );
     // A role that cannot read the admins: the console says it cannot count them.
     realm.failAdminApi('the role lacks admins.read', {
       route: 'GET admins',
@@ -208,8 +267,12 @@ describe('the approvals page', () => {
     const html = await page(`/approvals?realm=${TENANT_REALM_ID}`);
     expect(cards(html)).toEqual([]);
     expect(html).toContain(en.t('admin.approvals.none.mine'));
-    expect(html).toContain(`href="/approvals?realm=${TENANT_REALM_ID}&amp;tab=waiting"`);
-    expect(html).toContain(`<input type="hidden" name="realm" value="${TENANT_REALM_ID}"/>`);
+    expect(html).toContain(
+      `href="/approvals?realm=${TENANT_REALM_ID}&amp;tab=waiting"`
+    );
+    expect(html).toContain(
+      `<input type="hidden" name="realm" value="${TENANT_REALM_ID}"/>`
+    );
   });
 
   it('says so when the admin API refuses or fails the list', async () => {
@@ -219,8 +282,13 @@ describe('the approvals page', () => {
       status: 403,
       code: 'forbidden',
     });
-    expect(await page('/approvals')).toContain(escaped(en.t('admin.approvals.refused')));
-    realm.failAdminApi('the database is down', { route: 'GET approvals', status: 500 });
+    expect(await page('/approvals')).toContain(
+      escaped(en.t('admin.approvals.refused'))
+    );
+    realm.failAdminApi('the database is down', {
+      route: 'GET approvals',
+      status: 500,
+    });
     const failed = await page('/approvals?tab=waiting');
     expect(failed).toContain(en.t('admin.administration.failed'));
     expect(failed).not.toContain('the database is down');
@@ -252,7 +320,9 @@ describe('withdrawing a request', () => {
       request: cancel(SEEDED.own, '"pending.1"'),
     });
     expect(done.body).toMatchObject({ kind: 'done', status: 200 });
-    expect(cards(await page('/approvals?status=cancelled'))).toEqual([SEEDED.own]);
+    expect(cards(await page('/approvals?status=cancelled'))).toEqual([
+      SEEDED.own,
+    ]);
     // Withdrawn once, it is withdrawn: a second try names a version it no longer has.
     expect(
       (
@@ -276,7 +346,9 @@ describe('withdrawing a request', () => {
         })
       ).body
     ).toMatchObject({ kind: 'refused', status: 403 });
-    expect(cards(await page('/approvals?tab=waiting'))).toContain(SEEDED.waiting);
+    expect(cards(await page('/approvals?tab=waiting'))).toContain(
+      SEEDED.waiting
+    );
   });
 
   it('asks the admin to sign in again when their sign-in is older than five minutes', async () => {
@@ -304,14 +376,27 @@ describe('the two-admin rule page', () => {
     const { page } = await signedIn();
     const html = await page('/two-admin');
     expect(html).toContain('<title>Two-admin rule · Admin console</title>');
-    expect(html).toMatch(/<a href="\/two-admin" aria-current="page">Two-admin rule<\/a>/);
-    expect(html).toContain('data-mandatory="users.passkeys.delete users.totp.delete"');
+    expect(html).toMatch(
+      /<a href="\/two-admin" aria-current="page">Two-admin rule<\/a>/
+    );
+    expect(html).toContain(
+      'data-mandatory="users.passkeys.delete users.totp.delete"'
+    );
     expect(html).toContain(
       'The admin operations that need a second admin approval in this realm, by operation id.'
     );
-    expect(html).toContain('href="https://docs.qauth.dev/reference/realm-policies/#admin"');
-    expect(checkedOperations(html)).toEqual(['users.passkeys.delete', 'users.totp.delete']);
-    for (const operation of ['realms.policies.update', 'admins.create', 'adminGrants.delete']) {
+    expect(html).toContain(
+      'href="https://docs.qauth.dev/reference/realm-policies/#admin"'
+    );
+    expect(checkedOperations(html)).toEqual([
+      'users.passkeys.delete',
+      'users.totp.delete',
+    ]);
+    for (const operation of [
+      'realms.policies.update',
+      'admins.create',
+      'adminGrants.delete',
+    ]) {
       expect(html).toContain(`data-operation="${operation}"`);
     }
     expect(html).toContain('data-needs="none"');
@@ -333,13 +418,22 @@ describe('the two-admin rule page', () => {
     const added = await post({
       action: 'preview',
       operation: 'realms.policies.update',
-      request: update(['users.passkeys.delete', 'users.totp.delete', 'realms.delete']),
+      request: update([
+        'users.passkeys.delete',
+        'users.totp.delete',
+        'realms.delete',
+      ]),
     });
     expect(added.body).toMatchObject({
       kind: 'preview',
       preview: {
         twoAdmin: 'recommended',
-        changes: [{ path: 'admin.twoAdminMandatoryOperations', direction: 'tightening' }],
+        changes: [
+          {
+            path: 'admin.twoAdminMandatoryOperations',
+            direction: 'tightening',
+          },
+        ],
       },
     });
     const removed = await post({
@@ -351,13 +445,19 @@ describe('the two-admin rule page', () => {
       kind: 'preview',
       preview: {
         twoAdmin: 'mandatory',
-        changes: [{ path: 'admin.twoAdminMandatoryOperations', direction: 'loosening' }],
+        changes: [
+          { path: 'admin.twoAdminMandatoryOperations', direction: 'loosening' },
+        ],
       },
     });
     const etag = (added.body['preview'] as { etag: string }).etag;
     expect(
       await runApproved('realms.policies.update', {
-        ...update(['users.passkeys.delete', 'users.totp.delete', 'realms.delete']),
+        ...update([
+          'users.passkeys.delete',
+          'users.totp.delete',
+          'realms.delete',
+        ]),
         headers: { 'if-match': etag },
       })
     ).toMatchObject({ kind: 'done', status: 200 });
@@ -380,7 +480,9 @@ describe('the two-admin rule page', () => {
       status: 403,
       code: 'forbidden',
     });
-    expect(await page('/two-admin')).toContain(escaped(en.t('admin.two-admin.refused')));
+    expect(await page('/two-admin')).toContain(
+      escaped(en.t('admin.two-admin.refused'))
+    );
   });
 });
 
@@ -396,7 +498,8 @@ describe('the approvals screens', () => {
     const { page } = await signedIn();
     for (const path of ['/approvals', '/approvals?tab=waiting', '/two-admin']) {
       const parsed = readPage(await page(path));
-      for (const script of parsed.scripts) expect(script.nonce, path).toBe(NONCE);
+      for (const script of parsed.scripts)
+        expect(script.nonce, path).toBe(NONCE);
       expect(parsed.scriptAttributes).toEqual([]);
       expect(parsed.inlineStyles).toEqual([]);
     }
@@ -417,7 +520,8 @@ describe('the approvals screens’ rules', () => {
   });
 
   it('read the tab and the status from the address, and nothing else', () => {
-    const at = (search: string) => new URL(`https://console.example/approvals${search}`);
+    const at = (search: string) =>
+      new URL(`https://console.example/approvals${search}`);
     expect(tabOf(at(''))).toBe('mine');
     expect(tabOf(at('?tab=waiting'))).toBe('waiting');
     expect(tabOf(at('?tab=other'))).toBe('mine');
@@ -426,8 +530,20 @@ describe('the approvals screens’ rules', () => {
   });
 
   it('count an operator-realm admin on another realm only through a grant there whose role approves, and only one with a credential', async () => {
-    const OPERATOR = { id: 'op', name: 'Operator', issuer: null, operator: true, sandboxOf: null };
-    const ACME = { id: 'acme', name: 'Acme', issuer: null, operator: false, sandboxOf: null };
+    const OPERATOR = {
+      id: 'op',
+      name: 'Operator',
+      issuer: null,
+      operator: true,
+      sandboxOf: null,
+    };
+    const ACME = {
+      id: 'acme',
+      name: 'Acme',
+      issuer: null,
+      operator: false,
+      sandboxOf: null,
+    };
     const grant = (builtIn: string, targetRealmId: string | null) => ({
       id: `${builtIn}-${targetRealmId}`,
       role: { builtIn },
@@ -459,11 +575,24 @@ describe('the approvals screens’ rules', () => {
           '2026-11-08T00:00:00.000Z'
         ),
         // Approves on every realm.
-        account('everywhere', [grant('security-admin', null)], '2026-11-08T00:00:00.000Z'),
+        account(
+          'everywhere',
+          [grant('security-admin', null)],
+          '2026-11-08T00:00:00.000Z'
+        ),
         // Approves on every realm, but only from 2999.
-        account('later', [grant('security-admin', null)], '2999-01-01T00:00:00.000Z'),
+        account(
+          'later',
+          [grant('security-admin', null)],
+          '2999-01-01T00:00:00.000Z'
+        ),
         // Approves on every realm by its grant and its age, but never enrolled a passkey.
-        account('never-enrolled', [grant('security-admin', null)], '2026-11-08T00:00:00.000Z', []),
+        account(
+          'never-enrolled',
+          [grant('security-admin', null)],
+          '2026-11-08T00:00:00.000Z',
+          []
+        ),
       ],
       acme: [],
     };
@@ -481,19 +610,27 @@ describe('the approvals screens’ rules', () => {
   it('say an addition takes one admin and any removal two', () => {
     const saved = ['users.passkeys.delete'];
     expect(setChangeNeeds(saved, new Set(saved))).toBe('none');
-    expect(setChangeNeeds(saved, new Set([...saved, 'realms.delete']))).toBe('one');
+    expect(setChangeNeeds(saved, new Set([...saved, 'realms.delete']))).toBe(
+      'one'
+    );
     expect(setChangeNeeds(saved, new Set(['realms.delete']))).toBe('two');
     expect(setChangeNeeds(saved, new Set())).toBe('two');
     expect(setChangeNeeds([], new Set(['realms.delete']))).toBe('one');
   });
 
   it('tell a rule another admin changed since the page loaded from the one the page shows', () => {
-    const change = (before: unknown) => [{ path: 'admin.twoAdminMandatoryOperations', before }];
+    const change = (before: unknown) => [
+      { path: 'admin.twoAdminMandatoryOperations', before },
+    ];
     const saved = ['users.passkeys.delete'];
     // The preview's set as stored is the page's: no other admin changed it.
-    expect(ruleMovedSince(saved, ['users.passkeys.delete', 'realms.delete'], change(saved))).toBe(
-      false
-    );
+    expect(
+      ruleMovedSince(
+        saved,
+        ['users.passkeys.delete', 'realms.delete'],
+        change(saved)
+      )
+    ).toBe(false);
     expect(ruleMovedSince([], ['realms.delete'], change(null))).toBe(false);
     // Another admin added an operation: sending the page's set would remove it.
     expect(
@@ -507,6 +644,8 @@ describe('the approvals screens’ rules', () => {
     expect(ruleMovedSince(saved, ['realms.delete'], [])).toBe(true);
     expect(ruleMovedSince(saved, saved, [])).toBe(false);
     // A set the preview names in a shape the page does not know.
-    expect(ruleMovedSince(saved, saved, change('users.passkeys.delete'))).toBe(true);
+    expect(ruleMovedSince(saved, saved, change('users.passkeys.delete'))).toBe(
+      true
+    );
   });
 });

@@ -51,8 +51,13 @@ states:
     title: Wait for a request
     source: apps/auth-server/src/app/routes/oauth/authorize.ts:559
     on:
-      AUTHORIZE: { target: resolvingClient, say: 'the browser asks for a code with prompt=none' }
-      INTROSPECT: { target: authenticatingClient, say: 'the client asks about a token' }
+      AUTHORIZE:
+        {
+          target: resolvingClient,
+          say: 'the browser asks for a code with prompt=none',
+        }
+      INTROSPECT:
+        { target: authenticatingClient, say: 'the client asks about a token' }
   resolvingClient:
     title: Find the client
     source: apps/auth-server/src/app/helpers/client-status.ts:25

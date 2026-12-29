@@ -45,7 +45,10 @@ answers with an RFC 9457 problem details document, sent as `application/problem+
   "code": "validation_error",
   "trace_id": "7d1c2e9a-5b8f-4f3e-9c6a-1e2d3f4a5b6c",
   "errors": [
-    { "pointer": "/client_name", "message": "Invalid input: expected string, received undefined" }
+    {
+      "pointer": "/client_name",
+      "message": "Invalid input: expected string, received undefined"
+    }
   ]
 }
 ```
@@ -1193,7 +1196,13 @@ The representation:
   "id": "018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e81",
   "resource": "https://mcp.example.com/mcp",
   "name": "Notes MCP server",
-  "scopes": [{ "scope": "notes:read", "text": { "en": "Read your notes" }, "sensitive": false }],
+  "scopes": [
+    {
+      "scope": "notes:read",
+      "text": { "en": "Read your notes" },
+      "sensitive": false
+    }
+  ],
   "status": "pending",
   "createdAt": "2026-12-19T10:00:00.000Z",
   "updatedAt": "2026-12-19T10:00:00.000Z"

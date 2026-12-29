@@ -93,9 +93,15 @@ export function packedLines(items: readonly string[]): string[] {
 }
 
 /** `values` as lines labelled `label`, each marked as its part when there is more than one. */
-export function labelled(label: string, values: readonly string[]): RenderedField[] {
+export function labelled(
+  label: string,
+  values: readonly string[]
+): RenderedField[] {
   return values.map((value, index) => ({
-    label: values.length === 1 ? label : `${label}, part ${index + 1} of ${values.length}`,
+    label:
+      values.length === 1
+        ? label
+        : `${label}, part ${index + 1} of ${values.length}`,
     value,
   }));
 }
@@ -110,7 +116,9 @@ export interface WebhookShownSettings {
 }
 
 /** What `eventTypes` reads as on a line. */
-function eventTypesText(eventTypes: WebhookShownSettings['eventTypes']): readonly string[] {
+function eventTypesText(
+  eventTypes: WebhookShownSettings['eventTypes']
+): readonly string[] {
   return eventTypes === 'all' ? ['every type of the categories'] : eventTypes;
 }
 
@@ -125,7 +133,10 @@ export function settingsLines(settings: WebhookShownSettings): RenderedField[] {
     ...urlLines('url', settings.url),
     { label: 'description', value: settings.description ?? '(none)' },
     { label: 'categories', value: settings.categories.join(', ') },
-    ...labelled('event types', packedLines(eventTypesText(settings.eventTypes))),
+    ...labelled(
+      'event types',
+      packedLines(eventTypesText(settings.eventTypes))
+    ),
     { label: 'enabled', value: settings.enabled ? 'yes' : 'no' },
   ];
 }
@@ -145,7 +156,10 @@ export function changeLines(
 ): RenderedField[] {
   const fields: RenderedField[] = [];
   if (before.url !== after.url) {
-    fields.push(...urlLines('url before', before.url), ...urlLines('url', after.url));
+    fields.push(
+      ...urlLines('url before', before.url),
+      ...urlLines('url', after.url)
+    );
   } else {
     fields.push(...urlLines('url (unchanged)', after.url));
   }

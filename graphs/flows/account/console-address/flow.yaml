@@ -96,11 +96,13 @@ failures:
   readingAddresses:
     from: accountApi
     signedOut: [session_ended, session_not_found, unauthorized]
-    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+    failed:
+      [server_error, service_unavailable, network, timeout, undeclared_answer]
   readingProfile:
     from: accountApi
     signedOut: [session_ended, session_not_found, unauthorized]
-    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+    failed:
+      [server_error, service_unavailable, network, timeout, undeclared_answer]
   startingChange:
     from: actionRoute
     freshSignIn: [insufficient_user_authentication, fresh_sign_in_needed]

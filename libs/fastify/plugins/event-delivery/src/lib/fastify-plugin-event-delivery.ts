@@ -50,7 +50,9 @@ export const eventDeliveryPlugin = fp<EventDeliveryPluginOptions>(
     // Built at registration, so hybrid signing without a store fails the boot.
     const signer = deliverySignerHandle(options.signer, {
       hybridSigning: options.hybridSigning === true,
-      ...(options.keepSignature === undefined ? {} : { keepSignature: options.keepSignature }),
+      ...(options.keepSignature === undefined
+        ? {}
+        : { keepSignature: options.keepSignature }),
       now,
     });
     let role: DeliveryRole | undefined;

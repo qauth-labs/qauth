@@ -13,9 +13,14 @@ const FINGERPRINT =
 describe('buildAppleAppSiteAssociation', () => {
   it('lists the apps under webcredentials, and declares no other service', () => {
     expect(
-      buildAppleAppSiteAssociation(['ABCDE12345.com.example.app', 'ABCDE12345.com.example.admin'])
+      buildAppleAppSiteAssociation([
+        'ABCDE12345.com.example.app',
+        'ABCDE12345.com.example.admin',
+      ])
     ).toEqual({
-      webcredentials: { apps: ['ABCDE12345.com.example.app', 'ABCDE12345.com.example.admin'] },
+      webcredentials: {
+        apps: ['ABCDE12345.com.example.app', 'ABCDE12345.com.example.admin'],
+      },
     });
   });
 });
@@ -33,7 +38,10 @@ describe('buildAssetLinks', () => {
         target: {
           namespace: 'android_app',
           package_name: 'com.example.app',
-          sha256_cert_fingerprints: [FINGERPRINT, FINGERPRINT.replace('FA', 'FB')],
+          sha256_cert_fingerprints: [
+            FINGERPRINT,
+            FINGERPRINT.replace('FA', 'FB'),
+          ],
         },
       },
       {

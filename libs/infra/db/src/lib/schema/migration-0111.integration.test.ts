@@ -103,19 +103,36 @@ describe('migration 0111 — the session and retention policy columns', () => {
   it('raises the counter on a change of a session limit or an event retention', async () => {
     const realmId = await realmWithPolicies('watched');
     // Before the migration, the session limit was no policy column.
-    await db().query('UPDATE realms SET sso_max_lifespan = 3600 WHERE id = $1', [realmId]);
+    await db().query(
+      'UPDATE realms SET sso_max_lifespan = 3600 WHERE id = $1',
+      [realmId]
+    );
     expect(await counter(realmId)).toBe(1);
 
     await migrate();
 
-    await db().query('UPDATE realms SET sso_max_lifespan = 7200 WHERE id = $1', [realmId]);
+    await db().query(
+      'UPDATE realms SET sso_max_lifespan = 7200 WHERE id = $1',
+      [realmId]
+    );
     expect(await counter(realmId)).toBe(2);
-    await db().query('UPDATE realms SET sso_idle_timeout = 900 WHERE id = $1', [realmId]);
-    await db().query('UPDATE realms SET user_event_retention_days = 30 WHERE id = $1', [realmId]);
-    await db().query('UPDATE realms SET admin_event_retention_days = 120 WHERE id = $1', [realmId]);
+    await db().query('UPDATE realms SET sso_idle_timeout = 900 WHERE id = $1', [
+      realmId,
+    ]);
+    await db().query(
+      'UPDATE realms SET user_event_retention_days = 30 WHERE id = $1',
+      [realmId]
+    );
+    await db().query(
+      'UPDATE realms SET admin_event_retention_days = 120 WHERE id = $1',
+      [realmId]
+    );
     expect(await counter(realmId)).toBe(5);
     // A column of 0046 still counts.
-    await db().query('UPDATE realms SET access_token_lifespan = 300 WHERE id = $1', [realmId]);
+    await db().query(
+      'UPDATE realms SET access_token_lifespan = 300 WHERE id = $1',
+      [realmId]
+    );
     expect(await counter(realmId)).toBe(6);
   });
 
@@ -123,7 +140,9 @@ describe('migration 0111 — the session and retention policy columns', () => {
     const realmId = await realmWithPolicies('rules');
     const {
       rows: [bare],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('bare') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('bare') RETURNING id`
+    );
     await migrate();
 
     // The policy store's write sets the counter itself, once.
@@ -133,16 +152,28 @@ describe('migration 0111 — the session and retention policy columns', () => {
     );
     expect(await counter(realmId)).toBe(2);
     // The same value again, and a column that is no policy.
-    await db().query('UPDATE realms SET admin_event_retention_days = 400 WHERE id = $1', [realmId]);
-    await db().query('UPDATE realms SET updated_at = 5 WHERE id = $1', [realmId]);
+    await db().query(
+      'UPDATE realms SET admin_event_retention_days = 400 WHERE id = $1',
+      [realmId]
+    );
+    await db().query('UPDATE realms SET updated_at = 5 WHERE id = $1', [
+      realmId,
+    ]);
     expect(await counter(realmId)).toBe(2);
     // A realm with no policies keeps 0: the boot step fills it.
-    await db().query('UPDATE realms SET sso_idle_timeout = 900 WHERE id = $1', [defined(bare).id]);
+    await db().query('UPDATE realms SET sso_idle_timeout = 900 WHERE id = $1', [
+      defined(bare).id,
+    ]);
     expect(await counter(defined(bare).id)).toBe(0);
     // The counter never moves back.
     await expect(
-      db().query('UPDATE realms SET policies_version = 1 WHERE id = $1', [realmId])
-    ).rejects.toMatchObject({ code: '23514', constraint: 'realms_policies_version_forward_only' });
+      db().query('UPDATE realms SET policies_version = 1 WHERE id = $1', [
+        realmId,
+      ])
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'realms_policies_version_forward_only',
+    });
   });
 
   it('still refuses admin event retention under 90 days (#536)', async () => {
@@ -150,7 +181,10 @@ describe('migration 0111 — the session and retention policy columns', () => {
     await migrate();
 
     await expect(
-      db().query('UPDATE realms SET admin_event_retention_days = 89 WHERE id = $1', [realmId])
+      db().query(
+        'UPDATE realms SET admin_event_retention_days = 89 WHERE id = $1',
+        [realmId]
+      )
     ).rejects.toMatchObject({ code: '23514' });
   });
 });

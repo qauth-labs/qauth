@@ -4,7 +4,11 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { StepForm } from '../../components/step-form';
 import { AnswerAlerts } from '../sign-in/parts';
 import type { MethodFormProps } from '../sign-in/password-form';
-import { RECOVERY_CODE_EXAMPLE, RECOVERY_CODE_MAX_LENGTH, RECOVERY_CODE_STEP } from './steps';
+import {
+  RECOVERY_CODE_EXAMPLE,
+  RECOVERY_CODE_MAX_LENGTH,
+  RECOVERY_CODE_STEP,
+} from './steps';
 
 /**
  * The `recovery_code` step's form (#650): the "use a recovery code" screen's,
@@ -29,7 +33,8 @@ export function RecoveryCodeForm({
   const { t } = useTranslator();
   const fieldId = `${idPrefix}recovery-code`;
   const formatId = `${idPrefix}recovery-code-format`;
-  const describedBy = errorId === undefined ? formatId : `${formatId} ${errorId}`;
+  const describedBy =
+    errorId === undefined ? formatId : `${formatId} ${errorId}`;
   return (
     <StepForm
       interactionId={interactionId}
@@ -54,7 +59,9 @@ export function RecoveryCodeForm({
           {...(errorId === undefined ? {} : { 'aria-invalid': true })}
         />
         <p id={formatId} className="text-muted-foreground text-sm">
-          {t('ceremony.recovery-code.format', { example: RECOVERY_CODE_EXAMPLE })}
+          {t('ceremony.recovery-code.format', {
+            example: RECOVERY_CODE_EXAMPLE,
+          })}
         </p>
       </FormField>
       <AnswerAlerts />

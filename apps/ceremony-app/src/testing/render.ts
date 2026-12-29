@@ -30,7 +30,11 @@ export interface TestApp {
    * Answer one request, as the server would; `ip` is the browser's address
    * srvx would report (none by default).
    */
-  readonly fetch: (path: string, init?: RequestInit, ip?: string) => Promise<Response>;
+  readonly fetch: (
+    path: string,
+    init?: RequestInit,
+    ip?: string
+  ) => Promise<Response>;
   /** What the app logged, in order. */
   readonly logged: LoggedLine[];
   /** The requests made to the Interaction API, in order. */
@@ -45,7 +49,8 @@ export function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
-      'content-type': status < 300 ? 'application/json' : 'application/problem+json',
+      'content-type':
+        status < 300 ? 'application/json' : 'application/problem+json',
     },
   });
 }
@@ -63,27 +68,38 @@ export function json(status: number, body: unknown): Response {
  */
 export function createTestApp(
   answer: ApiAnswer = () => json(410, {}),
-  options: { readonly locales?: readonly string[]; readonly stepReadLimit?: StepReadLimit } = {}
+  options: {
+    readonly locales?: readonly string[];
+    readonly stepReadLimit?: StepReadLimit;
+  } = {}
 ): TestApp {
   const logged: LoggedLine[] = [];
   const apiCalls: Request[] = [];
-  const log: Logger = (level, message, fields = {}) => logged.push({ level, message, fields });
+  const log: Logger = (level, message, fields = {}) =>
+    logged.push({ level, message, fields });
 
   vi.stubEnv('INTERACTION_API_URL', API_ORIGIN);
-  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = new Request(input, init);
-    apiCalls.push(request);
-    return answer(request);
-  });
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      apiCalls.push(request);
+      return answer(request);
+    }
+  );
 
   const handler = createCeremonyHandler({
     render: (request) =>
-      createRequestHandler({ createRouter: getRouter, request })(renderServerOnly),
+      createRequestHandler({ createRouter: getRouter, request })(
+        renderServerOnly
+      ),
     assets: (_request, next) => next(),
     log,
     newTraceId: () => TRACE_ID,
     locales: options.locales,
-    ...(options.stepReadLimit === undefined ? {} : { stepReadLimit: options.stepReadLimit }),
+    ...(options.stepReadLimit === undefined
+      ? {}
+      : { stepReadLimit: options.stepReadLimit }),
   });
 
   return {

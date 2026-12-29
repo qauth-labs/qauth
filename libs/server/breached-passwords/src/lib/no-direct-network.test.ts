@@ -13,7 +13,9 @@ import { describe, expect, it } from 'vitest';
 
 const SOURCE_ROOT = join(__dirname, '..');
 
-const PACKAGE_JSON = JSON.parse(readFileSync(join(SOURCE_ROOT, '..', 'package.json'), 'utf8')) as {
+const PACKAGE_JSON = JSON.parse(
+  readFileSync(join(SOURCE_ROOT, '..', 'package.json'), 'utf8')
+) as {
   dependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
 };
@@ -32,7 +34,9 @@ const NETWORK_MODULES = [
   'got',
 ] as const;
 
-const MODULE_NAMES = NETWORK_MODULES.map((name) => name.replace('-', '\\-')).join('|');
+const MODULE_NAMES = NETWORK_MODULES.map((name) =>
+  name.replace('-', '\\-')
+).join('|');
 
 /** `import … from 'x'`, `import 'x'`, `export … from 'x'`, `import('x')`, `require('x')`, with or without `node:` and a subpath. */
 const NETWORK_IMPORT = new RegExp(
@@ -62,13 +66,20 @@ describe('the breach check reaches the network through the egress client only (#
   it('ships no source that imports a network module or calls fetch', () => {
     const files = shippedSources(SOURCE_ROOT);
     expect(files.map((file) => relative(SOURCE_ROOT, file))).toEqual(
-      expect.arrayContaining(['index.ts', 'lib/range-lookup.ts', 'lib/operator-list.ts'])
+      expect.arrayContaining([
+        'index.ts',
+        'lib/range-lookup.ts',
+        'lib/operator-list.ts',
+      ])
     );
     const offenders = Object.fromEntries(
       files
         .map(
           (file) =>
-            [relative(SOURCE_ROOT, file), directNetworkUses(readFileSync(file, 'utf8'))] as const
+            [
+              relative(SOURCE_ROOT, file),
+              directNetworkUses(readFileSync(file, 'utf8')),
+            ] as const
         )
         .filter(([, uses]) => uses.length > 0)
     );
@@ -81,7 +92,9 @@ describe('the breach check reaches the network through the egress client only (#
       ...PACKAGE_JSON.peerDependencies,
     });
     expect(
-      declared.filter((name) => (NETWORK_MODULES as readonly string[]).includes(name))
+      declared.filter((name) =>
+        (NETWORK_MODULES as readonly string[]).includes(name)
+      )
     ).toEqual([]);
     expect(declared).toContain('@qauth-labs/server-egress');
   });

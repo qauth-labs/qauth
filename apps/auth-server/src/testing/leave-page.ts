@@ -42,8 +42,13 @@ export function leavePageTarget(response: LeavePageResponse): string {
   expect(response.headers['referrer-policy']).toBe('no-referrer');
   expect(response.headers['location']).toBeUndefined();
   expect(response.body).not.toMatch(/<script|<style|style=/i);
-  const refresh = /<meta http-equiv="refresh" content="0; url=([^"]*)" \/>/.exec(response.body);
-  const link = /<a href="([^"]*)" rel="noreferrer">Continue<\/a>/.exec(response.body);
+  const refresh =
+    /<meta http-equiv="refresh" content="0; url=([^"]*)" \/>/.exec(
+      response.body
+    );
+  const link = /<a href="([^"]*)" rel="noreferrer">Continue<\/a>/.exec(
+    response.body
+  );
   expect(refresh?.[1], response.body).toBeDefined();
   expect(link?.[1]).toBe(refresh?.[1]);
   return unescapeAttribute(String(refresh?.[1]));

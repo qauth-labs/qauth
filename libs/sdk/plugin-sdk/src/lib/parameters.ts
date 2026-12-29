@@ -25,7 +25,10 @@ import {
  * @experimental
  */
 export function authMethodParameters(value: unknown): AuthMethodParameters {
-  const parameters = Object.create(null) as Record<string, string | readonly string[]>;
+  const parameters = Object.create(null) as Record<
+    string,
+    string | readonly string[]
+  >;
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
     let count = 0;
     for (const [name, member] of Object.entries(value)) {
@@ -58,7 +61,10 @@ function stringList(member: readonly unknown[]): readonly string[] | undefined {
   const values: string[] = [];
   for (let index = 0; index < length; index += 1) {
     const item: unknown = member[index];
-    if (typeof item !== 'string' || item.length > MAX_AUTH_METHOD_PARAMETER_LENGTH) {
+    if (
+      typeof item !== 'string' ||
+      item.length > MAX_AUTH_METHOD_PARAMETER_LENGTH
+    ) {
       return undefined;
     }
     values[index] = item;

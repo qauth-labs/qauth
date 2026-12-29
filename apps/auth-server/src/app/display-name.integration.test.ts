@@ -4,7 +4,15 @@ import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { DEFAULT_DISPLAY_NAME_FIELD } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -86,7 +94,12 @@ describe('a person’s display name (#1094, real containers)', () => {
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       if (mail.template === 'code') codes.push(mail.code);
       return original(realm, to, mail, context);
     };
@@ -143,7 +156,9 @@ describe('a person’s display name (#1094, real containers)', () => {
       case PASSWORD:
         return { password: E2E_PASSWORD };
       case EMAIL_CODE:
-        await vi.waitFor(() => expect(codes).toHaveLength(1), { timeout: 5_000 });
+        await vi.waitFor(() => expect(codes).toHaveLength(1), {
+          timeout: 5_000,
+        });
         return { otp: codes[0] as string };
       case NEW_PASSWORD:
         return { new_password: E2E_PASSWORD };
@@ -195,7 +210,8 @@ describe('a person’s display name (#1094, real containers)', () => {
       for (;;) {
         steps.push(step);
         // A step asked twice is a refused answer.
-        if (steps.length > 6) throw new Error(`too many steps: ${steps.join(', ')}`);
+        if (steps.length > 6)
+          throw new Error(`too many steps: ${steps.join(', ')}`);
         next = await answerInteractionStep(
           app,
           { jar, interactionId },
@@ -236,7 +252,12 @@ describe('a person’s display name (#1094, real containers)', () => {
     const idToken = decodeJwtClaims(tokens.id_token);
     // An access token never carries the name.
     expect('name' in decodeJwtClaims(tokens.access_token)).toBe(false);
-    return { steps, idToken, userinfo: userinfo.json(), userId: String(idToken['sub']) };
+    return {
+      steps,
+      idToken,
+      userinfo: userinfo.json(),
+      userId: String(idToken['sub']),
+    };
   }
 
   /** Change the name as the account console does: against the profile's current `ETag`. */
@@ -253,7 +274,11 @@ describe('a person’s display name (#1094, real containers)', () => {
       }
     )}`;
     const url = `${account.ACCOUNT_API_PREFIX}/profile`;
-    const read = await app.inject({ method: 'GET', url, headers: { authorization } });
+    const read = await app.inject({
+      method: 'GET',
+      url,
+      headers: { authorization },
+    });
     expect(read.statusCode, read.body).toBe(200);
     const changed = await app.inject({
       method: 'PATCH',
@@ -266,11 +291,15 @@ describe('a person’s display name (#1094, real containers)', () => {
       payload: JSON.stringify({ fields: { name } }),
     });
     expect(changed.statusCode, changed.body).toBe(200);
-    expect(changed.json()).toMatchObject({ fields: [{ name: 'name', value: name }] });
+    expect(changed.json()).toMatchObject({
+      fields: [{ name: 'name', value: name }],
+    });
   }
 
   /** The recorded changes of the account's profile, oldest first. */
-  async function profileEvents(userId: string): Promise<Record<string, unknown>[]> {
+  async function profileEvents(
+    userId: string
+  ): Promise<Record<string, unknown>[]> {
     const { rows } = await server().dbPool.query<Record<string, unknown>>(
       'SELECT actor_id, data FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
       [PROFILE_CHANGED, userId]
@@ -278,14 +307,26 @@ describe('a person’s display name (#1094, real containers)', () => {
     return rows;
   }
 
-  const SIGN_UP_STEPS = [IDENTIFIER, EMAIL_CODE, NEW_PASSWORD, PROFILE, CONSENT];
+  const SIGN_UP_STEPS = [
+    IDENTIFIER,
+    EMAIL_CODE,
+    NEW_PASSWORD,
+    PROFILE,
+    CONSENT,
+  ];
 
   it('is asked at sign-up, and is the name claim of the ID token and userinfo', async () => {
-    const signedUp = await through({ name: 'Ada Lovelace' }, { prompt: 'create' });
+    const signedUp = await through(
+      { name: 'Ada Lovelace' },
+      { prompt: 'create' }
+    );
 
     expect(signedUp.steps).toEqual(SIGN_UP_STEPS);
     expect(signedUp.idToken['name']).toBe('Ada Lovelace');
-    expect(signedUp.userinfo).toEqual({ sub: signedUp.userId, name: 'Ada Lovelace' });
+    expect(signedUp.userinfo).toEqual({
+      sub: signedUp.userId,
+      name: 'Ada Lovelace',
+    });
     // Who follows the realm's events hears of it, without the name.
     expect(await profileEvents(signedUp.userId)).toEqual([
       { actor_id: signedUp.userId, data: { fields: ['name'] } },
@@ -320,7 +361,9 @@ describe('a person’s display name (#1094, real containers)', () => {
     const next = await through();
     expect(next.idToken['name']).toBe('Ada Lovelace');
     expect(next.userinfo['name']).toBe('Ada Lovelace');
-    expect(await profileEvents(userId)).toEqual([{ actor_id: userId, data: { fields: ['name'] } }]);
+    expect(await profileEvents(userId)).toEqual([
+      { actor_id: userId, data: { fields: ['name'] } },
+    ]);
   });
 
   it('is asked once of an account with none, before the client, in a realm that requires it', async () => {

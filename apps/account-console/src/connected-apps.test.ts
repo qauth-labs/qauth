@@ -15,7 +15,11 @@ import {
 } from './testing/fake-account-realm';
 import { readPage } from './testing/page-code';
 import { CONSOLE_ORIGIN, NONCE } from './testing/render';
-import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './testing/signed-in';
+import {
+  createSignedInApp,
+  TEST_SESSION_SECRET,
+  type TestBrowser,
+} from './testing/signed-in';
 
 /**
  * THE CONNECTED APPS (#691, ACC-11), signed in to the fake realm through the
@@ -25,7 +29,9 @@ import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './test
  * does.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -82,7 +88,11 @@ const many = (count: number): FakeConsent[] =>
     id: `b${String(index).padStart(7, '0')}-1a2b-4c3d-8e4f-5a6b7c8d9e0f`,
     client_id: `dcr-${index}`,
     client_name: `App ${index}`,
-    client: { kind: 'unverified', declaredName: `App ${index}`, newClient: false },
+    client: {
+      kind: 'unverified',
+      declaredName: `App ${index}`,
+      newClient: false,
+    },
     scopes: ['openid'],
     grantedAt: '2026-12-01T10:05:00Z',
   }));
@@ -106,9 +116,13 @@ describe('the connected apps page', () => {
     expect(html).not.toContain('Private Journal');
 
     const notes = entryOf(html, NOTES_CONSENT_ID);
-    expect(notes).toContain('notes.</span><strong class="font-semibold">example.com</strong>');
+    expect(notes).toContain(
+      'notes.</span><strong class="font-semibold">example.com</strong>'
+    );
     expect(notes).toContain('Dec 12, 2026, 3:03 PM UTC');
-    expect(notes).toContain(en.t('account.connected-apps.scope.offline-access'));
+    expect(notes).toContain(
+      en.t('account.connected-apps.scope.offline-access')
+    );
 
     const printer = entryOf(html, PRINTER_CONSENT_ID);
     expect(printer).toContain('data-client-lead="unverified"');
@@ -119,7 +133,9 @@ describe('the connected apps page', () => {
     expect(entryOf(html, DASHBOARD_CONSENT_ID)).toContain(
       en.t('account.connected-apps.how.operator')
     );
-    expect(entryOf(html, SHARED_CONSENT_ID)).toContain('data-shared-hosting=""');
+    expect(entryOf(html, SHARED_CONSENT_ID)).toContain(
+      'data-shared-hosting=""'
+    );
 
     // The dialog opens on a press: the server renders none. One page alone links to no other.
     expect(html).not.toContain('role="alertdialog"');
@@ -157,10 +173,14 @@ describe('the connected apps page', () => {
     realm.setConsents(PERSON_SUBJECT, many(51));
     const first = await page();
     expect(listed(first.html)).toHaveLength(50);
-    expect(first.html).toMatch(/href="\/connected-apps\?cursor=NTA"[^>]*>Show more</);
+    expect(first.html).toMatch(
+      /href="\/connected-apps\?cursor=NTA"[^>]*>Show more</
+    );
     const next = await page('/connected-apps?cursor=NTA');
     expect(listed(next.html)).toHaveLength(1);
-    expect(next.html).toMatch(/href="\/connected-apps"[^>]*>Back to the first apps</);
+    expect(next.html).toMatch(
+      /href="\/connected-apps"[^>]*>Back to the first apps</
+    );
   });
 
   it('starts again from the first page when the API refuses the cursor, and sends it no other', async () => {
@@ -168,8 +188,12 @@ describe('the connected apps page', () => {
     const { status, response } = await page('/connected-apps?cursor=bm9wZQ');
     expect(status).toBe(307);
     expect(response.headers.get('location')).toBe('/connected-apps');
-    expect((await page('/connected-apps?cursor=..%2Fsessions')).status).toBe(200);
-    expect(realm.requests.some((request) => request.url.includes('..'))).toBe(false);
+    expect((await page('/connected-apps?cursor=..%2Fsessions')).status).toBe(
+      200
+    );
+    expect(realm.requests.some((request) => request.url.includes('..'))).toBe(
+      false
+    );
   });
 
   it('sends the browser to the signed-out page when the account API no longer takes the token', async () => {
@@ -207,7 +231,11 @@ describe('the removal of an app’s access', () => {
       },
     ]);
     const { html } = await page();
-    expect(listed(html)).toEqual([PRINTER_CONSENT_ID, DASHBOARD_CONSENT_ID, SHARED_CONSENT_ID]);
+    expect(listed(html)).toEqual([
+      PRINTER_CONSENT_ID,
+      DASHBOARD_CONSENT_ID,
+      SHARED_CONSENT_ID,
+    ]);
     // Removed before: not found, as one that never was.
     expect(await remove({ consentId: NOTES_CONSENT_ID })).toMatchObject({
       kind: 'refused',
@@ -231,7 +259,11 @@ describe('the removal of an app’s access', () => {
       { consentId: NOTES_CONSENT_ID, all: true },
       {},
     ]) {
-      expect(await remove(input)).toEqual({ kind: 'refused', status: 400, code: 'bad_request' });
+      expect(await remove(input)).toEqual({
+        kind: 'refused',
+        status: 400,
+        code: 'bad_request',
+      });
     }
     expect(realm.requests).toHaveLength(before);
     expect(realm.changes()).toEqual([]);

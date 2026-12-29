@@ -66,11 +66,15 @@ export function importApprovalFields(plan: ImportPlan): ImportApprovalFields {
   add('plan', baseLine(plan), 'the plan');
   add('plan', `Digest: ${plan.digest}`, 'the plan');
   add('plan', needsLine(plan), 'the plan');
-  if (plan.effects.length > 0) add('plan', `Effects: ${plan.effects.join(', ')}`, 'the plan');
+  if (plan.effects.length > 0)
+    add('plan', `Effects: ${plan.effects.join(', ')}`, 'the plan');
   if (plan.changes.length > 0) add('plan', countsLine(plan), 'the plan');
   for (const [section, changes] of sectionsOf(plan)) {
     for (const change of changes) {
-      const item = change.key === null ? `the ${section} change` : `the change of ${change.key}`;
+      const item =
+        change.key === null
+          ? `the ${section} change`
+          : `the change of ${change.key}`;
       add(section, changeHeadLine(change), item);
       let packed = '';
       for (const member of changeMemberLines(change)) {
@@ -88,7 +92,8 @@ export function importApprovalFields(plan: ImportPlan): ImportApprovalFields {
   if (plan.secretsToSet.length > 0) {
     add('secrets to set', plan.secretsToSet.join(', '), 'the plan');
   }
-  for (const warning of plan.warnings) add('warning', warning, 'a warning of the plan');
+  for (const warning of plan.warnings)
+    add('warning', warning, 'a warning of the plan');
 
   if (fields.length > LINES_MAX) {
     problems.push({

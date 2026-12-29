@@ -22,8 +22,12 @@ const VITE_FLAGS = new Set(['SSR', 'DEV', 'PROD', 'MODE', 'BASE_URL']);
 function sourceFiles(dir = SOURCE_ROOT): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === 'testing' ? [] : sourceFiles(path);
-    return /\.tsx?$/.test(entry.name) && !/\.(test|spec)\.tsx?$/.test(entry.name) ? [path] : [];
+    if (entry.isDirectory())
+      return entry.name === 'testing' ? [] : sourceFiles(path);
+    return /\.tsx?$/.test(entry.name) &&
+      !/\.(test|spec)\.tsx?$/.test(entry.name)
+      ? [path]
+      : [];
   });
 }
 
@@ -32,7 +36,8 @@ function sourceFiles(dir = SOURCE_ROOT): string[] {
  * (the whole object, or a computed key), which could be any variable.
  */
 export function buildTimeReads(text: string): string[] {
-  const read = /import\.meta\.env(?:\??\.([A-Za-z_$][\w$]*)|\[\s*(['"])([^'"]+)\2\s*\])?/g;
+  const read =
+    /import\.meta\.env(?:\??\.([A-Za-z_$][\w$]*)|\[\s*(['"])([^'"]+)\2\s*\])?/g;
   return [...text.matchAll(read)].map((match) => match[1] ?? match[3] ?? '*');
 }
 
@@ -55,7 +60,14 @@ describe('what the developer portal’s build takes from its environment', () =>
       'const e = import.meta.env;',
       'const f = import.meta.env[name];',
     ].join('\n');
-    expect(buildTimeReads(text)).toEqual(['VITE_A', 'VITE_B', 'SSR', 'VITE_D', '*', '*']);
+    expect(buildTimeReads(text)).toEqual([
+      'VITE_A',
+      'VITE_B',
+      'SSR',
+      'VITE_D',
+      '*',
+      '*',
+    ]);
   });
 
   it('is looked for in the portal’s own code, the server entry among it', () => {

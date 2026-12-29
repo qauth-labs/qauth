@@ -71,7 +71,10 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
 
 /** For each table, the privileges each role holds on it. */
 export type TableGrants = Readonly<
-  Record<string, Readonly<Partial<Record<DatabaseRole, readonly TablePrivilege[]>>>>
+  Record<
+    string,
+    Readonly<Partial<Record<DatabaseRole, readonly TablePrivilege[]>>>
+  >
 >;
 
 /**
@@ -99,9 +102,22 @@ const S: readonly TablePrivilege[] = Object.freeze(['SELECT']);
 const SI: readonly TablePrivilege[] = Object.freeze(['SELECT', 'INSERT']);
 const SD: readonly TablePrivilege[] = Object.freeze(['SELECT', 'DELETE']);
 const SU: readonly TablePrivilege[] = Object.freeze(['SELECT', 'UPDATE']);
-const SIU: readonly TablePrivilege[] = Object.freeze(['SELECT', 'INSERT', 'UPDATE']);
-const SID: readonly TablePrivilege[] = Object.freeze(['SELECT', 'INSERT', 'DELETE']);
-const SIUD: readonly TablePrivilege[] = Object.freeze(['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+const SIU: readonly TablePrivilege[] = Object.freeze([
+  'SELECT',
+  'INSERT',
+  'UPDATE',
+]);
+const SID: readonly TablePrivilege[] = Object.freeze([
+  'SELECT',
+  'INSERT',
+  'DELETE',
+]);
+const SIUD: readonly TablePrivilege[] = Object.freeze([
+  'SELECT',
+  'INSERT',
+  'UPDATE',
+  'DELETE',
+]);
 const I: readonly TablePrivilege[] = Object.freeze(['INSERT']);
 
 /** Every table of the schema, in name order, with the roles that hold anything on it. */
@@ -464,7 +480,12 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
     signer: ['realm_id', 'type', 'enabled', 'config'],
   },
   ssf_stream_subjects: {
-    delivery: ['stream_id', 'event_subject_type', 'event_subject_id', 'ended_at'],
+    delivery: [
+      'stream_id',
+      'event_subject_type',
+      'event_subject_id',
+      'ended_at',
+    ],
   },
   // What the admin API's user list and read of an account show and filter of
   // its credentials (#1322): each one's type, whether it is the primary
@@ -487,7 +508,9 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
   // it got them, which the admin API's account state reads to show and to
   // version before an admin removes them (#1323). Never a code's hash or
   // lookup digest.
-  user_recovery_codes: { admin: ['realm_id', 'user_id', 'created_at', 'used_at'] },
+  user_recovery_codes: {
+    admin: ['realm_id', 'user_id', 'created_at', 'used_at'],
+  },
   // Where the webhook route sends (#538), never a subscription's secret
   // reference: the signer alone resolves it.
   webhook_subscriptions: {
@@ -511,17 +534,30 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // An admin event's chain head and the row the writer's own transaction
   // wrote (migration 0033): the event writers, `delivery` among them for the
   // event of a webhook subscription it disabled (#538).
-  '"events_admin_chain_head"(uuid)': ['web', 'api', 'admin', 'signer', 'delivery'],
+  '"events_admin_chain_head"(uuid)': [
+    'web',
+    'api',
+    'admin',
+    'signer',
+    'delivery',
+  ],
   '"events_own_row"(uuid)': ['web', 'api', 'admin', 'signer', 'delivery'],
   // The event store's lag, which every process that builds the events
   // repository reports on its metrics: `admin` builds it too since it writes
   // the events of its operations (#1052), and `signer` since its key
   // rotation job writes its steps' (#542).
-  '"events_oldest_unread_time"()': ['web', 'api', 'admin', 'signer', 'delivery'],
+  '"events_oldest_unread_time"()': [
+    'web',
+    'api',
+    'admin',
+    'signer',
+    'delivery',
+  ],
   // One page of a realm's events and the end of the window it scanned
   // (migration 0084, #539): the event API, on `admin`, which reads only the
   // realm the admin pipeline authorized.
-  '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint)': ['admin'],
+  '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint)':
+    ['admin'],
   '"events_read_window_end"(uuid, xid8, bigint)': ['admin'],
   // The same read with the event viewers' filters (actor, request address,
   // target, end time), and the oldest event each category keeps (migration
@@ -533,7 +569,8 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // account's own user events, one of them by id, and which of its sign-ins
   // it already reported. The account API, on `api`, which reads only the
   // token's own account.
-  '"events_security_log_page"(uuid, text, jsonb, bigint, bigint, uuid, integer)': ['api'],
+  '"events_security_log_page"(uuid, text, jsonb, bigint, bigint, uuid, integer)':
+    ['api'],
   '"events_security_log_entry"(uuid, text, uuid)': ['api'],
   '"events_security_log_reported"(uuid, text, text, text[])': ['api'],
   // An operator's verification of an account (`users.verify`, migration
@@ -558,7 +595,9 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // configuration digest. The functions set the times from the database's
   // clock and change only the caller's own database user's rows; no role
   // holds anything on the table.
-  ...Object.fromEntries(DEPLOYMENT_NODE_FUNCTIONS.map((signature) => [signature, DATABASE_ROLES])),
+  ...Object.fromEntries(
+    DEPLOYMENT_NODE_FUNCTIONS.map((signature) => [signature, DATABASE_ROLES])
+  ),
   // A service account's client suspended through the admin API ends what its
   // account was issued (migration 0078, #522): `admin` holds no UPDATE on
   // `users`, and the function moves only that account's not_valid_before.
@@ -582,7 +621,9 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // changed, and the account disabled or enabled. The writes refuse a service
   // account's account; the switch refuses an admin's too. `admin` holds no
   // INSERT or UPDATE on `users`.
-  '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)': ['admin'],
+  '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)': [
+    'admin',
+  ],
   '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)': ['admin'],
   '"users_lock_for_change"(uuid, uuid)': ['admin'],
   '"users_set_enabled"(uuid, uuid, boolean)': ['admin'],
@@ -607,7 +648,8 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // deleted, and the address its password signs in with changed. Each
   // refuses a service account's account and an admin's. `admin` holds no
   // write on `user_credentials`, `user_recovery_codes` or `user_invitations`.
-  '"users_issue_setup_link"(uuid, uuid, varchar, varchar, bytea, bigint, bigint)': ['admin'],
+  '"users_issue_setup_link"(uuid, uuid, varchar, varchar, bytea, bigint, bigint)':
+    ['admin'],
   '"user_credentials_for_removal"(uuid, uuid)': ['admin'],
   '"users_remove_credential"(uuid, uuid, uuid)': ['admin'],
   '"users_delete_recovery_codes"(uuid, uuid)': ['admin'],
@@ -621,7 +663,9 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // through the account API (migration 0119, #690): the new address
   // verified, and the old one's verification tokens and the account's set-up
   // or reset link deleted. `api` holds no grant on `user_invitations`.
-  '"users_change_own_password_identifier"(uuid, uuid, varchar, varchar)': ['api'],
+  '"users_change_own_password_identifier"(uuid, uuid, varchar, varchar)': [
+    'api',
+  ],
   // The account's contact address by the admin API's rule, which reads its
   // set-up or reset link, and a person's own change of the contact address
   // of an account without a password, which stops that link (migration 0119,
@@ -701,7 +745,9 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // host and writes no account, enrolment or grant through a table grant.
   '"realms_delete"(uuid)': ['admin'],
   '"realm_hosts_remove_endpoint"(uuid, text)': ['admin'],
-  '"realms_split_operator"(uuid, uuid, uuid, bytea, bigint, bigint, uuid)': ['admin'],
+  '"realms_split_operator"(uuid, uuid, uuid, bytea, bigint, bigint, uuid)': [
+    'admin',
+  ],
   // What the admin API shows of a realm's keys and of its ended sessions
   // (migration 0127, #1510): every key's kid, purpose, state and dates, never
   // its material nor what wraps it, so `admin` still holds nothing on
@@ -738,7 +784,8 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // `webhook_subscriptions`. An admin's redelivery of a finished webhook
   // delivery (`webhooks.deliveries.redeliver`): `admin`, which holds no
   // UPDATE on `event_deliveries`.
-  '"webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer)': ['delivery'],
+  '"webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer)':
+    ['delivery'],
   // The one event `delivery` writes, `webhook.subscription_disabled`, of a
   // subscription the same transaction disabled: `delivery` holds no INSERT
   // on `events` (ADR-019 Decision 8).
@@ -748,7 +795,8 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // A page of a webhook subscription's deliveries with each event's type,
   // filtered by result and type (migration 0125, #1509): `admin`, which
   // holds no SELECT on `events`.
-  '"event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[])': ['admin'],
+  '"event_deliveries_read_history"(uuid, uuid, bigint, uuid, integer, text, text[])':
+    ['admin'],
   // The admin audit log's prune and the admin chain's trigger function stay
   // with the owner: no role runs them.
 });

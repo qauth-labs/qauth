@@ -145,7 +145,11 @@ const approvalSchema = z.object({
 export type DeviceAuthorizationApproval = z.infer<typeof approvalSchema>;
 
 const decisionSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('approved'), decidedAt: z.int(), approval: approvalSchema }),
+  z.object({
+    kind: z.literal('approved'),
+    decidedAt: z.int(),
+    approval: approvalSchema,
+  }),
   z.object({ kind: z.literal('denied'), decidedAt: z.int() }),
 ]);
 
@@ -240,7 +244,9 @@ function parseStored<T>(value: string | null, schema: z.ZodType<T>): T | null {
 }
 
 /** When every key of an authorization but the user code's index goes. */
-function keptUntil(record: Pick<DeviceAuthorizationRecord, 'expiresAt'>): number {
+function keptUntil(
+  record: Pick<DeviceAuthorizationRecord, 'expiresAt'>
+): number {
   return record.expiresAt + DEVICE_AUTHORIZATION_RECORD_GRACE_MS;
 }
 
@@ -301,7 +307,9 @@ export async function startDeviceAuthorization(
     );
     if (claimed !== 'OK') {
       if (attempt === MAX_USER_CODE_ATTEMPTS) {
-        throw new Error('no free user code was drawn for a device authorization');
+        throw new Error(
+          'no free user code was drawn for a device authorization'
+        );
       }
       continue;
     }
@@ -319,7 +327,9 @@ export async function startDeviceAuthorization(
       request: {
         ipAddress: start.ipAddress,
         userAgent:
-          start.userAgent === null ? null : start.userAgent.slice(0, USER_AGENT_MAX_LENGTH),
+          start.userAgent === null
+            ? null
+            : start.userAgent.slice(0, USER_AGENT_MAX_LENGTH),
       },
     });
     const stored = await redis.set(
@@ -376,14 +386,18 @@ export async function findDeviceAuthorizationByUserCode(
 ): Promise<FoundDeviceAuthorization | undefined> {
   const normalized = normalizeUserCode(typed);
   if (normalized === null) return undefined;
-  const codeHash = await redis.get(REDIS_KEYS.DEVICE_USER_CODE(realmId, userCodeHash(normalized)));
+  const codeHash = await redis.get(
+    REDIS_KEYS.DEVICE_USER_CODE(realmId, userCodeHash(normalized))
+  );
   if (codeHash === null) return undefined;
   const record = parseStored(
     await redis.get(REDIS_KEYS.DEVICE_AUTHORIZATION(realmId, codeHash)),
     recordSchema
   );
-  if (record === null || record.realmId !== realmId || record.expiresAt <= now) return undefined;
-  if ((await readDeviceDecision(redis, realmId, codeHash)) !== undefined) return undefined;
+  if (record === null || record.realmId !== realmId || record.expiresAt <= now)
+    return undefined;
+  if ((await readDeviceDecision(redis, realmId, codeHash)) !== undefined)
+    return undefined;
   return { codeHash, record };
 }
 
@@ -404,8 +418,10 @@ export async function findPendingDeviceAuthorization(
     await redis.get(REDIS_KEYS.DEVICE_AUTHORIZATION(realmId, codeHash)),
     recordSchema
   );
-  if (record === null || record.realmId !== realmId || record.expiresAt <= now) return undefined;
-  if ((await readDeviceDecision(redis, realmId, codeHash)) !== undefined) return undefined;
+  if (record === null || record.realmId !== realmId || record.expiresAt <= now)
+    return undefined;
+  if ((await readDeviceDecision(redis, realmId, codeHash)) !== undefined)
+    return undefined;
   return { codeHash, record };
 }
 
@@ -439,7 +455,8 @@ export async function claimDeviceDecision(
     await redis.get(REDIS_KEYS.DEVICE_AUTHORIZATION(realmId, codeHash)),
     recordSchema
   );
-  if (record === null || record.realmId !== realmId || record.expiresAt <= now) return 'expired';
+  if (record === null || record.realmId !== realmId || record.expiresAt <= now)
+    return 'expired';
   const written = await redis.set(
     REDIS_KEYS.DEVICE_DECISION_CLAIM(realmId, codeHash),
     String(now),
@@ -464,7 +481,10 @@ export async function releaseDeviceDecision(
 
 /** A decision a person makes on a device authorization. */
 export type DeviceDecisionInput =
-  | { readonly kind: 'approved'; readonly approval: DeviceAuthorizationApproval }
+  | {
+      readonly kind: 'approved';
+      readonly approval: DeviceAuthorizationApproval;
+    }
   | { readonly kind: 'denied' };
 
 /**
@@ -526,7 +546,8 @@ export async function decideDeviceAuthorization(
     await redis.get(REDIS_KEYS.DEVICE_AUTHORIZATION(realmId, codeHash)),
     recordSchema
   );
-  if (record === null || record.realmId !== realmId || record.expiresAt <= now) return 'expired';
+  if (record === null || record.realmId !== realmId || record.expiresAt <= now)
+    return 'expired';
   const stored = decisionSchema.parse(
     decision.kind === 'approved'
       ? { kind: 'approved', decidedAt: now, approval: decision.approval }
@@ -552,8 +573,10 @@ export async function readDeviceDecision(
   codeHash: string
 ): Promise<DeviceAuthorizationDecision | undefined> {
   return (
-    parseStored(await redis.get(REDIS_KEYS.DEVICE_DECISION(realmId, codeHash)), decisionSchema) ??
-    undefined
+    parseStored(
+      await redis.get(REDIS_KEYS.DEVICE_DECISION(realmId, codeHash)),
+      decisionSchema
+    ) ?? undefined
   );
 }
 
@@ -567,7 +590,11 @@ export type DevicePoll =
    * request. `slowDowns` counts the `slow_down` answers this authorization
    * has had.
    */
-  | { readonly kind: 'slow_down'; readonly interval: number; readonly slowDowns: number };
+  | {
+      readonly kind: 'slow_down';
+      readonly interval: number;
+      readonly slowDowns: number;
+    };
 
 /**
  * Count a token request for an authorization the person has not decided, and
@@ -590,7 +617,13 @@ export async function pollDeviceAuthorization(
     interval: record.interval,
     slowDowns: 0,
   };
-  const opened = await redis.set(windowKey, '1', 'PX', state.interval * 1000, 'NX');
+  const opened = await redis.set(
+    windowKey,
+    '1',
+    'PX',
+    state.interval * 1000,
+    'NX'
+  );
   if (opened === 'OK') return { kind: 'pending', interval: state.interval };
 
   const slowed = {
@@ -619,7 +652,11 @@ export async function redeemDeviceAuthorization(
   refreshFamilyId: string | null,
   now: number = Date.now()
 ): Promise<boolean> {
-  const redemption = redemptionSchema.parse({ redeemedAt: now, refreshFamilyId, spent: false });
+  const redemption = redemptionSchema.parse({
+    redeemedAt: now,
+    refreshFamilyId,
+    spent: false,
+  });
   const written = await redis.set(
     REDIS_KEYS.DEVICE_REDEMPTION(found.record.realmId, found.codeHash),
     JSON.stringify(redemption),
@@ -640,7 +677,11 @@ export async function spendDeviceAuthorization(
   found: FoundDeviceAuthorization,
   now: number = Date.now()
 ): Promise<boolean> {
-  const spent = redemptionSchema.parse({ redeemedAt: now, refreshFamilyId: null, spent: true });
+  const spent = redemptionSchema.parse({
+    redeemedAt: now,
+    refreshFamilyId: null,
+    spent: true,
+  });
   const written = await redis.set(
     REDIS_KEYS.DEVICE_REDEMPTION(found.record.realmId, found.codeHash),
     JSON.stringify(spent),
@@ -661,7 +702,11 @@ export async function markDeviceRedemptionSpent(
   found: FoundDeviceAuthorization,
   now: number = Date.now()
 ): Promise<void> {
-  const spent = redemptionSchema.parse({ redeemedAt: now, refreshFamilyId: null, spent: true });
+  const spent = redemptionSchema.parse({
+    redeemedAt: now,
+    refreshFamilyId: null,
+    spent: true,
+  });
   await redis.set(
     REDIS_KEYS.DEVICE_REDEMPTION(found.record.realmId, found.codeHash),
     JSON.stringify(spent),
@@ -678,7 +723,9 @@ export async function readDeviceRedemption(
 ): Promise<DeviceAuthorizationRedemption | undefined> {
   return (
     parseStored(
-      await redis.get(REDIS_KEYS.DEVICE_REDEMPTION(found.record.realmId, found.codeHash)),
+      await redis.get(
+        REDIS_KEYS.DEVICE_REDEMPTION(found.record.realmId, found.codeHash)
+      ),
       redemptionSchema
     ) ?? undefined
   );
@@ -707,7 +754,11 @@ export async function deviceReplayMarked(
   redis: Redis,
   found: FoundDeviceAuthorization
 ): Promise<boolean> {
-  return (await redis.get(REDIS_KEYS.DEVICE_REPLAY(found.record.realmId, found.codeHash))) !== null;
+  return (
+    (await redis.get(
+      REDIS_KEYS.DEVICE_REPLAY(found.record.realmId, found.codeHash)
+    )) !== null
+  );
 }
 
 /**
@@ -719,7 +770,8 @@ export async function deviceReplayMarked(
  * object is returned as it came.
  */
 export function withoutEmptyParameters<Body>(body: Body): Body {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return body;
+  if (typeof body !== 'object' || body === null || Array.isArray(body))
+    return body;
   const kept: [string, unknown][] = [];
   for (const [name, value] of Object.entries(body)) {
     if (value === '') continue;

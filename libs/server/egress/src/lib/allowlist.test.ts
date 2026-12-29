@@ -55,9 +55,21 @@ describe('parseEgressAllowlist', () => {
 
   it.each([
     ['not an object', [], 'must be a JSON object'],
-    ['an unknown top-level member', { entries: [], extra: 1 }, 'unknown member "extra"'],
-    ['entries that are not a list', { entries: {} }, '"entries" must be a list'],
-    ['an entry that is not an object', { entries: ['10.0.0.0/8'] }, 'entries[0] must be an object'],
+    [
+      'an unknown top-level member',
+      { entries: [], extra: 1 },
+      'unknown member "extra"',
+    ],
+    [
+      'entries that are not a list',
+      { entries: {} },
+      '"entries" must be a list',
+    ],
+    [
+      'an entry that is not an object',
+      { entries: ['10.0.0.0/8'] },
+      'entries[0] must be an object',
+    ],
     [
       'an unknown entry member',
       { entries: [{ host: 'a.example', realms: ['r'], ports: [443] }] },
@@ -68,19 +80,51 @@ describe('parseEgressAllowlist', () => {
       { entries: [{ host: 'a.example', cidr: '10.0.0.0/8', realms: ['r'] }] },
       'both',
     ],
-    ['neither host nor cidr', { entries: [{ realms: ['r'] }] }, 'must name a "host" or a "cidr"'],
-    ['no realms', { entries: [{ host: 'a.example' }] }, 'realms must list at least one'],
-    ['an empty realm list', { entries: [{ host: 'a.example', realms: [] }] }, 'at least one'],
-    ['an empty realm name', { entries: [{ host: 'a.example', realms: [''] }] }, 'realms[0]'],
-    ['a padded realm name', { entries: [{ host: 'a.example', realms: [' master'] }] }, 'realms[0]'],
+    [
+      'neither host nor cidr',
+      { entries: [{ realms: ['r'] }] },
+      'must name a "host" or a "cidr"',
+    ],
+    [
+      'no realms',
+      { entries: [{ host: 'a.example' }] },
+      'realms must list at least one',
+    ],
+    [
+      'an empty realm list',
+      { entries: [{ host: 'a.example', realms: [] }] },
+      'at least one',
+    ],
+    [
+      'an empty realm name',
+      { entries: [{ host: 'a.example', realms: [''] }] },
+      'realms[0]',
+    ],
+    [
+      'a padded realm name',
+      { entries: [{ host: 'a.example', realms: [' master'] }] },
+      'realms[0]',
+    ],
     [
       'a realm that is not a string',
       { entries: [{ host: 'a.example', realms: [7] }] },
       'realms[0]',
     ],
-    ['a wildcard host', { entries: [{ host: '*.corp.example', realms: ['r'] }] }, 'wildcard'],
-    ['an IP literal as host', { entries: [{ host: '10.0.0.7', realms: ['r'] }] }, '"10.0.0.7/32"'],
-    ['an IPv6 literal as host', { entries: [{ host: '[fd00::1]', realms: ['r'] }] }, 'range'],
+    [
+      'a wildcard host',
+      { entries: [{ host: '*.corp.example', realms: ['r'] }] },
+      'wildcard',
+    ],
+    [
+      'an IP literal as host',
+      { entries: [{ host: '10.0.0.7', realms: ['r'] }] },
+      '"10.0.0.7/32"',
+    ],
+    [
+      'an IPv6 literal as host',
+      { entries: [{ host: '[fd00::1]', realms: ['r'] }] },
+      'range',
+    ],
     [
       'a host with a path',
       { entries: [{ host: 'a.example/x', realms: ['r'] }] },
@@ -96,14 +140,26 @@ describe('parseEgressAllowlist', () => {
       { entries: [{ cidr: '10.0.0.7', realms: ['r'] }] },
       'prefix length',
     ],
-    ['a range past /32', { entries: [{ cidr: '10.0.0.0/33', realms: ['r'] }] }, 'from 0 to 32'],
-    ['a range past /128', { entries: [{ cidr: 'fd00::/129', realms: ['r'] }] }, 'from 0 to 128'],
+    [
+      'a range past /32',
+      { entries: [{ cidr: '10.0.0.0/33', realms: ['r'] }] },
+      'from 0 to 32',
+    ],
+    [
+      'a range past /128',
+      { entries: [{ cidr: 'fd00::/129', realms: ['r'] }] },
+      'from 0 to 128',
+    ],
     [
       'a range that is not an address',
       { entries: [{ cidr: 'corp/8', realms: ['r'] }] },
       'IPv4 or IPv6',
     ],
-    ['a short IPv4 form', { entries: [{ cidr: '10.1/16', realms: ['r'] }] }, 'IPv4 or IPv6'],
+    [
+      'a short IPv4 form',
+      { entries: [{ cidr: '10.1/16', realms: ['r'] }] },
+      'IPv4 or IPv6',
+    ],
     [
       'host bits below the prefix',
       { entries: [{ cidr: '10.0.0.7/24', realms: ['r'] }] },
@@ -114,10 +170,26 @@ describe('parseEgressAllowlist', () => {
       { entries: [{ cidr: 'fd00::1/64', realms: ['r'] }] },
       'first address',
     ],
-    ['a zone id', { entries: [{ cidr: 'fe80::%eth0/64', realms: ['r'] }] }, 'IPv4 or IPv6'],
-    ['an IPv4 range wider than /8', { entries: [{ cidr: '10.0.0.0/7', realms: ['r'] }] }, '/8'],
-    ['every IPv4 address', { entries: [{ cidr: '0.0.0.0/0', realms: ['r'] }] }, '/8'],
-    ['an IPv6 range wider than /32', { entries: [{ cidr: 'fd00::/8', realms: ['r'] }] }, '/32'],
+    [
+      'a zone id',
+      { entries: [{ cidr: 'fe80::%eth0/64', realms: ['r'] }] },
+      'IPv4 or IPv6',
+    ],
+    [
+      'an IPv4 range wider than /8',
+      { entries: [{ cidr: '10.0.0.0/7', realms: ['r'] }] },
+      '/8',
+    ],
+    [
+      'every IPv4 address',
+      { entries: [{ cidr: '0.0.0.0/0', realms: ['r'] }] },
+      '/8',
+    ],
+    [
+      'an IPv6 range wider than /32',
+      { entries: [{ cidr: 'fd00::/8', realms: ['r'] }] },
+      '/32',
+    ],
     [
       'the IPv4-mapped range',
       { entries: [{ cidr: '::ffff:0:0/96', realms: ['r'] }] },
@@ -128,7 +200,11 @@ describe('parseEgressAllowlist', () => {
       { entries: [{ cidr: '::ffff:a00:0/104', realms: ['r'] }] },
       'IPv4-mapped',
     ],
-    ['the NAT64 range', { entries: [{ cidr: '64:ff9b::/96', realms: ['r'] }] }, 'NAT64'],
+    [
+      'the NAT64 range',
+      { entries: [{ cidr: '64:ff9b::/96', realms: ['r'] }] },
+      'NAT64',
+    ],
     [
       'a range that holds the NAT64 range',
       { entries: [{ cidr: '64:ff9b::/32', realms: ['r'] }] },
@@ -139,9 +215,21 @@ describe('parseEgressAllowlist', () => {
       { entries: [{ cidr: '64:ff9b:1::/48', realms: ['r'] }] },
       'NAT64',
     ],
-    ['a 6to4 range', { entries: [{ cidr: '2002:a00::/32', realms: ['r'] }] }, '6to4'],
-    ['the Teredo range', { entries: [{ cidr: '2001::/32', realms: ['r'] }] }, 'Teredo'],
-    ['a range inside Teredo', { entries: [{ cidr: '2001:0:a00::/48', realms: ['r'] }] }, 'Teredo'],
+    [
+      'a 6to4 range',
+      { entries: [{ cidr: '2002:a00::/32', realms: ['r'] }] },
+      '6to4',
+    ],
+    [
+      'the Teredo range',
+      { entries: [{ cidr: '2001::/32', realms: ['r'] }] },
+      'Teredo',
+    ],
+    [
+      'a range inside Teredo',
+      { entries: [{ cidr: '2001:0:a00::/48', realms: ['r'] }] },
+      'Teredo',
+    ],
     [
       'a note that is not a string',
       { entries: [{ host: 'a.example', realms: ['r'], note: 1 }] },
@@ -162,7 +250,9 @@ describe('parseEgressAllowlist', () => {
         },
         'EGRESS_ALLOWLIST_PATH (/etc/qauth/egress.json)'
       )
-    ).toThrow('EGRESS_ALLOWLIST_PATH (/etc/qauth/egress.json): entries[1].cidr');
+    ).toThrow(
+      'EGRESS_ALLOWLIST_PATH (/etc/qauth/egress.json): entries[1].cidr'
+    );
   });
 
   it('is not fooled by an object of the same shape', () => {
@@ -176,8 +266,13 @@ describe('loadEgressAllowlist', () => {
 
   it('reads and validates the file', () => {
     const path = join(dir, 'ok.json');
-    writeFileSync(path, JSON.stringify({ entries: [{ cidr: '10.0.0.0/8', realms: ['master'] }] }));
-    expect(loadEgressAllowlist(path).entries).toEqual([{ cidr: '10.0.0.0/8', realms: ['master'] }]);
+    writeFileSync(
+      path,
+      JSON.stringify({ entries: [{ cidr: '10.0.0.0/8', realms: ['master'] }] })
+    );
+    expect(loadEgressAllowlist(path).entries).toEqual([
+      { cidr: '10.0.0.0/8', realms: ['master'] },
+    ]);
   });
 
   it('refuses a file that is missing, naming the variable and the path', () => {
@@ -190,12 +285,17 @@ describe('loadEgressAllowlist', () => {
   it('refuses a file that is not JSON', () => {
     const path = join(dir, 'broken.json');
     writeFileSync(path, '{ entries: ');
-    expect(() => loadEgressAllowlist(path)).toThrow('the file is not valid JSON');
+    expect(() => loadEgressAllowlist(path)).toThrow(
+      'the file is not valid JSON'
+    );
   });
 
   it('refuses a file whose entries do not validate', () => {
     const path = join(dir, 'invalid.json');
-    writeFileSync(path, JSON.stringify({ entries: [{ host: '*.corp', realms: ['master'] }] }));
+    writeFileSync(
+      path,
+      JSON.stringify({ entries: [{ host: '*.corp', realms: ['master'] }] })
+    );
     expect(() => loadEgressAllowlist(path)).toThrow(EgressAllowlistError);
   });
 });
@@ -261,7 +361,10 @@ describe('allowlistPermit', () => {
     // The same leading bytes in an IPv6 address are not the IPv4 range.
     expect(permit?.('h', 'a00::1')).toBe(false);
     expect(
-      allowlistPermit(parse([{ cidr: 'a00::/32', realms: ['r'] }]), 'r')?.('h', '10.0.0.1')
+      allowlistPermit(parse([{ cidr: 'a00::/32', realms: ['r'] }]), 'r')?.(
+        'h',
+        '10.0.0.1'
+      )
     ).toBe(false);
   });
 });

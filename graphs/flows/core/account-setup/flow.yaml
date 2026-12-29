@@ -266,7 +266,8 @@ effects:
   offerPassword: { set: { passwordOffered: true } }
   offerPasskey: { set: { passkeyOffered: true } }
   acceptPassword: { set: { passwordChecked: true } }
-  recordBreachFailure: { set: { passwordChecked: true, breachFailureRecorded: true } }
+  recordBreachFailure:
+    { set: { passwordChecked: true, breachFailureRecorded: true } }
   verifyCeremony: { set: { ceremonyVerified: true } }
   storePassword:
     set:
@@ -350,7 +351,23 @@ main:
     newPassword: accepted
     ceremony: verified
   events:
-    [START, DONE, DONE, DONE, DONE, DONE, DONE, DONE, READ, ANSWER, DONE, DONE, DONE, DONE, DONE]
+    [
+      START,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+      READ,
+      ANSWER,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+      DONE,
+    ]
 
 initial: idle
 states:

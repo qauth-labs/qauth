@@ -50,17 +50,19 @@ export function EngineAccountExistsEmail({
         title="You already have an account"
       >
         <Paragraph brand={brand}>
-          Someone signed in to another account just asked to change its email address to this one.
-          This address already belongs to your account, so nothing was changed: the other account
-          keeps its address, and your account was not changed.
+          Someone signed in to another account just asked to change its email
+          address to this one. This address already belongs to your account, so
+          nothing was changed: the other account keeps its address, and your
+          account was not changed.
         </Paragraph>
         <Paragraph brand={brand}>
-          If this was you, you were signed in to a different account than the one that uses this
-          address. Sign in to this one instead, or choose another address for the other account.
+          If this was you, you were signed in to a different account than the
+          one that uses this address. Sign in to this one instead, or choose
+          another address for the other account.
         </Paragraph>
         <Paragraph brand={brand}>
-          If this was not you, you can safely ignore this email. Nobody can take this address from
-          your account with it.
+          If this was not you, you can safely ignore this email. Nobody can take
+          this address from your account with it.
         </Paragraph>
       </EngineMailLayout>
     );
@@ -73,8 +75,9 @@ export function EngineAccountExistsEmail({
       title="You already have an account"
     >
       <Paragraph brand={brand}>
-        Someone just tried to create an account with this email address. You already have one, so no
-        new account was created and your account was not changed.
+        Someone just tried to create an account with this email address. You
+        already have one, so no new account was created and your account was not
+        changed.
       </Paragraph>
       {code === undefined ? (
         <Paragraph brand={brand}>
@@ -83,18 +86,19 @@ export function EngineAccountExistsEmail({
       ) : (
         <>
           <Paragraph brand={brand}>
-            If this was you, enter this code to continue. You will then sign in to your existing
-            account:
+            If this was you, enter this code to continue. You will then sign in
+            to your existing account:
           </Paragraph>
           <CodeBlock brand={brand} code={code} />
           <Paragraph brand={brand}>
-            The code works once{expiresIn === undefined ? '' : ` and expires in ${expiresIn}`}.
+            The code works once
+            {expiresIn === undefined ? '' : ` and expires in ${expiresIn}`}.
           </Paragraph>
         </>
       )}
       <Paragraph brand={brand}>
-        If this was not you, you can safely ignore this email. Nobody can sign in to your account
-        with it.
+        If this was not you, you can safely ignore this email. Nobody can sign
+        in to your account with it.
       </Paragraph>
     </EngineMailLayout>
   );

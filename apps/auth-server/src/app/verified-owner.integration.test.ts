@@ -123,10 +123,18 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
   }
 
   /** A password account whose address was never confirmed. */
-  async function unverifiedPasswordAccount(): Promise<{ userId: string; token: string }> {
-    const userId = await registerPasswordAccount(app(), address(), E2E_PASSWORD, {
-      emailVerified: false,
-    });
+  async function unverifiedPasswordAccount(): Promise<{
+    userId: string;
+    token: string;
+  }> {
+    const userId = await registerPasswordAccount(
+      app(),
+      address(),
+      E2E_PASSWORD,
+      {
+        emailVerified: false,
+      }
+    );
     return { userId, token: await developerToken(userId) };
   }
 
@@ -144,7 +152,11 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
       requestOf: () => undefined,
     });
     const key = `registration-${++accounts}`;
-    const started = await ceremonies.startRegistration({ realmId: realm, clientId: 'app', key });
+    const started = await ceremonies.startRegistration({
+      realmId: realm,
+      clientId: 'app',
+      key,
+    });
     const passkey = softPasskey(RP_ID);
     const verified = await ceremonies.verifyRegistration({
       realmId: realm,
@@ -152,11 +164,17 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
       key,
       response: passkey.create(started.options),
     });
-    if (verified.kind !== 'verified') throw new Error(`the registration was ${verified.kind}`);
+    if (verified.kind !== 'verified')
+      throw new Error(`the registration was ${verified.kind}`);
     const created = await createServerPasskeyAccounts(app(), {
       registered: async () => undefined,
-    })({ realmId: realm, clientId: 'app', registration: verified.registration });
-    if (created.kind !== 'created') throw new Error(`the account was ${created.kind}`);
+    })({
+      realmId: realm,
+      clientId: 'app',
+      registration: verified.registration,
+    });
+    if (created.kind !== 'created')
+      throw new Error(`the account was ${created.kind}`);
     return created.userId;
   }
 
@@ -166,7 +184,10 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
     const config: UpstreamOidcConfigInput = {
       issuer: UPSTREAM_ISSUER,
       clientId: 'qauth',
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: 'upstream-secret' },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: 'upstream-secret',
+      },
     };
     await app().repositories.realmUpstreamProviders.create({
       realmId: realm,
@@ -191,7 +212,11 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
       {
         providerType: UPSTREAM_TYPE,
         externalSub: `sub-${++accounts}`,
-        credentialData: { kind: 'upstream', iss: UPSTREAM_ISSUER, verified: true },
+        credentialData: {
+          kind: 'upstream',
+          iss: UPSTREAM_ISSUER,
+          verified: true,
+        },
       }
     );
     return user.id;
@@ -224,16 +249,23 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
   }
 
   /** Every `user.agent_ownership_refused` event, with its subject. */
-  async function refusals(): Promise<{ subject_id: string; data: Record<string, unknown> }[]> {
+  async function refusals(): Promise<
+    { subject_id: string; data: Record<string, unknown> }[]
+  > {
     const { rows } = await app().dbPool.query<{
       subject_id: string;
       data: Record<string, unknown>;
-    }>('SELECT subject_id, data FROM events WHERE type = $1 ORDER BY seq', [REFUSED]);
+    }>('SELECT subject_id, data FROM events WHERE type = $1 ORDER BY seq', [
+      REFUSED,
+    ]);
     return rows;
   }
 
   /** Expect `response` to be the refusal, and `userId` to own no client. */
-  async function expectRefused(response: LightMyRequestResponse, userId: string): Promise<void> {
+  async function expectRefused(
+    response: LightMyRequestResponse,
+    userId: string
+  ): Promise<void> {
     expect(response.statusCode, response.body).toBe(403);
     expect(response.json<{ error: string }>().error).toBe('access_denied');
     expect(await clientsOf(userId)).toEqual([]);
@@ -270,10 +302,11 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
 
     it('webauthn: a passkey-only account with no email address is a verified owner', async () => {
       const userId = await passkeyAccount();
-      const primary = await app().repositories.userCredentials.findPrimaryByUserId(
-        await realmId(),
-        userId
-      );
+      const primary =
+        await app().repositories.userCredentials.findPrimaryByUserId(
+          await realmId(),
+          userId
+        );
       expect(primary).toMatchObject({
         providerType: 'webauthn',
         isPrimary: true,
@@ -294,7 +327,11 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
     it("wallet: an account whose primary identity QAuth's verifier accepted is a verified owner", async () => {
       const user = await app().repositories.users.create(
         { realmId: await realmId() },
-        { providerType: 'wallet', externalSub: 'did:example:owner', credentialData: WALLET_DATA }
+        {
+          providerType: 'wallet',
+          externalSub: 'did:example:owner',
+          credentialData: WALLET_DATA,
+        }
       );
 
       const response = await registerClient(await developerToken(user.id));
@@ -317,7 +354,10 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
       await addUpstreamProvider(false);
       const userId = await upstreamAccount();
 
-      await expectRefused(await registerClient(await developerToken(userId)), userId);
+      await expectRefused(
+        await registerClient(await developerToken(userId)),
+        userId
+      );
 
       expect(await refusals()).toEqual([
         {
@@ -334,12 +374,21 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
     it('oidc_*: no owner once the realm switched the provider off', async () => {
       await addUpstreamProvider(true);
       const userId = await upstreamAccount();
-      await app().repositories.realmUpstreamProviders.update(await realmId(), UPSTREAM_TYPE, {
-        enabled: false,
-      });
+      await app().repositories.realmUpstreamProviders.update(
+        await realmId(),
+        UPSTREAM_TYPE,
+        {
+          enabled: false,
+        }
+      );
 
-      await expectRefused(await registerClient(await developerToken(userId)), userId);
-      expect((await refusals()).map((row) => row.data['reason'])).toEqual(['account_not_verified']);
+      await expectRefused(
+        await registerClient(await developerToken(userId)),
+        userId
+      );
+      expect((await refusals()).map((row) => row.data['reason'])).toEqual([
+        'account_not_verified',
+      ]);
     });
   });
 
@@ -359,7 +408,10 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
       expect(added.isPrimary).toBe(false);
 
       await expectRefused(await registerClient(token), userId);
-      await expectRefused(await registerClient(await developerToken(userId)), userId);
+      await expectRefused(
+        await registerClient(await developerToken(userId)),
+        userId
+      );
       expect((await refusals()).map((row) => row.data['reason'])).toEqual([
         'account_not_verified',
         'account_not_verified',
@@ -369,7 +421,11 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
     it('an account whose primary credential was removed is no verified owner', async () => {
       const userId = await passkeyAccount();
       const realm = await realmId();
-      const primary = await app().repositories.userCredentials.findPrimaryByUserId(realm, userId);
+      const primary =
+        await app().repositories.userCredentials.findPrimaryByUserId(
+          realm,
+          userId
+        );
       if (!primary) throw new Error('the account has no primary credential');
       // A second passkey, then the first one removed.
       const passkey = softPasskey(RP_ID);
@@ -380,9 +436,14 @@ describe('an agent owner is a verified account (#846, real containers)', () => {
         externalSub: passkey.credentialId,
         credentialData: passkey.credentialData,
       });
-      await app().dbPool.query('DELETE FROM user_credentials WHERE id = $1', [primary.id]);
+      await app().dbPool.query('DELETE FROM user_credentials WHERE id = $1', [
+        primary.id,
+      ]);
 
-      await expectRefused(await registerClient(await developerToken(userId)), userId);
+      await expectRefused(
+        await registerClient(await developerToken(userId)),
+        userId
+      );
       expect(await refusals()).toEqual([
         {
           subject_id: userId,

@@ -1,5 +1,14 @@
 import { isFullDate } from '@qauth-labs/shared-user-profile';
-import { Alert, Button, FormField, Heading, Input, KeyValueList, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  FormField,
+  Heading,
+  Input,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
@@ -60,7 +69,9 @@ type Said =
 const controlId = (name: string) => `profile-${name}`;
 
 /** The text each field's control starts with. */
-const textsOf = (fields: readonly ConsoleProfileField[]): ReadonlyMap<string, string> =>
+const textsOf = (
+  fields: readonly ConsoleProfileField[]
+): ReadonlyMap<string, string> =>
   new Map(fields.map((field) => [field.name, textOf(field)]));
 
 /** The control of the field `name` in `form`. */
@@ -69,13 +80,17 @@ function controlOf(
   name: string
 ): HTMLInputElement | HTMLSelectElement | undefined {
   const control = form?.elements.namedItem(controlId(name));
-  return control instanceof HTMLInputElement || control instanceof HTMLSelectElement
+  return control instanceof HTMLInputElement ||
+    control instanceof HTMLSelectElement
     ? control
     : undefined;
 }
 
 /** Ask before the page goes while `unsaved`: the browser words the question itself. */
-function useLeaveWarning(unsaved: boolean, released: { readonly current: boolean }): void {
+function useLeaveWarning(
+  unsaved: boolean,
+  released: { readonly current: boolean }
+): void {
   useEffect(() => {
     if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -97,15 +112,22 @@ const SELECT_CLASS = [
 const TEXT_MAX_LENGTH = 255;
 
 /** A full date written out in the page's language: it names a day, the same one everywhere. */
-const dayText = ({ formatDate }: Pick<Translator, 'formatDate'>, date: string) =>
-  formatDate(new Date(date), { dateStyle: 'long', timeZone: 'UTC' });
+const dayText = (
+  { formatDate }: Pick<Translator, 'formatDate'>,
+  date: string
+) => formatDate(new Date(date), { dateStyle: 'long', timeZone: 'UTC' });
 
 /** The length rule of a text field, in words, when the realm set one. */
-function ruleOf(t: Translator['t'], field: ConsoleProfileField): string | undefined {
+function ruleOf(
+  t: Translator['t'],
+  field: ConsoleProfileField
+): string | undefined {
   if (field.type !== 'text') return undefined;
   const { minLength: min = 0, maxLength: max } = field;
   if (min > 1) return t('account.profile.details.rule.between', { min, max });
-  return max < TEXT_MAX_LENGTH ? t('account.profile.details.rule.up-to', { max }) : undefined;
+  return max < TEXT_MAX_LENGTH
+    ? t('account.profile.details.rule.up-to', { max })
+    : undefined;
 }
 
 /** Why a field was refused, in words. */
@@ -121,13 +143,20 @@ function refusalText(
         ? t('account.profile.details.refused.choice')
         : t('account.profile.details.refused.required');
     case 'too_short':
-      return t('account.profile.details.refused.too-short', { min: field.minLength ?? 1 });
+      return t('account.profile.details.refused.too-short', {
+        min: field.minLength ?? 1,
+      });
     case 'too_long':
-      return t('account.profile.details.refused.too-long', { max: field.maxLength });
+      return t('account.profile.details.refused.too-long', {
+        max: field.maxLength,
+      });
     case 'invalid_format':
-      if (field.type === 'date') return t('account.profile.details.refused.date');
-      if (field.format === 'email') return t('account.profile.details.refused.email');
-      if (field.format === 'url') return t('account.profile.details.refused.url');
+      if (field.type === 'date')
+        return t('account.profile.details.refused.date');
+      if (field.format === 'email')
+        return t('account.profile.details.refused.email');
+      if (field.format === 'url')
+        return t('account.profile.details.refused.url');
       return t('account.profile.details.refused.text');
     case 'not_allowed':
       return field.type === 'date'
@@ -151,10 +180,14 @@ function dayRefusal(
     });
   }
   if (min !== undefined) {
-    return t('account.profile.details.refused.day-from', { min: dayText(translator, min) });
+    return t('account.profile.details.refused.day-from', {
+      min: dayText(translator, min),
+    });
   }
   if (max !== undefined) {
-    return t('account.profile.details.refused.day-until', { max: dayText(translator, max) });
+    return t('account.profile.details.refused.day-until', {
+      max: dayText(translator, max),
+    });
   }
   return t('account.profile.details.refused.date');
 }
@@ -186,7 +219,9 @@ function DetailField({
     value: text,
     'data-profile-field': field.name,
     ...(field.required ? { 'aria-required': true } : {}),
-    ...(describedBy.length === 0 ? {} : { 'aria-describedby': describedBy.join(' ') }),
+    ...(describedBy.length === 0
+      ? {}
+      : { 'aria-describedby': describedBy.join(' ') }),
     ...(refusal === undefined ? {} : { 'aria-invalid': true }),
   } as const;
   const options = field.options ?? [];
@@ -198,7 +233,9 @@ function DetailField({
   return (
     <FormField
       label={
-        field.required ? t('account.profile.details.required', { label: field.label }) : field.label
+        field.required
+          ? t('account.profile.details.required', { label: field.label })
+          : field.label
       }
       htmlFor={id}
     >
@@ -210,7 +247,9 @@ function DetailField({
           className={SELECT_CLASS}
         >
           <option value="">{t('account.profile.details.choose')}</option>
-          {former === undefined ? null : <option value={former}>{former}</option>}
+          {former === undefined ? null : (
+            <option value={former}>{former}</option>
+          )}
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -241,7 +280,12 @@ function DetailField({
         </Text>
       )}
       {field.help === undefined ? null : (
-        <Text id={`${id}-help`} size="sm" tone="muted" className="wrap-anywhere">
+        <Text
+          id={`${id}-help`}
+          size="sm"
+          tone="muted"
+          className="wrap-anywhere"
+        >
           {field.help}
         </Text>
       )}
@@ -265,18 +309,28 @@ function DetailsOutcome({
   const { t } = useTranslator();
   switch (said.kind) {
     case 'saved':
-      return <Alert variant="success">{t('account.profile.details.saved')}</Alert>;
+      return (
+        <Alert variant="success">{t('account.profile.details.saved')}</Alert>
+      );
     case 'unchanged':
-      return <Alert variant="info">{t('account.profile.details.unchanged')}</Alert>;
+      return (
+        <Alert variant="info">{t('account.profile.details.unchanged')}</Alert>
+      );
     case 'refused':
       return (
-        <Alert variant="error" title={t('account.profile.details.refused.title')}>
+        <Alert
+          variant="error"
+          title={t('account.profile.details.refused.title')}
+        >
           {t('account.profile.details.refused.body')}
         </Alert>
       );
     case 'conflict':
       return (
-        <Alert variant="warning" title={t('account.profile.details.conflict.title')}>
+        <Alert
+          variant="warning"
+          title={t('account.profile.details.conflict.title')}
+        >
           {t('account.profile.details.conflict.body')}{' '}
           <Link href="/profile" onClick={onReload}>
             {t('account.profile.details.conflict.reload')}
@@ -298,11 +352,18 @@ interface ProfileDetailsFormProps {
 
 /** The details the person edits, as a form; nothing when none are theirs to edit. */
 export function ProfileDetailsForm(props: ProfileDetailsFormProps) {
-  return props.profile.fields.some(isEditedHere) ? <DetailsForm {...props} /> : null;
+  return props.profile.fields.some(isEditedHere) ? (
+    <DetailsForm {...props} />
+  ) : null;
 }
 
 /** The form itself: the `profile.update` action. */
-function DetailsForm({ profile, csrf, preview, onSaved }: ProfileDetailsFormProps) {
+function DetailsForm({
+  profile,
+  csrf,
+  preview,
+  onSaved,
+}: ProfileDetailsFormProps) {
   const { t } = useTranslator();
   const hydrated = useHydrated();
   const { state, run } = useAccountAction(csrf);
@@ -317,7 +378,9 @@ function DetailsForm({ profile, csrf, preview, onSaved }: ProfileDetailsFormProp
     () => new Map([...textsOf(fields), ...Object.entries(preview?.typed ?? {})])
   );
   const [refusals, setRefusals] = useState<Refusals>(() =>
-    preview?.checked === true ? detailsChangeOf(fields, texts).refusals : new Map()
+    preview?.checked === true
+      ? detailsChangeOf(fields, texts).refusals
+      : new Map()
   );
   const [said, setSaid] = useState<Said | undefined>(() =>
     preview?.checked === true
@@ -327,12 +390,18 @@ function DetailsForm({ profile, csrf, preview, onSaved }: ProfileDetailsFormProp
         : preview.said === 'failed'
           ? {
               kind: 'result',
-              result: { kind: 'refused', status: 503, code: 'service_unavailable' },
+              result: {
+                kind: 'refused',
+                status: 503,
+                code: 'service_unavailable',
+              },
             }
           : { kind: preview.said }
   );
   const pending = state.kind === 'running';
-  const unsaved = fields.some((field) => isChanged(field, texts.get(field.name) ?? ''));
+  const unsaved = fields.some((field) =>
+    isChanged(field, texts.get(field.name) ?? '')
+  );
   useLeaveWarning(unsaved, released);
 
   // What the person typed, or the browser put back, before the page's script ran.
@@ -340,14 +409,21 @@ function DetailsForm({ profile, csrf, preview, onSaved }: ProfileDetailsFormProp
     const form = formRef.current;
     setTexts(
       (held) =>
-        new Map([...held].map(([name, text]) => [name, controlOf(form, name)?.value ?? text]))
+        new Map(
+          [...held].map(([name, text]) => [
+            name,
+            controlOf(form, name)?.value ?? text,
+          ])
+        )
     );
   }, []);
 
   useEffect(() => {
     if (!focusRefused.current || refusals.size === 0) return;
     focusRefused.current = false;
-    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    formRef.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus();
   }, [refusals]);
 
   const refuse = (refused: Refusals) => {
@@ -364,7 +440,9 @@ function DetailsForm({ profile, csrf, preview, onSaved }: ProfileDetailsFormProp
       rest.delete(name);
       return rest;
     });
-    setSaid((held) => (held?.kind === 'saved' || held?.kind === 'unchanged' ? undefined : held));
+    setSaid((held) =>
+      held?.kind === 'saved' || held?.kind === 'unchanged' ? undefined : held
+    );
   };
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -390,30 +468,32 @@ function DetailsForm({ profile, csrf, preview, onSaved }: ProfileDetailsFormProp
       return;
     }
     setSaid(undefined);
-    void run(PROFILE_UPDATE_ACTION, { etag: profile.etag, fields: change.fields }).then(
-      (result) => {
-        const answered = result.kind === 'done' ? (result.data as ConsoleProfile) : undefined;
-        const saved = consoleProfileOf(answered, answered?.etag);
-        if (saved !== undefined) {
-          setTexts(textsOf(saved.fields.filter(isEditedHere)));
-          setSaid({ kind: 'saved' });
-          onSaved(saved);
+    void run(PROFILE_UPDATE_ACTION, {
+      etag: profile.etag,
+      fields: change.fields,
+    }).then((result) => {
+      const answered =
+        result.kind === 'done' ? (result.data as ConsoleProfile) : undefined;
+      const saved = consoleProfileOf(answered, answered?.etag);
+      if (saved !== undefined) {
+        setTexts(textsOf(saved.fields.filter(isEditedHere)));
+        setSaid({ kind: 'saved' });
+        onSaved(saved);
+        return;
+      }
+      if (result.kind === 'refused') {
+        const refused = refusalsOf(result.fieldErrors);
+        if (fields.some(({ name }) => refused.has(name))) {
+          refuse(refused);
           return;
         }
-        if (result.kind === 'refused') {
-          const refused = refusalsOf(result.fieldErrors);
-          if (fields.some(({ name }) => refused.has(name))) {
-            refuse(refused);
-            return;
-          }
-          if (result.code === CONFLICT) {
-            setSaid({ kind: 'conflict' });
-            return;
-          }
+        if (result.code === CONFLICT) {
+          setSaid({ kind: 'conflict' });
+          return;
         }
-        setSaid({ kind: 'result', result });
       }
-    );
+      setSaid({ kind: 'result', result });
+    });
   };
 
   return (
@@ -483,7 +563,10 @@ function DetailsForm({ profile, csrf, preview, onSaved }: ProfileDetailsFormProp
 function valueText(translator: Translator, field: ConsoleProfileField): string {
   if (field.value === null) return translator.t('account.profile.fixed.none');
   if (field.type === 'choice') {
-    return field.options?.find(({ value }) => value === field.value)?.label ?? field.value;
+    return (
+      field.options?.find(({ value }) => value === field.value)?.label ??
+      field.value
+    );
   }
   if (field.type === 'date' && isFullDate(field.value)) {
     return dayText(translator, field.value);
@@ -492,7 +575,11 @@ function valueText(translator: Translator, field: ConsoleProfileField): string {
 }
 
 /** The details the person sees and cannot edit here: an admin's fields, and the verified values. */
-export function FixedDetails({ profile }: { readonly profile: ConsoleProfile }) {
+export function FixedDetails({
+  profile,
+}: {
+  readonly profile: ConsoleProfile;
+}) {
   const translator = useTranslator();
   const { t } = translator;
   const headingId = useId();
@@ -515,7 +602,9 @@ export function FixedDetails({ profile }: { readonly profile: ConsoleProfile }) 
           label: field.label,
           value: (
             <div className="flex flex-col gap-1">
-              <span data-profile-value={field.name}>{valueText(translator, field)}</span>
+              <span data-profile-value={field.name}>
+                {valueText(translator, field)}
+              </span>
               {field.verified ? (
                 <Text as="span" size="sm" tone="muted">
                   {t('account.profile.fixed.verified')}
@@ -535,7 +624,11 @@ export function FixedDetails({ profile }: { readonly profile: ConsoleProfile }) 
 }
 
 /** The groups the person belongs to, by name: only an admin changes them. Nothing without any. */
-export function ProfileGroups({ groups }: { readonly groups: ConsoleProfile['groups'] }) {
+export function ProfileGroups({
+  groups,
+}: {
+  readonly groups: ConsoleProfile['groups'];
+}) {
   const { t } = useTranslator();
   const headingId = useId();
   if (groups.length === 0) return null;
@@ -549,7 +642,10 @@ export function ProfileGroups({ groups }: { readonly groups: ConsoleProfile['gro
         {t('account.profile.groups.heading')}
       </Heading>
       <Text tone="muted">{t('account.profile.groups.intro')}</Text>
-      <ul aria-labelledby={headingId} className="flex list-disc flex-col gap-1 ps-5">
+      <ul
+        aria-labelledby={headingId}
+        className="flex list-disc flex-col gap-1 ps-5"
+      >
         {groups.map((group) => (
           <li key={group.id} className="wrap-anywhere">
             {group.name}

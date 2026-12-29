@@ -1,7 +1,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test', INTERACTION_TTL: 1800 } }));
+vi.mock('../../config/env', () => ({
+  env: { NODE_ENV: 'test', INTERACTION_TTL: 1800 },
+}));
 
 const { finishHeldUpstreamLink, recordSignIn } = vi.hoisted(() => ({
   finishHeldUpstreamLink: vi.fn(),
@@ -23,7 +25,11 @@ import {
 } from './account-interaction';
 import { ACCOUNT_RESULTS, accountEndUrl } from './account-status';
 import type { EngineMailer } from './engine-mail';
-import type { InteractionCancelResult, InteractionFinished, InteractionState } from './interaction';
+import type {
+  InteractionCancelResult,
+  InteractionFinished,
+  InteractionState,
+} from './interaction';
 import {
   ACCOUNT_PAGES_ENGINE_CLIENT_ID,
   eventClientIdOfEngineClient,
@@ -48,7 +54,11 @@ function serverOf(errorPage: string | null = null) {
   const fastify = {
     policyStore: testPolicyStore({}, { ceremonyApp: { errorPage } }),
   } as unknown as FastifyInstance;
-  const request = { id: 'req-1', realm: REALM, server: fastify } as unknown as FastifyRequest;
+  const request = {
+    id: 'req-1',
+    realm: REALM,
+    server: fastify,
+  } as unknown as FastifyRequest;
   return { fastify, request };
 }
 
@@ -68,7 +78,9 @@ describe('the rounds of an account interaction', () => {
       request: { intent: 'sign_in' },
     } as unknown as Extract<InteractionState, { purpose: 'account' }>;
     expect(engineClientIdOf(state)).toBe(ACCOUNT_PAGES_ENGINE_CLIENT_ID);
-    expect(eventClientIdOfEngineClient(ACCOUNT_PAGES_ENGINE_CLIENT_ID)).toBeNull();
+    expect(
+      eventClientIdOfEngineClient(ACCOUNT_PAGES_ENGINE_CLIENT_ID)
+    ).toBeNull();
     expect(eventClientIdOfEngineClient('notes-app')).toBe('notes-app');
     expect(eventClientIdOfEngineClient('x'.repeat(256))).toBeNull();
   });
@@ -76,11 +88,19 @@ describe('the rounds of an account interaction', () => {
   it('bind the start a mailed pass carries to its own engine client, which no event names either (#637)', () => {
     const state = {
       purpose: 'mailed_pass',
-      request: { flow: 'reset', passHash: 'h'.repeat(43), addressHmac: 'address-hmac' },
+      request: {
+        flow: 'reset',
+        passHash: 'h'.repeat(43),
+        addressHmac: 'address-hmac',
+      },
     } as unknown as Extract<InteractionState, { purpose: 'mailed_pass' }>;
     expect(engineClientIdOf(state)).toBe(MAILED_PASS_ENGINE_CLIENT_ID);
-    expect(MAILED_PASS_ENGINE_CLIENT_ID).not.toBe(ACCOUNT_PAGES_ENGINE_CLIENT_ID);
-    expect(eventClientIdOfEngineClient(MAILED_PASS_ENGINE_CLIENT_ID)).toBeNull();
+    expect(MAILED_PASS_ENGINE_CLIENT_ID).not.toBe(
+      ACCOUNT_PAGES_ENGINE_CLIENT_ID
+    );
+    expect(
+      eventClientIdOfEngineClient(MAILED_PASS_ENGINE_CLIENT_ID)
+    ).toBeNull();
   });
 });
 
@@ -105,7 +125,9 @@ describe('the record of an account interaction', () => {
 
   it('goes on only to a path of the fixed list, or to none', () => {
     expect(holds({ intent: 'sign_in' })).toBe(true);
-    expect(holds({ intent: 'sign_in', returnTo: WALLET_LINK_START_PATH })).toBe(true);
+    expect(holds({ intent: 'sign_in', returnTo: WALLET_LINK_START_PATH })).toBe(
+      true
+    );
     for (const returnTo of [
       'https://evil.example/',
       '/ui/account',
@@ -129,7 +151,9 @@ describe('accountEndUrl (#709)', () => {
     'ends at the auth server’s own page with result=%s while the realm names no ceremony error page',
     (result) => {
       const { fastify, request } = serverOf();
-      expect(accountEndUrl(fastify, request, result)).toBe(`${STATUS_PAGE}?result=${result}`);
+      expect(accountEndUrl(fastify, request, result)).toBe(
+        `${STATUS_PAGE}?result=${result}`
+      );
     }
   );
 
@@ -164,13 +188,20 @@ describe('finishAccountInteraction (#709)', () => {
       server.fastify,
       server.request,
       {} as FastifyReply,
-      { kind: 'finished', purpose: 'account', request, transaction } as unknown as Finished,
+      {
+        kind: 'finished',
+        purpose: 'account',
+        request,
+        transaction,
+      } as unknown as Finished,
       { how: how as never, mailer: {} as EngineMailer }
     );
   }
 
   it('ends a sign-in with nowhere to go on to at the page that says so, recorded for no client', async () => {
-    expect(await finish({ intent: 'sign_in' })).toBe(`${STATUS_PAGE}?result=signed_in`);
+    expect(await finish({ intent: 'sign_in' })).toBe(
+      `${STATUS_PAGE}?result=signed_in`
+    );
     expect(recordSignIn).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       expect.anything(),
@@ -186,9 +217,9 @@ describe('finishAccountInteraction (#709)', () => {
   });
 
   it('goes on to the path the interaction names, on the realm’s origin', async () => {
-    expect(await finish({ intent: 'sign_in', returnTo: WALLET_LINK_START_PATH })).toBe(
-      `https://id.example.com${WALLET_LINK_START_PATH}`
-    );
+    expect(
+      await finish({ intent: 'sign_in', returnTo: WALLET_LINK_START_PATH })
+    ).toBe(`https://id.example.com${WALLET_LINK_START_PATH}`);
   });
 
   it('ends a wallet link as closed, and records no sign-in', async () => {
@@ -199,7 +230,10 @@ describe('finishAccountInteraction (#709)', () => {
   });
 
   it('refuses one that signed nobody in, or registered somebody', async () => {
-    for (const transaction of [{ amr: [] }, { userId: 'user-1', amr: ['pwd'], registered: true }]) {
+    for (const transaction of [
+      { amr: [] },
+      { userId: 'user-1', amr: ['pwd'], registered: true },
+    ]) {
       await expect(finish({ intent: 'sign_in' }, transaction)).rejects.toThrow(
         'an account interaction finished without a sign-in'
       );

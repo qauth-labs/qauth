@@ -67,7 +67,10 @@ export function parseSpecPinTable(markdown: string): SpecPinRow[] {
   const lines = markdown.split(/\r?\n/);
 
   const headerIndex = lines.findIndex(
-    (line) => line.includes('|') && line.includes('Pin basis') && line.includes('Re-check by')
+    (line) =>
+      line.includes('|') &&
+      line.includes('Pin basis') &&
+      line.includes('Re-check by')
   );
   const header = lines[headerIndex];
   if (header === undefined) return [];
@@ -76,7 +79,8 @@ export function parseSpecPinTable(markdown: string): SpecPinRow[] {
     .split('|')
     .slice(1, -1)
     .map((cell) => cell.trim().toLowerCase());
-  const indexOf = (name: string) => columns.findIndex((column) => column === name);
+  const indexOf = (name: string) =>
+    columns.findIndex((column) => column === name);
 
   const at = {
     spec: indexOf('spec'),

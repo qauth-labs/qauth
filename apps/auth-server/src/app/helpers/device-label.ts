@@ -59,7 +59,8 @@ function firstMatch(text: string, list: readonly Recognised[]): string | null {
  * {@link UNKNOWN_DEVICE_LABEL}.
  */
 export function deviceLabelOf(userAgent: string | null | undefined): string {
-  if (typeof userAgent !== 'string' || userAgent.length === 0) return UNKNOWN_DEVICE_LABEL;
+  if (typeof userAgent !== 'string' || userAgent.length === 0)
+    return UNKNOWN_DEVICE_LABEL;
   const text = userAgent.slice(0, USER_AGENT_MAX_LENGTH);
   const browser = firstMatch(text, BROWSERS);
   const system = firstMatch(text, SYSTEMS);

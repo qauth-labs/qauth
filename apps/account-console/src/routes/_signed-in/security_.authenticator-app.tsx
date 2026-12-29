@@ -16,7 +16,10 @@ import { PREVIEW_RECOVERY_CODES } from '../../components/recovery-codes-data';
 import { SectionError, SectionLoading } from '../../components/section';
 import { STATE_PREVIEW } from '../../components/section-route';
 import { methodHead, MethodPage } from '../../components/sign-in-methods';
-import { loadAuthenticatorApp, previewSetUp } from '../../server/authenticator-app';
+import {
+  loadAuthenticatorApp,
+  previewSetUp,
+} from '../../server/authenticator-app';
 import { useTraceId } from '../__root';
 import { useConsoleView } from '../_signed-in';
 
@@ -63,7 +66,11 @@ type OutcomePreview = keyof typeof OUTCOME_PREVIEWS;
  * the page's loading and error states, each account of `AUTHENTICATOR_APP_PREVIEWS`
  * in place of the signed-in person's, and each state of `OUTCOME_PREVIEWS`.
  */
-type AuthenticatorAppState = 'loading' | 'error' | AuthenticatorAppPreview | OutcomePreview;
+type AuthenticatorAppState =
+  | 'loading'
+  | 'error'
+  | AuthenticatorAppPreview
+  | OutcomePreview;
 
 const isAccountPreview = (value: unknown): value is AuthenticatorAppPreview =>
   typeof value === 'string' && Object.hasOwn(AUTHENTICATOR_APP_PREVIEWS, value);
@@ -99,7 +106,8 @@ const authenticatorApp = createServerOnlyFn(
   async (
     state: AuthenticatorAppPreview | OutcomePreview | undefined
   ): Promise<AuthenticatorAppData> => {
-    if (STATE_PREVIEW && isAccountPreview(state)) return { app: AUTHENTICATOR_APP_PREVIEWS[state] };
+    if (STATE_PREVIEW && isAccountPreview(state))
+      return { app: AUTHENTICATOR_APP_PREVIEWS[state] };
     if (STATE_PREVIEW && isOutcomePreview(state)) {
       const preview: OutcomeState = OUTCOME_PREVIEWS[state];
       return {
@@ -115,7 +123,11 @@ const authenticatorApp = createServerOnlyFn(
  * The page's loading state, under its heading and its way back, or its error
  * state, which brings its own heading and names the request's trace id.
  */
-function AuthenticatorAppState({ state }: { readonly state: 'loading' | 'error' }) {
+function AuthenticatorAppState({
+  state,
+}: {
+  readonly state: 'loading' | 'error';
+}) {
   const traceId = useTraceId();
   if (state === 'error') return <SectionError traceId={traceId} />;
   return (
@@ -134,28 +146,36 @@ function AuthenticatorAppState({ state }: { readonly state: 'loading' | 'error' 
  * keeps what the server loaded (`shouldReload: false`), as the layout does.
  * Its loading and error states render inside the shell.
  */
-export const Route = createFileRoute('/_signed-in/security_/authenticator-app')({
-  validateSearch: authenticatorAppSearch,
-  loaderDeps: ({ search }) => ({
-    preview:
-      isAccountPreview(search.state) || isOutcomePreview(search.state) ? search.state : undefined,
-  }),
-  loader: ({ deps }) => authenticatorApp(deps.preview),
-  shouldReload: false,
-  head: methodHead('authenticator-app'),
-  pendingComponent: () => <AuthenticatorAppState state="loading" />,
-  errorComponent: () => <AuthenticatorAppState state="error" />,
-  component: AuthenticatorAppRoute,
-});
+export const Route = createFileRoute('/_signed-in/security_/authenticator-app')(
+  {
+    validateSearch: authenticatorAppSearch,
+    loaderDeps: ({ search }) => ({
+      preview:
+        isAccountPreview(search.state) || isOutcomePreview(search.state)
+          ? search.state
+          : undefined,
+    }),
+    loader: ({ deps }) => authenticatorApp(deps.preview),
+    shouldReload: false,
+    head: methodHead('authenticator-app'),
+    pendingComponent: () => <AuthenticatorAppState state="loading" />,
+    errorComponent: () => <AuthenticatorAppState state="error" />,
+    component: AuthenticatorAppRoute,
+  }
+);
 
 function AuthenticatorAppRoute() {
   const { app, setUp } = Route.useLoaderData();
   const { state } = Route.useSearch();
   const { csrf } = useConsoleView();
-  if (STATE_PREVIEW && state === 'loading') return <AuthenticatorAppState state="loading" />;
-  if (STATE_PREVIEW && state === 'error') return <AuthenticatorAppState state="error" />;
+  if (STATE_PREVIEW && state === 'loading')
+    return <AuthenticatorAppState state="loading" />;
+  if (STATE_PREVIEW && state === 'error')
+    return <AuthenticatorAppState state="error" />;
   const shown: OutcomeState | undefined =
-    STATE_PREVIEW && isOutcomePreview(state) ? OUTCOME_PREVIEWS[state] : undefined;
+    STATE_PREVIEW && isOutcomePreview(state)
+      ? OUTCOME_PREVIEWS[state]
+      : undefined;
   const preview =
     shown !== undefined
       ? {
@@ -165,6 +185,10 @@ function AuthenticatorAppRoute() {
         }
       : undefined;
   return (
-    <AuthenticatorAppPage app={app} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
+    <AuthenticatorAppPage
+      app={app}
+      csrf={csrf}
+      {...(preview === undefined ? {} : { preview })}
+    />
   );
 }

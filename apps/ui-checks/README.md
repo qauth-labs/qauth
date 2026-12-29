@@ -117,7 +117,12 @@ that needs JavaScript says so, and why; nothing but a passkey, a wallet or a bot
 may (`requiresJsFor`: `passkey`, `wallet` or `bot-challenge`):
 
 ```jsonc
-{ "id": "passkey", "path": "/ui/interaction/…", "requiresJs": true, "requiresJsFor": "passkey" }
+{
+  "id": "passkey",
+  "path": "/ui/interaction/…",
+  "requiresJs": true,
+  "requiresJsFor": "passkey",
+}
 ```
 
 The `no-js` suite opens every other ceremony page and state with JavaScript off, in a context of
@@ -160,9 +165,17 @@ lead off the origin.
   "description": "What the flow walks through, and why.",
   "steps": [
     { "goto": "/ui/interaction/…" },
-    { "fill": { "label": "Password", "value": "correct horse battery staple" } },
+    {
+      "fill": { "label": "Password", "value": "correct horse battery staple" }
+    },
     { "submit": "Sign in" },
-    { "expect": { "url": "/ui/interaction/…", "heading": "Enter your code", "text": "…" } }
+    {
+      "expect": {
+        "url": "/ui/interaction/…",
+        "heading": "Enter your code",
+        "text": "…"
+      }
+    }
   ]
 }
 ```
@@ -187,7 +200,13 @@ for each of its states, save a state that has a budget of its own, `<app>/<page>
 
 ```json
 {
-  "pages": { "ceremony-app/start": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 } }
+  "pages": {
+    "ceremony-app/start": {
+      "transferBytes": 128000,
+      "scriptBytes": 1024,
+      "requests": 6
+    }
+  }
 }
 ```
 

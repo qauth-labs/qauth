@@ -1,9 +1,16 @@
 import { ROOT_CONTEXT, trace, TraceFlags } from '@opentelemetry/api';
 import { SeverityNumber } from '@opentelemetry/api-logs';
-import { EVENT_SEVERITIES, EventValidationError } from '@qauth-labs/shared-events';
+import {
+  EVENT_SEVERITIES,
+  EventValidationError,
+} from '@qauth-labs/shared-events';
 import { describe, expect, it } from 'vitest';
 
-import { EVENT_LOG_ATTRIBUTES, EVENT_SEVERITY_NUMBERS, eventLogRecord } from './event-log-record';
+import {
+  EVENT_LOG_ATTRIBUTES,
+  EVENT_SEVERITY_NUMBERS,
+  eventLogRecord,
+} from './event-log-record';
 
 /**
  * The event → OpenTelemetry log record mapping (issue #541): the body, the
@@ -47,7 +54,8 @@ const SPAN = {
 const SPAN_CONTEXT = trace.setSpanContext(ROOT_CONTEXT, SPAN);
 
 /** A JWS in compact form: the shape the payload scanner refuses anywhere in an event. */
-const JWS_SHAPED = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlLXZhbHVl';
+const JWS_SHAPED =
+  'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlLXZhbHVl';
 
 describe('eventLogRecord', () => {
   it('carries the envelope as its JSON body, the event attributes, the registry severity and the event time', () => {
@@ -83,28 +91,42 @@ describe('eventLogRecord', () => {
   });
 
   it('names every registry severity, critical as ERROR2', () => {
-    expect(Object.keys(EVENT_SEVERITY_NUMBERS).sort()).toEqual([...EVENT_SEVERITIES].sort());
+    expect(Object.keys(EVENT_SEVERITY_NUMBERS).sort()).toEqual(
+      [...EVENT_SEVERITIES].sort()
+    );
     expect(EVENT_SEVERITY_NUMBERS.critical).toBe(SeverityNumber.ERROR2);
   });
 
   it('leaves the request id out when a span is active, whose ids the SDK puts on the record', () => {
     const record = eventLogRecord(SIGNED_IN, SPAN_CONTEXT);
 
-    expect(record.attributes).not.toHaveProperty(EVENT_LOG_ATTRIBUTES.requestId);
+    expect(record.attributes).not.toHaveProperty(
+      EVENT_LOG_ATTRIBUTES.requestId
+    );
     expect(record.context).toBe(SPAN_CONTEXT);
-    expect(trace.getSpanContext(record.context as typeof SPAN_CONTEXT)).toEqual(SPAN);
+    expect(trace.getSpanContext(record.context as typeof SPAN_CONTEXT)).toEqual(
+      SPAN
+    );
   });
 
   it('carries no request id for an event that names no request', () => {
     const { request: _request, ...withoutRequest } = SIGNED_IN;
     const record = eventLogRecord(withoutRequest, ROOT_CONTEXT);
-    expect(record.attributes).not.toHaveProperty(EVENT_LOG_ATTRIBUTES.requestId);
+    expect(record.attributes).not.toHaveProperty(
+      EVENT_LOG_ATTRIBUTES.requestId
+    );
   });
 
   describe('fails the payload scanner before anything is exported', () => {
     it.each([
-      ['a token-shaped user agent', { ...SIGNED_IN, request: { userAgent: JWS_SHAPED } }],
-      ['a token-shaped actor id', { ...SIGNED_IN, actor: { type: 'user', id: JWS_SHAPED } }],
+      [
+        'a token-shaped user agent',
+        { ...SIGNED_IN, request: { userAgent: JWS_SHAPED } },
+      ],
+      [
+        'a token-shaped actor id',
+        { ...SIGNED_IN, actor: { type: 'user', id: JWS_SHAPED } },
+      ],
       [
         'a PEM block as the subject id',
         {
@@ -116,18 +138,32 @@ describe('eventLogRecord', () => {
         },
       ],
     ])('%s', (_case, event) => {
-      expect(() => eventLogRecord(event, ROOT_CONTEXT)).toThrow(EventValidationError);
-      expect(() => eventLogRecord(event, ROOT_CONTEXT)).toThrow(/shaped like a token/);
+      expect(() => eventLogRecord(event, ROOT_CONTEXT)).toThrow(
+        EventValidationError
+      );
+      expect(() => eventLogRecord(event, ROOT_CONTEXT)).toThrow(
+        /shaped like a token/
+      );
     });
 
     it('a payload member its type does not declare, such as an access token', () => {
-      const leaking = { ...SIGNED_IN, data: { method: 'password', accessToken: 'abc' } };
-      expect(() => eventLogRecord(leaking, ROOT_CONTEXT)).toThrow(EventValidationError);
+      const leaking = {
+        ...SIGNED_IN,
+        data: { method: 'password', accessToken: 'abc' },
+      };
+      expect(() => eventLogRecord(leaking, ROOT_CONTEXT)).toThrow(
+        EventValidationError
+      );
     });
 
     it('an event of an unregistered type', () => {
-      const unknown = { ...SIGNED_IN, type: 'urn:qauth:event:user.teleported:v1-rc.0' };
-      expect(() => eventLogRecord(unknown, ROOT_CONTEXT)).toThrow(/unknown event type/);
+      const unknown = {
+        ...SIGNED_IN,
+        type: 'urn:qauth:event:user.teleported:v1-rc.0',
+      };
+      expect(() => eventLogRecord(unknown, ROOT_CONTEXT)).toThrow(
+        /unknown event type/
+      );
     });
   });
 });

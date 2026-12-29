@@ -2,7 +2,10 @@ import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
 import { type PasskeyOutcome, PasskeysPage } from '../../components/passkeys';
-import { PASSKEYS_PREVIEWS, type PasskeysPreview } from '../../components/passkeys-data';
+import {
+  PASSKEYS_PREVIEWS,
+  type PasskeysPreview,
+} from '../../components/passkeys-data';
 import { SectionError, SectionLoading } from '../../components/section';
 import { STATE_PREVIEW } from '../../components/section-route';
 import { methodHead, MethodPage } from '../../components/sign-in-methods';
@@ -38,7 +41,9 @@ const isOutcomePreview = (value: unknown): value is OutcomePreview =>
   typeof value === 'string' && Object.hasOwn(OUTCOME_PREVIEWS, value);
 
 /** The page's search: `state` in the checks' build alone, nothing in any other. */
-function passkeysSearch(search: Record<string, unknown>): { state?: PasskeysState } {
+function passkeysSearch(search: Record<string, unknown>): {
+  state?: PasskeysState;
+} {
   if (!STATE_PREVIEW) return {};
   const state = search['state'];
   return state === 'loading' ||
@@ -99,10 +104,19 @@ function PasskeysRoute() {
   const loaded = Route.useLoaderData();
   const { state } = Route.useSearch();
   const { csrf } = useConsoleView();
-  if (STATE_PREVIEW && state === 'loading') return <PasskeysState state="loading" />;
-  if (STATE_PREVIEW && state === 'error') return <PasskeysState state="error" />;
-  const preview = STATE_PREVIEW && isOutcomePreview(state) ? OUTCOME_PREVIEWS[state] : undefined;
+  if (STATE_PREVIEW && state === 'loading')
+    return <PasskeysState state="loading" />;
+  if (STATE_PREVIEW && state === 'error')
+    return <PasskeysState state="error" />;
+  const preview =
+    STATE_PREVIEW && isOutcomePreview(state)
+      ? OUTCOME_PREVIEWS[state]
+      : undefined;
   return (
-    <PasskeysPage passkeys={loaded} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
+    <PasskeysPage
+      passkeys={loaded}
+      csrf={csrf}
+      {...(preview === undefined ? {} : { preview })}
+    />
   );
 }

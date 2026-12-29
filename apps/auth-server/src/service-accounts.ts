@@ -60,7 +60,9 @@ async function main(): Promise<number> {
   }
   const databaseUrl = process.env['DATABASE_URL'];
   if (!databaseUrl) {
-    process.stderr.write('service-accounts: set DATABASE_URL in the environment.\n');
+    process.stderr.write(
+      'service-accounts: set DATABASE_URL in the environment.\n'
+    );
     return 2;
   }
 
@@ -71,7 +73,12 @@ async function main(): Promise<number> {
       config: { connectionString: databaseUrl, pool: { max: 2, min: 0 } },
       // The built-in admin roles a grant may name.
       adminRoleCatalog: ADMIN_ROLE_CATALOG,
-      repositories: ['realms', 'serviceAccounts', 'adminGrants', 'adminAuditLog'],
+      repositories: [
+        'realms',
+        'serviceAccounts',
+        'adminGrants',
+        'adminAuditLog',
+      ],
     });
     await server.ready();
     // The system client's id, as the auth server and the seed read it: a

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { defineEventType, type EventTypeDefinition, type SsfEventMapping } from './definition';
+import {
+  defineEventType,
+  type EventTypeDefinition,
+  type SsfEventMapping,
+} from './definition';
 import { dataJsonSchema } from './json-schema';
 import { EVENT_TYPES, getEventType, validateRegistry } from './registry';
 import {
@@ -26,7 +30,9 @@ const validate = (definitions: readonly EventTypeDefinition[]) =>
   validateRegistry(definitions, dataJsonSchema);
 
 /** A security type of a test's own, with a user subject and two data members. */
-const securityType = (overrides: Partial<EventTypeDefinition> = {}): EventTypeDefinition => ({
+const securityType = (
+  overrides: Partial<EventTypeDefinition> = {}
+): EventTypeDefinition => ({
   ...defineEventType({
     name: 'sample.changed',
     version: 1,
@@ -40,7 +46,9 @@ const securityType = (overrides: Partial<EventTypeDefinition> = {}): EventTypeDe
     data: z.strictObject({
       rebound: z.boolean().describe('A flag.'),
       note: z.string().optional().describe('An optional code.'),
-      outcome: z.enum(['code_replay', 'refresh_replay']).describe('A closed set.'),
+      outcome: z
+        .enum(['code_replay', 'refresh_replay'])
+        .describe('A closed set.'),
       label: z.string().describe('An open string.'),
     }),
     security: true,
@@ -63,7 +71,9 @@ describe('the SSF rule of the registry (#540)', () => {
   it("accepts a security type with a mapping, and one with ssf: 'none'", () => {
     expect(validate([securityType()])).toEqual([]);
     expect(
-      validate([securityType({ ssf: 'none', ssfNote: 'No standard event says it.' })])
+      validate([
+        securityType({ ssf: 'none', ssfNote: 'No standard event says it.' }),
+      ])
     ).toEqual([]);
   });
 
@@ -74,29 +84,31 @@ describe('the SSF rule of the registry (#540)', () => {
   });
 
   it('fails a security flag that is not true', () => {
-    expect(validate([securityType({ security: false as never })]).join('\n')).toContain(
-      'security is true or absent'
-    );
+    expect(
+      validate([securityType({ security: false as never })]).join('\n')
+    ).toContain('security is true or absent');
   });
 
   it('fails an ssf that is neither a mapping nor none', () => {
-    expect(validate([securityType({ ssf: 'all' as never })]).join('\n')).toContain(
-      "ssf must be a mapping or 'none'"
-    );
+    expect(
+      validate([securityType({ ssf: 'all' as never })]).join('\n')
+    ).toContain("ssf must be a mapping or 'none'");
   });
 
   it('fails a type that declares ssf without being a security type', () => {
-    expect(validate([securityType({ security: undefined })]).join('\n')).toContain(
-      'only a security type declares ssf'
-    );
-    expect(validate([securityType({ security: undefined, ssf: 'none' })]).join('\n')).toContain(
-      'only a security type declares ssf'
-    );
+    expect(
+      validate([securityType({ security: undefined })]).join('\n')
+    ).toContain('only a security type declares ssf');
+    expect(
+      validate([securityType({ security: undefined, ssf: 'none' })]).join('\n')
+    ).toContain('only a security type declares ssf');
   });
 
   it('fails an ssfNote with no ssf', () => {
     expect(
-      validate([securityType({ security: undefined, ssf: undefined, ssfNote: 'why' })]).join('\n')
+      validate([
+        securityType({ security: undefined, ssf: undefined, ssfNote: 'why' }),
+      ]).join('\n')
     ).toContain('ssfNote explains a mapping, so it needs ssf');
   });
 
@@ -118,20 +130,29 @@ describe('the SSF rule of the registry (#540)', () => {
     ],
     [
       'no member the event requires',
-      { event: CAEP_CREDENTIAL_CHANGE, members: { credential_type: { value: 'password' } } },
+      {
+        event: CAEP_CREDENTIAL_CHANGE,
+        members: { credential_type: { value: 'password' } },
+      },
       'ssf.members.change_type: credential-change requires it',
     ],
     [
       'a value outside the member’s closed set',
       {
         event: CAEP_CREDENTIAL_CHANGE,
-        members: { credential_type: { value: 'password' }, change_type: { value: 'rotate' } },
+        members: {
+          credential_type: { value: 'password' },
+          change_type: { value: 'rotate' },
+        },
       },
       '"rotate" is not one of create, revoke, update, delete',
     ],
     [
       'a required member from an optional data member',
-      { event: CAEP_TOKEN_CLAIMS_CHANGE, members: { claims: { data: 'note' } } },
+      {
+        event: CAEP_TOKEN_CLAIMS_CHANGE,
+        members: { claims: { data: 'note' } },
+      },
       'a required member cannot come from the optional data.note',
     ],
     [
@@ -147,12 +168,18 @@ describe('the SSF rule of the registry (#540)', () => {
     ],
     [
       'a data member the type does not have',
-      { event: CAEP_SESSION_REVOKED, members: { reason_admin: { data: 'missing' } } },
+      {
+        event: CAEP_SESSION_REVOKED,
+        members: { reason_admin: { data: 'missing' } },
+      },
       'data.missing is not a member',
     ],
     [
       'a member QAuth computes',
-      { event: CAEP_SESSION_REVOKED, members: { event_timestamp: { value: 1 } } },
+      {
+        event: CAEP_SESSION_REVOKED,
+        members: { event_timestamp: { value: 1 } },
+      },
       'QAuth sets event_timestamp from the envelope',
     ],
     [
@@ -169,7 +196,10 @@ describe('the SSF rule of the registry (#540)', () => {
       'a closed member taken from data whose values fall outside it',
       {
         event: CAEP_CREDENTIAL_CHANGE,
-        members: { credential_type: { value: 'password' }, change_type: { data: 'outcome' } },
+        members: {
+          credential_type: { value: 'password' },
+          change_type: { data: 'outcome' },
+        },
       },
       'data.outcome may hold code_replay, refresh_replay, not one of create, revoke, update, delete',
     ],
@@ -177,18 +207,27 @@ describe('the SSF rule of the registry (#540)', () => {
       'a closed member taken from an open string',
       {
         event: CAEP_CREDENTIAL_CHANGE,
-        members: { credential_type: { value: 'password' }, change_type: { data: 'label' } },
+        members: {
+          credential_type: { value: 'password' },
+          change_type: { data: 'label' },
+        },
       },
       'data.label may hold (an open set of values)',
     ],
     [
       'an object member taken from a string',
-      { event: CAEP_SESSION_REVOKED, members: { reason_admin: { data: 'label' } } },
+      {
+        event: CAEP_SESSION_REVOKED,
+        members: { reason_admin: { data: 'label' } },
+      },
       'data.label is not an object, as reason_admin is',
     ],
     [
       'an object member given a string',
-      { event: CAEP_TOKEN_CLAIMS_CHANGE, members: { claims: { value: 'scope' } } },
+      {
+        event: CAEP_TOKEN_CLAIMS_CHANGE,
+        members: { claims: { value: 'scope' } },
+      },
       '"scope" is not an object, as claims is',
     ],
     [
@@ -197,19 +236,28 @@ describe('the SSF rule of the registry (#540)', () => {
         event: CAEP_CREDENTIAL_CHANGE,
         members: {
           credential_type: { value: 'password' },
-          change_type: { data: 'rebound', map: { true: { x: 1 }, false: 'create' } },
+          change_type: {
+            data: 'rebound',
+            map: { true: { x: 1 }, false: 'create' },
+          },
         },
       },
       '{"x":1} is not a string, as change_type is',
     ],
     [
       'a value that is not plain JSON',
-      { event: CAEP_SESSION_REVOKED, members: { reason_admin: { value: new Date(0) as never } } },
+      {
+        event: CAEP_SESSION_REVOKED,
+        members: { reason_admin: { value: new Date(0) as never } },
+      },
       'a value must be plain JSON',
     ],
     [
       'a member source of neither form',
-      { event: CAEP_SESSION_REVOKED, members: { reason_admin: { from: 'x' } as never } },
+      {
+        event: CAEP_SESSION_REVOKED,
+        members: { reason_admin: { from: 'x' } as never },
+      },
       'a member source is { value } or { data, map? }',
     ],
     [
@@ -250,7 +298,9 @@ describe('the SSF rule of the registry (#540)', () => {
       'whenPresent is true or absent',
     ],
   ])('fails %s', (_label, mapping, message) => {
-    expect(validate([withMapping(mapping as SsfEventMapping)]).join('\n')).toContain(message);
+    expect(
+      validate([withMapping(mapping as SsfEventMapping)]).join('\n')
+    ).toContain(message);
   });
 
   it('lets a required member come from an optional data member with whenPresent (#1064)', () => {
@@ -273,18 +323,26 @@ describe('the SSF rule of the registry (#540)', () => {
         data: z.strictObject({ keyId: z.string().describe('A kid.') }),
         ssf,
       });
-    expect(validate([keyType({ event: CAEP_SESSION_REVOKED, subject: 'key' })])).toEqual([]);
     expect(
-      validate([keyType({ event: CAEP_SESSION_REVOKED, subject: 'key', clientOnly: true })]).join(
-        '\n'
-      )
+      validate([keyType({ event: CAEP_SESSION_REVOKED, subject: 'key' })])
+    ).toEqual([]);
+    expect(
+      validate([
+        keyType({
+          event: CAEP_SESSION_REVOKED,
+          subject: 'key',
+          clientOnly: true,
+        }),
+      ]).join('\n')
     ).toContain('an event about a key goes to every stream of the realm');
     // A user's type with a keyId member, such as a passkey's, cannot reach
     // the whole realm by calling itself a key event.
     expect(
       validate([
         securityType({
-          data: z.strictObject({ keyId: z.string().describe('A credential id.') }),
+          data: z.strictObject({
+            keyId: z.string().describe('A credential id.'),
+          }),
           ssf: { event: CAEP_SESSION_REVOKED, subject: 'key' },
         }),
       ]).join('\n')
@@ -305,53 +363,88 @@ describe('the SSF rule of the registry (#540)', () => {
   // Any receiver may add any client of the realm as a subject, with no
   // relation checked: an event about a client must reach that client alone.
   it('keeps an event about a client to its own stream', () => {
-    const clientType = (ssf: SsfEventMapping) => securityType({ subject: 'client', ssf });
-    const apiKeyType = (ssf: SsfEventMapping) => securityType({ subject: 'api_key', ssf });
-    const message = 'an event about a client goes to its own stream only: set ssf.clientOnly';
-    expect(validate([clientType({ event: CAEP_SESSION_REVOKED })]).join('\n')).toContain(message);
+    const clientType = (ssf: SsfEventMapping) =>
+      securityType({ subject: 'client', ssf });
+    const apiKeyType = (ssf: SsfEventMapping) =>
+      securityType({ subject: 'api_key', ssf });
+    const message =
+      'an event about a client goes to its own stream only: set ssf.clientOnly';
     expect(
-      validate([apiKeyType({ event: CAEP_SESSION_REVOKED, subject: 'client' })]).join('\n')
+      validate([clientType({ event: CAEP_SESSION_REVOKED })]).join('\n')
+    ).toContain(message);
+    expect(
+      validate([
+        apiKeyType({ event: CAEP_SESSION_REVOKED, subject: 'client' }),
+      ]).join('\n')
     ).toContain(message);
     // A user's type naming its client as the subject is about the client too.
     expect(
-      validate([withMapping({ event: CAEP_SESSION_REVOKED, subject: 'client' })]).join('\n')
+      validate([
+        withMapping({ event: CAEP_SESSION_REVOKED, subject: 'client' }),
+      ]).join('\n')
     ).toContain(message);
-    expect(validate([clientType({ event: CAEP_SESSION_REVOKED, clientOnly: true })])).toEqual([]);
     expect(
-      validate([apiKeyType({ event: CAEP_SESSION_REVOKED, subject: 'client', clientOnly: true })])
+      validate([clientType({ event: CAEP_SESSION_REVOKED, clientOnly: true })])
+    ).toEqual([]);
+    expect(
+      validate([
+        apiKeyType({
+          event: CAEP_SESSION_REVOKED,
+          subject: 'client',
+          clientOnly: true,
+        }),
+      ])
     ).toEqual([]);
     // An event about a user is limited by the user's relation instead.
-    expect(validate([withMapping({ event: CAEP_SESSION_REVOKED })])).toEqual([]);
+    expect(validate([withMapping({ event: CAEP_SESSION_REVOKED })])).toEqual(
+      []
+    );
   });
 
   // A session joins the user in a complex subject (#675): only a user's own
   // event, with the session as a string, can name one.
   it('keeps a session to a user event whose data holds it as a string', () => {
-    expect(validate([withMapping({ event: CAEP_SESSION_REVOKED, session: 'note' })])).toEqual([]);
-    expect(validate([withMapping({ event: CAEP_SESSION_REVOKED, session: 'label' })])).toEqual([]);
+    expect(
+      validate([withMapping({ event: CAEP_SESSION_REVOKED, session: 'note' })])
+    ).toEqual([]);
+    expect(
+      validate([withMapping({ event: CAEP_SESSION_REVOKED, session: 'label' })])
+    ).toEqual([]);
     // A string format, as a session id's UUID is, is a string.
     expect(
       validate([
         securityType({
-          data: z.strictObject({ sid: z.uuid().optional().describe('A session.') }),
+          data: z.strictObject({
+            sid: z.uuid().optional().describe('A session.'),
+          }),
           ssf: { event: CAEP_SESSION_REVOKED, session: 'sid' },
         }),
       ])
     ).toEqual([]);
     expect(
-      validate([withMapping({ event: CAEP_SESSION_REVOKED, session: 'missing' })]).join('\n')
+      validate([
+        withMapping({ event: CAEP_SESSION_REVOKED, session: 'missing' }),
+      ]).join('\n')
     ).toContain("ssf.session: data.missing is not a member of the type's data");
     expect(
-      validate([withMapping({ event: CAEP_SESSION_REVOKED, session: 'rebound' })]).join('\n')
+      validate([
+        withMapping({ event: CAEP_SESSION_REVOKED, session: 'rebound' }),
+      ]).join('\n')
     ).toContain('ssf.session: data.rebound is not a string');
     expect(
       validate([
         securityType({
           subject: 'client',
-          ssf: { event: CAEP_SESSION_REVOKED, clientOnly: true, session: 'note' },
+          ssf: {
+            event: CAEP_SESSION_REVOKED,
+            clientOnly: true,
+            session: 'note',
+          },
         }),
       ]).join('\n')
-    ).toContain('ssf.session needs ssf.subject "subject" and a type whose subject is a user');
+    ).toContain(
+      'ssf.session needs ssf.subject "subject" and a type whose subject is a user'
+    );
     expect(
       validate([
         withMapping({
@@ -361,11 +454,15 @@ describe('the SSF rule of the registry (#540)', () => {
           session: 'note',
         }),
       ]).join('\n')
-    ).toContain('ssf.session needs ssf.subject "subject" and a type whose subject is a user');
+    ).toContain(
+      'ssf.session needs ssf.subject "subject" and a type whose subject is a user'
+    );
   });
 
   it('fails a subject mapping for a type whose subject is not a user or a client', () => {
-    expect(validate([securityType({ subject: 'api_key' })]).join('\n')).toContain(
+    expect(
+      validate([securityType({ subject: 'api_key' })]).join('\n')
+    ).toContain(
       'ssf.subject "subject" needs a type whose subject is a user or a client'
     );
   });
@@ -376,10 +473,13 @@ describe('the SSF rule of the registry (#540)', () => {
 });
 
 describe('the mapping table of #540', () => {
-  const eventOf = (type: string) => ssfMappingOf(getEventType(type) as EventTypeDefinition)?.event;
+  const eventOf = (type: string) =>
+    ssfMappingOf(getEventType(type) as EventTypeDefinition)?.event;
 
   it('maps sign-out to CAEP session-revoked', () => {
-    expect(eventOf('urn:qauth:event:user.signed_out:v1-rc.0')).toBe(CAEP_SESSION_REVOKED);
+    expect(eventOf('urn:qauth:event:user.signed_out:v1-rc.0')).toBe(
+      CAEP_SESSION_REVOKED
+    );
   });
 
   // A sign-out that ended one session names it beside the user (#675).
@@ -391,7 +491,9 @@ describe('the mapping table of #540', () => {
   });
 
   it('maps consent withdrawal to CAEP token-claims-change', () => {
-    expect(eventOf('urn:qauth:event:consent.revoked:v1-rc.0')).toBe(CAEP_TOKEN_CLAIMS_CHANGE);
+    expect(eventOf('urn:qauth:event:consent.revoked:v1-rc.0')).toBe(
+      CAEP_TOKEN_CLAIMS_CHANGE
+    );
   });
 
   it('maps client secret, API key and wallet credential changes to CAEP credential-change', () => {
@@ -407,10 +509,14 @@ describe('the mapping table of #540', () => {
 
   it('maps a passkey or an authenticator app bound or removed to CAEP credential-change (#1064)', () => {
     const added = ssfMappingOf(
-      getEventType('urn:qauth:event:user.credential_added:v1-rc.0') as EventTypeDefinition
+      getEventType(
+        'urn:qauth:event:user.credential_added:v1-rc.0'
+      ) as EventTypeDefinition
     );
     const removed = ssfMappingOf(
-      getEventType('urn:qauth:event:user.credential_removed:v1-rc.0') as EventTypeDefinition
+      getEventType(
+        'urn:qauth:event:user.credential_removed:v1-rc.0'
+      ) as EventTypeDefinition
     );
     const event = (data: Record<string, unknown>) => ({
       time: '2026-11-12T09:00:00.000Z',
@@ -418,22 +524,32 @@ describe('the mapping table of #540', () => {
       actor: { type: 'user' as const, id: 'u-1' },
       data,
     });
-    if (added === undefined || removed === undefined) throw new Error('no mapping');
+    if (added === undefined || removed === undefined)
+      throw new Error('no mapping');
     expect(added.event).toBe(CAEP_CREDENTIAL_CHANGE);
     expect(
-      ssfEventMembers(added, event({ type: 'passkey', authenticator: 'platform' }))
+      ssfEventMembers(
+        added,
+        event({ type: 'passkey', authenticator: 'platform' })
+      )
     ).toMatchObject({
       credential_type: 'fido2-platform',
       change_type: 'create',
       initiating_entity: 'user',
     });
     expect(
-      ssfEventMembers(added, event({ type: 'passkey', authenticator: 'roaming' }))
+      ssfEventMembers(
+        added,
+        event({ type: 'passkey', authenticator: 'roaming' })
+      )
     ).toMatchObject({
       credential_type: 'fido2-roaming',
     });
     expect(
-      ssfEventMembers(removed, event({ type: 'totp', authenticator: 'app', whileNew: true }))
+      ssfEventMembers(
+        removed,
+        event({ type: 'totp', authenticator: 'app', whileNew: true })
+      )
     ).toMatchObject({
       credential_type: 'app',
       change_type: 'delete',
@@ -443,34 +559,52 @@ describe('the mapping table of #540', () => {
   });
 
   it('maps user disable and enable to RISC account-disabled and account-enabled (#748)', () => {
-    expect(eventOf('urn:qauth:event:user.disabled:v1-rc.0')).toBe(RISC_ACCOUNT_DISABLED);
-    expect(eventOf('urn:qauth:event:user.enabled:v1-rc.0')).toBe(RISC_ACCOUNT_ENABLED);
+    expect(eventOf('urn:qauth:event:user.disabled:v1-rc.0')).toBe(
+      RISC_ACCOUNT_DISABLED
+    );
+    expect(eventOf('urn:qauth:event:user.enabled:v1-rc.0')).toBe(
+      RISC_ACCOUNT_ENABLED
+    );
   });
 
   it("maps an admin's deletion of an account to RISC account-purged, and each session it ended to CAEP session-revoked (#681)", () => {
-    expect(eventOf('urn:qauth:event:user.deleted:v1-rc.0')).toBe(RISC_ACCOUNT_PURGED);
-    expect(STANDARD_SSF_EVENTS.find((event) => event.uri === RISC_ACCOUNT_PURGED)).toMatchObject({
+    expect(eventOf('urn:qauth:event:user.deleted:v1-rc.0')).toBe(
+      RISC_ACCOUNT_PURGED
+    );
+    expect(
+      STANDARD_SSF_EVENTS.find((event) => event.uri === RISC_ACCOUNT_PURGED)
+    ).toMatchObject({
       name: 'account-purged',
       definedIn: 'RISC 1.0 §2.2',
       members: {},
     });
-    const revoked = getEventType('urn:qauth:event:user.session_revoked:v1-rc.0');
+    const revoked = getEventType(
+      'urn:qauth:event:user.session_revoked:v1-rc.0'
+    );
     const mapping = revoked === undefined ? undefined : ssfMappingOf(revoked);
-    if (mapping === undefined) throw new Error('user.session_revoked has no SSF mapping');
+    if (mapping === undefined)
+      throw new Error('user.session_revoked has no SSF mapping');
     const members = ssfEventMembers(mapping, {
       time: '2026-11-15T09:30:00.000Z',
       category: 'admin',
       actor: { type: 'user', id: '0192a000-0000-7000-8000-0000000000e3' },
-      data: { sid: '0192a000-0000-7000-8000-0000000000e5', reason: 'account_deleted' },
+      data: {
+        sid: '0192a000-0000-7000-8000-0000000000e5',
+        reason: 'account_deleted',
+      },
     });
     expect(members).toMatchObject({
-      reason_admin: { en: 'The account was deleted; every session it held was revoked.' },
+      reason_admin: {
+        en: 'The account was deleted; every session it held was revoked.',
+      },
       initiating_entity: 'admin',
     });
   });
 
   it('maps a replay that revokes a refresh family to CAEP session-revoked', () => {
-    expect(eventOf('urn:qauth:event:token.family_revoked:v1-rc.0')).toBe(CAEP_SESSION_REVOKED);
+    expect(eventOf('urn:qauth:event:token.family_revoked:v1-rc.0')).toBe(
+      CAEP_SESSION_REVOKED
+    );
   });
 
   it('keeps a realm subject to a type with no subject, and never to one client', () => {
@@ -480,10 +614,16 @@ describe('the mapping table of #540', () => {
         data: z.strictObject({ command: z.string().describe('A command.') }),
         ssf,
       });
-    expect(validate([realmType({ event: CAEP_SESSION_REVOKED, subject: 'realm' })])).toEqual([]);
+    expect(
+      validate([realmType({ event: CAEP_SESSION_REVOKED, subject: 'realm' })])
+    ).toEqual([]);
     expect(
       validate([
-        realmType({ event: CAEP_SESSION_REVOKED, subject: 'realm', clientOnly: true }),
+        realmType({
+          event: CAEP_SESSION_REVOKED,
+          subject: 'realm',
+          clientOnly: true,
+        }),
       ]).join('\n')
     ).toContain('an event about the realm goes to every stream of the realm');
     // A user's type cannot reach the whole realm by calling itself a realm event.
@@ -501,7 +641,11 @@ describe('the mapping table of #540', () => {
     const definition = getEventType(
       'urn:qauth:event:admin.break_glass_used:v1-rc.0'
     ) as EventTypeDefinition;
-    expect(definition).toMatchObject({ category: 'admin', severity: 'critical', security: true });
+    expect(definition).toMatchObject({
+      category: 'admin',
+      severity: 'critical',
+      security: true,
+    });
     expect(ssfMappingOf(definition)).toMatchObject({
       event: QAUTH_BREAK_GLASS_USED,
       subject: 'realm',
@@ -513,7 +657,11 @@ describe('the mapping table of #540', () => {
     const definition = getEventType(
       'urn:qauth:event:key.kek_rotated:v1-rc.0'
     ) as EventTypeDefinition;
-    expect(definition).toMatchObject({ category: 'admin', severity: 'critical', security: true });
+    expect(definition).toMatchObject({
+      category: 'admin',
+      severity: 'critical',
+      security: true,
+    });
     expect(ssfMappingOf(definition)).toEqual({
       event: QAUTH_KEK_ROTATED,
       subject: 'realm',
@@ -526,15 +674,24 @@ describe('the mapping table of #540', () => {
   });
 
   it('maps RFC 7009 revocation to a QAuth-defined, versioned event', () => {
-    expect(eventOf('urn:qauth:event:token.revoked:v1-rc.0')).toBe(QAUTH_TOKEN_REVOKED);
-    expect(QAUTH_TOKEN_REVOKED).toMatch(/^urn:qauth:[a-z:-]+:v[1-9][0-9]*(-rc\.(0|[1-9][0-9]*))?$/);
+    expect(eventOf('urn:qauth:event:token.revoked:v1-rc.0')).toBe(
+      QAUTH_TOKEN_REVOKED
+    );
+    expect(QAUTH_TOKEN_REVOKED).toMatch(
+      /^urn:qauth:[a-z:-]+:v[1-9][0-9]*(-rc\.(0|[1-9][0-9]*))?$/
+    );
   });
 
   it('names the kid of an emergency key retirement', () => {
     const mapping = ssfMappingOf(
-      getEventType('urn:qauth:event:key.emergency_retired:v1-rc.0') as EventTypeDefinition
+      getEventType(
+        'urn:qauth:event:key.emergency_retired:v1-rc.0'
+      ) as EventTypeDefinition
     );
-    expect(mapping).toMatchObject({ subject: 'key', members: { kid: { data: 'keyId' } } });
+    expect(mapping).toMatchObject({
+      subject: 'key',
+      members: { kid: { data: 'keyId' } },
+    });
   });
 
   // Nothing about a QAuth-defined identifier is promised before QAuth 1.0.0
@@ -542,12 +699,17 @@ describe('the mapping table of #540', () => {
   it('keeps every QAuth-defined SSF event a release candidate until QAuth 1.0.0', () => {
     for (const event of QAUTH_SSF_EVENTS) {
       expect(event.uri).toMatch(QAUTH_SECEVENT_PATTERN);
-      expect(QAUTH_SECEVENT_PATTERN.exec(event.uri)?.[3], event.uri).toBeDefined();
+      expect(
+        QAUTH_SECEVENT_PATTERN.exec(event.uri)?.[3],
+        event.uri
+      ).toBeDefined();
     }
   });
 
   it('maps only to events that are listed, and lists every QAuth-defined one in use', () => {
-    const listed = new Set([...STANDARD_SSF_EVENTS, ...QAUTH_SSF_EVENTS].map((e) => e.uri));
+    const listed = new Set(
+      [...STANDARD_SSF_EVENTS, ...QAUTH_SSF_EVENTS].map((e) => e.uri)
+    );
     const used = EVENT_TYPES.flatMap((definition) => {
       const mapping = ssfMappingOf(definition);
       return mapping === undefined ? [] : [mapping.event];
@@ -568,7 +730,9 @@ describe('ssfEventMembers', () => {
 
   it('adds event_timestamp, the event time in whole seconds, and initiating_entity', () => {
     expect(ssfEventMembers({ event: CAEP_SESSION_REVOKED }, event())).toEqual({
-      event_timestamp: Math.floor(Date.parse('2026-10-30T09:30:00.900Z') / 1000),
+      event_timestamp: Math.floor(
+        Date.parse('2026-10-30T09:30:00.900Z') / 1000
+      ),
       initiating_entity: 'user',
     });
   });
@@ -578,21 +742,31 @@ describe('ssfEventMembers', () => {
       event: CAEP_CREDENTIAL_CHANGE,
       members: {
         credential_type: { value: 'verifiable-credential' },
-        change_type: { data: 'rebound', map: { true: 'update', false: 'create' } },
+        change_type: {
+          data: 'rebound',
+          map: { true: 'update', false: 'create' },
+        },
       },
     };
-    expect(ssfEventMembers(mapping, event({ data: { rebound: true } }))).toMatchObject({
+    expect(
+      ssfEventMembers(mapping, event({ data: { rebound: true } }))
+    ).toMatchObject({
       credential_type: 'verifiable-credential',
       change_type: 'update',
     });
-    expect(ssfEventMembers(mapping, event({ data: { rebound: false } }))).toMatchObject({
+    expect(
+      ssfEventMembers(mapping, event({ data: { rebound: false } }))
+    ).toMatchObject({
       change_type: 'create',
     });
   });
 
   it('leaves out a member whose data member is absent', () => {
     const members = ssfEventMembers(
-      { event: QAUTH_TOKEN_REVOKED, members: { token_type_hint: { data: 'typeHint' } } },
+      {
+        event: QAUTH_TOKEN_REVOKED,
+        members: { token_type_hint: { data: 'typeHint' } },
+      },
       event()
     );
     expect(members).not.toHaveProperty('token_type_hint');
@@ -615,23 +789,44 @@ describe('ssfEventMembers', () => {
 
   it('lets a mapping fix initiating_entity', () => {
     expect(
-      ssfEventMembers({ event: CAEP_SESSION_REVOKED, initiatingEntity: 'policy' }, event())
+      ssfEventMembers(
+        { event: CAEP_SESSION_REVOKED, initiatingEntity: 'policy' },
+        event()
+      )
     ).toMatchObject({ initiating_entity: 'policy' });
   });
 
   it('reads initiating_entity from the actor (CAEP 1.0 §2)', () => {
-    expect(initiatingEntityOf({ category: 'user', actor: { type: 'user' } })).toBe('user');
-    expect(initiatingEntityOf({ category: 'admin', actor: { type: 'user' } })).toBe('admin');
-    expect(initiatingEntityOf({ category: 'admin', actor: { type: 'operator_cli' } })).toBe(
-      'admin'
-    );
-    expect(initiatingEntityOf({ category: 'user', actor: { type: 'system' } })).toBe('system');
+    expect(
+      initiatingEntityOf({ category: 'user', actor: { type: 'user' } })
+    ).toBe('user');
+    expect(
+      initiatingEntityOf({ category: 'admin', actor: { type: 'user' } })
+    ).toBe('admin');
+    expect(
+      initiatingEntityOf({ category: 'admin', actor: { type: 'operator_cli' } })
+    ).toBe('admin');
+    expect(
+      initiatingEntityOf({ category: 'user', actor: { type: 'system' } })
+    ).toBe('system');
     // A person's deletion of their own account is an admin event no admin made (#692).
-    const person = { type: 'user' as const, id: '0192a000-0000-7000-8000-0000000000e3' };
-    const other = { type: 'user' as const, id: '0192a000-0000-7000-8000-0000000000e4' };
-    expect(initiatingEntityOf({ category: 'admin', actor: person, subject: person })).toBe('user');
-    expect(initiatingEntityOf({ category: 'admin', actor: person, subject: other })).toBe('admin');
-    expect(initiatingEntityOf({ category: 'user', actor: { type: 'client' } })).toBeUndefined();
+    const person = {
+      type: 'user' as const,
+      id: '0192a000-0000-7000-8000-0000000000e3',
+    };
+    const other = {
+      type: 'user' as const,
+      id: '0192a000-0000-7000-8000-0000000000e4',
+    };
+    expect(
+      initiatingEntityOf({ category: 'admin', actor: person, subject: person })
+    ).toBe('user');
+    expect(
+      initiatingEntityOf({ category: 'admin', actor: person, subject: other })
+    ).toBe('admin');
+    expect(
+      initiatingEntityOf({ category: 'user', actor: { type: 'client' } })
+    ).toBeUndefined();
     expect(initiatingEntityOf({ category: 'user' })).toBeUndefined();
   });
 });

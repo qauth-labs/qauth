@@ -31,7 +31,11 @@ function run(args: readonly string[]) {
     encoding: 'utf8',
     env: { ...process.env, NODE_OPTIONS: '' },
   });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
 }
 
 /** Write `text` to a report file in a fresh directory and return its path. */
@@ -45,11 +49,19 @@ function reportFile(text: string): string {
 
 const advisoriesFile = (...advisories: object[]) =>
   reportFile(
-    JSON.stringify({ advisories: Object.fromEntries(advisories.entries()), metadata: {} })
+    JSON.stringify({
+      advisories: Object.fromEntries(advisories.entries()),
+      metadata: {},
+    })
   );
 
 const HIGH = {
-  findings: [{ version: '1.16.1', paths: ['.>@nx/web>http-server>http-proxy>follow-redirects'] }],
+  findings: [
+    {
+      version: '1.16.1',
+      paths: ['.>@nx/web>http-server>http-proxy>follow-redirects'],
+    },
+  ],
   title: 'follow-redirects: custom credentials can follow redirects',
   module_name: 'follow-redirects',
   vulnerable_versions: '>=1.16.0 <=1.16.1',
@@ -60,7 +72,9 @@ const HIGH = {
 };
 const ROW = '| high | `follow-redirects` | `1.16.1` | `>=1.16.2` |';
 
-const REGISTRY_ERROR = JSON.stringify({ error: { code: 'ERR_PNPM_AUDIT_BAD_RESPONSE' } });
+const REGISTRY_ERROR = JSON.stringify({
+  error: { code: 'ERR_PNPM_AUDIT_BAD_RESPONSE' },
+});
 
 describe('dependency-audit gate on a change and its base', () => {
   it('passes an advisory the base has too, and lists it', () => {
@@ -69,7 +83,9 @@ describe('dependency-audit gate on a change and its base', () => {
     expect(result.stderr).toBe('');
     expect(result.status).toBe(EXIT_OK);
     expect(result.stdout).toMatch(/^## Dependency audit\n/);
-    expect(result.stdout).toContain('This change brings no high or critical advisory');
+    expect(result.stdout).toContain(
+      'This change brings no high or critical advisory'
+    );
     expect(result.stdout).toContain(ROW);
   });
 
@@ -80,7 +96,9 @@ describe('dependency-audit gate on a change and its base', () => {
     expect(result.stderr).toBe(
       '::error::this change brings a high advisory in follow-redirects: GHSA-mrwp-f3q8-3g9p follow-redirects: custom credentials can follow redirects\n'
     );
-    expect(result.stdout).toContain('This change brings 1 advisory that its base does not have');
+    expect(result.stdout).toContain(
+      'This change brings 1 advisory that its base does not have'
+    );
     expect(result.stdout).toContain(ROW);
   });
 
@@ -94,7 +112,11 @@ describe('dependency-audit gate on a change and its base', () => {
   });
 
   it('passes an advisory that any of the compared reports has', () => {
-    const result = run([advisoriesFile(HIGH), advisoriesFile(), advisoriesFile(HIGH)]);
+    const result = run([
+      advisoriesFile(HIGH),
+      advisoriesFile(),
+      advisoriesFile(HIGH),
+    ]);
 
     expect(result.status).toBe(EXIT_OK);
   });

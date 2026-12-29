@@ -1,9 +1,17 @@
-import { I18nProvider, type Translator, translatorFor } from '@qauth-labs/ui/i18n';
+import {
+  I18nProvider,
+  type Translator,
+  translatorFor,
+} from '@qauth-labs/ui/i18n';
 import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 
 import { ConsoleArrival } from '../components/console-arrival';
-import { ConsoleError, type ConsoleErrorKind, errorTitle } from '../components/console-error';
+import {
+  ConsoleError,
+  type ConsoleErrorKind,
+  errorTitle,
+} from '../components/console-error';
 import { STYLESHEET_URL } from '../styles/stylesheet';
 
 /**

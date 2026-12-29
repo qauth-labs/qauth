@@ -40,7 +40,9 @@ export class DpopKey {
 
   /** A fresh P-256 key. */
   static generate(): DpopKey {
-    const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const { privateKey, publicKey } = generateKeyPairSync('ec', {
+      namedCurve: 'P-256',
+    });
     const exported = publicKey.export({ format: 'jwk' });
     return new DpopKey(
       { key: privateKey, alg: 'ES256' },
@@ -51,7 +53,9 @@ export class DpopKey {
   /** The key's RFC 7638 thumbprint, the `jkt` a token bound to it names. */
   thumbprint(): string {
     const { crv, kty, x, y } = this.jwk;
-    return createHash('sha256').update(JSON.stringify({ crv, kty, x, y })).digest('base64url');
+    return createHash('sha256')
+      .update(JSON.stringify({ crv, kty, x, y }))
+      .digest('base64url');
   }
 
   /** A proof (RFC 9449 §4.2) for `target`, with a fresh `jti` and `iat` now. */
@@ -68,7 +72,11 @@ export class DpopKey {
         iat: Math.floor(nowMs / 1000),
         ...(target.accessToken === undefined
           ? {}
-          : { ath: createHash('sha256').update(target.accessToken).digest('base64url') }),
+          : {
+              ath: createHash('sha256')
+                .update(target.accessToken)
+                .digest('base64url'),
+            }),
         ...(target.nonce === undefined ? {} : { nonce: target.nonce }),
       },
       this.signer

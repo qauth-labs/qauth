@@ -47,7 +47,16 @@ nodes:
   scopesPage:
     type: page
     component: Page
-    in: [listShown, creating, createRefused, reviewingCreate, savingScope, createNotMade, deleted]
+    in:
+      [
+        listShown,
+        creating,
+        createRefused,
+        reviewingCreate,
+        savingScope,
+        createNotMade,
+        deleted,
+      ]
     frame: never
     source: apps/admin-console/src/routes/_signed-in/scopes.tsx:59
   scopesHeading:
@@ -55,13 +64,31 @@ nodes:
     component: Heading
     role: heading
     text: { key: Scopes.pageHeading }
-    in: [listShown, creating, createRefused, reviewingCreate, savingScope, createNotMade, deleted]
+    in:
+      [
+        listShown,
+        creating,
+        createRefused,
+        reviewingCreate,
+        savingScope,
+        createNotMade,
+        deleted,
+      ]
     source: apps/admin-console/src/components/administration.tsx:476
   scopesBody:
     type: text
     component: Text
     text: { key: Scopes.pageBody, params: { realm: realm } }
-    in: [listShown, creating, createRefused, reviewingCreate, savingScope, createNotMade, deleted]
+    in:
+      [
+        listShown,
+        creating,
+        createRefused,
+        reviewingCreate,
+        savingScope,
+        createNotMade,
+        deleted,
+      ]
     source: apps/admin-console/src/components/administration.tsx:479
   # The removal before this page load: a success alert that takes the focus.
   deletedNotice:
@@ -87,7 +114,16 @@ nodes:
     component: Heading
     role: heading
     text: { key: Scopes.listHeading }
-    in: [listShown, creating, createRefused, reviewingCreate, savingScope, createNotMade, deleted]
+    in:
+      [
+        listShown,
+        creating,
+        createRefused,
+        reviewingCreate,
+        savingScope,
+        createNotMade,
+        deleted,
+      ]
     source: apps/admin-console/src/routes/_signed-in/scopes.tsx:181
   scopeLink:
     type: action
@@ -180,7 +216,11 @@ nodes:
   createError:
     type: text
     component: Text
-    text: { oneOf: [Scopes.scopeInvalid, Scopes.textsInvalid, Scopes.clientsInvalid] }
+    text:
+      {
+        oneOf:
+          [Scopes.scopeInvalid, Scopes.textsInvalid, Scopes.clientsInvalid],
+      }
     in: [createRefused]
     source: apps/admin-console/src/components/scopes.tsx:409
   createReviewButton:
@@ -300,7 +340,8 @@ nodes:
   scopeBody:
     type: text
     component: Text
-    text: { oneOf: [Scopes.scopeBody, Scopes.systemBody], params: { realm: realm } }
+    text:
+      { oneOf: [Scopes.scopeBody, Scopes.systemBody], params: { realm: realm } }
     in:
       [
         scopeShown,
@@ -564,7 +605,16 @@ nodes:
     tone: neutral
     text: { key: Scopes.unchanged }
     when: saidUnchanged
-    in: [scopeShown, updateRefused, confirmingDelete, reviewing, steppingUp, notMade, scopeMoved]
+    in:
+      [
+        scopeShown,
+        updateRefused,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        scopeMoved,
+      ]
     source: apps/admin-console/src/components/scopes.tsx:532
   updateReviewButton:
     type: action
@@ -738,7 +788,15 @@ nodes:
     component: List
     role: table
     name: { key: Scopes.changesCaption }
-    in: [reviewingCreate, savingScope, createNotMade, reviewing, steppingUp, notMade]
+    in:
+      [
+        reviewingCreate,
+        savingScope,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
     source: libs/ui/src/interactive/diff-before-save.tsx:176
   saveButton:
     type: action
@@ -748,7 +806,15 @@ nodes:
     name: { key: Scopes.save }
     text: { key: Scopes.save }
     emits: SAVE
-    in: [reviewingCreate, savingScope, createNotMade, reviewing, steppingUp, notMade]
+    in:
+      [
+        reviewingCreate,
+        savingScope,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
     disabledIn: [savingScope, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:266
   backButton:
@@ -759,7 +825,15 @@ nodes:
     name: { key: Scopes.backToEditing }
     text: { key: Scopes.backToEditing }
     emits: CANCEL
-    in: [reviewingCreate, savingScope, createNotMade, reviewing, steppingUp, notMade]
+    in:
+      [
+        reviewingCreate,
+        savingScope,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
     disabledIn: [savingScope, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:263
   # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
@@ -768,7 +842,16 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [Scopes.closed, Scopes.refusedChange, Scopes.signInAgain, Scopes.signedOut] }
+    text:
+      {
+        oneOf:
+          [
+            Scopes.closed,
+            Scopes.refusedChange,
+            Scopes.signInAgain,
+            Scopes.signedOut,
+          ],
+      }
     in: [createNotMade, notMade]
     source: apps/admin-console/src/components/administration.tsx:161
 

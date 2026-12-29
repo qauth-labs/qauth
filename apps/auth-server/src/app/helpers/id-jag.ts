@@ -75,7 +75,8 @@ import { realmIssuer, type RealmUrlSource } from './realm-url';
  * cannot be forgotten. Changing this constant without updating the log — or the
  * reverse — is the drift both are there to prevent.
  */
-export const ID_JAG_DRAFT = 'draft-ietf-oauth-identity-assertion-authz-grant-04' as const;
+export const ID_JAG_DRAFT =
+  'draft-ietf-oauth-identity-assertion-authz-grant-04' as const;
 
 /**
  * RFC 8725 / `draft-ietf-oauth-identity-assertion-authz-grant` §3.1 media type
@@ -203,7 +204,10 @@ const idJagClaimsSchema = z.object({
   jti: z.string().min(1).max(255),
   iss: z.string().min(1).max(2048),
   sub: z.string().min(1).max(255),
-  aud: z.union([z.string().min(1).max(2048), z.array(z.string().min(1).max(2048)).min(1).max(10)]),
+  aud: z.union([
+    z.string().min(1).max(2048),
+    z.array(z.string().min(1).max(2048)).min(1).max(10),
+  ]),
   resource: z.string().min(1).max(2048),
   client_id: z.string().min(1).max(2048),
   exp: z.number().int(),
@@ -223,7 +227,8 @@ const idJagClaimsSchema = z.object({
  * key this server has no way to see proven, so it is never ignored.
  */
 function isDpopConfirmation(cnf: unknown): boolean {
-  if (typeof cnf !== 'object' || cnf === null || Array.isArray(cnf)) return false;
+  if (typeof cnf !== 'object' || cnf === null || Array.isArray(cnf))
+    return false;
   const members = Object.keys(cnf);
   return members.length === 1 && members[0] === 'jkt';
 }
@@ -251,15 +256,32 @@ function splitScope(scope: string | undefined): string[] {
  */
 function decodeUnverified(
   token: string
-): { header: Record<string, unknown>; payload: Record<string, unknown> } | undefined {
+):
+  | { header: Record<string, unknown>; payload: Record<string, unknown> }
+  | undefined {
   const parts = token.split('.');
   const [headerPart, payloadPart] = parts;
-  if (headerPart === undefined || payloadPart === undefined || parts.length !== 3) return undefined;
+  if (
+    headerPart === undefined ||
+    payloadPart === undefined ||
+    parts.length !== 3
+  )
+    return undefined;
   try {
-    const header: unknown = JSON.parse(Buffer.from(headerPart, 'base64url').toString('utf8'));
-    const payload: unknown = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8'));
-    if (typeof header !== 'object' || header === null || Array.isArray(header)) return undefined;
-    if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return undefined;
+    const header: unknown = JSON.parse(
+      Buffer.from(headerPart, 'base64url').toString('utf8')
+    );
+    const payload: unknown = JSON.parse(
+      Buffer.from(payloadPart, 'base64url').toString('utf8')
+    );
+    if (typeof header !== 'object' || header === null || Array.isArray(header))
+      return undefined;
+    if (
+      typeof payload !== 'object' ||
+      payload === null ||
+      Array.isArray(payload)
+    )
+      return undefined;
     return {
       header: header as Record<string, unknown>,
       payload: payload as Record<string, unknown>,
@@ -292,19 +314,32 @@ async function consumeIdJagJti(
   issuer: string,
   jti: string
 ): Promise<void> {
-  const ttl = env.ID_JAG_MAX_ASSERTION_LIFETIME + 2 * env.ID_JAG_CLOCK_SKEW_LEEWAY;
+  const ttl =
+    env.ID_JAG_MAX_ASSERTION_LIFETIME + 2 * env.ID_JAG_CLOCK_SKEW_LEEWAY;
   let stored: string | null;
   try {
-    stored = await fastify.redis.set(REDIS_KEYS.ID_JAG_JTI(issuer, jti), '1', 'EX', ttl, 'NX');
+    stored = await fastify.redis.set(
+      REDIS_KEYS.ID_JAG_JTI(issuer, jti),
+      '1',
+      'EX',
+      ttl,
+      'NX'
+    );
   } catch (err) {
-    fastify.log.error({ err }, 'ID-JAG replay store unavailable; refusing the assertion');
+    fastify.log.error(
+      { err },
+      'ID-JAG replay store unavailable; refusing the assertion'
+    );
     throw new IdJagValidationError(
       'replay_store_unavailable',
       'replay protection is unavailable for this assertion'
     );
   }
   if (stored === null) {
-    throw new IdJagValidationError('replayed', 'assertion has already been redeemed');
+    throw new IdJagValidationError(
+      'replayed',
+      'assertion has already been redeemed'
+    );
   }
 }
 
@@ -384,12 +419,18 @@ export async function validateIdJagAssertion(
   options: ValidateIdJagOptions
 ): Promise<ValidatedIdJag> {
   if (!env.ID_JAG_ENABLED) {
-    throw new IdJagValidationError('disabled', 'ID-JAG is not enabled on this server');
+    throw new IdJagValidationError(
+      'disabled',
+      'ID-JAG is not enabled on this server'
+    );
   }
 
   const decoded = decodeUnverified(options.assertion);
   if (!decoded) {
-    throw new IdJagValidationError('malformed', 'assertion is not a compact JWS');
+    throw new IdJagValidationError(
+      'malformed',
+      'assertion is not a compact JWS'
+    );
   }
 
   // Algorithm gate BEFORE key resolution. `alg: none` has no entry in the
@@ -407,10 +448,16 @@ export async function validateIdJagAssertion(
   // authoritative check is on the VERIFIED header below — this one only avoids
   // spending a key resolution on an obviously wrong token.
   if (decoded.header['typ'] !== ID_JAG_TYP) {
-    throw new IdJagValidationError('unsupported_typ', `assertion typ is not ${ID_JAG_TYP}`);
+    throw new IdJagValidationError(
+      'unsupported_typ',
+      `assertion typ is not ${ID_JAG_TYP}`
+    );
   }
 
-  const keyId = typeof decoded.header['kid'] === 'string' ? decoded.header['kid'] : undefined;
+  const keyId =
+    typeof decoded.header['kid'] === 'string'
+      ? decoded.header['kid']
+      : undefined;
   const claimedIssuer = decoded.payload['iss'];
   if (typeof claimedIssuer !== 'string' || claimedIssuer.length === 0) {
     throw new IdJagValidationError('malformed', 'assertion has no iss claim');
@@ -437,11 +484,16 @@ export async function validateIdJagAssertion(
     );
   }
 
-  const resolver = options.resolver ?? createIdJagIssuerKeyResolver(fastify, options.realm);
+  const resolver =
+    options.resolver ?? createIdJagIssuerKeyResolver(fastify, options.realm);
 
   // The resolver itself enforces the allowlist and returns `undefined` for an
   // untrusted issuer, so an unlisted `iss` never becomes a fetch.
-  let resolved = await resolver({ issuer: claimedIssuer, keyId, algorithm: alg });
+  let resolved = await resolver({
+    issuer: claimedIssuer,
+    keyId,
+    algorithm: alg,
+  });
   if (!resolved) {
     // ONE bounded refresh: an issuer that rotated its keys inside the cache TTL
     // would otherwise fail every verification until the TTL lapsed. A single
@@ -492,7 +544,10 @@ export async function validateIdJagAssertion(
   // Authoritative `typ` check: read from the header the SIGNATURE covers, so a
   // rewritten header cannot get past it.
   if (verified.protectedHeader['typ'] !== ID_JAG_TYP) {
-    throw new IdJagValidationError('unsupported_typ', `assertion typ is not ${ID_JAG_TYP}`);
+    throw new IdJagValidationError(
+      'unsupported_typ',
+      `assertion typ is not ${ID_JAG_TYP}`
+    );
   }
 
   // ADR-022 §4 (#1235): once the issuer's JWKS publishes a post-quantum key,
@@ -578,7 +633,10 @@ export async function validateIdJagAssertion(
 
   const parsed = idJagClaimsSchema.safeParse(verified.claims);
   if (!parsed.success) {
-    throw new IdJagValidationError('claims_invalid', 'assertion is missing required claims');
+    throw new IdJagValidationError(
+      'claims_invalid',
+      'assertion is missing required claims'
+    );
   }
   const claims = parsed.data;
 
@@ -613,11 +671,17 @@ export async function validateIdJagAssertion(
   // reversed window is — the issuer's clock claim is not usable.
   const lifetime = claims.exp - claims.iat;
   if (lifetime <= 0 || lifetime > env.ID_JAG_MAX_ASSERTION_LIFETIME) {
-    throw new IdJagValidationError('lifetime_invalid', 'assertion lifetime is out of bounds');
+    throw new IdJagValidationError(
+      'lifetime_invalid',
+      'assertion lifetime is out of bounds'
+    );
   }
   const nowSeconds = Math.floor(Date.now() / 1000);
   if (claims.iat > nowSeconds + env.ID_JAG_CLOCK_SKEW_LEEWAY) {
-    throw new IdJagValidationError('lifetime_invalid', 'assertion is issued in the future');
+    throw new IdJagValidationError(
+      'lifetime_invalid',
+      'assertion is issued in the future'
+    );
   }
 
   // draft §4.4.1: the assertion must name the client presenting it. Checked
@@ -774,7 +838,9 @@ export async function mintIdJag(
     aud: options.audience,
     resource: options.resource,
     client_id: options.clientId,
-    ...(options.scope !== undefined && options.scope.length > 0 ? { scope: options.scope } : {}),
+    ...(options.scope !== undefined && options.scope.length > 0
+      ? { scope: options.scope }
+      : {}),
     iat: issuedAt,
     exp: issuedAt + expiresIn,
   };
@@ -791,7 +857,12 @@ export async function mintIdJag(
         claims,
       });
       await storePqcSignature(fastify, realm, hybrid);
-      return { assertion: hybrid.token, expiresIn, jti, pqcSignature: hybrid.pqcSignature };
+      return {
+        assertion: hybrid.token,
+        expiresIn,
+        jti,
+        pqcSignature: hybrid.pqcSignature,
+      };
     } catch (error) {
       if (!isNoHybridSetRefusal(error)) throw error;
     }

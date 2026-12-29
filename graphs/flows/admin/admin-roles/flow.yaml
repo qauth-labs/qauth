@@ -322,14 +322,18 @@ states:
     title: Say the role was created
     source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:227
     response:
-      body: { outcome: 'created: the list shows the new role, enabled, with its permissions' }
+      body:
+        {
+          outcome: 'created: the list shows the new role, enabled, with its permissions',
+        }
 
   updated:
     type: final
     title: Say the role changed
     source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:272
     response:
-      body: { outcome: "updated: the role's card shows its permissions as saved" }
+      body:
+        { outcome: "updated: the role's card shows its permissions as saved" }
 
   toggled:
     type: final

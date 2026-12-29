@@ -61,7 +61,11 @@ const MAX_XID8 = (1n << 64n) - 1n;
  * @throws TypeError when `prevHash` is not 32 bytes, `xid` is not an `xid8`,
  *   or the envelope holds a value outside the I-JSON model
  */
-export function eventChainHash(prevHash: Buffer, xid: bigint, envelope: EventEnvelope): Buffer {
+export function eventChainHash(
+  prevHash: Buffer,
+  xid: bigint,
+  envelope: EventEnvelope
+): Buffer {
   if (prevHash.length !== 32) {
     throw new TypeError('eventChainHash: prev_hash is not a SHA-256 digest');
   }

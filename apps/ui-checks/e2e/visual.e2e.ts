@@ -13,13 +13,18 @@ import { baselineName, TARGETS, VISUAL_WIDTHS } from './targets.js';
 for (const target of TARGETS.filter(hasBaseline)) {
   for (const scheme of COLOR_SCHEMES) {
     for (const width of VISUAL_WIDTHS) {
-      test(`${target.id} (${target.path}) ${scheme} at ${width} px`, async ({ page }) => {
+      test(`${target.id} (${target.path}) ${scheme} at ${width} px`, async ({
+        page,
+      }) => {
         await page.setViewportSize({ width, height: 800 });
         await openPage(page, target.url, scheme);
-        await expect(page).toHaveScreenshot(baselineName(target, scheme, width), {
-          fullPage: true,
-          mask: [page.locator('[data-trace-id]')],
-        });
+        await expect(page).toHaveScreenshot(
+          baselineName(target, scheme, width),
+          {
+            fullPage: true,
+            mask: [page.locator('[data-trace-id]')],
+          }
+        );
       });
     }
   }

@@ -30,7 +30,9 @@ function withoutZone(address: string): string {
 /** The IPv4 client an address stands for: itself, or the one an IPv4-mapped IPv6 address embeds. */
 function ipv4Of(address: string, family: number): string | undefined {
   if (family === 4) return address;
-  return IPV4_MAPPED.check(address, 'ipv6') ? normalizeIP(address, 128) : undefined;
+  return IPV4_MAPPED.check(address, 'ipv6')
+    ? normalizeIP(address, 128)
+    : undefined;
 }
 
 /**
@@ -47,7 +49,9 @@ function ipv4Of(address: string, family: number): string | undefined {
  * @throws {Error} on an entry that is not an address or a range, or carries a
  *   zone id, which the schema refuses first
  */
-export function createPeerAddressList(entries: readonly string[]): PeerAddressList {
+export function createPeerAddressList(
+  entries: readonly string[]
+): PeerAddressList {
   const ipv4 = new BlockList();
   const ipv6 = new BlockList();
   for (const entry of entries) {
@@ -56,7 +60,8 @@ export function createPeerAddressList(entries: readonly string[]): PeerAddressLi
     if (family === 0 || address.includes('%')) {
       throw new Error(`not an IP address or CIDR range: ${entry}`);
     }
-    const bits = prefix === undefined ? (family === 4 ? 32 : 128) : Number(prefix);
+    const bits =
+      prefix === undefined ? (family === 4 ? 32 : 128) : Number(prefix);
     const mapped = ipv4Of(address, family);
     if (mapped !== undefined && (family === 4 || bits >= 96)) {
       ipv4.addSubnet(mapped, family === 4 ? bits : bits - 96, 'ipv4');
@@ -72,7 +77,9 @@ export function createPeerAddressList(entries: readonly string[]): PeerAddressLi
       const family = isIP(bare);
       if (family === 0) return false;
       const client = ipv4Of(bare, family);
-      return client === undefined ? ipv6.check(bare, 'ipv6') : ipv4.check(client, 'ipv4');
+      return client === undefined
+        ? ipv6.check(bare, 'ipv6')
+        : ipv4.check(client, 'ipv4');
     },
   };
 }

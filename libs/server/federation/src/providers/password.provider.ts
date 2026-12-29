@@ -89,7 +89,9 @@ export const passwordCredentialDataSchema = z.object({
   password_normalization: z.literal(PASSWORD_NORMALIZATION_NFC).optional(),
 });
 
-export type PasswordCredentialData = z.infer<typeof passwordCredentialDataSchema>;
+export type PasswordCredentialData = z.infer<
+  typeof passwordCredentialDataSchema
+>;
 
 /** The `credential_data` of a password just set: the shape, and when it was set. */
 export type BuiltPasswordCredentialData = PasswordCredentialData & {
@@ -127,7 +129,9 @@ export function buildPasswordCredentialData(
   return {
     password_hash: passwordHash,
     email_verified: emailVerified,
-    ...(normalization === null ? {} : { password_normalization: normalization }),
+    ...(normalization === null
+      ? {}
+      : { password_normalization: normalization }),
     ...(setAt === null ? {} : { password_set_at: setAt }),
   };
 }
@@ -147,7 +151,9 @@ export function buildPasswordCredentialData(
 export function buildReplacedPasswordHash(
   passwordHash: string,
   normalization: PasswordNormalization
-): Required<Pick<PasswordCredentialData, 'password_hash' | 'password_normalization'>> {
+): Required<
+  Pick<PasswordCredentialData, 'password_hash' | 'password_normalization'>
+> {
   return { password_hash: passwordHash, password_normalization: normalization };
 }
 
@@ -157,9 +163,12 @@ export function buildReplacedPasswordHash(
  * password was set before #1107 recorded it, or a value that is no time.
  */
 export function passwordSetAtOf(credentialData: unknown): number | undefined {
-  if (typeof credentialData !== 'object' || credentialData === null) return undefined;
+  if (typeof credentialData !== 'object' || credentialData === null)
+    return undefined;
   const value = (credentialData as Record<string, unknown>)['password_set_at'];
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : undefined;
 }
 
 /**

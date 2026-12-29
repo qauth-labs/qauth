@@ -106,7 +106,8 @@ nodes:
   keySummary:
     type: text
     component: Text
-    text: { key: RealmKeys.summary, params: { algorithm: algorithm, state: state } }
+    text:
+      { key: RealmKeys.summary, params: { algorithm: algorithm, state: state } }
     in: [keysShown]
     source: apps/admin-console/src/components/realm-keys.tsx:310
   # The JWKS preview: a native disclosure, which opens without the page's script.
@@ -184,7 +185,17 @@ nodes:
   keyPage:
     type: page
     component: Page
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved, keyNotFound]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+        keyNotFound,
+      ]
     frame: never
     source: apps/admin-console/src/components/realm-keys.tsx:353
   backToKeys:
@@ -194,7 +205,17 @@ nodes:
     name: { key: RealmKeys.back }
     text: { key: RealmKeys.back }
     emits: NAVIGATE
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved, keyNotFound]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+        keyNotFound,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:359
   notFoundHeading:
     type: text
@@ -214,7 +235,16 @@ nodes:
     component: Heading
     role: heading
     text: { key: RealmKeys.kid, params: { kid: kid } }
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:536
   # What the page says above the review: the key changed (412), the server holds no keys (503), or no version was given.
   movedAlert:
@@ -258,13 +288,31 @@ nodes:
     component: Heading
     role: heading
     text: { key: RealmKeys.details }
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:601
   detailsList:
     type: list
     component: List
     name: { labelledBy: detailsHeading }
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:605
   # The rotation before it is due, or why there is none.
   rotationHeading:
@@ -272,28 +320,64 @@ nodes:
     component: Heading
     role: heading
     text: { key: RealmKeys.rotateHeading }
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:669
   rotationNotOffered:
     type: text
     component: Text
     text: { oneOf: [RealmKeys.rotateUnscheduled, RealmKeys.rotateNotActive] }
     when: "key not in ['activeToken', 'scheduled']"
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:677
   rotationWaits:
     type: text
     component: Text
     text: { key: RealmKeys.rotateWaiting }
     when: "key in ['activeToken', 'scheduled'] and nextKey == 'waits'"
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:681
   rotationEffect:
     type: text
     component: Text
     text: { key: RealmKeys.rotateEffect }
     when: "key in ['activeToken', 'scheduled'] and nextKey == 'none'"
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:684
   rotateButton:
     type: action
@@ -304,7 +388,16 @@ nodes:
     text: { key: RealmKeys.rotateOpen }
     emits: ROTATE
     when: "key in ['activeToken', 'scheduled'] and nextKey == 'none'"
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     disabledIn: [reviewing, steppingUp, notMade, signerMissing, keyMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/components/realm-keys.tsx:687
@@ -314,28 +407,64 @@ nodes:
     component: Heading
     role: heading
     text: { key: RealmKeys.retireHeading }
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:716
   retireNotOffered:
     type: text
     component: Text
     text: { oneOf: [RealmKeys.retireAlready, RealmKeys.retireNotOffered] }
     when: "key not in ['activeToken', 'otherToken']"
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:721
   retireEffect:
     type: text
     component: Text
     text: { key: RealmKeys.retireEffect }
     when: "key in ['activeToken', 'otherToken']"
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:726
   impactList:
     type: list
     component: List
     name: { key: RealmKeys.impact }
     when: "key in ['activeToken', 'otherToken']"
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     source: apps/admin-console/src/components/realm-keys.tsx:728
   retireButton:
     type: action
@@ -347,7 +476,16 @@ nodes:
     text: { key: RealmKeys.retireOpen }
     emits: RETIRE
     when: "key in ['activeToken', 'otherToken']"
-    in: [keyShown, confirming, reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in:
+      [
+        keyShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        signerMissing,
+        keyMoved,
+      ]
     disabledIn: [reviewing, steppingUp, notMade, signerMissing, keyMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/components/realm-keys.tsx:765
@@ -462,7 +600,12 @@ nodes:
     text:
       {
         oneOf:
-          [RealmKeys.closed, RealmKeys.refusedChange, RealmKeys.signInAgain, RealmKeys.signedOut],
+          [
+            RealmKeys.closed,
+            RealmKeys.refusedChange,
+            RealmKeys.signInAgain,
+            RealmKeys.signedOut,
+          ],
       }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161

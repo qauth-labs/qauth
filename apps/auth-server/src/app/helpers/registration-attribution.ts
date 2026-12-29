@@ -95,11 +95,17 @@ export async function resolveRegistrationDeveloperId(
   // — it signals failure by throwing. Narrowing the type here is honest about
   // that; passing a fake reply object would be worse, because it would suggest
   // one is used.
-  const verify = fastify.requireJwt as unknown as (req: FastifyRequest) => Promise<void>;
+  const verify = fastify.requireJwt as unknown as (
+    req: FastifyRequest
+  ) => Promise<void>;
   await verify(request);
   // Attribution makes the caller a client's owner, so it takes the same
   // management token `POST /api/clients` does — not any token for this user.
-  await assertManagementToken(fastify, requestRealm(request), request.jwtPayload);
+  await assertManagementToken(
+    fastify,
+    requestRealm(request),
+    request.jwtPayload
+  );
 
   const sub = request.jwtPayload?.sub;
   if (!sub || !uuidSubjectSchema.safeParse(sub).success) {
@@ -111,8 +117,13 @@ export async function resolveRegistrationDeveloperId(
   // the developer's clients creates none. Refused with 403 `access_denied`. A
   // portal token of the release before #933 names no scope and passes for
   // this release, as on `POST /api/clients`. REMOVE IN THE NEXT RELEASE.
-  if (request.jwtPayload === undefined || !isPortalTokenBeforeScopes(request.jwtPayload)) {
-    assertGrantedScopes(request.jwtPayload, [API_FAMILY_SCOPES.developer.write]);
+  if (
+    request.jwtPayload === undefined ||
+    !isPortalTokenBeforeScopes(request.jwtPayload)
+  ) {
+    assertGrantedScopes(request.jwtPayload, [
+      API_FAMILY_SCOPES.developer.write,
+    ]);
   }
   return sub;
 }

@@ -1,7 +1,18 @@
-import { generateSigningKeyPair, type SigningKey } from '@qauth-labs/core-crypto';
+import {
+  generateSigningKeyPair,
+  type SigningKey,
+} from '@qauth-labs/core-crypto';
 import type { FastifyInstance } from 'fastify';
 import { exportJWK, type JWK, SignJWT } from 'jose';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 const { egressGet } = vi.hoisted(() => ({ egressGet: vi.fn() }));
 
@@ -44,7 +55,9 @@ beforeAll(async () => {
 
 /** A resolver that knows the one test key, for `ISSUER` alone, as the shared one would answer. */
 const resolver: AllowlistedIssuerKeyResolver = vi.fn(async (request) =>
-  request.issuer === ISSUER ? { key: verificationKey, identifier: ISSUER } : undefined
+  request.issuer === ISSUER
+    ? { key: verificationKey, identifier: ISSUER }
+    : undefined
 );
 
 /** A workload token of `ISSUER`, with `claims` over the defaults; `null` drops a claim. */
@@ -63,7 +76,8 @@ async function workloadToken(
     repository: 'acme/infra',
     ...claims,
   };
-  for (const [name, value] of Object.entries(payload)) if (value === null) delete payload[name];
+  for (const [name, value] of Object.entries(payload))
+    if (value === null) delete payload[name];
   return new SignJWT(payload)
     .setProtectedHeader({ alg: 'EdDSA', typ: 'JWT', kid: 'ci-1', ...header })
     .sign(signingKey);
@@ -133,7 +147,12 @@ describe('validateWorkloadToken (#526)', () => {
 
     expect(
       await refusal(
-        validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver })
+        validateWorkloadToken(fastify, {
+          token,
+          entries: [ENTRY],
+          realm: REALM,
+          resolver,
+        })
       )
     ).toBe('issuer_not_listed');
     expect(resolver).not.toHaveBeenCalled();
@@ -141,11 +160,20 @@ describe('validateWorkloadToken (#526)', () => {
 
   it('matches the issuer exactly: no trailing slash, case or path is forgiven', async () => {
     const { fastify } = fastifyStub();
-    for (const iss of [`${ISSUER}/`, 'https://CI.example.com', `${ISSUER}/oidc`]) {
+    for (const iss of [
+      `${ISSUER}/`,
+      'https://CI.example.com',
+      `${ISSUER}/oidc`,
+    ]) {
       const token = await workloadToken({ iss });
       expect(
         await refusal(
-          validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver })
+          validateWorkloadToken(fastify, {
+            token,
+            entries: [ENTRY],
+            realm: REALM,
+            resolver,
+          })
         ),
         iss
       ).toBe('issuer_not_listed');
@@ -156,8 +184,12 @@ describe('validateWorkloadToken (#526)', () => {
     const { fastify } = fastifyStub();
     const token = await workloadToken({ iss: 'https://other-ci.example.com' });
 
-    await refusal(validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM }));
-    await refusal(validateWorkloadToken(fastify, { token, entries: [], realm: REALM }));
+    await refusal(
+      validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM })
+    );
+    await refusal(
+      validateWorkloadToken(fastify, { token, entries: [], realm: REALM })
+    );
     expect(egressGet).not.toHaveBeenCalled();
   });
 
@@ -171,7 +203,12 @@ describe('validateWorkloadToken (#526)', () => {
       const token = await workloadToken({ sub });
       expect(
         await refusal(
-          validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver })
+          validateWorkloadToken(fastify, {
+            token,
+            entries: [ENTRY],
+            realm: REALM,
+            resolver,
+          })
         ),
         sub
       ).toBe('subject_not_listed');
@@ -180,11 +217,19 @@ describe('validateWorkloadToken (#526)', () => {
 
   it('refuses a token whose aud does not hold the entry audience', async () => {
     const { fastify } = fastifyStub();
-    for (const aud of ['https://other.example.com', ['https://a.example', 'https://b.example']]) {
+    for (const aud of [
+      'https://other.example.com',
+      ['https://a.example', 'https://b.example'],
+    ]) {
       const token = await workloadToken({ aud });
       expect(
         await refusal(
-          validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver })
+          validateWorkloadToken(fastify, {
+            token,
+            entries: [ENTRY],
+            realm: REALM,
+            resolver,
+          })
         ),
         JSON.stringify(aud)
       ).toBe('audience_invalid');
@@ -193,9 +238,16 @@ describe('validateWorkloadToken (#526)', () => {
 
   it('accepts an aud list that holds the entry audience', async () => {
     const { fastify } = fastifyStub();
-    const token = await workloadToken({ aud: ['https://other.example.com', AUDIENCE] });
+    const token = await workloadToken({
+      aud: ['https://other.example.com', AUDIENCE],
+    });
     await expect(
-      validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver })
+      validateWorkloadToken(fastify, {
+        token,
+        entries: [ENTRY],
+        realm: REALM,
+        resolver,
+      })
     ).resolves.toMatchObject({ audience: AUDIENCE });
   });
 
@@ -208,7 +260,12 @@ describe('validateWorkloadToken (#526)', () => {
     });
     expect(
       await refusal(
-        validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver })
+        validateWorkloadToken(fastify, {
+          token,
+          entries: [ENTRY],
+          realm: REALM,
+          resolver,
+        })
       )
     ).toBe('too_old');
   });
@@ -216,9 +273,16 @@ describe('validateWorkloadToken (#526)', () => {
   it('accepts a token ten minutes old', async () => {
     const { fastify } = fastifyStub();
     const now = Math.floor(Date.now() / 1000);
-    const token = await workloadToken({ iat: now - WORKLOAD_TOKEN_MAX_AGE_SECONDS + 5 });
+    const token = await workloadToken({
+      iat: now - WORKLOAD_TOKEN_MAX_AGE_SECONDS + 5,
+    });
     await expect(
-      validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver })
+      validateWorkloadToken(fastify, {
+        token,
+        entries: [ENTRY],
+        realm: REALM,
+        resolver,
+      })
     ).resolves.toBeDefined();
   });
 
@@ -234,7 +298,12 @@ describe('validateWorkloadToken (#526)', () => {
       const token = await workloadToken(claims);
       expect(
         await refusal(
-          validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver })
+          validateWorkloadToken(fastify, {
+            token,
+            entries: [ENTRY],
+            realm: REALM,
+            resolver,
+          })
         ),
         JSON.stringify(claims)
       ).toBe(reason);
@@ -266,7 +335,9 @@ describe('validateWorkloadToken (#526)', () => {
         JSON.stringify({ cnf, dpopThumbprint })
       ).toBe(reason);
     }
-    expect(redis.keys().filter((key) => key.startsWith('workload:jti:'))).toEqual([]);
+    expect(
+      redis.keys().filter((key) => key.startsWith('workload:jti:'))
+    ).toEqual([]);
 
     const token = await workloadToken({ cnf: { jkt } });
     await expect(
@@ -286,7 +357,12 @@ describe('validateWorkloadToken (#526)', () => {
       const token = await workloadToken({ [claim]: null });
       expect(
         await refusal(
-          validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver })
+          validateWorkloadToken(fastify, {
+            token,
+            entries: [ENTRY],
+            realm: REALM,
+            resolver,
+          })
         ),
         claim
       ).toBe('claims_invalid');
@@ -299,11 +375,20 @@ describe('validateWorkloadToken (#526)', () => {
     const options = { token, entries: [ENTRY], realm: REALM, resolver };
 
     await validateWorkloadToken(fastify, options);
-    expect(await refusal(validateWorkloadToken(fastify, options))).toBe('replayed');
+    expect(await refusal(validateWorkloadToken(fastify, options))).toBe(
+      'replayed'
+    );
 
-    const refused = await workloadToken({ jti: 'run-8', sub: 'repo:acme/other:ref:main' });
-    await refusal(validateWorkloadToken(fastify, { ...options, token: refused }));
-    expect(await redis.get(REDIS_KEYS.WORKLOAD_JTI(ISSUER, 'run-8'))).toBeNull();
+    const refused = await workloadToken({
+      jti: 'run-8',
+      sub: 'repo:acme/other:ref:main',
+    });
+    await refusal(
+      validateWorkloadToken(fastify, { ...options, token: refused })
+    );
+    expect(
+      await redis.get(REDIS_KEYS.WORKLOAD_JTI(ISSUER, 'run-8'))
+    ).toBeNull();
   });
 
   it('refuses when the replay store is unreachable', async () => {
@@ -312,7 +397,12 @@ describe('validateWorkloadToken (#526)', () => {
     const token = await workloadToken();
     expect(
       await refusal(
-        validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver })
+        validateWorkloadToken(fastify, {
+          token,
+          entries: [ENTRY],
+          realm: REALM,
+          resolver,
+        })
       )
     ).toBe('replay_store_unavailable');
   });
@@ -332,7 +422,12 @@ describe('validateWorkloadToken (#526)', () => {
       .sign(other.privateKey);
     expect(
       await refusal(
-        validateWorkloadToken(fastify, { token: forged, entries: [ENTRY], realm: REALM, resolver })
+        validateWorkloadToken(fastify, {
+          token: forged,
+          entries: [ENTRY],
+          realm: REALM,
+          resolver,
+        })
       )
     ).toBe('signature_invalid');
 
@@ -341,7 +436,12 @@ describe('validateWorkloadToken (#526)', () => {
       .sign(new Uint8Array(32));
     expect(
       await refusal(
-        validateWorkloadToken(fastify, { token: hmac, entries: [ENTRY], realm: REALM, resolver })
+        validateWorkloadToken(fastify, {
+          token: hmac,
+          entries: [ENTRY],
+          realm: REALM,
+          resolver,
+        })
       )
     ).toBe('unsupported_algorithm');
 
@@ -349,7 +449,12 @@ describe('validateWorkloadToken (#526)', () => {
       const token = await workloadToken({}, { typ });
       expect(
         await refusal(
-          validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver })
+          validateWorkloadToken(fastify, {
+            token,
+            entries: [ENTRY],
+            realm: REALM,
+            resolver,
+          })
         ),
         typ
       ).toBe('unsupported_typ');
@@ -372,11 +477,18 @@ describe('validateWorkloadToken (#526)', () => {
     const token = await workloadToken();
     expect(
       await refusal(
-        validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM, resolver: none })
+        validateWorkloadToken(fastify, {
+          token,
+          entries: [ENTRY],
+          realm: REALM,
+          resolver: none,
+        })
       )
     ).toBe('unresolvable_key');
     expect(none).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(none).mock.calls[1]?.[0]).toMatchObject({ forceRefresh: true });
+    expect(vi.mocked(none).mock.calls[1]?.[0]).toMatchObject({
+      forceRefresh: true,
+    });
   });
 
   it('resolves keys through discovery as an admin destination of the realm', async () => {
@@ -390,7 +502,11 @@ describe('validateWorkloadToken (#526)', () => {
         };
       }
       if (url === `${ISSUER}/jwks`) {
-        return { status: 200, headers: {}, body: JSON.stringify({ keys: [publicJwk] }) };
+        return {
+          status: 200,
+          headers: {},
+          body: JSON.stringify({ keys: [publicJwk] }),
+        };
       }
       throw new Error(`unexpected fetch: ${url}`);
     });
@@ -402,12 +518,19 @@ describe('validateWorkloadToken (#526)', () => {
     expect(egressGet).toHaveBeenCalledWith(
       fastify,
       `${ISSUER}/.well-known/openid-configuration`,
-      expect.objectContaining({ source: 'admin', realm: REALM, purpose: 'workload-discovery' })
+      expect.objectContaining({
+        source: 'admin',
+        realm: REALM,
+        purpose: 'workload-discovery',
+      })
     );
     expect(egressGet).toHaveBeenCalledWith(
       fastify,
       `${ISSUER}/jwks`,
-      expect.objectContaining({ source: 'remote_document', purpose: 'workload-jwks' })
+      expect.objectContaining({
+        source: 'remote_document',
+        purpose: 'workload-jwks',
+      })
     );
   });
 
@@ -416,11 +539,20 @@ describe('validateWorkloadToken (#526)', () => {
     egressGet.mockResolvedValue({
       status: 200,
       headers: {},
-      body: JSON.stringify({ issuer: `${ISSUER}/`, jwks_uri: `${ISSUER}/jwks` }),
+      body: JSON.stringify({
+        issuer: `${ISSUER}/`,
+        jwks_uri: `${ISSUER}/jwks`,
+      }),
     });
     const token = await workloadToken();
     expect(
-      await refusal(validateWorkloadToken(fastify, { token, entries: [ENTRY], realm: REALM }))
+      await refusal(
+        validateWorkloadToken(fastify, {
+          token,
+          entries: [ENTRY],
+          realm: REALM,
+        })
+      )
     ).toBe('unresolvable_key');
   });
 });
@@ -428,48 +560,89 @@ describe('validateWorkloadToken (#526)', () => {
 describe('workloadSubjectMatches (#526)', () => {
   it('matches a prefix subject only for subjects that start with the prefix', () => {
     const pattern = 'repo:acme/infra:*';
-    expect(workloadSubjectMatches(pattern, 'repo:acme/infra:ref:refs/heads/main')).toBe(true);
-    expect(workloadSubjectMatches(pattern, 'repo:acme/infra:environment:prod')).toBe(true);
-    expect(workloadSubjectMatches(pattern, 'repo:acme/infra-evil:ref:refs/heads/main')).toBe(false);
+    expect(
+      workloadSubjectMatches(pattern, 'repo:acme/infra:ref:refs/heads/main')
+    ).toBe(true);
+    expect(
+      workloadSubjectMatches(pattern, 'repo:acme/infra:environment:prod')
+    ).toBe(true);
+    expect(
+      workloadSubjectMatches(
+        pattern,
+        'repo:acme/infra-evil:ref:refs/heads/main'
+      )
+    ).toBe(false);
     expect(workloadSubjectMatches(pattern, 'repo:acme/infr')).toBe(false);
-    expect(workloadSubjectMatches(pattern, 'xrepo:acme/infra:ref:main')).toBe(false);
-    expect(workloadSubjectMatches(pattern, 'REPO:acme/infra:ref:main')).toBe(false);
+    expect(workloadSubjectMatches(pattern, 'xrepo:acme/infra:ref:main')).toBe(
+      false
+    );
+    expect(workloadSubjectMatches(pattern, 'REPO:acme/infra:ref:main')).toBe(
+      false
+    );
   });
 
   it('takes no other character as a wildcard', () => {
-    expect(workloadSubjectMatches('repo:acme/?nfra', 'repo:acme/infra')).toBe(false);
-    expect(workloadSubjectMatches('repo:acme/.*', 'repo:acme/infra')).toBe(false);
+    expect(workloadSubjectMatches('repo:acme/?nfra', 'repo:acme/infra')).toBe(
+      false
+    );
+    expect(workloadSubjectMatches('repo:acme/.*', 'repo:acme/infra')).toBe(
+      false
+    );
     expect(workloadSubjectMatches('repo:*:main', 'repo:acme:main')).toBe(false);
-    expect(workloadSubjectMatches('repo:acme/infra', 'repo:acme/infra')).toBe(true);
-    expect(workloadSubjectMatches('repo:acme/infra', 'repo:acme/infra:x')).toBe(false);
+    expect(workloadSubjectMatches('repo:acme/infra', 'repo:acme/infra')).toBe(
+      true
+    );
+    expect(workloadSubjectMatches('repo:acme/infra', 'repo:acme/infra:x')).toBe(
+      false
+    );
   });
 
   it('never lets a pattern of a star alone match', () => {
     expect(workloadSubjectMatches('*', 'anything')).toBe(false);
     expect(workloadSubjectMatches(':*', ':anything')).toBe(false);
-    expect(workloadSubjectMatches('repo:*', 'repo:anyone/anything:ref:main')).toBe(false);
+    expect(
+      workloadSubjectMatches('repo:*', 'repo:anyone/anything:ref:main')
+    ).toBe(false);
     expect(workloadSubjectMatches('repo:/*', 'repo:/x')).toBe(false);
   });
 
   it('matches by a prefix only when it ends at a separator, so a name that only starts alike is refused', () => {
-    expect(workloadSubjectMatches('repo:acme*', 'repo:acme-evil/infra:ref:main')).toBe(false);
+    expect(
+      workloadSubjectMatches('repo:acme*', 'repo:acme-evil/infra:ref:main')
+    ).toBe(false);
     expect(workloadSubjectMatches('repo:acme*', 'repo:acme')).toBe(false);
-    expect(workloadSubjectMatches('repo:acme/*', 'repo:acme/infra:ref:main')).toBe(true);
+    expect(
+      workloadSubjectMatches('repo:acme/*', 'repo:acme/infra:ref:main')
+    ).toBe(true);
     expect(workloadSubjectMatches('repo:acme:*', 'repo:acme:main')).toBe(true);
   });
 
   it('applies through validation: a prefix entry exchanges a subject under it and refuses the rest', async () => {
     const { fastify } = fastifyStub();
     const entries = [{ ...ENTRY, subject: 'repo:acme/infra:*' }];
-    const inside = await workloadToken({ sub: 'repo:acme/infra:environment:prod' });
+    const inside = await workloadToken({
+      sub: 'repo:acme/infra:environment:prod',
+    });
     await expect(
-      validateWorkloadToken(fastify, { token: inside, entries, realm: REALM, resolver })
+      validateWorkloadToken(fastify, {
+        token: inside,
+        entries,
+        realm: REALM,
+        resolver,
+      })
     ).resolves.toMatchObject({ subjectPattern: 'repo:acme/infra:*' });
 
-    const outside = await workloadToken({ sub: 'repo:acme/infra-evil:environment:prod' });
+    const outside = await workloadToken({
+      sub: 'repo:acme/infra-evil:environment:prod',
+    });
     expect(
       await refusal(
-        validateWorkloadToken(fastify, { token: outside, entries, realm: REALM, resolver })
+        validateWorkloadToken(fastify, {
+          token: outside,
+          entries,
+          realm: REALM,
+          resolver,
+        })
       )
     ).toBe('subject_not_listed');
   });
@@ -498,7 +671,10 @@ describe('matchWorkloadEntry (#526)', () => {
       { ...ENTRY, audience: 'https://second.example', serviceAccount: 'two' },
     ];
     expect(
-      matchWorkloadEntry(entries, { ...claims, aud: [AUDIENCE, 'https://second.example'] })
+      matchWorkloadEntry(entries, {
+        ...claims,
+        aud: [AUDIENCE, 'https://second.example'],
+      })
     ).toEqual({ refusal: 'ambiguous_service_account' });
     expect(matchWorkloadEntry(entries, claims)).toMatchObject({
       entry: { serviceAccount: 'one' },
@@ -506,8 +682,12 @@ describe('matchWorkloadEntry (#526)', () => {
   });
 
   it('names the first check a token fails: issuer, then audience, then subject', () => {
-    expect(matchWorkloadEntry([], claims)).toEqual({ refusal: 'issuer_not_listed' });
-    expect(matchWorkloadEntry([ENTRY], { ...claims, aud: ['x'], sub: 'y' })).toEqual({
+    expect(matchWorkloadEntry([], claims)).toEqual({
+      refusal: 'issuer_not_listed',
+    });
+    expect(
+      matchWorkloadEntry([ENTRY], { ...claims, aud: ['x'], sub: 'y' })
+    ).toEqual({
       refusal: 'audience_invalid',
     });
     expect(matchWorkloadEntry([ENTRY], { ...claims, sub: 'y' })).toEqual({

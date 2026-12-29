@@ -35,7 +35,10 @@ const CI_MARKERS = [
 /** Whether the process runs in a CI job, whose log keeps what it prints. */
 function isCiJob(env: Runtime['env']): boolean {
   const ci = env['CI']?.trim().toLowerCase() ?? '';
-  return !['', '0', 'false'].includes(ci) || CI_MARKERS.some((name) => Boolean(env[name]));
+  return (
+    !['', '0', 'false'].includes(ci) ||
+    CI_MARKERS.some((name) => Boolean(env[name]))
+  );
 }
 
 /** The runtime of the `qauth` process. */

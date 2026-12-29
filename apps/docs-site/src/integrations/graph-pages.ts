@@ -1,5 +1,12 @@
 import { execFile } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { availableParallelism, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +42,10 @@ const RENDERER_MEMORY_BYTES = 2 * 1024 ** 3;
 
 /** How many graphs to render at once; a container's memory limit counts, not its host's memory. */
 function rendererCount(): number {
-  const memory = Math.min(totalmem(), process.constrainedMemory() || Number.POSITIVE_INFINITY);
+  const memory = Math.min(
+    totalmem(),
+    process.constrainedMemory() || Number.POSITIVE_INFINITY
+  );
   const fitting = Math.floor(memory / RENDERER_MEMORY_BYTES);
   return Math.max(1, Math.min(MAX_RENDERERS, availableParallelism(), fitting));
 }
@@ -106,7 +116,9 @@ ${rows}
  */
 function writeDiagramHeaders(siteDir: string, graphs: FlowGraph[]): void {
   const file = join(siteDir, '_headers');
-  const existing = existsSync(file) ? `${readFileSync(file, 'utf8').trimEnd()}\n\n` : '';
+  const existing = existsSync(file)
+    ? `${readFileSync(file, 'utf8').trimEnd()}\n\n`
+    : '';
   const rules = graphs
     .map(
       (graph) =>
@@ -119,7 +131,9 @@ function writeDiagramHeaders(siteDir: string, graphs: FlowGraph[]): void {
 function injectAfterBody(file: string, html: string): void {
   const page = readFileSync(file, 'utf8');
   if (!page.includes(BODY_OPEN)) {
-    throw new Error(`graph-pages: ${file} has no ${BODY_OPEN}; delurio's page layout changed`);
+    throw new Error(
+      `graph-pages: ${file} has no ${BODY_OPEN}; delurio's page layout changed`
+    );
   }
   writeFileSync(file, page.replace(BODY_OPEN, `${BODY_OPEN}${html}`));
 }
@@ -144,10 +158,14 @@ async function renderAll(
     for (const graph of queue) {
       if (failures.length > 0) return;
       try {
-        await run(delurio, ['page', `graphs/${graph.id}`, '--out', join(out, graph.id)], {
-          cwd: repoRoot,
-          env,
-        });
+        await run(
+          delurio,
+          ['page', `graphs/${graph.id}`, '--out', join(out, graph.id)],
+          {
+            cwd: repoRoot,
+            env,
+          }
+        );
       } catch (error) {
         failures.push(error);
       }
@@ -182,13 +200,20 @@ export function graphPages(): AstroIntegration {
         try {
           await renderAll(delurio, repoRoot, graphs, out);
           for (const graph of graphs) {
-            injectAfterBody(join(out, graph.id, 'index.html'), flowBanner(graph));
+            injectAfterBody(
+              join(out, graph.id, 'index.html'),
+              flowBanner(graph)
+            );
           }
           writeFileSync(join(out, 'index.html'), indexPage(graphs));
           const siteDir = fileURLToPath(dir);
-          cpSync(out, join(siteDir, GRAPH_PAGES_ROUTE.slice(1)), { recursive: true });
+          cpSync(out, join(siteDir, GRAPH_PAGES_ROUTE.slice(1)), {
+            recursive: true,
+          });
           writeDiagramHeaders(siteDir, graphs);
-          logger.info(`published ${graphs.length} flow graph pages at ${GRAPH_PAGES_ROUTE}/`);
+          logger.info(
+            `published ${graphs.length} flow graph pages at ${GRAPH_PAGES_ROUTE}/`
+          );
         } finally {
           rmSync(out, { recursive: true, force: true });
         }

@@ -77,7 +77,9 @@ export type KeysRewrapCommand =
  * @throws KeysRewrapUsageError for an unknown option, `--status` with another
  *   option, or a re-wrap without `--from`
  */
-export function parseKeysRewrapArguments(argv: readonly string[]): KeysRewrapCommand {
+export function parseKeysRewrapArguments(
+  argv: readonly string[]
+): KeysRewrapCommand {
   let values: { from?: string; to?: string; status?: boolean };
   try {
     ({ values } = parseArgs({
@@ -91,7 +93,9 @@ export function parseKeysRewrapArguments(argv: readonly string[]): KeysRewrapCom
       allowPositionals: false,
     }));
   } catch (error) {
-    throw new KeysRewrapUsageError(error instanceof Error ? error.message : String(error));
+    throw new KeysRewrapUsageError(
+      error instanceof Error ? error.message : String(error)
+    );
   }
 
   const { from, to, status } = values;
@@ -123,12 +127,17 @@ export function parseKeysRewrapArguments(argv: readonly string[]): KeysRewrapCom
  * The approval is still bound to the rotation it runs (the two references,
  * the operating-system user and a fresh nonce) and is used once.
  */
-export function hostKekRotationApproval(operatingSystemUser: string): RotateKekInput['approval'] {
+export function hostKekRotationApproval(
+  operatingSystemUser: string
+): RotateKekInput['approval'] {
   let used = false;
   return Object.freeze({
     id: randomUUID(),
     operation: KEK_ROTATE_OPERATION,
-    requester: Object.freeze({ kind: 'break_glass' as const, operatingSystemUser }),
+    requester: Object.freeze({
+      kind: 'break_glass' as const,
+      operatingSystemUser,
+    }),
     nonce: newOperationNonce(),
     async consume(): Promise<void> {
       if (used) throw new Error('A host approval is used once');
@@ -161,13 +170,17 @@ const AUDIT_REALM_PAGE = 500;
 
 /** The effects of `kek.rotate`, as the reserved operation ids name them. */
 const KEK_ROTATE_EFFECTS = (() => {
-  const reserved = RESERVED_OPERATIONS.find((entry) => entry.id === KEK_ROTATE_OPERATION);
-  if (reserved === undefined) throw new Error(`'${KEK_ROTATE_OPERATION}' is not reserved`);
+  const reserved = RESERVED_OPERATIONS.find(
+    (entry) => entry.id === KEK_ROTATE_OPERATION
+  );
+  if (reserved === undefined)
+    throw new Error(`'${KEK_ROTATE_OPERATION}' is not reserved`);
   return reserved.effects;
 })();
 
 /** The event type that announces a host run of the KEK rotation (#1137). */
-export const KEK_ROTATED_EVENT = 'urn:qauth:event:key.kek_rotated:v1-rc.0' as const;
+export const KEK_ROTATED_EVENT =
+  'urn:qauth:event:key.kek_rotated:v1-rc.0' as const;
 
 /** A KEK rotation record of a host run: its actor is this host's operator. */
 type HostKekRotationRecord = KekRotationRecord & {
@@ -178,7 +191,10 @@ type HostKekRotationRecord = KekRotationRecord & {
  * The `key.kek_rotated` event of a host run in one realm: the two KEK
  * references (never a KEK), the operating-system user and the approval id.
  */
-export function kekRotatedEvent(record: HostKekRotationRecord, realmId: string) {
+export function kekRotatedEvent(
+  record: HostKekRotationRecord,
+  realmId: string
+) {
   return {
     type: KEK_ROTATED_EVENT,
     realm: realmId,
@@ -246,7 +262,9 @@ export async function recordHostKekRotation(
   tx: DbTransaction
 ): Promise<number> {
   if (record.actor.kind !== 'break_glass') {
-    throw new TypeError("The host command records only its own run, by this host's operator");
+    throw new TypeError(
+      "The host command records only its own run, by this host's operator"
+    );
   }
   const hostRecord = record as HostKekRotationRecord;
   let written = 0;
@@ -276,7 +294,10 @@ export interface KeysRewrapDependencies {
    * `key.kek_rotated`, in the transaction that uses its approval up
    * ({@link recordHostKekRotation}). Returns how many realms recorded it.
    */
-  readonly recordRotation: (record: KekRotationRecord, tx: DbTransaction) => Promise<number>;
+  readonly recordRotation: (
+    record: KekRotationRecord,
+    tx: DbTransaction
+  ) => Promise<number>;
   /** `countKeysPerKek` of the signer's wiring, likewise. */
   readonly countKeysPerKek: () => Promise<readonly KekRefCensus[]>;
   /** The user the command runs as, as the operating system names it. */
@@ -355,10 +376,17 @@ export function formatKekRefCounts(entries: readonly KekRefCensus[]): string[] {
   const rows = entries.map(
     (entry) => [entry.kekRef, String(entry.rows), onThisHost(entry)] as const
   );
-  const refWidth = Math.max(header[0].length, ...rows.map((row) => row[0].length));
-  const countWidth = Math.max(header[1].length, ...rows.map((row) => row[1].length));
+  const refWidth = Math.max(
+    header[0].length,
+    ...rows.map((row) => row[0].length)
+  );
+  const countWidth = Math.max(
+    header[1].length,
+    ...rows.map((row) => row[1].length)
+  );
   return [header, ...rows].map(
-    ([ref, keys, host]) => `${ref.padEnd(refWidth)}  ${keys.padStart(countWidth)}  ${host}`
+    ([ref, keys, host]) =>
+      `${ref.padEnd(refWidth)}  ${keys.padStart(countWidth)}  ${host}`
   );
 }
 
@@ -392,7 +420,12 @@ export function formatKekRewrapReport(report: KekRewrapReport): {
       `Did not open under ${report.from}: realm ${failure.realmId}, kid ${failure.kid} (${failure.code}).`
     );
   }
-  lines.push('', 'Stored keys per kek_ref:', ...formatKekRefCounts(report.kekRefs), '');
+  lines.push(
+    '',
+    'Stored keys per kek_ref:',
+    ...formatKekRefCounts(report.kekRefs),
+    ''
+  );
 
   if (report.complete) {
     lines.push(
@@ -407,10 +440,15 @@ export function formatKekRewrapReport(report: KekRewrapReport): {
   lines.push('Do not remove KEK_PREVIOUS yet:');
   const left = report.kekRefs.find((entry) => entry.kekRef === report.from);
   if (left !== undefined) {
-    lines.push(`- ${left.rows} stored keys are still wrapped under ${report.from}.`);
+    lines.push(
+      `- ${left.rows} stored keys are still wrapped under ${report.from}.`
+    );
   }
   for (const entry of report.kekRefs) {
-    if (entry.kekRef === report.from || (entry.kekRef === report.to && entry.opens === true)) {
+    if (
+      entry.kekRef === report.from ||
+      (entry.kekRef === report.to && entry.opens === true)
+    ) {
       continue;
     }
     if (entry.opens === true) {
@@ -430,7 +468,9 @@ export function formatKekRewrapReport(report: KekRewrapReport): {
       `- ${report.failures.length} keys did not open under ${report.from}; they stay wrapped under it.`
     );
   }
-  lines.push('Run keys:rewrap again once the cause is fixed: it moves what is left.');
+  lines.push(
+    'Run keys:rewrap again once the cause is fixed: it moves what is left.'
+  );
   return { lines, exitCode: KEYS_REWRAP_INCOMPLETE };
 }
 

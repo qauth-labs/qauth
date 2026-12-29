@@ -40,7 +40,10 @@ import {
 
 const clientParamsSchema = z.object({ clientId: z.uuid() });
 const familyParamsSchema = z.object({ clientId: z.uuid(), familyId: z.uuid() });
-const sessionParamsSchema = z.object({ clientId: z.uuid(), sessionId: z.uuid() });
+const sessionParamsSchema = z.object({
+  clientId: z.uuid(),
+  sessionId: z.uuid(),
+});
 
 /** The body of a revocation of all: the client's `client_id`, typed by the developer. */
 const revokeAllRequestSchema = z.strictObject({
@@ -58,7 +61,9 @@ const LIST = 'developer.clients';
 
 const TAGS = ['Developer API'];
 
-export function registerDeveloperClientSessionRoutes(fastify: FastifyInstance): void {
+export function registerDeveloperClientSessionRoutes(
+  fastify: FastifyInstance
+): void {
   // Each operation needs the developer scope of its class (#933).
   const readSessions = familyOperation(
     'developer',
@@ -73,7 +78,10 @@ export function registerDeveloperClientSessionRoutes(fastify: FastifyInstance): 
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
 
   /** The client a request names, as the developer who sent it acts on it. */
-  const targetOf = (request: FastifyRequest, clientId: string): ClientSessionsTarget => ({
+  const targetOf = (
+    request: FastifyRequest,
+    clientId: string
+  ): ClientSessionsTarget => ({
     realmId: requestRealm(request).id,
     clientId,
     caller: { kind: 'developer', developerId: requireDeveloperId(request) },
@@ -159,11 +167,15 @@ export function registerDeveloperClientSessionRoutes(fastify: FastifyInstance): 
       config: { surface: 'api' },
     },
     async (request, reply) => {
-      const page = await pageClientSessions(fastify, targetOf(request, request.params.clientId), {
-        list: LIST,
-        limit: request.query.limit,
-        cursor: request.query.cursor,
-      });
+      const page = await pageClientSessions(
+        fastify,
+        targetOf(request, request.params.clientId),
+        {
+          list: LIST,
+          limit: request.query.limit,
+          cursor: request.query.cursor,
+        }
+      );
       reply.header('Cache-Control', 'no-store');
       return reply.send(page);
     }

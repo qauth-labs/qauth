@@ -61,7 +61,15 @@ failures:
   readingTexts:
     from: accountApi
     ended: [session_ended, session_not_found, unauthorized]
-    failed: [forbidden, rate_limited, server_error, network, timeout, undeclared_answer]
+    failed:
+      [
+        forbidden,
+        rate_limited,
+        server_error,
+        network,
+        timeout,
+        undeclared_answer,
+      ]
 
 # The main story: a person opens a page of the console in a realm that wrote its own words for it.
 main:

@@ -21,7 +21,14 @@
  * It needs network access to the npm registry for the package's dependencies.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 
@@ -38,8 +45,13 @@ const tsc = resolve(tscArg);
 
 const dir = mkdtempSync(join(tmpdir(), 'sdk-smoke-'));
 const run = (command, args) =>
-  execFileSync(command, args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-const npm = (...args) => run('npm', ['--no-audit', '--no-fund', '--loglevel=error', ...args]);
+  execFileSync(command, args, {
+    cwd: dir,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+const npm = (...args) =>
+  run('npm', ['--no-audit', '--no-fund', '--loglevel=error', ...args]);
 
 writeFileSync(
   join(dir, 'package.json'),
@@ -47,9 +59,15 @@ writeFileSync(
 );
 npm('install', '--ignore-scripts', tarball);
 
-const name = JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8')).name;
-const manifest = JSON.parse(readFileSync(join(dir, 'node_modules', name, 'package.json'), 'utf8'));
-const report = valueExportsFromReport(readFileSync(join(projectRoot, 'api-report.md'), 'utf8'));
+const name = JSON.parse(
+  readFileSync(join(projectRoot, 'package.json'), 'utf8')
+).name;
+const manifest = JSON.parse(
+  readFileSync(join(dir, 'node_modules', name, 'package.json'), 'utf8')
+);
+const report = valueExportsFromReport(
+  readFileSync(join(projectRoot, 'api-report.md'), 'utf8')
+);
 const specifiers = Object.keys(manifest.exports)
   .filter((entry) => entry !== './package.json')
   .map((entry) => (entry === '.' ? name : `${name}${entry.slice(1)}`));
@@ -58,7 +76,11 @@ const specifiers = Object.keys(manifest.exports)
 function importNames(specifier) {
   const script = `const m = await import(${JSON.stringify(specifier)}); console.log(JSON.stringify(Object.keys(m).sort()));`;
   try {
-    return { names: JSON.parse(run(process.execPath, ['--input-type=module', '-e', script])) };
+    return {
+      names: JSON.parse(
+        run(process.execPath, ['--input-type=module', '-e', script])
+      ),
+    };
   } catch (error) {
     return { error: String(error.stderr || error.message) };
   }
@@ -74,12 +96,15 @@ const expectNames = (specifier, result, phase) => {
       `${phase}: ${specifier} exports ${JSON.stringify(result.names)}, api-report.md lists ${JSON.stringify(expected)}`
     );
   } else {
-    console.log(`${phase}: ${specifier} — ${result.names.length} exports, as api-report.md lists`);
+    console.log(
+      `${phase}: ${specifier} — ${result.names.length} exports, as api-report.md lists`
+    );
   }
 };
 
 for (const specifier of specifiers) {
-  if (!report[specifier]) problems.push(`api-report.md has no section for ${specifier}`);
+  if (!report[specifier])
+    problems.push(`api-report.md has no section for ${specifier}`);
 }
 
 // 1. Without the optional peers.
@@ -88,9 +113,13 @@ const optionalPeers = Object.entries(manifest.peerDependenciesMeta ?? {})
   .map(([peer]) => peer);
 for (const specifier of specifiers) {
   const result = importNames(specifier);
-  const missingPeer = optionalPeers.find((peer) => result.error?.includes(`'${peer}'`));
+  const missingPeer = optionalPeers.find((peer) =>
+    result.error?.includes(`'${peer}'`)
+  );
   if (specifier !== name && missingPeer) {
-    console.log(`without optional peers: ${specifier} needs ${missingPeer}, as declared`);
+    console.log(
+      `without optional peers: ${specifier} needs ${missingPeer}, as declared`
+    );
     continue;
   }
   expectNames(specifier, result, 'without optional peers');
@@ -103,7 +132,8 @@ if (optionalPeers.length > 0) {
     '--ignore-scripts',
     ...optionalPeers.map((peer) => `${peer}@${manifest.peerDependencies[peer]}`)
   );
-  for (const specifier of specifiers) expectNames(specifier, importNames(specifier), 'with peers');
+  for (const specifier of specifiers)
+    expectNames(specifier, importNames(specifier), 'with peers');
 }
 
 // 3. Types, as a nodenext consumer sees them.
@@ -140,7 +170,9 @@ try {
   run(process.execPath, [tsc, '-p', 'tsconfig.json']);
   console.log('types: a nodenext consumer type-checks against every entry');
 } catch (error) {
-  problems.push(`types: the consumer does not type-check:\n${error.stdout}${error.stderr}`);
+  problems.push(
+    `types: the consumer does not type-check:\n${error.stdout}${error.stderr}`
+  );
 }
 
 // 4. The examples that are projects of their own.
@@ -149,7 +181,9 @@ const examples = existsSync(examplesRoot)
   ? readdirSync(examplesRoot, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
-      .filter((example) => existsSync(join(examplesRoot, example, 'tsconfig.json')))
+      .filter((example) =>
+        existsSync(join(examplesRoot, example, 'tsconfig.json'))
+      )
   : [];
 for (const example of examples) {
   const target = join(dir, 'examples', example);
@@ -160,7 +194,9 @@ for (const example of examples) {
   try {
     run(process.execPath, [tsc, '-p', join(target, 'tsconfig.json')]);
   } catch (error) {
-    problems.push(`example ${example}: does not build:\n${error.stdout}${error.stderr}`);
+    problems.push(
+      `example ${example}: does not build:\n${error.stdout}${error.stderr}`
+    );
     continue;
   }
   const tests = readdirSync(join(target, 'dist'), { recursive: true })
@@ -177,7 +213,9 @@ for (const example of examples) {
       `example ${example}: builds against the tarball and passes ${tests.map((file) => relative(target, file)).join(', ')}`
     );
   } catch (error) {
-    problems.push(`example ${example}: its tests fail:\n${error.stdout}${error.stderr}`);
+    problems.push(
+      `example ${example}: its tests fail:\n${error.stdout}${error.stderr}`
+    );
   }
 }
 

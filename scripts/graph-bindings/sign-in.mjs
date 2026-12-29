@@ -16,7 +16,13 @@
  * `Location` and the code is in a URL inside a JSON answer. No `keep` reads a part of either, so
  * every way there goes through a command that would need what the engine kept.
  */
-import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
+import {
+  createHash,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  sign,
+} from 'node:crypto';
 import { parseArgs } from 'node:util';
 
 const SESSION = '__Host-qauth_session';
@@ -28,7 +34,9 @@ function browser(issuer) {
   const cookies = new Map();
   const send = async (path, { headers = {}, ...init } = {}) => {
     const url = new URL(path, issuer);
-    const cookie = [...cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    const cookie = [...cookies]
+      .map(([name, value]) => `${name}=${value}`)
+      .join('; ');
     const response = await fetch(url, {
       ...init,
       headers: { ...headers, ...(cookie === '' ? {} : { Cookie: cookie }) },
@@ -66,8 +74,10 @@ async function answerFrom(location, { issuer, send, account, done }) {
     const [, id] = /^\/ui\/interaction\/([\w-]+)$/.exec(at.pathname) ?? [];
     if (id === undefined || at.origin !== new URL(issuer).origin) return at;
     const asked = await (await send(`/interaction/v1-rc.0/${id}`)).json();
-    if (!Object.hasOwn(answers, asked.step)) throw new Error(`no answer to the step ${asked.step}`);
-    if (taken.has(asked.step)) throw new Error(`the server asked for ${asked.step} again`);
+    if (!Object.hasOwn(answers, asked.step))
+      throw new Error(`no answer to the step ${asked.step}`);
+    if (taken.has(asked.step))
+      throw new Error(`the server asked for ${asked.step} again`);
     taken.add(asked.step);
     const answered = await send(`/interaction/v1-rc.0/${id}/answer`, {
       method: 'POST',
@@ -76,7 +86,11 @@ async function answerFrom(location, { issuer, send, account, done }) {
         Origin: new URL(issuer).origin,
         'Sec-Fetch-Site': 'same-origin',
       },
-      body: JSON.stringify({ type: asked.step, csrf: asked.csrf, ...answers[asked.step] }),
+      body: JSON.stringify({
+        type: asked.step,
+        csrf: asked.csrf,
+        ...answers[asked.step],
+      }),
     });
     const { location: next } = await answered.json();
     if (next !== undefined) at = new URL(next, issuer);
@@ -86,8 +100,14 @@ async function answerFrom(location, { issuer, send, account, done }) {
 
 /** A DPoP proof (RFC 9449 §4.2) of a new key, for a POST to `url`. */
 function proofFor(url) {
-  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  const header = { typ: 'dpop+jwt', alg: 'ES256', jwk: publicKey.export({ format: 'jwk' }) };
+  const { privateKey, publicKey } = generateKeyPairSync('ec', {
+    namedCurve: 'P-256',
+  });
+  const header = {
+    typ: 'dpop+jwt',
+    alg: 'ES256',
+    jwk: publicKey.export({ format: 'jwk' }),
+  };
   const claims = {
     htm: 'POST',
     htu: String(url),
@@ -101,7 +121,11 @@ function proofFor(url) {
   return `${signed}.${sign('sha256', Buffer.from(signed), key).toString('base64url')}`;
 }
 
-async function signIn(kind, [issuer, email, password, clientId, redirectUri], options) {
+async function signIn(
+  kind,
+  [issuer, email, password, clientId, redirectUri],
+  options
+) {
   const { cookies, send } = browser(issuer);
   const verifier = randomBytes(32).toString('base64url');
   const query = new URLSearchParams({
@@ -127,12 +151,16 @@ async function signIn(kind, [issuer, email, password, clientId, redirectUri], op
 
   const code = back.searchParams.get('code');
   if (code === null) {
-    throw new Error(`the client was sent ${back.searchParams.get('error') ?? 'no code'}`);
+    throw new Error(
+      `the client was sent ${back.searchParams.get('error') ?? 'no code'}`
+    );
   }
   const redeem = () =>
     send('/oauth/token', {
       method: 'POST',
-      headers: options.dpop ? { DPoP: proofFor(new URL('/oauth/token', issuer)) } : {},
+      headers: options.dpop
+        ? { DPoP: proofFor(new URL('/oauth/token', issuer)) }
+        : {},
       body: new URLSearchParams({
         grant_type: 'authorization_code',
         code,
@@ -142,13 +170,15 @@ async function signIn(kind, [issuer, email, password, clientId, redirectUri], op
       }),
     });
   const { access_token: token } = await (await redeem()).json();
-  if (typeof token !== 'string') throw new Error('the token endpoint gave no access token');
+  if (typeof token !== 'string')
+    throw new Error('the token endpoint gave no access token');
   if (options['code-twice']) {
     const again = await redeem().then(
       () => 'taken',
       (error) => error.message
     );
-    if (!again.endsWith(' 400 invalid_grant')) throw new Error(`the used code was ${again}`);
+    if (!again.endsWith(' 400 invalid_grant'))
+      throw new Error(`the used code was ${again}`);
   }
   return token;
 }
@@ -164,7 +194,8 @@ try {
     },
   });
   const [kind, ...account] = positionals;
-  if (!['session', 'token'].includes(kind) || account.length !== 5) throw new Error(USAGE);
+  if (!['session', 'token'].includes(kind) || account.length !== 5)
+    throw new Error(USAGE);
   process.stdout.write(await signIn(kind, account, values));
 } catch (error) {
   console.error(`sign-in: ${error.message}`);

@@ -24,9 +24,11 @@ export type DeviceGrantErrorCode =
 /** What a device is told for each {@link DeviceGrantErrorCode}. */
 const DESCRIPTIONS: Readonly<Record<DeviceGrantErrorCode, string>> = {
   authorization_pending: 'The user has not yet approved or denied the request',
-  slow_down: 'Polling too fast: wait the interval, now 5 seconds longer, between requests',
+  slow_down:
+    'Polling too fast: wait the interval, now 5 seconds longer, between requests',
   access_denied: 'The user denied the request',
-  expired_token: 'The device code expired: start a new device authorization request',
+  expired_token:
+    'The device code expired: start a new device authorization request',
 };
 
 /** A device grant answer of the token endpoint (RFC 8628 §3.5). */

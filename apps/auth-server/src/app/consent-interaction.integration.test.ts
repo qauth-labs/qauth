@@ -6,7 +6,16 @@ import {
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import type { CookieJar } from '../testing/e2e-harness';
 import {
@@ -24,7 +33,10 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { leavePageTarget } from '../testing/leave-page';
-import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-value';
+import {
+  SESSION_COOKIE,
+  sessionCookieParts,
+} from '../testing/session-cookie-value';
 import { REDIS_KEYS } from './constants';
 
 /**
@@ -83,12 +95,20 @@ const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
 const DENY_DESCRIPTION = 'User denied the authorization request.';
 /** A public key a first-party client authenticates with; no test here reaches the token endpoint with it. */
 const CLIENT_JWKS = {
-  keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+  keys: [
+    {
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+    },
+  ],
 };
 /** An interaction id: 43 base64url characters. */
 const INTERACTION_ID = /^[A-Za-z0-9_-]{43}$/;
 
-type NewClient = Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0];
+type NewClient = Parameters<
+  FastifyInstance['repositories']['oauthClients']['create']
+>[0];
 
 /** A step read, as the ceremony app's server gets it. */
 interface StepRead {
@@ -122,14 +142,19 @@ interface EventRow {
  * origin; `undefined` for any other location.
  */
 function ceremonyIdOf(location: string): string | undefined {
-  const path = location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+  const path = location.startsWith(`${ORIGIN}/`)
+    ? location.slice(ORIGIN.length)
+    : location;
   if (!path.startsWith(CEREMONY_PAGE_PREFIX)) return undefined;
   const id = path.slice(CEREMONY_PAGE_PREFIX.length);
   return INTERACTION_ID.test(id) ? id : undefined;
 }
 
 /** The query of a redirect to `redirectUri`, which it must be. */
-function callbackOf(location: string, redirectUri = REDIRECT_URI): URLSearchParams {
+function callbackOf(
+  location: string,
+  redirectUri = REDIRECT_URI
+): URLSearchParams {
   expect(location.startsWith(`${redirectUri}?`), location).toBe(true);
   return new URL(location).searchParams;
 }
@@ -186,7 +211,10 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
    * An operator-provisioned public client of the realm, with `overrides` on
    * top of the defaults, and its row id.
    */
-  async function createClient(clientId: string, overrides: Partial<NewClient>): Promise<string> {
+  async function createClient(
+    clientId: string,
+    overrides: Partial<NewClient>
+  ): Promise<string> {
     const client = await server().repositories.oauthClients.create({
       realmId,
       clientId,
@@ -215,16 +243,24 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
    * and drop the host cache so the next request reads the new row.
    */
   async function setRealmLimit(seconds: number | null): Promise<void> {
-    await server().dbPool.query('UPDATE realms SET sso_max_lifespan = $1 WHERE name = $2', [
-      seconds,
-      E2E_REALM_NAME,
-    ]);
+    await server().dbPool.query(
+      'UPDATE realms SET sso_max_lifespan = $1 WHERE name = $2',
+      [seconds, E2E_REALM_NAME]
+    );
     server().realmHostCache.clear();
   }
 
   /** The user's stored consent to `scopes` for the client row `oauthClientId`. */
-  async function consentTo(scopes: string[], oauthClientId = clientRowId): Promise<void> {
-    await server().repositories.oauthConsents.upsertGrant(realmId, userId, oauthClientId, scopes);
+  async function consentTo(
+    scopes: string[],
+    oauthClientId = clientRowId
+  ): Promise<void> {
+    await server().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      oauthClientId,
+      scopes
+    );
   }
 
   /** `/oauth/authorize` from the browser holding `jar`; `extra` replaces the defaults. */
@@ -249,7 +285,8 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     const response = await server().inject({
       method: 'GET',
       url: `/oauth/authorize?${params.toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -279,8 +316,12 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
 
   /** The step's statusCode alone: 410 once it has ended. */
   async function readStatus(id: string): Promise<number> {
-    return (await server().inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` }))
-      .statusCode;
+    return (
+      await server().inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${id}`,
+      })
+    ).statusCode;
   }
 
   /** The consent step's params of a step read. */
@@ -381,7 +422,10 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
   }
 
   /** Sign in at the interaction `id`: the response to the password answer. */
-  async function signIn(jar: CookieJar, id: string): Promise<LightMyRequestResponse> {
+  async function signIn(
+    jar: CookieJar,
+    id: string
+  ): Promise<LightMyRequestResponse> {
     const csrf = await toPasswordStep(jar, id);
     return post(jar, id, { type: PASSWORD, csrf, password: E2E_PASSWORD });
   }
@@ -389,12 +433,16 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
   /** The `sid` of the browser session `jar` holds. */
   function sidOf(jar: CookieJar): string {
     const cookie = jar.get(SESSION_COOKIE);
-    if (cookie === undefined) throw new Error('the browser holds no session cookie');
+    if (cookie === undefined)
+      throw new Error('the browser holds no session cookie');
     return sessionCookieParts(cookie).sid;
   }
 
   async function count(sql: string, params: unknown[] = []): Promise<number> {
-    const { rows } = await server().dbPool.query<{ count: string }>(sql, params);
+    const { rows } = await server().dbPool.query<{ count: string }>(
+      sql,
+      params
+    );
     return Number(rows[0]?.count ?? 0);
   }
 
@@ -437,11 +485,16 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
   }
 
   function events(type: string): Promise<number> {
-    return count('SELECT count(*) AS count FROM events WHERE type = $1', [type]);
+    return count('SELECT count(*) AS count FROM events WHERE type = $1', [
+      type,
+    ]);
   }
 
   /** Redeem a code at the token endpoint with its PKCE verifier. */
-  function redeem(code: string, verifier: string): Promise<LightMyRequestResponse> {
+  function redeem(
+    code: string,
+    verifier: string
+  ): Promise<LightMyRequestResponse> {
     return server().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -465,7 +518,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     const pkce = pkcePair();
     const { id, step } = await consentStep(jar, {}, pkce.challenge);
     expect(
-      (consentParams(step)['scopes'] as { scope: string }[]).map((entry) => entry.scope)
+      (consentParams(step)['scopes'] as { scope: string }[]).map(
+        (entry) => entry.scope
+      )
     ).toEqual(['openid', 'email']);
 
     for (const extra of [
@@ -500,13 +555,14 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     // The allow grants what the step showed, and nothing else.
     const code = callbackOf(await decide(jar, id, 'allow')).get('code');
     expect(code).toMatch(/.+/);
-    expect((await codeRows()).map((row) => row.scopes)).toEqual([['openid', 'email']]);
+    expect((await codeRows()).map((row) => row.scopes)).toEqual([
+      ['openid', 'email'],
+    ]);
     const token = await redeem(code as string, pkce.verifier);
     expect(token.statusCode, token.body).toBe(200);
-    expect(String((token.json() as { scope?: string }).scope).split(' ')).toEqual([
-      'openid',
-      'email',
-    ]);
+    expect(
+      String((token.json() as { scope?: string }).scope).split(' ')
+    ).toEqual(['openid', 'email']);
   });
 
   it('An answer that adds a scope the user did not see grants nothing extra: a scope the allowlist gains after the step is shown is not granted', async () => {
@@ -520,7 +576,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       pkce.challenge
     );
     expect(
-      (consentParams(step)['scopes'] as { scope: string }[]).map((entry) => entry.scope)
+      (consentParams(step)['scopes'] as { scope: string }[]).map(
+        (entry) => entry.scope
+      )
     ).toEqual(['openid', 'email']);
 
     // The client's owner adds it while the step is shown.
@@ -532,7 +590,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     const callback = callbackOf(await decide(jar, id, 'allow'));
     expect(callback.get('state')).toBe(STATE);
     expect(callback.get('iss')).toBe(ORIGIN);
-    expect((await codeRows()).map((row) => row.scopes)).toEqual([['openid', 'email']]);
+    expect((await codeRows()).map((row) => row.scopes)).toEqual([
+      ['openid', 'email'],
+    ]);
     expect((await eventsOf(GRANTED)).map((event) => event.data)).toEqual([
       { scopes: ['openid', 'email'], remembered: false },
     ]);
@@ -547,9 +607,16 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
   it('A dangerous scope on a stale session sends the user to a fresh login step before any code', async () => {
     const jar = await signInWithPassword(server(), EMAIL);
     // Shown on a fresh session: the dangerous scope needs no new sign-in yet.
-    const { id, step } = await consentStep(jar, { scope: 'openid write:notes' });
+    const { id, step } = await consentStep(jar, {
+      scope: 'openid write:notes',
+    });
     expect(consentParams(step)['scopes']).toEqual([
-      { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
+      {
+        scope: 'openid',
+        text: 'Verify your identity',
+        sensitive: false,
+        dangerous: false,
+      },
       { scope: 'write:notes', sensitive: false, dangerous: true },
     ]);
 
@@ -568,7 +635,10 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     expect(await events(GRANTED)).toBe(0);
     const required = await eventsOf(STEP_UP_REQUIRED);
     expect(required.at(-1)).toEqual({
-      data: { reason: 'fresh_authentication_required', dangerousScopes: ['write:notes'] },
+      data: {
+        reason: 'fresh_authentication_required',
+        dangerousScopes: ['write:notes'],
+      },
       subject_id: userId,
       client_id: CLIENT_ID,
       realm_id: realmId,
@@ -579,12 +649,19 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     expect(signedIn.statusCode, signedIn.body).toBe(303);
     const again = interactionIdOf(signedIn);
     expect(consentParams(await read(again))['scopes']).toEqual([
-      { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
+      {
+        scope: 'openid',
+        text: 'Verify your identity',
+        sensitive: false,
+        dangerous: false,
+      },
       { scope: 'write:notes', sensitive: false, dangerous: true },
     ]);
     const callback = callbackOf(await decide(jar, again, 'allow'));
     expect(callback.get('code')).toMatch(/.+/);
-    expect((await codeRows()).map((row) => row.scopes)).toEqual([['openid', 'write:notes']]);
+    expect((await codeRows()).map((row) => row.scopes)).toEqual([
+      ['openid', 'write:notes'],
+    ]);
   });
 
   it.each([
@@ -614,7 +691,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
 
       await operatorUpdate(sql, [agentRowId]);
 
-      const callback = callbackOf(await decide(jar, id, 'allow', { remember: true }));
+      const callback = callbackOf(
+        await decide(jar, id, 'allow', { remember: true })
+      );
       expect(callback.get('error')).toBe('invalid_scope');
       expect(callback.get('code')).toBeNull();
       expect(callback.get('state')).toBe(STATE);
@@ -639,7 +718,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     const json = callbackOf(await decide(jar, fromJson.id, 'deny'));
     const fromForm = await consentStep(jar);
     // "Remember" with a deny stores nothing.
-    const form = callbackOf(await decide(jar, fromForm.id, 'deny', { form: true, remember: true }));
+    const form = callbackOf(
+      await decide(jar, fromForm.id, 'deny', { form: true, remember: true })
+    );
 
     for (const callback of [json, form]) {
       expect(callback.get('error')).toBe('access_denied');
@@ -691,16 +772,20 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     expect(await events(CREATED)).toBe(createdBefore);
     const scopes = (await codeRows()).map((row) => row.scopes);
     expect(scopes).toHaveLength(2);
-    expect(scopes).toEqual(expect.arrayContaining([['openid', 'email'], ['openid']]));
+    expect(scopes).toEqual(
+      expect.arrayContaining([['openid', 'email'], ['openid']])
+    );
   });
 
   it('"Remember" left off writes no row, and the next request shows the step again', async () => {
     const jar = await signInWithPassword(server(), EMAIL);
     const { id } = await consentStep(jar);
 
-    expect(callbackOf(await decide(jar, id, 'allow', { remember: false })).get('code')).toMatch(
-      /.+/
-    );
+    expect(
+      callbackOf(await decide(jar, id, 'allow', { remember: false })).get(
+        'code'
+      )
+    ).toMatch(/.+/);
     expect(await consentRows()).toEqual([]);
     expect((await eventsOf(GRANTED)).map((event) => event.data)).toEqual([
       { scopes: ['openid', 'email'], remembered: false },
@@ -733,12 +818,24 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
 
   it('shows the scopes with QAuth’s texts, the client, "remember" on by default, and the identifier only in the personal-data read (#230)', async () => {
     const jar = await signInWithPassword(server(), EMAIL);
-    const { id, step } = await consentStep(jar, { scope: 'openid email write:notes' });
+    const { id, step } = await consentStep(jar, {
+      scope: 'openid email write:notes',
+    });
 
     expect(consentParams(step)).toEqual({
       scopes: [
-        { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
-        { scope: 'email', text: 'View your email address', sensitive: false, dangerous: false },
+        {
+          scope: 'openid',
+          text: 'Verify your identity',
+          sensitive: false,
+          dangerous: false,
+        },
+        {
+          scope: 'email',
+          text: 'View your email address',
+          sensitive: false,
+          dangerous: false,
+        },
         { scope: 'write:notes', sensitive: false, dangerous: true },
       ],
       resources: [],
@@ -758,12 +855,17 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       headers: { cookie: jar.header() as string },
     });
     expect(personal.statusCode, personal.body).toBe(200);
-    expect(personal.json()).toEqual({ step: CONSENT, data: { [CONSENT]: { identifier: EMAIL } } });
+    expect(personal.json()).toEqual({
+      step: CONSENT,
+      data: { [CONSENT]: { identifier: EMAIL } },
+    });
   });
 
   it('shows no identifier when the session’s side record holds none', async () => {
     const jar = await signInWithPassword(server(), EMAIL);
-    await server().redis.del(REDIS_KEYS.BROWSER_SESSION_SIDE_RECORD(realmId, sidOf(jar)));
+    await server().redis.del(
+      REDIS_KEYS.BROWSER_SESSION_SIDE_RECORD(realmId, sidOf(jar))
+    );
     const { id } = await consentStep(jar);
 
     const personal = await server().inject({
@@ -782,21 +884,25 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     // `system`, so that word would prove nothing).
     const response = await server().inject({
       method: 'GET',
-      url: `/oauth/authorize??resource=unvalidated-marker&${new URLSearchParams({
-        response_type: 'code',
-        client_id: CLIENT_ID,
-        redirect_uri: REDIRECT_URI,
-        scope: 'openid email',
-        code_challenge: pkcePair().challenge,
-        code_challenge_method: 'S256',
-        state: STATE,
-        resource: 'https://notes-api.example.com/v1',
-      }).toString()}`,
+      url: `/oauth/authorize??resource=unvalidated-marker&${new URLSearchParams(
+        {
+          response_type: 'code',
+          client_id: CLIENT_ID,
+          redirect_uri: REDIRECT_URI,
+          scope: 'openid email',
+          code_challenge: pkcePair().challenge,
+          code_challenge_method: 'S256',
+          state: STATE,
+          resource: 'https://notes-api.example.com/v1',
+        }
+      ).toString()}`,
       headers: { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     const step = await read(interactionIdOf(response));
-    expect(consentParams(step)['resources']).toEqual(['https://notes-api.example.com/v1']);
+    expect(consentParams(step)['resources']).toEqual([
+      'https://notes-api.example.com/v1',
+    ]);
     expect(JSON.stringify(step)).not.toContain('unvalidated-marker');
   });
 
@@ -808,16 +914,23 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
 
     const plain = await consentStep(jar, { client_id: 'audience-app' });
     expect(consentParams(plain.step)['resources']).toEqual([]);
-    expect(consentParams(plain.step)['audience']).toEqual(['https://notes-api.example.com']);
+    expect(consentParams(plain.step)['audience']).toEqual([
+      'https://notes-api.example.com',
+    ]);
 
     const resource = 'https://other-api.example.com/v1';
-    const named = await consentStep(jar, { client_id: 'audience-app', resource });
+    const named = await consentStep(jar, {
+      client_id: 'audience-app',
+      resource,
+    });
     expect(consentParams(named.step)['resources']).toEqual([resource]);
     expect(consentParams(named.step)).not.toHaveProperty('audience');
 
     // RFC 8707: the resources the step showed are bound to the code.
     callbackOf(await decide(jar, named.id, 'allow'));
-    expect((await codeRows(audienceRowId)).map((row) => row.resource)).toEqual([[resource]]);
+    expect((await codeRows(audienceRowId)).map((row) => row.resource)).toEqual([
+      [resource],
+    ]);
   });
 
   it('refuses a QAuth API audience the client does not list before any step, and shows one it lists (#509)', async () => {
@@ -834,7 +947,10 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     expect(callback.get('iss')).toBe(ORIGIN);
     expect(await events(CREATED)).toBe(createdBefore);
 
-    const { step } = await consentStep(jar, { client_id: 'listing-app', resource: audience });
+    const { step } = await consentStep(jar, {
+      client_id: 'listing-app',
+      resource: audience,
+    });
     expect(consentParams(step)['resources']).toEqual([audience]);
   });
 
@@ -853,7 +969,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
 
     await setRealmLimit(3600);
     const limited = await consentStep(jar, { client_id: 'release-bot' });
-    expect(consentParams(limited.step)['agent']).toEqual({ max_lifespan: 3600 });
+    expect(consentParams(limited.step)['agent']).toEqual({
+      max_lifespan: 3600,
+    });
 
     // A client that is not an agent has no agent member.
     const notAgent = await consentStep(jar);
@@ -914,8 +1032,16 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
   });
 
   it.each([
-    { shown: false, now: true, why: 'became an agent after a step that named none' },
-    { shown: true, now: false, why: 'stopped being an agent after the agent’s step' },
+    {
+      shown: false,
+      now: true,
+      why: 'became an agent after a step that named none',
+    },
+    {
+      shown: true,
+      now: false,
+      why: 'stopped being an agent after the agent’s step',
+    },
   ])(
     'grants nothing to a client that $why, and shows the step it needs now (ADR-014 §11)',
     async ({ shown, now }) => {
@@ -925,10 +1051,10 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       const { id, step } = await consentStep(jar, { client_id: 'flip-app' });
       expect(Object.hasOwn(consentParams(step), 'agent')).toBe(shown);
 
-      await operatorUpdate('UPDATE oauth_clients SET is_agent = $2 WHERE id = $1', [
-        flipRowId,
-        now,
-      ]);
+      await operatorUpdate(
+        'UPDATE oauth_clients SET is_agent = $2 WHERE id = $1',
+        [flipRowId, now]
+      );
 
       const location = await decide(jar, id, 'allow', { remember: true });
       const next = interactionIdOfLocation(location);
@@ -941,7 +1067,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       if (now) expect(consentParams(again)['agent']).toEqual({});
 
       // The step the client needs now mints the code.
-      expect(callbackOf(await decide(jar, next, 'allow')).get('code')).toMatch(/.+/);
+      expect(callbackOf(await decide(jar, next, 'allow')).get('code')).toMatch(
+        /.+/
+      );
       expect(await codeRows(flipRowId)).toHaveLength(1);
     }
   );
@@ -1008,7 +1136,8 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       },
     },
     {
-      label: 'shows a loopback redirect as this device, for a client an admin registered too',
+      label:
+        'shows a loopback redirect as this device, for a client an admin registered too',
       client: { verifiedDomain: 'app.example.com' },
       redirectUri: 'http://127.0.0.1:8080/cb',
       display: {
@@ -1035,7 +1164,8 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       },
     },
     {
-      label: 'strips control and bidirectional characters from the declared name',
+      label:
+        'strips control and bidirectional characters from the declared name',
       client: { name: 'Bank‮ppa.live‬​' },
       redirectUri: REDIRECT_URI,
       display: {
@@ -1046,7 +1176,10 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       },
     },
   ])('$label (#593)', async ({ client, redirectUri, display }) => {
-    await createClient('display-app', { redirectUris: [redirectUri], ...client });
+    await createClient('display-app', {
+      redirectUris: [redirectUri],
+      ...client,
+    });
     const jar = await signInWithPassword(server(), EMAIL);
 
     const { step } = await consentStep(jar, {
@@ -1174,7 +1307,11 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     );
 
     const { csrf } = await read(id);
-    const answered = await answerJson(jar, id, { type: CONSENT, csrf, decision: 'allow' });
+    const answered = await answerJson(jar, id, {
+      type: CONSENT,
+      csrf,
+      decision: 'allow',
+    });
 
     expect(answered.statusCode, answered.body).toBe(400);
     expect(answered.json()).toMatchObject({ code: 'unauthorized_client' });
@@ -1197,7 +1334,11 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     );
 
     const { csrf } = await read(id);
-    const answered = await answerJson(jar, id, { type: CONSENT, csrf, decision: 'allow' });
+    const answered = await answerJson(jar, id, {
+      type: CONSENT,
+      csrf,
+      decision: 'allow',
+    });
 
     expect(answered.statusCode, answered.body).toBe(400);
     expect(answered.json()).toMatchObject({ code: 'invalid_request' });
@@ -1211,15 +1352,27 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     });
     const jar = await signInWithPassword(server(), EMAIL);
 
-    const denied = await consentStep(jar, { client_id: 'loopback-app', redirect_uri: requested });
-    expect(denied.step.client).toMatchObject({ redirect: { target: 'this_device' } });
-    expect(callbackOf(await decide(jar, denied.id, 'deny'), requested).get('error')).toBe(
-      'access_denied'
-    );
+    const denied = await consentStep(jar, {
+      client_id: 'loopback-app',
+      redirect_uri: requested,
+    });
+    expect(denied.step.client).toMatchObject({
+      redirect: { target: 'this_device' },
+    });
+    expect(
+      callbackOf(await decide(jar, denied.id, 'deny'), requested).get('error')
+    ).toBe('access_denied');
 
-    const allowed = await consentStep(jar, { client_id: 'loopback-app', redirect_uri: requested });
-    expect(callbackOf(await decide(jar, allowed.id, 'allow'), requested).get('code')).toMatch(/.+/);
-    expect((await codeRows(loopbackRowId)).map((row) => row.redirect_uri)).toEqual([requested]);
+    const allowed = await consentStep(jar, {
+      client_id: 'loopback-app',
+      redirect_uri: requested,
+    });
+    expect(
+      callbackOf(await decide(jar, allowed.id, 'allow'), requested).get('code')
+    ).toMatch(/.+/);
+    expect(
+      (await codeRows(loopbackRowId)).map((row) => row.redirect_uri)
+    ).toEqual([requested]);
   });
 
   it('round-trips a 2048-character state on the allow and on the deny (#316)', async () => {
@@ -1227,13 +1380,17 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     const jar = await signInWithPassword(server(), EMAIL);
 
     const allowed = await consentStep(jar, { state });
-    const code = callbackOf(await decide(jar, allowed.id, 'allow', { form: true }));
+    const code = callbackOf(
+      await decide(jar, allowed.id, 'allow', { form: true })
+    );
     expect(code.get('state')).toBe(state);
     expect(code.get('code')).toMatch(/.+/);
     expect((await codeRows()).map((row) => row.state)).toEqual([state]);
 
     const denied = await consentStep(jar, { state });
-    const error = callbackOf(await decide(jar, denied.id, 'deny', { form: true }));
+    const error = callbackOf(
+      await decide(jar, denied.id, 'deny', { form: true })
+    );
     expect(error.get('state')).toBe(state);
     expect(error.get('error')).toBe('access_denied');
   });
@@ -1245,7 +1402,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
 
     const location = await decide(jar, id, 'allow');
 
-    expect((await read(interactionIdOfLocation(location))).step).toBe(IDENTIFIER);
+    expect((await read(interactionIdOfLocation(location))).step).toBe(
+      IDENTIFIER
+    );
     expect(await codeRows()).toEqual([]);
     expect((await eventsOf(STEP_UP_REQUIRED)).at(-1)?.data).toEqual({
       reason: 'fresh_authentication_required',
@@ -1259,7 +1418,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     vi.setSystemTime(Date.now() + STALE_MS);
     const stepUpsBefore = await events(STEP_UP_REQUIRED);
 
-    expect(callbackOf(await decide(jar, id, 'allow')).get('code')).toMatch(/.+/);
+    expect(callbackOf(await decide(jar, id, 'allow')).get('code')).toMatch(
+      /.+/
+    );
     expect(await codeRows()).toHaveLength(1);
     expect(await events(STEP_UP_REQUIRED)).toBe(stepUpsBefore);
   });
@@ -1271,7 +1432,10 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     const PORTAL_CALLBACK = 'https://portal.example.com/auth/callback';
 
     /** The two first-party clients, flagged as an operator flags them. */
-    async function firstPartyClients(): Promise<{ native: string; portal: string }> {
+    async function firstPartyClients(): Promise<{
+      native: string;
+      portal: string;
+    }> {
       const native = await createClient(NATIVE_ID, {
         tokenEndpointAuthMethod: 'private_key_jwt',
         jwks: CLIENT_JWKS,
@@ -1302,7 +1466,11 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       const { native } = await firstPartyClients();
       const jar = await signInWithPassword(server(), EMAIL);
       // prompt=consent shows the step that the administrative consent would skip.
-      const extra = { client_id: NATIVE_ID, redirect_uri: NATIVE_CALLBACK, prompt: 'consent' };
+      const extra = {
+        client_id: NATIVE_ID,
+        redirect_uri: NATIVE_CALLBACK,
+        prompt: 'consent',
+      };
       const { id } = await consentStep(jar, extra);
       vi.setSystemTime(Date.now() + STALE_MS);
 
@@ -1321,7 +1489,10 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       expect(signedIn.statusCode, signedIn.body).toBe(303);
       const again = interactionIdOf(signedIn);
       expect((await read(again)).step).toBe(CONSENT);
-      const callback = callbackOf(await decide(jar, again, 'allow'), NATIVE_CALLBACK);
+      const callback = callbackOf(
+        await decide(jar, again, 'allow'),
+        NATIVE_CALLBACK
+      );
       expect(callback.get('code')).toMatch(/.+/);
       expect(await codeRows(native)).toHaveLength(1);
     });
@@ -1336,7 +1507,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
         prompt: 'consent',
       });
 
-      expect(callbackOf(await decide(jar, id, 'allow'), PORTAL_CALLBACK).get('code')).toMatch(/.+/);
+      expect(
+        callbackOf(await decide(jar, id, 'allow'), PORTAL_CALLBACK).get('code')
+      ).toMatch(/.+/);
       expect(await codeRows(portal)).toHaveLength(1);
     });
   });
@@ -1366,7 +1539,11 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       },
     ]);
     expect((await eventsOf(GRANTED)).map((event) => event.data)).toEqual([
-      { scopes: ['openid', 'write:notes'], remembered: false, dangerousScopes: ['write:notes'] },
+      {
+        scopes: ['openid', 'write:notes'],
+        remembered: false,
+        dangerousScopes: ['write:notes'],
+      },
     ]);
     // Nobody signed in at the consent step.
     expect(await events(SIGNED_IN)).toBe(signedInBefore);
@@ -1400,7 +1577,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
           scopes: ['openid', 'agent:exec'],
           dangerousScopes: ['agent:exec'],
           scopeMode: 'exec',
-          authenticatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/),
+          authenticatedAt: expect.stringMatching(
+            /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/
+          ),
         },
         subject_id: userId,
         client_id: 'exec-bot',
@@ -1408,7 +1587,11 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       },
     ]);
     expect((await eventsOf(GRANTED)).map((event) => event.data)).toEqual([
-      { scopes: ['openid', 'agent:exec'], remembered: false, dangerousScopes: ['agent:exec'] },
+      {
+        scopes: ['openid', 'agent:exec'],
+        remembered: false,
+        dangerousScopes: ['agent:exec'],
+      },
     ]);
   });
 
@@ -1420,12 +1603,16 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
 
     // Without it, the stored consent gives the code at once.
     const skipped = await authorize(jar);
-    expect(callbackOf(String(skipped.headers['location'])).get('code')).toMatch(/.+/);
+    expect(callbackOf(String(skipped.headers['location'])).get('code')).toMatch(
+      /.+/
+    );
   });
 
   it('shows an agent the step although a stored consent covers the request (ADR-015 Decision 11)', async () => {
     await setRealmLimit(null);
-    const agentRowId = await createClient('remembered-agent', { isAgent: true });
+    const agentRowId = await createClient('remembered-agent', {
+      isAgent: true,
+    });
     await consentTo(['openid', 'email'], agentRowId);
     const jar = await signInWithPassword(server(), EMAIL);
 
@@ -1440,27 +1627,35 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
 
     /** The files resource of the realm, open to every client. */
     async function registerResource(): Promise<void> {
-      const row = await server().repositories.protectedResources.create(realmId, RESOURCE, {
-        scopes: [
-          {
-            scope: 'files:read',
-            text: { en: 'Read your files', tr: 'Dosyalarınızı okusun' },
-            sensitive: false,
-          },
-          { scope: 'files:write', text: { en: 'Change your files' }, sensitive: true },
-        ],
-        anyClient: true,
-        clientIds: [],
-        accessTokenSigningAlg: null,
-      });
+      const row = await server().repositories.protectedResources.create(
+        realmId,
+        RESOURCE,
+        {
+          scopes: [
+            {
+              scope: 'files:read',
+              text: { en: 'Read your files', tr: 'Dosyalarınızı okusun' },
+              sensitive: false,
+            },
+            {
+              scope: 'files:write',
+              text: { en: 'Change your files' },
+              sensitive: true,
+            },
+          ],
+          anyClient: true,
+          clientIds: [],
+          accessTokenSigningAlg: null,
+        }
+      );
       if (row === undefined) throw new Error('resource not registered');
     }
 
     /** The step's entries of the resource's scopes. */
     function resourceEntries(step: StepRead): Record<string, unknown>[] {
-      return (consentParams(step)['scopes'] as Record<string, unknown>[]).filter((entry) =>
-        String(entry['scope']).startsWith('files:')
-      );
+      return (
+        consentParams(step)['scopes'] as Record<string, unknown>[]
+      ).filter((entry) => String(entry['scope']).startsWith('files:'));
     }
 
     it("carries the resource's text in the interaction's locale, English otherwise, and the scopes the realm marks sensitive", async () => {
@@ -1473,8 +1668,18 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
         ui_locales: 'tr',
       });
       expect(resourceEntries(turkish.step)).toEqual([
-        { scope: 'files:read', text: 'Dosyalarınızı okusun', sensitive: false, dangerous: false },
-        { scope: 'files:write', text: 'Change your files', sensitive: true, dangerous: false },
+        {
+          scope: 'files:read',
+          text: 'Dosyalarınızı okusun',
+          sensitive: false,
+          dangerous: false,
+        },
+        {
+          scope: 'files:write',
+          text: 'Change your files',
+          sensitive: true,
+          dangerous: false,
+        },
       ]);
       expect(consentParams(turkish.step)['resources']).toEqual([RESOURCE]);
 
@@ -1484,7 +1689,12 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
         ui_locales: 'de',
       });
       expect(resourceEntries(german.step)).toEqual([
-        { scope: 'files:read', text: 'Read your files', sensitive: false, dangerous: false },
+        {
+          scope: 'files:read',
+          text: 'Read your files',
+          sensitive: false,
+          dangerous: false,
+        },
       ]);
     });
 
@@ -1508,11 +1718,9 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
       const code = callbackOf(await decide(jar, id, 'allow')).get('code');
       const token = await redeem(code as string, pkce.verifier);
       expect(token.statusCode, token.body).toBe(200);
-      expect(String((token.json() as { scope?: string }).scope).split(' ')).toEqual([
-        'openid',
-        'files:read',
-        'files:write',
-      ]);
+      expect(
+        String((token.json() as { scope?: string }).scope).split(' ')
+      ).toEqual(['openid', 'files:read', 'files:write']);
     });
   });
 });

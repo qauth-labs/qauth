@@ -18,7 +18,12 @@ import {
   type FakeProvider,
   type FakeSignIn,
 } from '../testing/fake-provider';
-import { TEST_ORIGIN, TEST_REALM_ID, type TestHost, testHost } from '../testing/test-host';
+import {
+  TEST_ORIGIN,
+  TEST_REALM_ID,
+  type TestHost,
+  testHost,
+} from '../testing/test-host';
 import type { UpstreamOidcConfig } from './config';
 import {
   createUpstreamOidcMethod,
@@ -42,7 +47,11 @@ const REDIRECT_URI = `${TEST_ORIGIN}/upstream/${TYPE}/callback`;
 const PERSON: FakeSignIn = {
   sub: 'user-1',
   claims: { email: 'ada@example.com', email_verified: true, name: 'Ada' },
-  userinfo: { given_name: 'Ada', name: 'Ada from userinfo', email: 'other@example.com' },
+  userinfo: {
+    given_name: 'Ada',
+    name: 'Ada from userinfo',
+    email: 'other@example.com',
+  },
 };
 
 function configFor(
@@ -54,7 +63,9 @@ function configFor(
     issuer,
     clientId: CLIENT_ID,
     clientAuthentication:
-      method === 'private_key_jwt' ? { method } : { method, clientSecret: CLIENT_SECRET },
+      method === 'private_key_jwt'
+        ? { method }
+        : { method, clientSecret: CLIENT_SECRET },
     ...overrides,
   };
 }
@@ -74,12 +85,22 @@ async function setup(
   const issuer = options.issuer ?? ISSUER;
   const provider = await createFakeProvider({
     issuer,
-    ...(options.issParameter === undefined ? {} : { issParameter: options.issParameter }),
+    ...(options.issParameter === undefined
+      ? {}
+      : { issParameter: options.issParameter }),
   });
-  const method = createUpstreamOidcMethod({ type, display: { name: 'Example Corp' } });
-  const host = await testHost(method, configFor(authentication, overrides, issuer), provider, {
-    signerClientId: CLIENT_ID,
+  const method = createUpstreamOidcMethod({
+    type,
+    display: { name: 'Example Corp' },
   });
+  const host = await testHost(
+    method,
+    configFor(authentication, overrides, issuer),
+    provider,
+    {
+      signerClientId: CLIENT_ID,
+    }
+  );
   provider.register({
     clientId: CLIENT_ID,
     method: authentication,
@@ -91,7 +112,9 @@ async function setup(
 }
 
 function callbackRoute(method: AuthMethod): AuthMethodCallbackRoute {
-  const route = method.routes.find((r) => r.kind === 'callback' && r.method === 'GET');
+  const route = method.routes.find(
+    (r) => r.kind === 'callback' && r.method === 'GET'
+  );
   return route as AuthMethodCallbackRoute;
 }
 
@@ -118,7 +141,11 @@ function callback(
 }
 
 async function signIn(s: Setup, person: FakeSignIn = PERSON) {
-  const start = await startUpstreamStep(s.method, { uiLocales: ['en', 'tr-TR'] }, s.host.context);
+  const start = await startUpstreamStep(
+    s.method,
+    { uiLocales: ['en', 'tr-TR'] },
+    s.host.context
+  );
   const response = s.provider.authorize(new URL(start.redirectTo), person);
   const outcome = await callback(s, response, start.transaction);
   return { start, response, outcome };
@@ -131,34 +158,59 @@ describe('createUpstreamOidcMethod', () => {
   it('takes only an oidc_<alias> type', () => {
     for (const type of ['oidc_corp', 'oidc_x1', 'oidc_corp_eu']) {
       expect(UPSTREAM_OIDC_TYPE_PATTERN.test(type)).toBe(true);
-      expect(() => createUpstreamOidcMethod({ type, display: { name: 'x' } })).not.toThrow();
+      expect(() =>
+        createUpstreamOidcMethod({ type, display: { name: 'x' } })
+      ).not.toThrow();
     }
-    for (const type of ['oidc_', 'corp', 'oidc_Corp', 'oidc_https://idp', 'oidc:corp', 'oidc_-x']) {
-      expect(() => createUpstreamOidcMethod({ type, display: { name: 'x' } })).toThrow(TypeError);
+    for (const type of [
+      'oidc_',
+      'corp',
+      'oidc_Corp',
+      'oidc_https://idp',
+      'oidc:corp',
+      'oidc_-x',
+    ]) {
+      expect(() =>
+        createUpstreamOidcMethod({ type, display: { name: 'x' } })
+      ).toThrow(TypeError);
     }
   });
 
   it('names one callback per provider, under the fixed /upstream/<type> prefix', () => {
-    const method = createUpstreamOidcMethod({ type: TYPE, display: { name: 'Example Corp' } });
+    const method = createUpstreamOidcMethod({
+      type: TYPE,
+      display: { name: 'Example Corp' },
+    });
     expect(method.id).toBe('oidc');
-    expect(method.routes.map((route) => `${route.method} ${route.path} ${route.kind}`)).toEqual([
-      'GET /callback callback',
-      'POST /callback bounce',
-    ]);
+    expect(
+      method.routes.map(
+        (route) => `${route.method} ${route.path} ${route.kind}`
+      )
+    ).toEqual(['GET /callback callback', 'POST /callback bounce']);
     expect(upstreamOidcRedirectUri(TEST_ORIGIN, TYPE)).toBe(REDIRECT_URI);
-    expect(upstreamOidcRedirectUri(TEST_ORIGIN, 'oidc_other')).not.toBe(REDIRECT_URI);
-    expect(() => upstreamOidcRedirectUri(`${TEST_ORIGIN}/x`, TYPE)).toThrow(TypeError);
+    expect(upstreamOidcRedirectUri(TEST_ORIGIN, 'oidc_other')).not.toBe(
+      REDIRECT_URI
+    );
+    expect(() => upstreamOidcRedirectUri(`${TEST_ORIGIN}/x`, TYPE)).toThrow(
+      TypeError
+    );
   });
 });
 
 describe('start()', () => {
   it('sends the browser to the authorization endpoint with state, nonce and PKCE S256', async () => {
     const s = await setup();
-    const start = await startUpstreamStep(s.method, { uiLocales: ['en', 'x y'] }, s.host.context);
+    const start = await startUpstreamStep(
+      s.method,
+      { uiLocales: ['en', 'x y'] },
+      s.host.context
+    );
     const url = new URL(start.redirectTo);
     const transaction = start.transaction;
 
-    expect(`${url.origin}${url.pathname}`).toBe(s.provider.authorizationEndpoint);
+    expect(`${url.origin}${url.pathname}`).toBe(
+      s.provider.authorizationEndpoint
+    );
     expect(Object.fromEntries(url.searchParams)).toEqual({
       response_type: 'code',
       client_id: CLIENT_ID,
@@ -178,7 +230,11 @@ describe('start()', () => {
       redirectUri: REDIRECT_URI,
     });
     // 32 random bytes each.
-    for (const value of [transaction.state, transaction.nonce, transaction.codeVerifier]) {
+    for (const value of [
+      transaction.state,
+      transaction.nonce,
+      transaction.codeVerifier,
+    ]) {
       expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
     }
   });
@@ -187,10 +243,14 @@ describe('start()', () => {
     const s = await setup();
     const starts: UpstreamStart<UpstreamOidcTransaction>[] = [];
     for (let i = 0; i < 3; i += 1) {
-      starts.push(await startUpstreamStep(s.method, { uiLocales: [] }, s.host.context));
+      starts.push(
+        await startUpstreamStep(s.method, { uiLocales: [] }, s.host.context)
+      );
     }
     for (const member of ['state', 'nonce', 'codeVerifier'] as const) {
-      expect(new Set(starts.map((start) => start.transaction[member])).size).toBe(3);
+      expect(
+        new Set(starts.map((start) => start.transaction[member])).size
+      ).toBe(3);
     }
   });
 
@@ -198,10 +258,14 @@ describe('start()', () => {
     const claims = '{"id_token":{"auth_time":{"essential":true}}}';
     const sent = async (s: Setup, freshSignIn?: boolean) => {
       const request =
-        freshSignIn === undefined ? { uiLocales: [] } : { uiLocales: [], freshSignIn };
+        freshSignIn === undefined
+          ? { uiLocales: [] }
+          : { uiLocales: [], freshSignIn };
       const start = await startUpstreamStep(s.method, request, s.host.context);
       const { searchParams } = new URL(start.redirectTo);
-      return ['prompt', 'max_age', 'claims'].map((name) => searchParams.get(name));
+      return ['prompt', 'max_age', 'claims'].map((name) =>
+        searchParams.get(name)
+      );
     };
     const s = await setup();
     expect(await sent(s, true)).toEqual(['login', '0', claims]);
@@ -214,18 +278,30 @@ describe('start()', () => {
     ['the auth_time', { auth_time: 1_790_000_000 }, 1_790_000_000_000],
     ['an auth_time that is text', { auth_time: '1790000000' }, undefined],
     ['an auth_time that is not a time', { auth_time: -1 }, undefined],
-  ])('says when the person signed in as the ID token does: %s', async (_name, claims, at) => {
-    const s = await setup();
-    const { outcome } = await signIn(s, { ...PERSON, claims: { ...PERSON.claims, ...claims } });
-    if (outcome.kind !== 'result') throw new Error(`a ${outcome.kind}`);
-    const identity = await s.method.verify(outcome.result);
-    expect(identity.authenticatedAt).toBe(at);
-  });
+  ])(
+    'says when the person signed in as the ID token does: %s',
+    async (_name, claims, at) => {
+      const s = await setup();
+      const { outcome } = await signIn(s, {
+        ...PERSON,
+        claims: { ...PERSON.claims, ...claims },
+      });
+      if (outcome.kind !== 'result') throw new Error(`a ${outcome.kind}`);
+      const identity = await s.method.verify(outcome.result);
+      expect(identity.authenticatedAt).toBe(at);
+    }
+  );
 
   it('asks for form_post when the config says so', async () => {
     const s = await setup('client_secret_basic', { responseMode: 'form_post' });
-    const start = await startUpstreamStep(s.method, { uiLocales: [] }, s.host.context);
-    expect(new URL(start.redirectTo).searchParams.get('response_mode')).toBe('form_post');
+    const start = await startUpstreamStep(
+      s.method,
+      { uiLocales: [] },
+      s.host.context
+    );
+    expect(new URL(start.redirectTo).searchParams.get('response_mode')).toBe(
+      'form_post'
+    );
   });
 
   it('keeps the authorization endpoint query and replaces the parameters it sets itself', async () => {
@@ -236,7 +312,11 @@ describe('start()', () => {
         jwks: `${ISSUER}/jwks`,
       },
     });
-    const start = await startUpstreamStep(s.method, { uiLocales: [] }, s.host.context);
+    const start = await startUpstreamStep(
+      s.method,
+      { uiLocales: [] },
+      s.host.context
+    );
     const url = new URL(start.redirectTo);
     expect(url.searchParams.get('tenant')).toBe('t1');
     expect(url.searchParams.getAll('state')).toEqual([start.transaction.state]);
@@ -245,9 +325,9 @@ describe('start()', () => {
   it('rejects when discovery fails, so the engine never sends the browser anywhere', async () => {
     const s = await setup();
     s.provider.tamper.discovery = { issuer: 'https://evil.example.com' };
-    await expect(startUpstreamStep(s.method, { uiLocales: [] }, s.host.context)).rejects.toThrow(
-      /issuer/
-    );
+    await expect(
+      startUpstreamStep(s.method, { uiLocales: [] }, s.host.context)
+    ).rejects.toThrow(/issuer/);
   });
 
   describe('discovery calls, which anyone who opens the sign-in page causes', () => {
@@ -256,14 +336,20 @@ describe('start()', () => {
     });
 
     const discoveryCalls = (s: Setup) =>
-      s.host.egressCalls.filter((call) => call.purpose === 'upstream-discovery').length;
+      s.host.egressCalls.filter((call) => call.purpose === 'upstream-discovery')
+        .length;
 
     /** Discovery fails while `down.value` is set: the provider cannot be reached. */
     function withOutage(s: Setup) {
       const down = { value: true };
       const realAnswer = s.provider.answer.bind(s.provider);
-      (s.provider as { answer: FakeProvider['answer'] }).answer = async (request) => {
-        if (down.value && request.url.endsWith('/.well-known/openid-configuration')) {
+      (s.provider as { answer: FakeProvider['answer'] }).answer = async (
+        request
+      ) => {
+        if (
+          down.value &&
+          request.url.endsWith('/.well-known/openid-configuration')
+        ) {
           throw new Error('egress failed: connect timeout');
         }
         return realAnswer(request);
@@ -271,7 +357,8 @@ describe('start()', () => {
       return down;
     }
 
-    const start = (s: Setup) => startUpstreamStep(s.method, { uiLocales: [] }, s.host.context);
+    const start = (s: Setup) =>
+      startUpstreamStep(s.method, { uiLocales: [] }, s.host.context);
 
     it('shares one call among concurrent starts', async () => {
       const s = await setup();
@@ -282,8 +369,15 @@ describe('start()', () => {
     it('shares one failed call among concurrent starts while the provider is down', async () => {
       const s = await setup();
       withOutage(s);
-      const outcomes = await Promise.allSettled([start(s), start(s), start(s), start(s)]);
-      expect(outcomes.map((outcome) => outcome.status)).toEqual(Array(4).fill('rejected'));
+      const outcomes = await Promise.allSettled([
+        start(s),
+        start(s),
+        start(s),
+        start(s),
+      ]);
+      expect(outcomes.map((outcome) => outcome.status)).toEqual(
+        Array(4).fill('rejected')
+      );
       expect(discoveryCalls(s)).toBe(1);
     });
 
@@ -291,25 +385,35 @@ describe('start()', () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       const s = await setup();
       const down = withOutage(s);
-      await expect(start(s)).rejects.toMatchObject({ reason: 'upstream_unavailable' });
+      await expect(start(s)).rejects.toMatchObject({
+        reason: 'upstream_unavailable',
+      });
       expect(UPSTREAM_DISCOVERY_FAILURE_TTL_MS).toBe(30_000);
       vi.setSystemTime(Date.now() + UPSTREAM_DISCOVERY_FAILURE_TTL_MS - 1);
       for (let i = 0; i < 3; i += 1) {
-        await expect(start(s)).rejects.toMatchObject({ reason: 'upstream_unavailable' });
+        await expect(start(s)).rejects.toMatchObject({
+          reason: 'upstream_unavailable',
+        });
       }
       expect(discoveryCalls(s)).toBe(1);
 
       // The provider is back; the next start after the 30 seconds reads it.
       down.value = false;
       vi.setSystemTime(Date.now() + 2);
-      await expect(start(s)).resolves.toMatchObject({ redirectTo: expect.any(String) });
+      await expect(start(s)).resolves.toMatchObject({
+        redirectTo: expect.any(String),
+      });
       expect(discoveryCalls(s)).toBe(2);
     });
   });
 });
 
 describe('the callback', () => {
-  it.each(['client_secret_basic', 'client_secret_post', 'private_key_jwt'] as const)(
+  it.each([
+    'client_secret_basic',
+    'client_secret_post',
+    'private_key_jwt',
+  ] as const)(
     'signs a person in with the code, PKCE and %s',
     async (authentication) => {
       const s = await setup(authentication, { fetchUserinfo: true });
@@ -331,9 +435,19 @@ describe('the callback', () => {
         given_name: 'Ada',
       });
       expect(completion.attributes).toEqual([
-        { source: TYPE, attrKey: 'email', attrValue: 'ada@example.com', verified: true },
+        {
+          source: TYPE,
+          attrKey: 'email',
+          attrValue: 'ada@example.com',
+          verified: true,
+        },
         { source: TYPE, attrKey: 'name', attrValue: 'Ada', verified: false },
-        { source: TYPE, attrKey: 'given_name', attrValue: 'Ada', verified: false },
+        {
+          source: TYPE,
+          attrKey: 'given_name',
+          attrValue: 'Ada',
+          verified: false,
+        },
       ]);
 
       const [form] = s.provider.tokenRequests;
@@ -343,7 +457,9 @@ describe('the callback', () => {
       expect(s256(form.get('code_verifier') ?? '')).toBe(
         new URL(start.redirectTo).searchParams.get('code_challenge')
       );
-      const tokenCall = s.host.egressCalls.find((call) => call.purpose === 'upstream-token');
+      const tokenCall = s.host.egressCalls.find(
+        (call) => call.purpose === 'upstream-token'
+      );
       const authorization = tokenCall?.headers?.['authorization'];
       if (authentication === 'client_secret_basic') {
         expect(authorization).toBe(
@@ -396,14 +512,23 @@ describe('the callback', () => {
       'getUpstreamJwks',
       'signClientAssertion',
     ]);
-    expect(JSON.stringify(s.host.context.config)).not.toMatch(/"d"|PRIVATE KEY|privateKey/);
+    expect(JSON.stringify(s.host.context.config)).not.toMatch(
+      /"d"|PRIVATE KEY|privateKey/
+    );
     // The provider verified the assertion with the signer's public key alone.
-    expect(s.provider.assertions[0]).toMatchObject({ iss: CLIENT_ID, sub: CLIENT_ID, aud: ISSUER });
+    expect(s.provider.assertions[0]).toMatchObject({
+      iss: CLIENT_ID,
+      sub: CLIENT_ID,
+      aud: ISSUER,
+    });
   });
 
   it('asks the signer role for the configured assertion algorithm', async () => {
     const s = await setup('private_key_jwt', {
-      clientAuthentication: { method: 'private_key_jwt', signingAlgorithm: 'ES256' },
+      clientAuthentication: {
+        method: 'private_key_jwt',
+        signingAlgorithm: 'ES256',
+      },
     });
     const { outcome } = await signIn(s);
     expect(outcome.kind).toBe('result');
@@ -431,7 +556,9 @@ describe('the callback', () => {
   it('sends every discovered URL as remote_document, which the allowlist never opens', async () => {
     const s = await setup('client_secret_post', { fetchUserinfo: true });
     await signIn(s);
-    const sources = Object.fromEntries(s.host.egressCalls.map((c) => [c.purpose, c.source]));
+    const sources = Object.fromEntries(
+      s.host.egressCalls.map((c) => [c.purpose, c.source])
+    );
     expect(sources).toEqual({
       'upstream-discovery': 'admin',
       'upstream-token': 'remote_document',
@@ -453,7 +580,9 @@ describe('the callback', () => {
     });
     const { outcome } = await signIn(s);
     expect(outcome.kind).toBe('result');
-    expect(s.host.egressCalls.map((call) => [call.purpose, call.source])).toEqual([
+    expect(
+      s.host.egressCalls.map((call) => [call.purpose, call.source])
+    ).toEqual([
       ['upstream-token', 'admin'],
       ['upstream-jwks', 'admin'],
       ['upstream-userinfo', 'admin'],
@@ -462,7 +591,11 @@ describe('the callback', () => {
 
   it('ends as declined when the person declines at the provider', async () => {
     const s = await setup();
-    const start = await startUpstreamStep(s.method, { uiLocales: [] }, s.host.context);
+    const start = await startUpstreamStep(
+      s.method,
+      { uiLocales: [] },
+      s.host.context
+    );
     const outcome = await callback(
       s,
       { error: 'access_denied', state: start.transaction.state, iss: ISSUER },
@@ -479,7 +612,11 @@ describe('the callback', () => {
     ['a code the provider never issued', { code: 'forged' }, 'provider_error'],
   ] as const)('ends as failed for %s', async (_name, extra, reason) => {
     const s = await setup();
-    const start = await startUpstreamStep(s.method, { uiLocales: [] }, s.host.context);
+    const start = await startUpstreamStep(
+      s.method,
+      { uiLocales: [] },
+      s.host.context
+    );
     const outcome = await callback(
       s,
       { state: start.transaction.state, iss: ISSUER, ...extra },
@@ -490,9 +627,17 @@ describe('the callback', () => {
 
   it('refuses a state that is not the transaction’s, before it spends the code', async () => {
     const s = await setup();
-    const start = await startUpstreamStep(s.method, { uiLocales: [] }, s.host.context);
+    const start = await startUpstreamStep(
+      s.method,
+      { uiLocales: [] },
+      s.host.context
+    );
     const response = s.provider.authorize(new URL(start.redirectTo), PERSON);
-    const outcome = await callback(s, { ...response, state: 'A'.repeat(43) }, start.transaction);
+    const outcome = await callback(
+      s,
+      { ...response, state: 'A'.repeat(43) },
+      start.transaction
+    );
     expect(outcome).toEqual({ kind: 'failed', reason: 'transaction_mismatch' });
     expect(s.provider.tokenRequests).toHaveLength(0);
   });
@@ -518,7 +663,10 @@ describe('the callback', () => {
       expect.objectContaining({
         level: 'warn',
         fields: {
-          authMethod: expect.objectContaining({ provider: TYPE, reason: 'invalid_response' }),
+          authMethod: expect.objectContaining({
+            provider: TYPE,
+            reason: 'invalid_response',
+          }),
         },
       }),
     ]);
@@ -528,10 +676,15 @@ describe('the callback', () => {
     it('refuses a userinfo answer for another sub', async () => {
       const s = await setup('client_secret_basic', { fetchUserinfo: true });
       const realAnswer = s.provider.answer.bind(s.provider);
-      (s.provider as { answer: FakeProvider['answer'] }).answer = async (request) => {
+      (s.provider as { answer: FakeProvider['answer'] }).answer = async (
+        request
+      ) => {
         const answer = await realAnswer(request);
         if (!request.url.endsWith('/userinfo')) return answer;
-        return { ...answer, body: Buffer.from(JSON.stringify({ sub: 'someone-else' })) };
+        return {
+          ...answer,
+          body: Buffer.from(JSON.stringify({ sub: 'someone-else' })),
+        };
       };
       const { outcome } = await signIn(s);
       expect(outcome).toEqual({ kind: 'failed', reason: 'invalid_response' });
@@ -551,12 +704,26 @@ describe('the callback', () => {
       });
       const completion = await completeUpstreamStep(s.method, outcome);
       if (completion.kind !== 'identity') throw new Error(completion.kind);
-      expect(completion.identity.rawClaims).not.toHaveProperty('email_verified');
-      expect(completion.identity.rawClaims).not.toHaveProperty('phone_number_verified');
+      expect(completion.identity.rawClaims).not.toHaveProperty(
+        'email_verified'
+      );
+      expect(completion.identity.rawClaims).not.toHaveProperty(
+        'phone_number_verified'
+      );
       expect(completion.attributes).toEqual(
         expect.arrayContaining([
-          { source: TYPE, attrKey: 'email', attrValue: 'ada@example.com', verified: false },
-          { source: TYPE, attrKey: 'phone_number', attrValue: '+90 555 000 0000', verified: false },
+          {
+            source: TYPE,
+            attrKey: 'email',
+            attrValue: 'ada@example.com',
+            verified: false,
+          },
+          {
+            source: TYPE,
+            attrKey: 'phone_number',
+            attrValue: '+90 555 000 0000',
+            verified: false,
+          },
         ])
       );
     });
@@ -608,14 +775,28 @@ describe('the callback', () => {
       const completion = await completeUpstreamStep(s.method, outcome);
       if (completion.kind !== 'identity') throw new Error(completion.kind);
       const claims = completion.identity.rawClaims;
-      for (const name of ['acr', 'amr', 'auth_time', 'sid', 'azp', 'nbf', 'jti', 'cnf']) {
+      for (const name of [
+        'acr',
+        'amr',
+        'auth_time',
+        'sid',
+        'azp',
+        'nbf',
+        'jti',
+        'cnf',
+      ]) {
         expect(claims, name).not.toHaveProperty(name);
       }
       for (const name of ['at_hash', 'c_hash', 's_hash']) {
         expect(claims, name).not.toHaveProperty(name);
       }
       // The ID token's own, checked values stay.
-      expect(claims).toMatchObject({ iss: ISSUER, sub: 'user-1', aud: CLIENT_ID, name: 'Ada' });
+      expect(claims).toMatchObject({
+        iss: ISSUER,
+        sub: 'user-1',
+        aud: CLIENT_ID,
+        name: 'Ada',
+      });
       expect(claims['nonce']).not.toBe('from-userinfo');
       expect(claims['exp']).not.toBe(offered.exp);
       expect(claims['iat']).not.toBe(offered.iat);
@@ -627,7 +808,9 @@ describe('the callback', () => {
       const s = await setup();
       const { outcome } = await signIn(s);
       expect(outcome.kind).toBe('result');
-      expect(s.host.egressCalls.map((call) => call.purpose)).not.toContain('upstream-userinfo');
+      expect(s.host.egressCalls.map((call) => call.purpose)).not.toContain(
+        'upstream-userinfo'
+      );
     });
   });
 });
@@ -635,7 +818,11 @@ describe('the callback', () => {
 describe('the iss response parameter (RFC 9207)', () => {
   it('refuses a response that names another issuer', async () => {
     const s = await setup();
-    const start = await startUpstreamStep(s.method, { uiLocales: [] }, s.host.context);
+    const start = await startUpstreamStep(
+      s.method,
+      { uiLocales: [] },
+      s.host.context
+    );
     const response = s.provider.authorize(new URL(start.redirectTo), PERSON);
     const outcome = await callback(
       s,
@@ -648,8 +835,14 @@ describe('the iss response parameter (RFC 9207)', () => {
 
   it('refuses a response without iss from a provider that says it sends one', async () => {
     const s = await setup();
-    const start = await startUpstreamStep(s.method, { uiLocales: [] }, s.host.context);
-    const withoutIss = { ...s.provider.authorize(new URL(start.redirectTo), PERSON) };
+    const start = await startUpstreamStep(
+      s.method,
+      { uiLocales: [] },
+      s.host.context
+    );
+    const withoutIss = {
+      ...s.provider.authorize(new URL(start.redirectTo), PERSON),
+    };
     delete withoutIss['iss'];
     expect(await callback(s, withoutIss, start.transaction)).toEqual({
       kind: 'failed',
@@ -682,7 +875,11 @@ describe('mix-up defence: a response for provider A at provider B’s callback',
 
   it('is refused with A’s transaction: B holds no transaction of A’s', async () => {
     const { a, b } = await twoProviders();
-    const start = await startUpstreamStep(a.method, { uiLocales: [] }, a.host.context);
+    const start = await startUpstreamStep(
+      a.method,
+      { uiLocales: [] },
+      a.host.context
+    );
     const response = a.provider.authorize(new URL(start.redirectTo), PERSON);
     // As if the host had handed B's handler what A started.
     const outcome = await callback(b, response, start.transaction);
@@ -694,7 +891,11 @@ describe('mix-up defence: a response for provider A at provider B’s callback',
   it('is refused when A and B are two aliases of one issuer', async () => {
     const a = await setup('client_secret_basic', {}, { type: 'oidc_a' });
     const b = await setup('client_secret_basic', {}, { type: 'oidc_b' });
-    const start = await startUpstreamStep(a.method, { uiLocales: [] }, a.host.context);
+    const start = await startUpstreamStep(
+      a.method,
+      { uiLocales: [] },
+      a.host.context
+    );
     const response = a.provider.authorize(new URL(start.redirectTo), PERSON);
     expect(await callback(b, response, start.transaction)).toEqual({
       kind: 'failed',
@@ -712,8 +913,16 @@ describe('mix-up defence: a response for provider A at provider B’s callback',
 
   it('is refused with B’s own transaction when the response names A as its issuer', async () => {
     const { a, b } = await twoProviders();
-    const startA = await startUpstreamStep(a.method, { uiLocales: [] }, a.host.context);
-    const startB = await startUpstreamStep(b.method, { uiLocales: [] }, b.host.context);
+    const startA = await startUpstreamStep(
+      a.method,
+      { uiLocales: [] },
+      a.host.context
+    );
+    const startB = await startUpstreamStep(
+      b.method,
+      { uiLocales: [] },
+      b.host.context
+    );
     const response = a.provider.authorize(new URL(startA.redirectTo), PERSON);
     const outcome = await callback(
       b,
@@ -736,8 +945,16 @@ describe('mix-up defence: a response for provider A at provider B’s callback',
       {},
       { type: 'oidc_b', issuer: 'https://b.example.com', issParameter: false }
     );
-    const startA = await startUpstreamStep(a.method, { uiLocales: [] }, a.host.context);
-    const startB = await startUpstreamStep(b.method, { uiLocales: [] }, b.host.context);
+    const startA = await startUpstreamStep(
+      a.method,
+      { uiLocales: [] },
+      a.host.context
+    );
+    const startB = await startUpstreamStep(
+      b.method,
+      { uiLocales: [] },
+      b.host.context
+    );
     const response = a.provider.authorize(new URL(startA.redirectTo), PERSON);
     const outcome = await callback(
       b,
@@ -752,7 +969,10 @@ describe('mix-up defence: a response for provider A at provider B’s callback',
 
 describe('form_post', () => {
   it('bounces the provider’s POST to the GET callback with the response’s own parameters', async () => {
-    const method = createUpstreamOidcMethod({ type: TYPE, display: { name: 'Example Corp' } });
+    const method = createUpstreamOidcMethod({
+      type: TYPE,
+      display: { name: 'Example Corp' },
+    });
     const bounce = await bounceRoute(method).handle({
       method: 'POST',
       query: authMethodParameters(undefined),
@@ -767,12 +987,20 @@ describe('form_post', () => {
     });
     expect(bounce).toEqual({
       to: '/callback',
-      query: { code: 'the-code', state: 's'.repeat(43), iss: ISSUER, error_description: 'kept' },
+      query: {
+        code: 'the-code',
+        state: 's'.repeat(43),
+        iss: ISSUER,
+        error_description: 'kept',
+      },
     });
   });
 
   it('carries a repeated response parameter on as an empty value, so the GET callback refuses it', async () => {
-    const method = createUpstreamOidcMethod({ type: TYPE, display: { name: 'Example Corp' } });
+    const method = createUpstreamOidcMethod({
+      type: TYPE,
+      display: { name: 'Example Corp' },
+    });
     const bounce = await bounceRoute(method).handle({
       method: 'POST',
       query: authMethodParameters(undefined),
@@ -782,7 +1010,10 @@ describe('form_post', () => {
   });
 
   it('keeps a repeated error, so a valid code beside it is not redeemed', async () => {
-    const method = createUpstreamOidcMethod({ type: TYPE, display: { name: 'Example Corp' } });
+    const method = createUpstreamOidcMethod({
+      type: TYPE,
+      display: { name: 'Example Corp' },
+    });
     const bounce = await bounceRoute(method).handle({
       method: 'POST',
       query: authMethodParameters(undefined),
@@ -793,7 +1024,12 @@ describe('form_post', () => {
         iss: [ISSUER, ISSUER],
       }),
     });
-    expect(bounce.query).toEqual({ code: 'the-code', state: 's'.repeat(43), error: '', iss: '' });
+    expect(bounce.query).toEqual({
+      code: 'the-code',
+      state: 's'.repeat(43),
+      error: '',
+      iss: '',
+    });
   });
 });
 
@@ -804,7 +1040,11 @@ describe('verify()', () => {
     const result = (outcome as { result: unknown }).result;
     await expect(s.method.verify(structuredClone(result))).rejects.toThrow();
     await expect(
-      s.method.verify({ externalSub: 'user-1', assuranceLevel: 'high', rawClaims: {} })
+      s.method.verify({
+        externalSub: 'user-1',
+        assuranceLevel: 'high',
+        rawClaims: {},
+      })
     ).rejects.toThrow();
     const identity = await s.method.verify(result);
     expect(identity.externalSub).toBe('user-1');
@@ -813,42 +1053,46 @@ describe('verify()', () => {
 });
 
 describe('the contract test kit', () => {
-  it.each(['client_secret_basic', 'client_secret_post', 'private_key_jwt'] as const)(
-    'passes with %s',
-    async (authentication) => {
-      const provider = await createFakeProvider({ issuer: ISSUER });
-      provider.register({
-        clientId: CLIENT_ID,
-        method: authentication,
-        clientSecret: CLIENT_SECRET,
-        redirectUris: [`https://realm.kit.invalid/upstream/${TYPE}/callback`],
-        // The kit's signer hands back a stand-in assertion; the provider
-        // trusts it here, since the kit has no keys to sign with.
-        trustAssertion: (assertion) => assertion.split('.').length === 3,
-      });
-      const report = await checkAuthMethod(
-        createUpstreamOidcMethod({ type: TYPE, display: { name: 'Example Corp' } }),
-        {
-          config: configFor(authentication),
-          egress: (request) => provider.answer(request),
-          callback: (url) => ({
-            path: '/callback',
-            method: 'GET',
-            query: provider.authorize(url, PERSON),
-          }),
-          declined: (url) => ({
-            path: '/callback',
-            method: 'GET',
-            query: {
-              error: 'access_denied',
-              state: url.searchParams.get('state') ?? '',
-              iss: ISSUER,
-            },
-          }),
-        }
-      );
-      expect(report.checks).toContain('pkce');
-      expect(report.checks).toContain('declined');
-    }
-  );
+  it.each([
+    'client_secret_basic',
+    'client_secret_post',
+    'private_key_jwt',
+  ] as const)('passes with %s', async (authentication) => {
+    const provider = await createFakeProvider({ issuer: ISSUER });
+    provider.register({
+      clientId: CLIENT_ID,
+      method: authentication,
+      clientSecret: CLIENT_SECRET,
+      redirectUris: [`https://realm.kit.invalid/upstream/${TYPE}/callback`],
+      // The kit's signer hands back a stand-in assertion; the provider
+      // trusts it here, since the kit has no keys to sign with.
+      trustAssertion: (assertion) => assertion.split('.').length === 3,
+    });
+    const report = await checkAuthMethod(
+      createUpstreamOidcMethod({
+        type: TYPE,
+        display: { name: 'Example Corp' },
+      }),
+      {
+        config: configFor(authentication),
+        egress: (request) => provider.answer(request),
+        callback: (url) => ({
+          path: '/callback',
+          method: 'GET',
+          query: provider.authorize(url, PERSON),
+        }),
+        declined: (url) => ({
+          path: '/callback',
+          method: 'GET',
+          query: {
+            error: 'access_denied',
+            state: url.searchParams.get('state') ?? '',
+            iss: ISSUER,
+          },
+        }),
+      }
+    );
+    expect(report.checks).toContain('pkce');
+    expect(report.checks).toContain('declined');
+  });
 });

@@ -1,6 +1,11 @@
 import type { MessageFormatElement } from '@formatjs/icu-messageformat-parser';
 
-import { MESSAGE_KEYS, type MessageKey, SOURCE_CATALOG, SOURCE_LOCALE } from './catalog';
+import {
+  MESSAGE_KEYS,
+  type MessageKey,
+  SOURCE_CATALOG,
+  SOURCE_LOCALE,
+} from './catalog';
 import { catalogOf, PSEUDO_LOCALE } from './locales';
 import { pseudoLocalize } from './pseudo';
 
@@ -70,7 +75,10 @@ export function messageTags(message: string): ReadonlySet<string> {
  * It is not escaped text: a `<` that starts no complete tag (`a < b`) and `&` stay. React writes
  * it as text; any other consumer escapes it for its own output first.
  */
-export function overrideText(value: string, keep: ReadonlySet<string> = NO_TAGS): string {
+export function overrideText(
+  value: string,
+  keep: ReadonlySet<string> = NO_TAGS
+): string {
   let text = value.slice(0, MAX_OVERRIDE_INPUT);
   // Cutting the raw value may split a surrogate pair: drop its lone first half.
   if (/[\uD800-\uDBFF]$/u.test(text)) text = text.slice(0, -1);
@@ -99,15 +107,22 @@ const cache = new Map<string, Messages>();
 
 function catalogMessages(requested: string): Messages {
   const catalog = catalogOf(requested);
-  const locale = catalog !== undefined || requested === PSEUDO_LOCALE ? requested : SOURCE_LOCALE;
+  const locale =
+    catalog !== undefined || requested === PSEUDO_LOCALE
+      ? requested
+      : SOURCE_LOCALE;
   const cached = cache.get(locale);
   if (cached !== undefined) return cached;
   const messages = Object.freeze(
     Object.fromEntries(
       MESSAGE_KEYS.map((key) => {
-        if (locale === PSEUDO_LOCALE) return [key, pseudoLocalize(SOURCE_CATALOG[key].message)];
+        if (locale === PSEUDO_LOCALE)
+          return [key, pseudoLocalize(SOURCE_CATALOG[key].message)];
         // A catalog that has not translated a message yet shows the English one.
-        const entry = catalog !== undefined && Object.hasOwn(catalog, key) ? catalog[key] : null;
+        const entry =
+          catalog !== undefined && Object.hasOwn(catalog, key)
+            ? catalog[key]
+            : null;
         return [key, entry?.message ?? SOURCE_CATALOG[key].message];
       })
     ) as Record<MessageKey, ResolvedMessage>
@@ -130,7 +145,10 @@ function catalogMessages(requested: string): Messages {
  * argument. It is not parsed here. The translator parses it when its message is first shown, and
  * shows the catalog's own message where the override cannot be formatted (`createTranslator`).
  */
-export function resolveMessages(locale: string, overrides?: MessageOverrides | null): Messages {
+export function resolveMessages(
+  locale: string,
+  overrides?: MessageOverrides | null
+): Messages {
   const messages = catalogMessages(locale);
   if (typeof overrides !== 'object' || overrides === null) return messages;
   const resolved: Record<MessageKey, ResolvedMessage> = { ...messages };

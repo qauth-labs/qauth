@@ -81,7 +81,15 @@ nodes:
     component: Text
     text: { key: MapperPreview.noMapper }
     when: "mapper == 'none'"
-    in: [previewShown, searching, noAccount, accountsShown, previewFailed, signedOut]
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        previewFailed,
+        signedOut,
+      ]
     source: apps/admin-console/src/components/mappers.tsx:1402
   mapperSelect:
     type: field
@@ -127,7 +135,16 @@ nodes:
     name: { key: MapperPreview.find }
     text: { key: MapperPreview.find }
     emits: FIND
-    in: [previewShown, searching, noAccount, accountsShown, dryRunning, claimsShown, previewFailed]
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        dryRunning,
+        claimsShown,
+        previewFailed,
+      ]
     disabledIn: [searching, dryRunning]
     source: apps/admin-console/src/components/mappers.tsx:1430
   queryHelp:
@@ -176,7 +193,16 @@ nodes:
     name: { key: MapperPreview.run }
     text: { key: MapperPreview.run }
     emits: RUN
-    in: [previewShown, searching, noAccount, accountsShown, dryRunning, claimsShown, previewFailed]
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        dryRunning,
+        claimsShown,
+        previewFailed,
+      ]
     disabledIn: [previewShown, searching, noAccount, dryRunning]
     disabledWhen: "not picked or mapper == 'none'"
     source: apps/admin-console/src/components/mappers.tsx:1466
@@ -205,7 +231,11 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { key: MapperPreview.result, params: { mapper: mapper, account: account } }
+    text:
+      {
+        key: MapperPreview.result,
+        params: { mapper: mapper, account: account },
+      }
     in: [claimsShown]
     source: apps/admin-console/src/components/mappers.tsx:1508
   claimsOnly:

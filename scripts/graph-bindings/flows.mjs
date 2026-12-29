@@ -28,7 +28,9 @@ function replayOf(file) {
   const shared = SHARED_BINDINGS.get(file);
   if (shared !== undefined || !existsSync(file)) return shared;
   const { extends: base } = readYaml(readFileSync(file, 'utf8'));
-  return base === undefined ? undefined : replayOf(resolve(dirname(file), base));
+  return base === undefined
+    ? undefined
+    : replayOf(resolve(dirname(file), base));
 }
 
 /**
@@ -42,13 +44,20 @@ function replayOf(file) {
  */
 export function flowsOf(folders = GRAPHS_FOLDERS) {
   return folders
-    .flatMap((graphs) => readdirSync(graphs, { recursive: true, withFileTypes: true }))
+    .flatMap((graphs) =>
+      readdirSync(graphs, { recursive: true, withFileTypes: true })
+    )
     .filter((entry) => entry.isFile() && entry.name === 'flow.yaml')
     .map(({ parentPath: folder }) => {
       const { id } = readYaml(readFileSync(join(folder, 'flow.yaml'), 'utf8'));
       const screens = existsSync(join(folder, 'ui.yaml'));
       const replay = replayOf(join(folder, 'binding.yaml'));
-      return { id, folder, screens, replay: screens && replay === 'http' ? undefined : replay };
+      return {
+        id,
+        folder,
+        screens,
+        replay: screens && replay === 'http' ? undefined : replay,
+      };
     })
     .sort((a, b) => (a.id < b.id ? -1 : 1));
 }
@@ -65,7 +74,11 @@ export function flowsOf(folders = GRAPHS_FOLDERS) {
  * @returns {string[][]}
  */
 export function boundRuns(flows) {
-  const bound = flows.filter(({ replay }) => replay === 'http').map(({ id }) => id);
+  const bound = flows
+    .filter(({ replay }) => replay === 'http')
+    .map(({ id }) => id);
   const last = (id) => id.startsWith('core.registration-');
-  return [bound.filter((id) => !last(id)), bound.filter(last)].filter((run) => run.length > 0);
+  return [bound.filter((id) => !last(id)), bound.filter(last)].filter(
+    (run) => run.length > 0
+  );
 }

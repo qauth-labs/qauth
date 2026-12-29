@@ -19,7 +19,10 @@ import { PASSWORD_RESET_STEP } from '../sign-in/steps';
  * known or unknown: the lead says a code goes out only if an account uses
  * the address. Works without JavaScript.
  */
-export function ForgotPasswordScreen({ interactionId, interaction }: ScreenProps) {
+export function ForgotPasswordScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t } = useTranslator();
   return (
     <div className="flex flex-col gap-6">

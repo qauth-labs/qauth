@@ -71,7 +71,10 @@ export const RESERVED_CLAIMS = Object.freeze([
 export type ReservedClaim = (typeof RESERVED_CLAIMS)[number];
 
 /** The folded prefixes of QAuth's own claim namespace, reserved whole. */
-export const RESERVED_CLAIM_PREFIXES = Object.freeze(['qauth', 'urn:qauth:'] as const);
+export const RESERVED_CLAIM_PREFIXES = Object.freeze([
+  'qauth',
+  'urn:qauth:',
+] as const);
 
 /**
  * A claim name as the reserved list compares it: lower case, without `_` and
@@ -81,7 +84,9 @@ export function foldClaimName(name: string): string {
   return name.toLowerCase().replace(/[_-]/g, '');
 }
 
-const RESERVED: ReadonlySet<string> = new Set(RESERVED_CLAIMS.map(foldClaimName));
+const RESERVED: ReadonlySet<string> = new Set(
+  RESERVED_CLAIMS.map(foldClaimName)
+);
 
 /**
  * Whether `name`, a top-level claim name, is one the server sets itself, in
@@ -90,6 +95,7 @@ const RESERVED: ReadonlySet<string> = new Set(RESERVED_CLAIMS.map(foldClaimName)
 export function isReservedClaim(name: string): boolean {
   const folded = foldClaimName(name);
   return (
-    RESERVED.has(folded) || RESERVED_CLAIM_PREFIXES.some((prefix) => folded.startsWith(prefix))
+    RESERVED.has(folded) ||
+    RESERVED_CLAIM_PREFIXES.some((prefix) => folded.startsWith(prefix))
   );
 }

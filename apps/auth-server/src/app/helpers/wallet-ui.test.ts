@@ -45,7 +45,9 @@ describe('walletReturnRefusalPage (#405)', () => {
     expect(page).toContain('<script nonce="script-nonce">');
     expect(page).toContain(`history.replaceState(null, '', "${returnPath}")`);
     // The styles are the pages’ stylesheet (#472), which needs no nonce.
-    expect(page).toContain(`<link rel="stylesheet" href="${UI_STYLESHEET_URL}" />`);
+    expect(page).toContain(
+      `<link rel="stylesheet" href="${UI_STYLESHEET_URL}" />`
+    );
     expect(page).not.toContain('<style');
     expect(page).toContain('<meta name="robots" content="noindex" />');
   });
@@ -59,7 +61,9 @@ describe('walletSignedInPage (#405)', () => {
       continueTo: 'https://auth.example.com/ui/interaction/abc?x=1&y=2',
     });
 
-    expect(page).toContain(`<h1>${WALLET_SIGNED_IN_TITLE.replace(/'/g, '&#39;')}</h1>`);
+    expect(page).toContain(
+      `<h1>${WALLET_SIGNED_IN_TITLE.replace(/'/g, '&#39;')}</h1>`
+    );
     expect(page).toContain(WALLET_SIGNED_IN.replace(/'/g, '&#39;'));
     // Escaped into the attribute; it is a link, not a redirect.
     expect(page).toContain(
@@ -72,7 +76,11 @@ describe('walletSignedInPage (#405)', () => {
   it('escapes a hostile continueTo rather than trusting it', () => {
     // The route passes a URL it built itself; the builder still escapes, so a
     // future caller cannot make it emit markup.
-    const page = walletSignedInPage({ ...nonces, returnPath, continueTo: '/"><script>' });
+    const page = walletSignedInPage({
+      ...nonces,
+      returnPath,
+      continueTo: '/"><script>',
+    });
     expect(page).toContain('href="/&quot;&gt;&lt;script&gt;"');
     expect(page).not.toContain('href="/"><script>');
   });
@@ -82,8 +90,16 @@ describe('the linking terminal pages (#238, #405)', () => {
   const scrub = { scriptNonce: 'script-nonce', returnPath };
 
   it('renders the linked and rebound sentences, scrubs the code and offers no new try', () => {
-    const linked = walletLinkedPage({ cspNonce: 'style-nonce', rebound: false, scrub });
-    const rebound = walletLinkedPage({ cspNonce: 'style-nonce', rebound: true, scrub });
+    const linked = walletLinkedPage({
+      cspNonce: 'style-nonce',
+      rebound: false,
+      scrub,
+    });
+    const rebound = walletLinkedPage({
+      cspNonce: 'style-nonce',
+      rebound: true,
+      scrub,
+    });
 
     expect(linked).toContain(`<h1>${WALLET_LINKED_TITLE}</h1>`);
     expect(linked).toContain(WALLET_LINKED);
@@ -127,8 +143,12 @@ describe('walletLinkConfirmPage (ADR-013 as amended 2026-12-26)', () => {
     ]) {
       expect(shown).toContain(text);
     }
-    expect(shown).toContain(`<form method="post" action="${WALLET_LINK_CONFIRM_PATH}">`);
-    expect(shown).toContain('<input type="hidden" name="token" value="t0ken" />');
+    expect(shown).toContain(
+      `<form method="post" action="${WALLET_LINK_CONFIRM_PATH}">`
+    );
+    expect(shown).toContain(
+      '<input type="hidden" name="token" value="t0ken" />'
+    );
     expect(shown).toContain('name="decision" value="link"');
     expect(shown).toContain('name="decision" value="cancel"');
     expect(shown).toContain(`history.replaceState(null, '', "${returnPath}")`);
@@ -145,7 +165,10 @@ describe('walletLinkConfirmPage (ADR-013 as amended 2026-12-26)', () => {
     const shown = page([
       ['name', 'Ali\u202Ece\u200B\n<b>'],
       ['portrait', 'x'.repeat(5000)],
-      ...Array.from({ length: 30 }, (_, i): [string, unknown] => [`claim-${i}`, i]),
+      ...Array.from({ length: 30 }, (_, i): [string, unknown] => [
+        `claim-${i}`,
+        i,
+      ]),
     ]);
     expect(shown).not.toMatch(/[\u202E\u200B]/);
     expect(shown).toContain('Ali ce &lt;b&gt;');

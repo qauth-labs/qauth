@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { profileSchemaProblems } from './problems';
-import { DEFAULT_DISPLAY_NAME_FIELD, DISPLAY_NAME_MAX_LENGTH, type ProfileField } from './schema';
+import {
+  DEFAULT_DISPLAY_NAME_FIELD,
+  DISPLAY_NAME_MAX_LENGTH,
+  type ProfileField,
+} from './schema';
 import {
   assertedProfileValue,
   missingRequiredFields,
@@ -32,8 +36,12 @@ describe('profileValueProblem: the type of a field', () => {
     expect(profileValueProblem(text(), 'two\nlines')).toBe('invalid_format');
     expect(profileValueProblem(text(), ' padded')).toBe('invalid_format');
     expect(profileValueProblem(text(), '<b>bold</b>')).toBe('invalid_format');
-    expect(profileValueProblem(text(), 'right\u202eleft')).toBe('invalid_format');
-    expect(profileValueProblem(text(), 42 as unknown as string)).toBe('invalid_format');
+    expect(profileValueProblem(text(), 'right\u202eleft')).toBe(
+      'invalid_format'
+    );
+    expect(profileValueProblem(text(), 42 as unknown as string)).toBe(
+      'invalid_format'
+    );
   });
 
   it('takes a full date that names a day for a date field', () => {
@@ -43,11 +51,15 @@ describe('profileValueProblem: the type of a field', () => {
     expect(profileValueProblem(field, '2024-04-31')).toBe('invalid_format');
     expect(profileValueProblem(field, '2024-13-01')).toBe('invalid_format');
     expect(profileValueProblem(field, '24-01-01')).toBe('invalid_format');
-    expect(profileValueProblem(field, '2024-01-01T00:00:00Z')).toBe('invalid_format');
+    expect(profileValueProblem(field, '2024-01-01T00:00:00Z')).toBe(
+      'invalid_format'
+    );
   });
 
   it('refuses emptying a required field, and takes it for an optional one', () => {
-    expect(profileValueProblem(text({ required: true }), null)).toBe('required');
+    expect(profileValueProblem(text({ required: true }), null)).toBe(
+      'required'
+    );
     expect(profileValueProblem(text(), null)).toBeUndefined();
   });
 });
@@ -64,21 +76,39 @@ describe('profileValueProblem: each validator', () => {
   it('email: a mail address with a dotted domain', () => {
     const field = text({ validators: [{ kind: 'email' }] });
     expect(profileValueProblem(field, 'ada@example.com')).toBeUndefined();
-    expect(profileValueProblem(field, 'ada@mail.example.co.uk')).toBeUndefined();
+    expect(
+      profileValueProblem(field, 'ada@mail.example.co.uk')
+    ).toBeUndefined();
     expect(profileValueProblem(field, 'ada@localhost')).toBe('invalid_format');
-    expect(profileValueProblem(field, 'ada.example.com')).toBe('invalid_format');
-    expect(profileValueProblem(field, 'ada@@example.com')).toBe('invalid_format');
-    expect(profileValueProblem(field, 'a da@example.com')).toBe('invalid_format');
+    expect(profileValueProblem(field, 'ada.example.com')).toBe(
+      'invalid_format'
+    );
+    expect(profileValueProblem(field, 'ada@@example.com')).toBe(
+      'invalid_format'
+    );
+    expect(profileValueProblem(field, 'a da@example.com')).toBe(
+      'invalid_format'
+    );
   });
 
   it('url: an http or https URL with a host and no user info', () => {
     const field = text({ validators: [{ kind: 'url' }] });
-    expect(profileValueProblem(field, 'https://example.com/me')).toBeUndefined();
+    expect(
+      profileValueProblem(field, 'https://example.com/me')
+    ).toBeUndefined();
     expect(profileValueProblem(field, 'http://example.com')).toBeUndefined();
-    expect(profileValueProblem(field, 'javascript:alert(1)')).toBe('invalid_format');
-    expect(profileValueProblem(field, 'ftp://example.com')).toBe('invalid_format');
-    expect(profileValueProblem(field, 'https://user:pw@example.com')).toBe('invalid_format');
-    expect(profileValueProblem(field, 'https:example.com')).toBe('invalid_format');
+    expect(profileValueProblem(field, 'javascript:alert(1)')).toBe(
+      'invalid_format'
+    );
+    expect(profileValueProblem(field, 'ftp://example.com')).toBe(
+      'invalid_format'
+    );
+    expect(profileValueProblem(field, 'https://user:pw@example.com')).toBe(
+      'invalid_format'
+    );
+    expect(profileValueProblem(field, 'https:example.com')).toBe(
+      'invalid_format'
+    );
     expect(profileValueProblem(field, 'example.com')).toBe('invalid_format');
   });
 
@@ -91,7 +121,10 @@ describe('profileValueProblem: each validator', () => {
     expect(profileValueProblem(field, '2020-12-31')).toBeUndefined();
     expect(profileValueProblem(field, '1899-12-31')).toBe('not_allowed');
     expect(profileValueProblem(field, '2021-01-01')).toBe('not_allowed');
-    const open = text({ type: 'date', validators: [{ kind: 'dateRange', min: null, max: null }] });
+    const open = text({
+      type: 'date',
+      validators: [{ kind: 'dateRange', min: null, max: null }],
+    });
     expect(profileValueProblem(open, '0001-01-01')).toBeUndefined();
   });
 
@@ -111,14 +144,20 @@ describe('profileValueProblem: each validator', () => {
     expect(profileValueProblem(field, 'research')).toBeUndefined();
     expect(profileValueProblem(field, 'Research')).toBe('not_allowed');
     expect(profileValueProblem(field, 'sales')).toBe('not_allowed');
-    expect(profileValueProblem(text({ type: 'choice' }), 'research')).toBe('not_allowed');
+    expect(profileValueProblem(text({ type: 'choice' }), 'research')).toBe(
+      'not_allowed'
+    );
   });
 });
 
 describe('validateProfileChange', () => {
   const fields: ProfileField[] = [
     text({ name: 'department', editor: 'admin', required: true }),
-    text({ name: 'nickname', editor: 'user', validators: [{ kind: 'length', min: 0, max: 8 }] }),
+    text({
+      name: 'nickname',
+      editor: 'user',
+      validators: [{ kind: 'length', min: 0, max: 8 }],
+    }),
   ];
 
   it('takes what the editor may edit, and reads an empty string as no value', () => {
@@ -133,16 +172,18 @@ describe('validateProfileChange', () => {
   });
 
   it('refuses a field the other party edits, in either direction', () => {
-    expect(validateProfileChange(fields, { department: 'R&D' }, 'user').errors).toEqual([
-      { field: 'department', reason: 'read_only' },
-    ]);
-    expect(validateProfileChange(fields, { nickname: 'Ada' }, 'admin').errors).toEqual([
-      { field: 'nickname', reason: 'read_only' },
-    ]);
+    expect(
+      validateProfileChange(fields, { department: 'R&D' }, 'user').errors
+    ).toEqual([{ field: 'department', reason: 'read_only' }]);
+    expect(
+      validateProfileChange(fields, { nickname: 'Ada' }, 'admin').errors
+    ).toEqual([{ field: 'nickname', reason: 'read_only' }]);
   });
 
   it('refuses a field the schema does not hold, and a claim the server sets', () => {
-    expect(validateProfileChange(fields, { email: 'a@b.c', toString: 'x' }, 'user')).toEqual({
+    expect(
+      validateProfileChange(fields, { email: 'a@b.c', toString: 'x' }, 'user')
+    ).toEqual({
       values: {},
       errors: [
         { field: 'email', reason: 'unknown' },
@@ -152,7 +193,11 @@ describe('validateProfileChange', () => {
   });
 
   it('is whole or nothing: one refused member keeps every value out', () => {
-    const change = validateProfileChange(fields, { department: null, nickname: 'Ada' }, 'admin');
+    const change = validateProfileChange(
+      fields,
+      { department: null, nickname: 'Ada' },
+      'admin'
+    );
     expect(change.values).toEqual({});
     expect(change.errors).toEqual([
       { field: 'department', reason: 'required' },
@@ -161,9 +206,9 @@ describe('validateProfileChange', () => {
   });
 
   it('refuses a value that is not text', () => {
-    expect(validateProfileChange(fields, { nickname: 7 }, 'user').errors).toEqual([
-      { field: 'nickname', reason: 'invalid_format' },
-    ]);
+    expect(
+      validateProfileChange(fields, { nickname: 7 }, 'user').errors
+    ).toEqual([{ field: 'nickname', reason: 'invalid_format' }]);
   });
 });
 
@@ -181,19 +226,27 @@ describe('profileValueOf', () => {
 
   it('reads the other profile source’s row after the editor changed', () => {
     expect(
-      profileValueOf(field, [{ key: 'department', source: 'self_reported', value: 'Ops' }])
+      profileValueOf(field, [
+        { key: 'department', source: 'self_reported', value: 'Ops' },
+      ])
     ).toEqual({ value: 'Ops', source: 'self_reported' });
   });
 
   it('reads the row an import wrote until somebody edits the value (#1343)', () => {
     const imported = { key: 'department', source: 'imported', value: 'Old' };
-    expect(profileValueOf(field, [imported])).toEqual({ value: 'Old', source: 'imported' });
+    expect(profileValueOf(field, [imported])).toEqual({
+      value: 'Old',
+      source: 'imported',
+    });
     const person = { key: 'department', source: 'self_reported', value: 'Ops' };
     for (const rows of [
       [imported, person],
       [person, imported],
     ]) {
-      expect(profileValueOf(field, rows)).toEqual({ value: 'Ops', source: 'self_reported' });
+      expect(profileValueOf(field, rows)).toEqual({
+        value: 'Ops',
+        source: 'self_reported',
+      });
     }
   });
 
@@ -215,7 +268,9 @@ describe('missingRequiredFields and profileSourceOf', () => {
       text({ name: 'department', editor: 'admin', required: true }),
     ];
     expect(
-      missingRequiredFields(fields, { nickname: 'Ada' }, 'user').map((field) => field.name)
+      missingRequiredFields(fields, { nickname: 'Ada' }, 'user').map(
+        (field) => field.name
+      )
     ).toEqual(['constructor']);
   });
 
@@ -231,8 +286,10 @@ describe('validateProfileForm (#1506)', () => {
     text({ name: 'nickname', editor: 'user', required: false }),
     text({ name: 'badge', editor: 'admin', required: true }),
   ];
-  const check = (form: Record<string, string>, current: Record<string, string | null> = {}) =>
-    validateProfileForm(fields, current, form, 'user');
+  const check = (
+    form: Record<string, string>,
+    current: Record<string, string | null> = {}
+  ) => validateProfileForm(fields, current, form, 'user');
 
   it('takes spaces off both ends, and empties a field sent blank', () => {
     expect(check({ department: ' Ports ', nickname: '   ' })).toEqual({
@@ -257,7 +314,9 @@ describe('validateProfileForm (#1506)', () => {
   });
 
   it('refuses the other editor’s field and one the schema does not hold, by name', () => {
-    expect(check({ department: 'Ports', badge: '7', role: 'admin' }).errors).toEqual([
+    expect(
+      check({ department: 'Ports', badge: '7', role: 'admin' }).errors
+    ).toEqual([
       { field: 'badge', reason: 'read_only' },
       { field: 'role', reason: 'unknown' },
     ]);
@@ -267,7 +326,10 @@ describe('validateProfileForm (#1506)', () => {
 });
 
 describe('the display name (#1094)', () => {
-  const required: ProfileField = { ...DEFAULT_DISPLAY_NAME_FIELD, required: true };
+  const required: ProfileField = {
+    ...DEFAULT_DISPLAY_NAME_FIELD,
+    required: true,
+  };
   const change = (field: ProfileField, name: unknown) =>
     validateProfileChange([field], { name }, 'user');
 
@@ -322,20 +384,29 @@ describe('the display name (#1094)', () => {
         errors: [{ field: 'name', reason }],
       });
     }
-    expect(change(DEFAULT_DISPLAY_NAME_FIELD, '')).toEqual({ values: { name: null }, errors: [] });
+    expect(change(DEFAULT_DISPLAY_NAME_FIELD, '')).toEqual({
+      values: { name: null },
+      errors: [],
+    });
   });
 
   it('is stored in NFC, and counted in it; any other field is stored as it came', () => {
     const typed = 'Zoe\u0308';
     expect(change(required, typed).values).toEqual({ name: 'Zo\u00eb' });
-    expect(change(required, 'e\u0301'.repeat(DISPLAY_NAME_MAX_LENGTH)).errors).toEqual([]);
+    expect(
+      change(required, 'e\u0301'.repeat(DISPLAY_NAME_MAX_LENGTH)).errors
+    ).toEqual([]);
     expect(storedProfileText({ name: 'nickname' }, typed)).toBe(typed);
   });
 });
 
 describe('assertedProfileValue', () => {
   const field = { name: 'name', editor: 'user' } as const;
-  const row = (source: string, value: string, key = 'name') => ({ key, source, value });
+  const row = (source: string, value: string, key = 'name') => ({
+    key,
+    source,
+    value,
+  });
 
   it('is the word of the field’s editor, then an import’s', () => {
     const rows = [
@@ -344,7 +415,9 @@ describe('assertedProfileValue', () => {
       row('self_reported', 'Own'),
     ];
     expect(assertedProfileValue(field, rows)).toBe('Own');
-    expect(assertedProfileValue({ ...field, editor: 'admin' }, rows)).toBe('Admin');
+    expect(assertedProfileValue({ ...field, editor: 'admin' }, rows)).toBe(
+      'Admin'
+    );
     expect(assertedProfileValue(field, rows.slice(0, 2))).toBe('Import');
   });
 

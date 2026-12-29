@@ -47,7 +47,9 @@ export function checkCatalog(catalog: CatalogLike): string[] {
       );
     }
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      problems.push(`${key}: an entry is { "message": "…", "description": "…" }`);
+      problems.push(
+        `${key}: an entry is { "message": "…", "description": "…" }`
+      );
       continue;
     }
     const { message, description, ...rest } = entry as Record<string, unknown>;
@@ -64,7 +66,9 @@ export function checkCatalog(catalog: CatalogLike): string[] {
     try {
       parse(message, { requiresOtherClause: true });
     } catch (error) {
-      problems.push(`${key}: not valid ICU MessageFormat: ${(error as Error).message}`);
+      problems.push(
+        `${key}: not valid ICU MessageFormat: ${(error as Error).message}`
+      );
     }
   }
   return problems;
@@ -84,8 +88,11 @@ function signature(
       into.add(`<${element.value}>`);
       signature(element.children, into);
     } else if (isPluralElement(element) || isSelectElement(element)) {
-      into.add(`{${element.value}, ${isPluralElement(element) ? 'plural' : 'select'}}`);
-      for (const option of Object.values(element.options)) signature(option.value, into);
+      into.add(
+        `{${element.value}, ${isPluralElement(element) ? 'plural' : 'select'}}`
+      );
+      for (const option of Object.values(element.options))
+        signature(option.value, into);
     }
   }
   return into;
@@ -101,7 +108,10 @@ function messageOf(entry: unknown): string | undefined {
  * have, and a message whose arguments or tags differ from the English one's. A key the
  * translation leaves out is not a problem: the page shows the English message for it.
  */
-export function compareCatalogs(source: CatalogLike, translation: CatalogLike): string[] {
+export function compareCatalogs(
+  source: CatalogLike,
+  translation: CatalogLike
+): string[] {
   const problems: string[] = [];
   for (const [key, entry] of Object.entries(translation)) {
     if (!Object.hasOwn(source, key)) {
@@ -158,7 +168,8 @@ function isPageSource(name: string): boolean {
 export function sourceFiles(directory: string): string[] {
   const files: string[] = [];
   for (const name of readdirSync(directory).sort()) {
-    if (name === 'node_modules' || name === 'testing' || name.startsWith('.')) continue;
+    if (name === 'node_modules' || name === 'testing' || name.startsWith('.'))
+      continue;
     const path = join(directory, name);
     if (statSync(path).isDirectory()) files.push(...sourceFiles(path));
     else if (isPageSource(name)) files.push(path);
@@ -178,20 +189,35 @@ function calleeName(expression: ts.Expression): string | undefined {
  * a function named `t` or `rich`, read from each file's syntax tree. Paths are reported relative
  * to `root`.
  */
-export function extractMessageKeys(directories: readonly string[], root: string): Extraction {
+export function extractMessageKeys(
+  directories: readonly string[],
+  root: string
+): Extraction {
   const keys: KeyUse[] = [];
   const dynamic: KeyUse[] = [];
   using compiler = new API();
   for (const file of directories.flatMap(sourceFiles)) {
-    const source = compiler.createSourceFile(file, readFileSync(file, 'utf8')).sourceFile;
+    const source = compiler.createSourceFile(
+      file,
+      readFileSync(file, 'utf8')
+    ).sourceFile;
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
         const name = calleeName(node.expression);
         const [first] = node.arguments;
-        if (name !== undefined && MESSAGE_FUNCTIONS.has(name) && first !== undefined) {
-          const line = source.getLineAndCharacterOfPosition(first.getStart(source)).line + 1;
+        if (
+          name !== undefined &&
+          MESSAGE_FUNCTIONS.has(name) &&
+          first !== undefined
+        ) {
+          const line =
+            source.getLineAndCharacterOfPosition(first.getStart(source)).line +
+            1;
           const at = `${relative(root, file)}:${line}`;
-          if (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) {
+          if (
+            ts.isStringLiteral(first) ||
+            ts.isNoSubstitutionTemplateLiteral(first)
+          ) {
             keys.push({ key: first.text, at });
           } else {
             dynamic.push({ key: first.getText(source), at });
@@ -206,12 +232,20 @@ export function extractMessageKeys(directories: readonly string[], root: string)
 }
 
 /** The keys `extraction` uses that `catalog` lacks, each with where it is used. */
-export function missingKeys(extraction: Extraction, catalog: CatalogLike): KeyUse[] {
+export function missingKeys(
+  extraction: Extraction,
+  catalog: CatalogLike
+): KeyUse[] {
   return extraction.keys.filter((use) => !Object.hasOwn(catalog, use.key));
 }
 
 /** The keys of `catalog` that none of the extractions uses. */
-export function unusedKeys(catalog: CatalogLike, extractions: readonly Extraction[]): string[] {
-  const used = new Set(extractions.flatMap((extraction) => extraction.keys.map((use) => use.key)));
+export function unusedKeys(
+  catalog: CatalogLike,
+  extractions: readonly Extraction[]
+): string[] {
+  const used = new Set(
+    extractions.flatMap((extraction) => extraction.keys.map((use) => use.key))
+  );
   return Object.keys(catalog).filter((key) => !used.has(key));
 }

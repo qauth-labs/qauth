@@ -1,4 +1,7 @@
-import { createProviderRegistry, type ProviderRegistry } from '@qauth-labs/server-federation';
+import {
+  createProviderRegistry,
+  type ProviderRegistry,
+} from '@qauth-labs/server-federation';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 

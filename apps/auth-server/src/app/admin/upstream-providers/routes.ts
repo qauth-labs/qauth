@@ -10,7 +10,11 @@ import {
   PreconditionFailedError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -21,7 +25,10 @@ import {
 } from '../../api-conventions/conditional-requests';
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
 import { emitAdminChangeEvent } from '../change-event';
@@ -83,7 +90,8 @@ import {
  * commit with it.
  */
 
-const MAPPERS_PATH = '/admin/v1-rc.0/realms/:realmId/upstream-providers/:provider/mappers';
+const MAPPERS_PATH =
+  '/admin/v1-rc.0/realms/:realmId/upstream-providers/:provider/mappers';
 const MAPPER_PATH = `${MAPPERS_PATH}/:mapperId`;
 
 /** The cursors of a mapper list carry this name. */
@@ -95,7 +103,10 @@ const MAPPER_NAME_CONSTRAINT = 'upstream_provider_mappers_name';
 /** What an admin event names a mapper as. */
 const MAPPER_TARGET_TYPE = 'upstream_provider_mapper';
 
-const providerParams = z.object({ realmId: pathIdSchema, provider: upstreamProviderTypeSchema });
+const providerParams = z.object({
+  realmId: pathIdSchema,
+  provider: upstreamProviderTypeSchema,
+});
 const mapperParams = providerParams.extend({ mapperId: pathIdSchema });
 
 /** A JSON Pointer as a Zod issue path. */
@@ -110,7 +121,10 @@ const pathOf = (pointer: string): (string | number)[] =>
  * whether the attribute is a field of the realm's user profile schema, which
  * the handler, or the update's state check, reads.
  */
-function addDefinitionIssues(definition: unknown, context: z.RefinementCtx): void {
+function addDefinitionIssues(
+  definition: unknown,
+  context: z.RefinementCtx
+): void {
   const check = checkUpstreamClaimMapper(definition);
   if (check.ok) return;
   for (const problem of check.problems) {
@@ -130,11 +144,18 @@ function addDefinitionIssues(definition: unknown, context: z.RefinementCtx): voi
  * instance, so the document holds it once.
  */
 export const upstreamMapperCreateBodySchema = z
-  .strictObject({ name: upstreamMapperNameSchema, definition: upstreamMapperDefinitionSchema })
+  .strictObject({
+    name: upstreamMapperNameSchema,
+    definition: upstreamMapperDefinitionSchema,
+  })
   .superRefine((body, context) => {
     addDefinitionIssues(body.definition, context);
     for (const problem of upstreamMapperCreateLines(body).problems) {
-      context.addIssue({ code: 'custom', message: problem.message, path: pathOf(problem.pointer) });
+      context.addIssue({
+        code: 'custom',
+        message: problem.message,
+        path: pathOf(problem.pointer),
+      });
     }
   })
   .meta({ id: 'AdminUpstreamProviderMapperCreateRequest' });
@@ -170,7 +191,8 @@ const mapperPageSchema = pageSchema(adminUpstreamMapperSchema).meta({
 });
 
 /** The `ETag` of a mapper. */
-const etagOf = (mapper: AdminUpstreamMapper): string => `"${adminUpstreamMapperVersion(mapper)}"`;
+const etagOf = (mapper: AdminUpstreamMapper): string =>
+  `"${adminUpstreamMapperVersion(mapper)}"`;
 
 /**
  * The mapper as the call was classified, and approved, against: read again in
@@ -188,7 +210,10 @@ async function classifiedMapper(
     params.mapperId,
     adminTransaction(request)
   );
-  if (adminUpstreamMapperVersion(state) !== requestClassification(request).stateVersion) {
+  if (
+    adminUpstreamMapperVersion(state) !==
+    requestClassification(request).stateVersion
+  ) {
     throw new PreconditionFailedError({ operation: operationId });
   }
   return state;
@@ -210,7 +235,10 @@ function refusedWrite(
         result.problems.map((problem) =>
           problem.path[0] === 'name'
             ? { pointer: '/name', message: `name ${problem.message}` }
-            : upstreamDefinitionProblem({ ...problem, path: problem.path.slice(1) })
+            : upstreamDefinitionProblem({
+                ...problem,
+                path: problem.path.slice(1),
+              })
         ),
         UPSTREAM_MAPPER_REFUSED_MESSAGE
       );
@@ -246,11 +274,17 @@ async function recordMapperChange(
     before,
     after,
   });
-  recordAdminChange(request, { change: { before, after }, annotations: {} } as AdminChange);
+  recordAdminChange(request, {
+    change: { before, after },
+    annotations: {},
+  } as AdminChange);
 }
 
 /** The operations, by their key in {@link UPSTREAM_MAPPER_OPERATION_IDS}. */
-type MapperOperations = Record<keyof typeof UPSTREAM_MAPPER_OPERATION_IDS, AdminOperation>;
+type MapperOperations = Record<
+  keyof typeof UPSTREAM_MAPPER_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The operations in the pipeline's registry, or `undefined` when it holds
@@ -259,7 +293,9 @@ type MapperOperations = Record<keyof typeof UPSTREAM_MAPPER_OPERATION_IDS, Admin
  *
  * @throws {Error} when it holds some and not the others
  */
-function mapperOperations(fastify: FastifyInstance): MapperOperations | undefined {
+function mapperOperations(
+  fastify: FastifyInstance
+): MapperOperations | undefined {
   const entries = Object.entries(UPSTREAM_MAPPER_OPERATION_IDS).map(
     ([key, id]) => [key, id, fastify.adminApi.registry.get(id)] as const
   );
@@ -278,7 +314,9 @@ function mapperOperations(fastify: FastifyInstance): MapperOperations | undefine
 }
 
 /** Register the identity-provider mapper routes behind the admin pipeline. */
-export const upstreamProviderMapperRoutes: FastifyPluginAsync = async (fastify) => {
+export const upstreamProviderMapperRoutes: FastifyPluginAsync = async (
+  fastify
+) => {
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
   const operations = mapperOperations(fastify);
   if (operations === undefined) return;
@@ -309,14 +347,23 @@ export const upstreamProviderMapperRoutes: FastifyPluginAsync = async (fastify) 
       const tx = adminTransaction(request);
       const { limit, cursor } = request.query;
       const type = request.params.provider;
-      const provider = await resolveUpstreamProvider(request.server, realmId, type, tx);
+      const provider = await resolveUpstreamProvider(
+        request.server,
+        realmId,
+        type,
+        tx
+      );
       const page = await readPage(
         {
           list: MAPPER_LIST,
           limit,
           cursor,
-          position: (row: UpstreamProviderMapperRecord) => ({ at: row.createdAt, id: row.id }),
-          item: (row: UpstreamProviderMapperRecord) => adminUpstreamMapperOf(row, type),
+          position: (row: UpstreamProviderMapperRecord) => ({
+            at: row.createdAt,
+            id: row.id,
+          }),
+          item: (row: UpstreamProviderMapperRecord) =>
+            adminUpstreamMapperOf(row, type),
         },
         (keyset) =>
           request.server.repositories.upstreamProviderMappers.pageByProvider(
@@ -379,19 +426,34 @@ export const upstreamProviderMapperRoutes: FastifyPluginAsync = async (fastify) 
       const realm = requestAdminCaller(request).targetRealm;
       const tx = adminTransaction(request);
       const type = request.params.provider;
-      const provider = await resolveUpstreamProvider(request.server, realm.id, type, tx);
-      const result = await request.server.repositories.upstreamProviderMappers.create(
+      const provider = await resolveUpstreamProvider(
+        request.server,
         realm.id,
-        provider,
-        { name: request.body.name, definition: request.body.definition },
-        await profileFieldNames(request.server, realm.id, tx),
+        type,
         tx
       );
+      const result =
+        await request.server.repositories.upstreamProviderMappers.create(
+          realm.id,
+          provider,
+          { name: request.body.name, definition: request.body.definition },
+          await profileFieldNames(request.server, realm.id, tx),
+          tx
+        );
       if (!result.ok) {
-        throw refusedWrite(result, new NotFoundError(UPSTREAM_PROVIDER_ENTITY, type));
+        throw refusedWrite(
+          result,
+          new NotFoundError(UPSTREAM_PROVIDER_ENTITY, type)
+        );
       }
       const created = adminUpstreamMapperOf(result.mapper, type);
-      await recordMapperChange(request, operations.create.id, created.id, null, created);
+      await recordMapperChange(
+        request,
+        operations.create.id,
+        created.id,
+        null,
+        created
+      );
       reply
         .code(201)
         .header('etag', etagOf(created))
@@ -429,20 +491,30 @@ export const upstreamProviderMapperRoutes: FastifyPluginAsync = async (fastify) 
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
       const type = request.params.provider;
-      const state = await classifiedMapper(request, operations.update.id, request.params);
+      const state = await classifiedMapper(
+        request,
+        operations.update.id,
+        request.params
+      );
       const fields = await profileFieldNames(request.server, realmId, tx);
       const settings = assertUpstreamMapperUpdate(state, request.body, fields);
       let after = state;
-      if (!isDeepStrictEqual({ name: state.name, definition: state.definition }, settings)) {
-        const result = await request.server.repositories.upstreamProviderMappers.update(
-          realmId,
-          await resolveUpstreamProvider(request.server, realmId, type, tx),
-          state.id,
-          settings,
-          fields,
-          state.version,
-          tx
-        );
+      if (
+        !isDeepStrictEqual(
+          { name: state.name, definition: state.definition },
+          settings
+        )
+      ) {
+        const result =
+          await request.server.repositories.upstreamProviderMappers.update(
+            realmId,
+            await resolveUpstreamProvider(request.server, realmId, type, tx),
+            state.id,
+            settings,
+            fields,
+            state.version,
+            tx
+          );
         if (!result.ok) {
           throw refusedWrite(
             result,
@@ -451,7 +523,13 @@ export const upstreamProviderMapperRoutes: FastifyPluginAsync = async (fastify) 
         }
         after = adminUpstreamMapperOf(result.mapper, type);
       }
-      await recordMapperChange(request, operations.update.id, state.id, state, after);
+      await recordMapperChange(
+        request,
+        operations.update.id,
+        state.id,
+        state,
+        after
+      );
       reply.header('etag', etagOf(after)).header('cache-control', 'no-store');
       return after;
     }
@@ -473,22 +551,41 @@ export const upstreamProviderMapperRoutes: FastifyPluginAsync = async (fastify) 
         // No body; an approval binds the request as it is sent, so one that
         // sends `{}` is approved only as filed with `{}`.
         body: deleteBody,
-        response: { 204: z.null().meta({ description: 'The mapper is removed.' }) },
+        response: {
+          204: z.null().meta({ description: 'The mapper is removed.' }),
+        },
       },
     },
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const state = await classifiedMapper(request, operations.delete.id, request.params);
-      const removed = await request.server.repositories.upstreamProviderMappers.delete(
-        realmId,
-        await resolveUpstreamProvider(request.server, realmId, request.params.provider, tx),
-        state.id,
-        state.version,
-        tx
+      const state = await classifiedMapper(
+        request,
+        operations.delete.id,
+        request.params
       );
-      if (!removed) throw new PreconditionFailedError({ operation: operations.delete.id });
-      await recordMapperChange(request, operations.delete.id, state.id, state, null);
+      const removed =
+        await request.server.repositories.upstreamProviderMappers.delete(
+          realmId,
+          await resolveUpstreamProvider(
+            request.server,
+            realmId,
+            request.params.provider,
+            tx
+          ),
+          state.id,
+          state.version,
+          tx
+        );
+      if (!removed)
+        throw new PreconditionFailedError({ operation: operations.delete.id });
+      await recordMapperChange(
+        request,
+        operations.delete.id,
+        state.id,
+        state,
+        null
+      );
       reply.code(204);
       return undefined;
     }

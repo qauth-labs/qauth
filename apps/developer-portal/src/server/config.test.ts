@@ -4,7 +4,12 @@ import { readPortalConfig } from './config';
 
 describe('readPortalConfig', () => {
   it('reads the auth-server’s address', () => {
-    expect(readPortalConfig({ AUTH_SERVER_URL: 'http://auth-server:3001', PORT: '3000' })).toEqual({
+    expect(
+      readPortalConfig({
+        AUTH_SERVER_URL: 'http://auth-server:3001',
+        PORT: '3000',
+      })
+    ).toEqual({
       AUTH_SERVER_URL: 'http://auth-server:3001',
     });
   });

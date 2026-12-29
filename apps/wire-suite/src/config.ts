@@ -71,8 +71,15 @@ function serverUrl(name: string, value: string): string {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new WireConfigError(`${name} must use http or https: ${value}`);
   }
-  if (url.search !== '' || url.hash !== '' || value.includes('?') || value.includes('#')) {
-    throw new WireConfigError(`${name} must have no query and no fragment: ${value}`);
+  if (
+    url.search !== '' ||
+    url.hash !== '' ||
+    value.includes('?') ||
+    value.includes('#')
+  ) {
+    throw new WireConfigError(
+      `${name} must have no query and no fragment: ${value}`
+    );
   }
   return value;
 }
@@ -96,15 +103,21 @@ export function readWireConfig(env: Environment = process.env): WireConfig {
 
   const baseUrl = serverUrl('QAUTH_BASE_URL', required(env, 'QAUTH_BASE_URL'));
   const adminValue = env['QAUTH_ADMIN_URL']?.trim();
-  const adminUrl = adminValue ? serverUrl('QAUTH_ADMIN_URL', adminValue) : baseUrl;
+  const adminUrl = adminValue
+    ? serverUrl('QAUTH_ADMIN_URL', adminValue)
+    : baseUrl;
 
   const ssf = env['QAUTH_WIRE_SSF_TRANSMITTER'];
   if (ssf !== undefined && ssf !== '' && ssf !== '0' && ssf !== '1') {
-    throw new WireConfigError(`QAUTH_WIRE_SSF_TRANSMITTER must be 1, 0 or unset: ${ssf}`);
+    throw new WireConfigError(
+      `QAUTH_WIRE_SSF_TRANSMITTER must be 1, 0 or unset: ${ssf}`
+    );
   }
 
   const mailValue = env['QAUTH_WIRE_MAIL_URL']?.trim();
-  const mailUrl = mailValue ? serverUrl('QAUTH_WIRE_MAIL_URL', mailValue) : undefined;
+  const mailUrl = mailValue
+    ? serverUrl('QAUTH_WIRE_MAIL_URL', mailValue)
+    : undefined;
 
   return {
     baseUrl,

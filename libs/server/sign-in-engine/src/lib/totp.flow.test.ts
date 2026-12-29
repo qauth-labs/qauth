@@ -58,22 +58,35 @@ interface Arranged {
 function base32(text: string): Uint8Array {
   const bits = Array.from(text)
     .map((letter) =>
-      'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0')
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+        .indexOf(letter)
+        .toString(2)
+        .padStart(5, '0')
     )
     .join('');
-  return Uint8Array.from(bits.match(/.{8}/g) ?? [], (byte) => parseInt(byte, 2));
+  return Uint8Array.from(bits.match(/.{8}/g) ?? [], (byte) =>
+    parseInt(byte, 2)
+  );
 }
 
 /** One wrong code short of the ceiling, past the wait of the last. */
 async function toTheCeiling({ ladder, clock }: FlowWorld): Promise<void> {
   for (let failures = 1; failures < CEILING;) {
-    const reserved = await ladder.reserve({ realmId: REALM, userId: USER, factor: 'totp' });
+    const reserved = await ladder.reserve({
+      realmId: REALM,
+      userId: USER,
+      factor: 'totp',
+    });
     if (reserved.kind === 'reserved') {
       await reserved.settle('failure');
       failures += 1;
     } else clock.advance(reserved.retryAfterSeconds * 1000);
   }
-  const last = await ladder.reserve({ realmId: REALM, userId: USER, factor: 'totp' });
+  const last = await ladder.reserve({
+    realmId: REALM,
+    userId: USER,
+    factor: 'totp',
+  });
   if (last.kind === 'wait') clock.advance(last.retryAfterSeconds * 1000);
   else await last.settle('withdrawn');
 }
@@ -86,9 +99,12 @@ async function arrange(given: Given): Promise<Arranged> {
   const { totp, policy, settings, clock, directory } = world;
   world.requireVerified = given['requireVerified'] !== false;
   settings.providers = [PROVIDER];
-  policy.policy = signInPolicy({ mfa: given['mfaRequired'] === true ? 'required' : 'off' });
+  policy.policy = signInPolicy({
+    mfa: given['mfaRequired'] === true ? 'required' : 'off',
+  });
   totp.armed = given['armed'] !== false;
-  totp.onChange = ({ disabled }) => world.change({ others: [{ type: 'totp', disabled }] });
+  totp.onChange = ({ disabled }) =>
+    world.change({ others: [{ type: 'totp', disabled }] });
   // Whoever holds an authenticator app saved the codes that came with it.
   const [code = ''] = held ? await savedCodes(world) : [];
   if (given['ceiling'] === 'reached') await toTheCeiling(world);
@@ -100,7 +116,9 @@ async function arrange(given: Given): Promise<Arranged> {
     const changed = {
       ...row,
       disabled: given['totp'] === 'disabled',
-      ...(given['code'] === 'replayed' ? { lastStep: totpStep(clock.now()) } : {}),
+      ...(given['code'] === 'replayed'
+        ? { lastStep: totpStep(clock.now()) }
+        : {}),
     };
     totp.rows.set(ROW, changed);
     totp.onChange(changed);
@@ -127,7 +145,9 @@ async function arrange(given: Given): Promise<Arranged> {
     secret: () => {
       const { last } = world;
       const shown =
-        last?.kind === 'step' ? (last.personal as { secret?: string }).secret : undefined;
+        last?.kind === 'step'
+          ? (last.personal as { secret?: string }).secret
+          : undefined;
       return shown === undefined ? totp.secretOf(USER, REALM) : base32(shown);
     },
   };
@@ -161,7 +181,9 @@ const GOES_ON: Readonly<
   Record<string, (world: FlowWorld, last: RoundResult, given: Given) => void>
 > = {
   proved: (_, last, given) =>
-    given['afterPassword'] === false ? goesOn(last, 'otp') : goesOn(last, 'pwd', 'otp', 'mfa'),
+    given['afterPassword'] === false
+      ? goesOn(last, 'otp')
+      : goesOn(last, 'pwd', 'otp', 'mfa'),
   goesOn: (_, last) => goesOn(last, 'pwd'),
   recoveryAnswered: (_, last) => goesOn(last, 'pwd'),
   // No new set for a person who saved one: the sign-in completes.
@@ -177,7 +199,10 @@ const GOES_ON: Readonly<
   },
   totpUnavailable: (_, last, given) =>
     given['servesTotp'] === false
-      ? expect(last).toMatchObject({ kind: 'redirect', reason: 'step_not_available' })
+      ? expect(last).toMatchObject({
+          kind: 'redirect',
+          reason: 'step_not_available',
+        })
       : expect(last).toMatchObject({
           kind: 'step',
           offer: { current: { step: 'recovery_code' }, alternatives: [] },
@@ -205,7 +230,11 @@ const walks = (rows: Readonly<Record<string, Walk>>) => {
           totpCode(secret(), totpStep(world.clock.now()) + offset)
         );
         if (right) return window[1] ?? '';
-        return ['000000', '111111', '222222', '333333'].find((otp) => !window.includes(otp)) ?? '';
+        return (
+          ['000000', '111111', '222222', '333333'].find(
+            (otp) => !window.includes(otp)
+          ) ?? ''
+        );
       };
       const plays: Readonly<Record<string, Play>> = {
         ROUND: () => null,
@@ -219,7 +248,10 @@ const walks = (rows: Readonly<Record<string, Walk>>) => {
       const last = await play(world, plan, plays, {
         first: async (at) => {
           await firstFactor(arranged, given)(at);
-          if (at.last?.kind === 'step' && at.last.offer.current.step === 'email_code') {
+          if (
+            at.last?.kind === 'step' &&
+            at.last.offer.current.step === 'email_code'
+          ) {
             await (row.mailed ?? ((to) => mailedCode(to, to.sender.last)))(at);
           }
         },
@@ -228,19 +260,26 @@ const walks = (rows: Readonly<Record<string, Walk>>) => {
         },
         meanwhile: row.meanwhile,
       });
-      if (row.reason !== undefined) expect(world.records.at(-1)?.reason).toBe(row.reason);
+      if (row.reason !== undefined)
+        expect(world.records.at(-1)?.reason).toBe(row.reason);
       row.check?.(world);
       const goes = GOES_ON[row.ends];
       if (goes === undefined) {
         // The page names the account by the address the person typed, and by none after a provider.
         if (last.kind === 'step') {
-          const named = given['afterPassword'] === false ? undefined : IDENTIFIER;
-          expect((last.personal as { identifier?: string }).identifier).toBe(named);
+          const named =
+            given['afterPassword'] === false ? undefined : IDENTIFIER;
+          expect((last.personal as { identifier?: string }).identifier).toBe(
+            named
+          );
         }
         return flowAnswer(last);
       }
       goes(world, last, given);
-      return { kind: 'continue', body: { next: 'another flow', verified: 'what the end checks' } };
+      return {
+        kind: 'continue',
+        body: { next: 'another flow', verified: 'what the end checks' },
+      };
     });
   });
 };
@@ -259,19 +298,28 @@ const notBound = (world: FlowWorld) => expect(held(world)).toBeUndefined();
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, the code of an authenticator app`, () => {
   walks({
-    'is owed after a password, and proves the account': { events: ['CODE'], ends: 'proved' },
+    'is owed after a password, and proves the account': {
+      events: ['CODE'],
+      ends: 'proved',
+    },
     'is owed after an identity provider too': {
       given: { afterPassword: false },
       events: ['CODE'],
       ends: 'proved',
     },
-    'is asked for again while no answer comes': { events: ['ROUND'], ends: 'offeringTotp' },
+    'is asked for again while no answer comes': {
+      events: ['ROUND'],
+      ends: 'offeringTotp',
+    },
     'is refused when it is no code': {
       events: ['MALFORMED'],
       ends: 'answerRefused',
       reason: 'invalid_answer',
     },
-    'gives way to a recovery code': { events: ['RECOVERY'], ends: 'recoveryAnswered' },
+    'gives way to a recovery code': {
+      events: ['RECOVERY'],
+      ends: 'recoveryAnswered',
+    },
     'is refused when it is wrong, and the person is told': {
       given: { code: 'wrong' },
       events: ['CODE'],
@@ -350,7 +398,11 @@ describe(`${id}, the code of an authenticator app`, () => {
       events: [],
       ends: 'totpUnavailable',
     },
-    'is not owed without an app': { given: { totp: 'none' }, events: [], ends: 'goesOn' },
+    'is not owed without an app': {
+      given: { totp: 'none' },
+      events: [],
+      ends: 'goesOn',
+    },
   });
 });
 
@@ -476,7 +528,11 @@ describe(`${id}, the set-up the policy asks for`, () => {
 
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, the set-up of an account whose address nobody proved`, () => {
-  const UNPROVED = { totp: 'none', mfaRequired: true, addressProved: false } as const;
+  const UNPROVED = {
+    totp: 'none',
+    mfaRequired: true,
+    addressProved: false,
+  } as const;
   const notShown = ({ totp }: FlowWorld) => expect(totp.sealed).toEqual([]);
   walks({
     'comes after the code mailed to it': {
@@ -500,7 +556,8 @@ describe(`${id}, the set-up of an account whose address nobody proved`, () => {
       events: ['FAIL.ended'],
       ends: 'ended',
       mailed: async (world) => {
-        for (let wrong = 0; wrong < 5; wrong += 1) await mailedCode(world, wrongMailedCode(world));
+        for (let wrong = 0; wrong < 5; wrong += 1)
+          await mailedCode(world, wrongMailedCode(world));
       },
       check: notShown,
     },

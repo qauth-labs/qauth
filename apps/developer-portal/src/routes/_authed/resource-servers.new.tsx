@@ -71,11 +71,14 @@ function NewResourceServerPage() {
           ← Back to resource servers
         </Link>
       </div>
-      <h1 className="text-foreground mb-2 text-3xl leading-tight">Register a resource server</h1>
+      <h1 className="text-foreground mb-2 text-3xl leading-tight">
+        Register a resource server
+      </h1>
       <p className="text-body mb-8 text-sm">
-        An MCP server, or any API that accepts this realm’s access tokens, is registered by its URL.
-        Agents and apps ask for a token for that URL, with the scopes it defines. An administrator
-        of this realm may have to approve it first.
+        An MCP server, or any API that accepts this realm’s access tokens, is
+        registered by its URL. Agents and apps ask for a token for that URL,
+        with the scopes it defines. An administrator of this realm may have to
+        approve it first.
       </p>
 
       <form
@@ -133,7 +136,10 @@ function NewResourceServerPage() {
         </FormField>
 
         {error === undefined ? null : (
-          <Alert variant="error" title="The resource server was not registered.">
+          <Alert
+            variant="error"
+            title="The resource server was not registered."
+          >
             <p>{error}</p>
           </Alert>
         )}

@@ -46,9 +46,13 @@ describe('migration 0089 (authorization_codes.remembered and agent_client)', () 
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0088', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0088_realm_lifecycle_functions');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0088_realm_lifecycle_functions'
+    );
   });
 
   it('adds two columns with a constant default and writes no row', () => {

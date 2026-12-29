@@ -157,7 +157,17 @@ guards:
 
 effects:
   couldNotTell: { set: { stored: unknown } }
-  openAdd: { set: { form: adding, fieldType: text, draft: refused, kept: false, sample: empty } }
+  openAdd:
+    {
+      set:
+        {
+          form: adding,
+          fieldType: text,
+          draft: refused,
+          kept: false,
+          sample: empty,
+        },
+    }
   openEdit: { set: { form: editingField, kept: false, sample: empty } }
   # a saved field's draft is what the field is, which the rules may no longer take
   readField: { havoc: [fieldType, draft] }
@@ -187,14 +197,30 @@ failures:
     failed: [server_error, network, timeout, undeclared_answer]
   previewing:
     from: stepUpFunction
-    refused: [forbidden, not_found, bad_request, server_error, bad_response, admin_api_unavailable]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        server_error,
+        bad_response,
+        admin_api_unavailable,
+      ]
     session: [session_ended]
     freshSignIn: [insufficient_user_authentication]
     unanswered: [network, timeout]
   saving:
     from: stepUpFunction
     refused:
-      [forbidden, not_found, bad_request, conflict, precondition_failed, server_error, bad_response]
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+        bad_response,
+      ]
     unanswered: [network, timeout]
 
 # The main story: an admin adds a field, reviews the admin API's preview, and saves it at once.
@@ -530,7 +556,10 @@ states:
     description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
     source: apps/admin-console/src/components/realm-policy.tsx:290
     response:
-      body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
+      body:
+        {
+          outcome: 'not previewed: the browser goes to the sign-in, and nothing changed',
+        }
 
   # The loader's answers.
 

@@ -8,14 +8,44 @@ import {
   EMPTY_EGRESS_ALLOWLIST,
   isEgressAllowlist,
 } from './allowlist';
-import { type CheckedUrl, checkUrl, hostForLog, resolveCheckedAddresses } from './destination';
-import { EgressError, type EgressErrorReason, EgressFailure, type EgressOutcome } from './errors';
-import { DEFAULT_EGRESS_LIMITS, type EgressLimits, mergeLimits } from './limits';
-import { allowlistApplies, checkRealm, checkSource, type EgressSource } from './source';
-import { type EgressTransport, LOCAL_TEST_TRANSPORT, NODE_TRANSPORT } from './transport';
+import {
+  type CheckedUrl,
+  checkUrl,
+  hostForLog,
+  resolveCheckedAddresses,
+} from './destination';
+import {
+  EgressError,
+  type EgressErrorReason,
+  EgressFailure,
+  type EgressOutcome,
+} from './errors';
+import {
+  DEFAULT_EGRESS_LIMITS,
+  type EgressLimits,
+  mergeLimits,
+} from './limits';
+import {
+  allowlistApplies,
+  checkRealm,
+  checkSource,
+  type EgressSource,
+} from './source';
+import {
+  type EgressTransport,
+  LOCAL_TEST_TRANSPORT,
+  NODE_TRANSPORT,
+} from './transport';
 
 /** The HTTP methods the client sends. */
-export const EGRESS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'] as const;
+export const EGRESS_METHODS = [
+  'GET',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+  'HEAD',
+] as const;
 export type EgressMethod = (typeof EGRESS_METHODS)[number];
 
 /** One outbound call. */
@@ -94,7 +124,9 @@ export interface ValidatedDestination {
 /** Counters of the calls that were blocked or failed, by purpose. */
 export type EgressCounts = Record<
   string,
-  Record<EgressOutcome, number> & { reasons: Partial<Record<EgressErrorReason, number>> }
+  Record<EgressOutcome, number> & {
+    reasons: Partial<Record<EgressErrorReason, number>>;
+  }
 >;
 
 /** Labels of one blocked or failed call. */
@@ -222,12 +254,16 @@ const DEFAULT_USER_AGENT = 'qauth-egress';
 
 function checkPurpose(purpose: unknown): string {
   if (typeof purpose !== 'string' || !PURPOSE_PATTERN.test(purpose)) {
-    throw new TypeError('egress purpose must be a short lower-case label such as "webhook"');
+    throw new TypeError(
+      'egress purpose must be a short lower-case label such as "webhook"'
+    );
   }
   return purpose;
 }
 
-function requestHeaders(headers: Record<string, string> | undefined): Record<string, string> {
+function requestHeaders(
+  headers: Record<string, string> | undefined
+): Record<string, string> {
   const result: Record<string, string> = { 'user-agent': DEFAULT_USER_AGENT };
   for (const [rawName, value] of Object.entries(headers ?? {})) {
     validateHeaderName(rawName);
@@ -250,13 +286,17 @@ function requestBodyBytes(
   if (method === 'GET' || method === 'HEAD') {
     throw new TypeError(`an egress ${method} request has no body`);
   }
-  return typeof body === 'string' ? Buffer.byteLength(body, 'utf8') : body.byteLength;
+  return typeof body === 'string'
+    ? Buffer.byteLength(body, 'utf8')
+    : body.byteLength;
 }
 
 function copyBody(body: string | Uint8Array | undefined): Buffer | undefined {
   if (body === undefined) return undefined;
   // A copy: the caller may reuse its array while the call is in flight.
-  return typeof body === 'string' ? Buffer.from(body, 'utf8') : Buffer.from(body);
+  return typeof body === 'string'
+    ? Buffer.from(body, 'utf8')
+    : Buffer.from(body);
 }
 
 function sameOrigin(a: CheckedUrl, b: CheckedUrl): boolean {
@@ -267,11 +307,19 @@ function sameOrigin(a: CheckedUrl, b: CheckedUrl): boolean {
  * Run `work` against the call's deadline: when `signal` aborts first, the
  * promise rejects at once, whatever `work` is still doing.
  */
-function withinDeadline<T>(work: Promise<T>, signal: AbortSignal, host: string): Promise<T> {
+function withinDeadline<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+  host: string
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const onAbort = (): void =>
       reject(
-        new EgressFailure('timeout', 'failed', `egress to ${host} failed: the call timed out`)
+        new EgressFailure(
+          'timeout',
+          'failed',
+          `egress to ${host} failed: the call timed out`
+        )
       );
     if (signal.aborted) {
       onAbort();
@@ -291,12 +339,16 @@ function withinDeadline<T>(work: Promise<T>, signal: AbortSignal, host: string):
   });
 }
 
-const KNOWN_KEY_EXCHANGES: ReadonlySet<string> = new Set(EGRESS_KEY_EXCHANGE_LABELS);
+const KNOWN_KEY_EXCHANGES: ReadonlySet<string> = new Set(
+  EGRESS_KEY_EXCHANGE_LABELS
+);
 
 /** The label a connection whose handshake negotiated `group` is counted under. */
 function keyExchangeLabel(group: string | undefined): string {
   if (group === undefined) return 'unknown';
-  return KNOWN_KEY_EXCHANGES.has(group) && group !== 'unknown' && group !== 'other'
+  return KNOWN_KEY_EXCHANGES.has(group) &&
+    group !== 'unknown' &&
+    group !== 'other'
     ? group
     : 'other';
 }
@@ -333,7 +385,10 @@ function buildEgressClient(
   basePermit?: AddressPermit
 ): EgressClient {
   const baseLimits = mergeLimits(DEFAULT_EGRESS_LIMITS, options.limits);
-  if (options.allowlist !== undefined && !isEgressAllowlist(options.allowlist)) {
+  if (
+    options.allowlist !== undefined &&
+    !isEgressAllowlist(options.allowlist)
+  ) {
     throw new TypeError(
       'egress allowlist must come from parseEgressAllowlist or loadEgressAllowlist'
     );
@@ -378,7 +433,11 @@ function buildEgressClient(
     }
     byGroup.set(label, (byGroup.get(label) ?? 0) + 1);
 
-    if (label === 'X25519MLKEM768' || label === 'unknown' || options.logger?.info === undefined) {
+    if (
+      label === 'X25519MLKEM768' ||
+      label === 'unknown' ||
+      options.logger?.info === undefined
+    ) {
       return;
     }
     const key = `${purpose} ${host}`;
@@ -389,7 +448,13 @@ function buildEgressClient(
       classicalLogged.clear();
     classicalLogged.set(key, now);
     options.logger.info(
-      { purpose, source, ...(realm === undefined ? {} : { realm }), host, keyExchange: label },
+      {
+        purpose,
+        source,
+        ...(realm === undefined ? {} : { realm }),
+        host,
+        keyExchange: label,
+      },
       'egress TLS key exchange is classical only: the server offers no X25519MLKEM768'
     );
   };
@@ -420,10 +485,23 @@ function buildEgressClient(
     entry.reasons[reason] = (entry.reasons[reason] ?? 0) + 1;
     options.counter?.inc({ purpose, outcome, reason });
     options.logger?.warn(
-      { purpose, source, ...(realm === undefined ? {} : { realm }), host, reason, outcome },
+      {
+        purpose,
+        source,
+        ...(realm === undefined ? {} : { realm }),
+        host,
+        reason,
+        outcome,
+      },
       outcome === 'blocked' ? 'egress call blocked' : 'egress call failed'
     );
-    return new EgressError({ reason, outcome, purpose, host, message: failure.message });
+    return new EgressError({
+      reason,
+      outcome,
+      purpose,
+      host,
+      message: failure.message,
+    });
   };
 
   /** Run `work` under a total deadline of `limits.totalTimeoutMs`. */
@@ -432,7 +510,10 @@ function buildEgressClient(
     work: (signal: AbortSignal) => Promise<T>
   ): Promise<T> => {
     const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), limits.totalTimeoutMs);
+    const deadline = setTimeout(
+      () => controller.abort(),
+      limits.totalTimeoutMs
+    );
     try {
       return await work(controller.signal);
     } finally {
@@ -448,7 +529,9 @@ function buildEgressClient(
     const realm = checkRealm(call.realm);
     const permit = callPermit(source, realm);
     if (!(EGRESS_METHODS as readonly string[]).includes(call.method)) {
-      throw new TypeError(`egress method must be one of ${EGRESS_METHODS.join(', ')}`);
+      throw new TypeError(
+        `egress method must be one of ${EGRESS_METHODS.join(', ')}`
+      );
     }
     const limits = mergeLimits(baseLimits, call.limits);
     let headers = requestHeaders(call.headers);
@@ -483,7 +566,10 @@ function buildEgressClient(
               target,
               transport.resolveHost,
               {
-                timeoutMs: Math.max(1, limits.totalTimeoutMs - (Date.now() - startedAt)),
+                timeoutMs: Math.max(
+                  1,
+                  limits.totalTimeoutMs - (Date.now() - startedAt)
+                ),
                 signal,
               },
               targetPermit
@@ -510,7 +596,13 @@ function buildEgressClient(
           if (result.kind === 'failed') {
             throw new EgressFailure(result.reason, 'failed', result.message);
           }
-          recordKeyExchange(purpose, source, realm, target.hostname, result.keyExchange);
+          recordKeyExchange(
+            purpose,
+            source,
+            realm,
+            target.hostname,
+            result.keyExchange
+          );
           if (result.location === undefined) {
             const { body: bytes } = result;
             return {
@@ -548,19 +640,24 @@ function buildEgressClient(
           const nextTarget = checkUrl(next, targetPermit);
           if (!sameOrigin(target, nextTarget)) {
             headers = Object.fromEntries(
-              Object.entries(headers).filter(([name]) => !CREDENTIAL_HEADERS.includes(name))
+              Object.entries(headers).filter(
+                ([name]) => !CREDENTIAL_HEADERS.includes(name)
+              )
             );
           }
           // As fetch does: 303 turns every method but HEAD into GET, and 301
           // and 302 turn POST into GET. The body goes with it.
           if (
             (result.status === 303 && method !== 'GET' && method !== 'HEAD') ||
-            ((result.status === 301 || result.status === 302) && method === 'POST')
+            ((result.status === 301 || result.status === 302) &&
+              method === 'POST')
           ) {
             method = 'GET';
             body = undefined;
             headers = Object.fromEntries(
-              Object.entries(headers).filter(([name]) => !BODY_HEADERS.includes(name))
+              Object.entries(headers).filter(
+                ([name]) => !BODY_HEADERS.includes(name)
+              )
             );
           }
           target = nextTarget;
@@ -608,12 +705,18 @@ function buildEgressClient(
 
   const snapshot = (): EgressCounts =>
     Object.fromEntries(
-      [...counts].map(([purpose, entry]) => [purpose, { ...entry, reasons: { ...entry.reasons } }])
+      [...counts].map(([purpose, entry]) => [
+        purpose,
+        { ...entry, reasons: { ...entry.reasons } },
+      ])
     );
 
   const keyExchanges = (): EgressKeyExchangeCounts =>
     Object.fromEntries(
-      [...keyExchangeCounts].map(([purpose, byGroup]) => [purpose, Object.fromEntries(byGroup)])
+      [...keyExchangeCounts].map(([purpose, byGroup]) => [
+        purpose,
+        Object.fromEntries(byGroup),
+      ])
     );
 
   return { request, validateDestination, counts: snapshot, keyExchanges };
@@ -638,12 +741,15 @@ function buildEgressClient(
  * or a remote document supplies never is, and no allowlist entry opens an
  * unspecified, multicast or cloud metadata address.
  */
-export function createEgressClient(options: EgressClientOptions = {}): EgressClient {
+export function createEgressClient(
+  options: EgressClientOptions = {}
+): EgressClient {
   return buildEgressClient(options, NODE_TRANSPORT);
 }
 
 /** Loopback addresses: the test client's fixture servers listen there. */
-const LOOPBACK_PERMIT: AddressPermit = (_hostname, address) => addressKind(address) === 'loopback';
+const LOOPBACK_PERMIT: AddressPermit = (_hostname, address) =>
+  addressKind(address) === 'loopback';
 
 /** Refuse unless the process is a test run. */
 function assertTestEnvironment(): void {
@@ -674,9 +780,15 @@ function assertTestEnvironment(): void {
  *
  * @throws Error when `NODE_ENV` is not `test`
  */
-export function createTestEgressClient(options: EgressClientOptions = {}): EgressClient {
+export function createTestEgressClient(
+  options: EgressClientOptions = {}
+): EgressClient {
   assertTestEnvironment();
-  const client = buildEgressClient(options, LOCAL_TEST_TRANSPORT, LOOPBACK_PERMIT);
+  const client = buildEgressClient(
+    options,
+    LOCAL_TEST_TRANSPORT,
+    LOOPBACK_PERMIT
+  );
   return {
     async request(call) {
       assertTestEnvironment();

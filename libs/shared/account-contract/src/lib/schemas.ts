@@ -1,6 +1,10 @@
 import { FRESH_AUTHENTICATION_MAX_AGE_SECONDS } from './identifiers';
 import { NOTICE_NAMES } from './notices';
-import { ACCOUNT_PROBLEM_CODES, FIELD_ERROR_REASONS, PASSWORD_REJECTION_REASONS } from './problems';
+import {
+  ACCOUNT_PROBLEM_CODES,
+  FIELD_ERROR_REASONS,
+  PASSWORD_REJECTION_REASONS,
+} from './problems';
 import {
   absoluteUri,
   array,
@@ -35,12 +39,15 @@ import { SECURITY_LOG_KIND_NAMES } from './security-log';
  * in a request and is never shown. `display-rules.test.ts` checks every schema.
  */
 
-export const ref = (name: string): JsonSchema => ({ $ref: `#/components/schemas/${name}` });
+export const ref = (name: string): JsonSchema => ({
+  $ref: `#/components/schemas/${name}`,
+});
 
 /** A schema that also admits `null`: the same value, or nothing. */
 export function nullable(schema: JsonSchema): JsonSchema {
   const type = schema['type'];
-  if (typeof type !== 'string') throw new Error('nullable() takes a schema with one type');
+  if (typeof type !== 'string')
+    throw new Error('nullable() takes a schema with one type');
   return { ...schema, type: [type, 'null'] };
 }
 
@@ -61,7 +68,10 @@ export function count(max: number, description: string): JsonSchema {
   return { type: 'integer', minimum: 0, maximum: max, description };
 }
 
-const boolean = (description: string): JsonSchema => ({ type: 'boolean', description });
+const boolean = (description: string): JsonSchema => ({
+  type: 'boolean',
+  description,
+});
 
 /** Hangul fillers: letters by category that render as nothing (`DISPLAY_TEXT_PATTERN` refuses them too). */
 const FILLERS = '\\u115F\\u1160\\u3164\\uFFA0';
@@ -167,7 +177,8 @@ function page(item: string, description: string): JsonSchema {
 /** The name of a profile field: lower camelCase, as the realm's profile schema names it. */
 const PROFILE_FIELD_NAME_PATTERN = '^[a-z][a-zA-Z0-9]{0,63}$';
 
-const profileValue = (description: string) => displayText('account', 255, description);
+const profileValue = (description: string) =>
+  displayText('account', 255, description);
 
 /** An RFC 3339 full date, such as `1815-12-10`: a day, with no time and no zone. */
 const fullDate = (description: string) => ({
@@ -266,9 +277,13 @@ export const problemSchema = openObject(
   ['type', 'title', 'status', 'code', 'trace_id'],
   'An RFC 9457 problem details document with a stable `code` and a `trace_id`, and no prose: no `detail`, no `instance`, and field errors as reason codes.',
   [
-    whenEquals('code', ['insufficient_user_authentication'], { required: ['max_age'] }),
+    whenEquals('code', ['insufficient_user_authentication'], {
+      required: ['max_age'],
+    }),
     whenEquals('code', ['weak_password'], { required: ['reasons'] }),
-    whenEquals('code', ['validation_error', 'unprocessable_content'], { required: ['errors'] }),
+    whenEquals('code', ['validation_error', 'unprocessable_content'], {
+      required: ['errors'],
+    }),
   ]
 );
 
@@ -279,7 +294,11 @@ export const problemSchema = openObject(
 export const groupSchema = object(
   {
     id: uuid('The group’s id.'),
-    name: displayText('realm', 64, 'The group’s name, as the realm’s admins set it.'),
+    name: displayText(
+      'realm',
+      64,
+      'The group’s name, as the realm’s admins set it.'
+    ),
   },
   ['id', 'name'],
   'A group the person belongs to. Read only: an admin assigns groups.'
@@ -292,10 +311,19 @@ export const profileFieldSchema = object(
       minLength: 1,
       maxLength: 64,
       pattern: PROFILE_FIELD_NAME_PATTERN,
-      description: 'The field’s name in the realm’s profile schema, such as `givenName`.',
+      description:
+        'The field’s name in the realm’s profile schema, such as `givenName`.',
     },
-    label: displayText('realm', 64, 'The field’s label, from the realm’s profile schema.'),
-    help: displayText('realm', 280, 'The field’s help text, from the realm’s profile schema.'),
+    label: displayText(
+      'realm',
+      64,
+      'The field’s label, from the realm’s profile schema.'
+    ),
+    help: displayText(
+      'realm',
+      280,
+      'The field’s help text, from the realm’s profile schema.'
+    ),
     type: extensibleEnum(
       ['text', 'date', 'choice'],
       '^[a-z][a-z0-9_]{0,31}$',
@@ -313,7 +341,8 @@ export const profileFieldSchema = object(
       type: 'integer',
       minimum: 1,
       maximum: 255,
-      description: 'For `text`: the shortest value the field accepts, when the realm sets one.',
+      description:
+        'For `text`: the shortest value the field accepts, when the realm sets one.',
     },
     maxLength: {
       type: 'integer',
@@ -327,8 +356,12 @@ export const profileFieldSchema = object(
       32,
       'For `text`: the form the value takes, when the realm asks for one: a mail address (`email`) or a web address that starts with `http://` or `https://` (`url`). Such a value is an attribute like any other: a mail address here is never one the account signs in with, nor one the server verified.'
     ),
-    min: fullDate('For `date`: the earliest day the field accepts, when the realm sets one.'),
-    max: fullDate('For `date`: the latest day the field accepts, when the realm sets one.'),
+    min: fullDate(
+      'For `date`: the earliest day the field accepts, when the realm sets one.'
+    ),
+    max: fullDate(
+      'For `date`: the latest day the field accepts, when the realm sets one.'
+    ),
     options: array(
       object(
         {
@@ -348,7 +381,9 @@ export const profileFieldSchema = object(
       'For `choice`: the values the field accepts.'
     ),
     value: {
-      ...nullable(profileValue('The value, or `null` when the field is empty.')),
+      ...nullable(
+        profileValue('The value, or `null` when the field is empty.')
+      ),
     },
   },
   ['name', 'label', 'type', 'required', 'editable', 'maxLength', 'value'],
@@ -381,7 +416,11 @@ export const profilePatchSchema = closedObject(
       type: 'object',
       description:
         'New values by field name. `null` empties a field. A field the person may not edit, or one the schema does not hold, is refused with `unprocessable_content`.',
-      propertyNames: { type: 'string', maxLength: 64, pattern: PROFILE_FIELD_NAME_PATTERN },
+      propertyNames: {
+        type: 'string',
+        maxLength: 64,
+        pattern: PROFILE_FIELD_NAME_PATTERN,
+      },
       maxProperties: 64,
       additionalProperties: nullable(profileValue('The new value.')),
     },
@@ -398,7 +437,9 @@ export const signInMethodsSchema = object(
   {
     password: object(
       {
-        set: boolean('Whether the account has a password. A passkey-only account has none.'),
+        set: boolean(
+          'Whether the account has a password. A passkey-only account has none.'
+        ),
         changedAt: nullable(
           dateTime(
             'When it was last set; `null` without one, and for a password set before the server recorded the time.'
@@ -430,12 +471,14 @@ export const signInMethodsSchema = object(
       },
       ['count', 'available']
     ),
-    totp: object({ enabled: boolean('Whether an authenticator app (TOTP) is bound.') }, [
-      'enabled',
-    ]),
-    recoveryCodes: object({ remaining: count(10, 'How many unused recovery codes are left.') }, [
-      'remaining',
-    ]),
+    totp: object(
+      { enabled: boolean('Whether an authenticator app (TOTP) is bound.') },
+      ['enabled']
+    ),
+    recoveryCodes: object(
+      { remaining: count(10, 'How many unused recovery codes are left.') },
+      ['remaining']
+    ),
     linkedAccounts: object(
       {
         count: count(
@@ -484,7 +527,9 @@ export const signInMethodsSchema = object(
 export const passwordChangeRequestSchema = closedObject(
   {
     currentPassword: secret('The password the account has now.'),
-    newPassword: secret('The new password. The realm’s password policy and breach list apply.'),
+    newPassword: secret(
+      'The new password. The realm’s password policy and breach list apply.'
+    ),
   },
   ['currentPassword', 'newPassword'],
   'A password change.'
@@ -492,14 +537,18 @@ export const passwordChangeRequestSchema = closedObject(
 
 export const passkeySchema = object(
   {
-    id: uuid('The passkey’s id: QAuth’s own, never the WebAuthn credential id.'),
+    id: uuid(
+      'The passkey’s id: QAuth’s own, never the WebAuthn credential id.'
+    ),
     nickname: displayText('account', 64, 'The name the person gave it.'),
     provider: displayText(
       'server',
       64,
       'The authenticator’s maker, from its AAGUID and the server’s list. Absent when unknown.'
     ),
-    backedUp: boolean('Whether the passkey syncs to other devices (the WebAuthn backup state).'),
+    backedUp: boolean(
+      'Whether the passkey syncs to other devices (the WebAuthn backup state).'
+    ),
     createdAt: dateTime('When it was added.'),
     lastUsedAt: nullable(dateTime('When it last signed in; `null` if never.')),
   },
@@ -523,7 +572,11 @@ export const linkableProviderSchema = object(
     provider: providerType(
       'The provider, by its type, such as `oidc_corp`: the value `qauth_link` takes.'
     ),
-    providerName: displayText('realm', 64, 'The provider’s name as the operator set it.'),
+    providerName: displayText(
+      'realm',
+      64,
+      'The provider’s name as the operator set it.'
+    ),
   },
   ['provider', 'providerName'],
   'An upstream identity provider the realm offers at sign-in.'
@@ -531,8 +584,12 @@ export const linkableProviderSchema = object(
 
 export const linkedAccountSchema = object(
   {
-    id: uuid('The linked account’s id: QAuth’s own, never the identity’s subject at the provider.'),
-    provider: providerType('The upstream identity provider, by its type, such as `oidc_corp`.'),
+    id: uuid(
+      'The linked account’s id: QAuth’s own, never the identity’s subject at the provider.'
+    ),
+    provider: providerType(
+      'The upstream identity provider, by its type, such as `oidc_corp`.'
+    ),
     providerName: displayText(
       'realm',
       64,
@@ -551,7 +608,9 @@ export const linkedAccountSchema = object(
 
 export const walletSchema = object(
   {
-    id: uuid('The linked wallet’s id: QAuth’s own, never an identifier of the credential.'),
+    id: uuid(
+      'The linked wallet’s id: QAuth’s own, never an identifier of the credential.'
+    ),
     credentialType: displayText(
       'server',
       512,
@@ -594,7 +653,11 @@ export const totpEnrollmentSchema = object(
       description:
         'The same secret as an `otpauth://totp/` URI with the realm as issuer, for the QR code. Shown once.',
     },
-    algorithm: { type: 'string', const: 'SHA1', description: 'Fixed (ADR-020 §3).' },
+    algorithm: {
+      type: 'string',
+      const: 'SHA1',
+      description: 'Fixed (ADR-020 §3).',
+    },
     digits: { type: 'integer', const: 6, description: 'Fixed (ADR-020 §3).' },
     period: {
       type: 'integer',
@@ -607,7 +670,15 @@ export const totpEnrollmentSchema = object(
       'Whether confirming also needs a code mailed to the account’s address. Always `not_required`: the account decides, never a channel, so a verified account binds its first second factor after the fresh sign-in alone and no binding asks for a mailed code (ADR-017 Decision 8, amended 2026-11-08). `required` stays reserved.'
     ),
   },
-  ['secret', 'otpauthUri', 'algorithm', 'digits', 'period', 'expiresAt', 'emailCode'],
+  [
+    'secret',
+    'otpauthUri',
+    'algorithm',
+    'digits',
+    'period',
+    'expiresAt',
+    'emailCode',
+  ],
   'A started authenticator-app enrolment. Nothing is bound until it is confirmed with a first code.'
 );
 
@@ -638,7 +709,9 @@ export const recoveryCodeSetSchema = object(
       10,
       'The ten codes. Shown once: the server keeps only their hashes.'
     ),
-    issuedAt: dateTime('When the set was issued. Every earlier set stopped working then.'),
+    issuedAt: dateTime(
+      'When the set was issued. Every earlier set stopped working then.'
+    ),
   },
   ['codes', 'issuedAt'],
   'A new set of recovery codes (ADR-017 Decision 8).'
@@ -656,7 +729,9 @@ export const totpConfirmResultSchema = object(
 export const recoveryCodeStatusSchema = object(
   {
     remaining: count(10, 'How many unused codes are left.'),
-    issuedAt: nullable(dateTime('When the current set was issued; `null` without one.')),
+    issuedAt: nullable(
+      dateTime('When the current set was issued; `null` without one.')
+    ),
   },
   ['remaining', 'issuedAt'],
   'The account’s recovery codes, without the codes.'
@@ -714,7 +789,8 @@ export const endAllSessionsRequestSchema = closedObject(
     keepCurrent: {
       type: 'boolean',
       default: false,
-      description: 'Keep the session this request’s token was issued through. Default: end it too.',
+      description:
+        'Keep the session this request’s token was issued through. Default: end it too.',
     },
   },
   [],
@@ -733,7 +809,11 @@ export const securityLogKindSchema = closedEnum(
 export const clientReferenceSchema = object(
   {
     client_id: clientId('The app’s OAuth `client_id`.'),
-    client_name: displayText('declared', 255, 'The name the app declared about itself.'),
+    client_name: displayText(
+      'declared',
+      255,
+      'The name the app declared about itself.'
+    ),
   },
   ['client_id'],
   'The app an entry concerns.'
@@ -765,9 +845,13 @@ export const securityLogEntrySchema = object(
   ['id', 'kind', 'occurredAt', 'initiator', 'delegated', 'reportable'],
   'One entry of the security log. `device`, `location` and `client` are present when the event recorded them; the raw IP address never is.',
   [
-    whenEquals('kind', ['credential_added', 'credential_removed', 'credential_disabled'], {
-      required: ['credentialType'],
-    }),
+    whenEquals(
+      'kind',
+      ['credential_added', 'credential_removed', 'credential_disabled'],
+      {
+        required: ['credentialType'],
+      }
+    ),
   ]
 );
 
@@ -838,7 +922,9 @@ export const connectedAppSchema = object(
     verifiedDomain: object(
       {
         host: host('The verified host, in ASCII (punycode) form.'),
-        registrableDomain: host('The part of `host` a console highlights: its registrable domain.'),
+        registrableDomain: host(
+          'The part of `host` a console highlights: its registrable domain.'
+        ),
         sharedHosting: boolean(
           'Whether `host` sits under a shared-hosting suffix, from the private section of the Public Suffix List: a console flags it.'
         ),
@@ -858,8 +944,12 @@ export const connectedAppSchema = object(
   ['kind', 'newClient'],
   'Who the app is, by the client display rules of ADR-019 Decision 6, as the auth server’s own records say: what the server verified comes first. A console that is given none shows the app as unverified.',
   [
-    whenEquals('kind', ['cimd', 'admin_registered'], { required: ['verifiedDomain'] }),
-    whenEquals('kind', ['federation', 'unverified'], { properties: { verifiedDomain: NEVER } }),
+    whenEquals('kind', ['cimd', 'admin_registered'], {
+      required: ['verifiedDomain'],
+    }),
+    whenEquals('kind', ['federation', 'unverified'], {
+      properties: { verifiedDomain: NEVER },
+    }),
   ]
 );
 
@@ -869,7 +959,11 @@ export const consentSchema = object(
     client_id: clientId(
       'The app’s OAuth `client_id`, which may be a URL (a Client ID Metadata Document client).'
     ),
-    client_name: displayText('declared', 255, 'The name the app declared about itself.'),
+    client_name: displayText(
+      'declared',
+      255,
+      'The name the app declared about itself.'
+    ),
     client: ref('ConnectedApp'),
     scopes: array(scopeToken, 0, 64, 'The scopes the person granted.'),
     grantedAt: dateTime(
@@ -895,7 +989,10 @@ export const deletionPreviewSchema = object(
       1_000,
       'Sign-in methods that go: the password, each passkey, TOTP, the recovery codes as one, and each linked account or wallet.'
     ),
-    clients: count(10_000, 'Developer clients the account owns, which go with it.'),
+    clients: count(
+      10_000,
+      'Developer clients the account owns, which go with it.'
+    ),
     apiKeys: count(10_000, 'API keys of those clients, which stop working.'),
   },
   ['allowed', 'sessions', 'consents', 'credentials', 'clients', 'apiKeys'],
@@ -930,7 +1027,9 @@ export const noticePreferenceSchema = object(
       64,
       'The notice. A minor release may add notices, such as the new-agent-grant notice of ADR-020 §3; a console shows one it does not know by its `mandatory` and `enabled` alone.'
     ),
-    mandatory: boolean('Whether it always goes out: no setting switches it off.'),
+    mandatory: boolean(
+      'Whether it always goes out: no setting switches it off.'
+    ),
     enabled: boolean('Whether the account receives it now.'),
   },
   ['notice', 'mandatory', 'enabled'],
@@ -1007,14 +1106,26 @@ export const textOverridesSchema = object(
 // ---------------------------------------------------------------------------
 
 export const PAGES = {
-  PasskeyPage: page('Passkey', 'A page of the account’s passkeys, newest first.'),
+  PasskeyPage: page(
+    'Passkey',
+    'A page of the account’s passkeys, newest first.'
+  ),
   LinkedAccountPage: page(
     'LinkedAccount',
     'A page of the account’s linked upstream accounts, newest first.'
   ),
-  WalletPage: page('Wallet', 'A page of the account’s linked wallets, newest first.'),
-  SessionPage: page('Session', 'A page of the account’s sessions, most recently used first.'),
-  SecurityLogPage: page('SecurityLogEntry', 'A page of the security log, newest first.'),
+  WalletPage: page(
+    'Wallet',
+    'A page of the account’s linked wallets, newest first.'
+  ),
+  SessionPage: page(
+    'Session',
+    'A page of the account’s sessions, most recently used first.'
+  ),
+  SecurityLogPage: page(
+    'SecurityLogEntry',
+    'A page of the security log, newest first.'
+  ),
   ConsentPage: page(
     'Consent',
     'A page of connected apps, by when each consent was first given, newest first.'

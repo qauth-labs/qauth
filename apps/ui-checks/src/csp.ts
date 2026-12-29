@@ -31,12 +31,21 @@ const BINDING = '__uiChecksPolicyViolation';
  */
 export async function watchPolicy(page: Page): Promise<PolicyWatch> {
   const seen: PolicyViolation[] = [];
-  await page.exposeBinding(BINDING, (_source, directive: unknown, blocked: unknown) => {
-    seen.push({ source: 'event', directive: String(directive), blocked: String(blocked) });
-  });
+  await page.exposeBinding(
+    BINDING,
+    (_source, directive: unknown, blocked: unknown) => {
+      seen.push({
+        source: 'event',
+        directive: String(directive),
+        blocked: String(blocked),
+      });
+    }
+  );
   await page.addInitScript((binding: string) => {
     document.addEventListener('securitypolicyviolation', (event) => {
-      const report = (window as unknown as Record<string, (d: string, b: string) => void>)[binding];
+      const report = (
+        window as unknown as Record<string, (d: string, b: string) => void>
+      )[binding];
       report?.(event.effectiveDirective, event.blockedURI);
     });
   }, BINDING);
@@ -45,12 +54,17 @@ export async function watchPolicy(page: Page): Promise<PolicyWatch> {
     if (/Content Security Policy/i.test(text)) {
       // Chromium names the directive as the policy writes it (`style-src`); the event names the
       // one that applied (`style-src-attr`).
-      const directive = /directive:? ["']([a-z-]+)/.exec(text)?.[1] ?? 'unknown';
+      const directive =
+        /directive:? ["']([a-z-]+)/.exec(text)?.[1] ?? 'unknown';
       seen.push({ source: 'console', directive, blocked: text.slice(0, 240) });
     }
   });
   page.on('pageerror', (error) => {
-    seen.push({ source: 'script-error', directive: '', blocked: error.message.slice(0, 240) });
+    seen.push({
+      source: 'script-error',
+      directive: '',
+      blocked: error.message.slice(0, 240),
+    });
   });
   return {
     async read() {
@@ -61,7 +75,9 @@ export async function watchPolicy(page: Page): Promise<PolicyWatch> {
 }
 
 /** One line per violation, for a failure message. */
-export function describeViolations(violations: readonly PolicyViolation[]): string {
+export function describeViolations(
+  violations: readonly PolicyViolation[]
+): string {
   return violations
     .map(({ source, directive, blocked }) =>
       source === 'script-error'

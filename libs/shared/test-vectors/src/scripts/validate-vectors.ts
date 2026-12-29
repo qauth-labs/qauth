@@ -17,7 +17,9 @@ for (const { file, problems: found } of reports) {
   problems += found.length;
 }
 for (const finding of scanVectorTreeKeys()) {
-  console.error(`${finding.file}: ${finding.path || '(file)'}: ${finding.message}`);
+  console.error(
+    `${finding.file}: ${finding.path || '(file)'}: ${finding.message}`
+  );
   problems += 1;
 }
 
@@ -25,7 +27,9 @@ if (reports.length === 0) {
   console.error('test-vectors: no vector files found');
   process.exitCode = 1;
 } else if (problems > 0) {
-  console.error(`test-vectors: ${problems} problem(s) in ${reports.length} file(s)`);
+  console.error(
+    `test-vectors: ${problems} problem(s) in ${reports.length} file(s)`
+  );
   process.exitCode = 1;
 } else {
   console.log(`test-vectors: ${reports.length} file(s) valid`);

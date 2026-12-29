@@ -6,10 +6,21 @@ import {
   type FixtureNetwork,
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeJwt } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -56,23 +67,29 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
@@ -137,7 +154,10 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     net.dns.set('rp.egress.test', [RECEIVER_ADDRESS]);
     network.current = net.transport;
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, await generateJwtPem()), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, await generateJwtPem()),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
@@ -157,7 +177,8 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     await resetE2eState(booted.app);
     receiver.requests.length = 0;
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -219,7 +240,12 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
   }
 
   async function account(realmId: string): Promise<string> {
-    return (await app().repositories.users.create({ realmId }, testPrimaryCredential())).id;
+    return (
+      await app().repositories.users.create(
+        { realmId },
+        testPrimaryCredential()
+      )
+    ).id;
   }
 
   /** A public authorization-code client, with a back-channel logout URI or without one. */
@@ -237,11 +263,17 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
       tokenEndpointAuthMethod: 'none',
       ...(backchannelLogoutUri === null ? {} : { backchannelLogoutUri }),
       enabled: true,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
   }
 
   /** A live browser session of `userId` that signed them in to each of `clients`. */
-  async function session(realmId: string, userId: string, clients: readonly string[] = []) {
+  async function session(
+    realmId: string,
+    userId: string,
+    clients: readonly string[] = []
+  ) {
     const { sid } = await app().sessionService.create({
       realmId,
       userId,
@@ -252,14 +284,19 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     });
     for (const id of clients) {
       await app().db.transaction(async (tx) => {
-        expect(await app().repositories.sessions.recordClient(realmId, sid, id, tx)).toBe(true);
+        expect(
+          await app().repositories.sessions.recordClient(realmId, sid, id, tx)
+        ).toBe(true);
       });
     }
     return sid;
   }
 
   /** A live refresh token of `userId` for `oauthClientId`, in a family of its own; its value. */
-  async function refreshToken(userId: string, oauthClientId: string): Promise<string> {
+  async function refreshToken(
+    userId: string,
+    oauthClientId: string
+  ): Promise<string> {
     // The refresh grant takes only a token of the issued shape: 64 hex digits.
     const value = randomBytes(32).toString('hex');
     await app().repositories.refreshTokens.create({
@@ -274,7 +311,9 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
       amr: null,
       upstream: null,
       expiresAt: Date.now() + HOUR_MS,
-    } as Parameters<FastifyInstance['repositories']['refreshTokens']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['refreshTokens']['create']
+    >[0]);
     return value;
   }
 
@@ -306,7 +345,8 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
   }
 
   const realmPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}`;
-  const revokeAllPath = (realmId: string) => `${realmPath(realmId)}/sessions/revoke-all`;
+  const revokeAllPath = (realmId: string) =>
+    `${realmPath(realmId)}/sessions/revoke-all`;
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
   async function send(
@@ -320,12 +360,22 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     return admin().inject({
       method,
       url,
-      headers: { ...(await adminCallHeaders(token, method, path as string)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      headers: {
+        ...(await adminCallHeaders(token, method, path as string)),
+        ...headers,
+      },
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
-  function file(realmId: string, requester: Admin, body: unknown, operation = REVOKE_ALL) {
+  function file(
+    realmId: string,
+    requester: Admin,
+    body: unknown,
+    operation = REVOKE_ALL
+  ) {
     return send('POST', `${realmPath(realmId)}/approvals`, requester.token, {
       operation,
       body,
@@ -334,10 +384,23 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
   }
 
   /** Give `approvalId` `approver`'s approval with the test factor, as the approval page does. */
-  async function approve(realmId: string, approvalId: string, { approver }: Admin) {
+  async function approve(
+    realmId: string,
+    approvalId: string,
+    { approver }: Admin
+  ) {
     const engine = await import('./admin/approvals/engine');
-    const decision = { realmId, approvalId, approver, sessionIssuedAtMs: Date.now() };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const decision = {
+      realmId,
+      approvalId,
+      approver,
+      sessionIssuedAtMs: Date.now(),
+    };
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     return engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, approver),
@@ -354,15 +417,24 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     expect(filed.statusCode, filed.body).toBe(201);
     const { id } = filed.json<Filed>();
     expect((await approve(realmId, id, requester)).status).toBe('approved');
-    const response = await send('POST', revokeAllPath(realmId), requester.token, body, {
-      'qauth-approval': id,
-    });
+    const response = await send(
+      'POST',
+      revokeAllPath(realmId),
+      requester.token,
+      body,
+      {
+        'qauth-approval': id,
+      }
+    );
     expect(response.statusCode, response.body).toBe(202);
     return response;
   }
 
   /** The sign-out once it completed, read at the address its answer named. */
-  async function completed(started: LightMyRequestResponse, by: Admin): Promise<RevocationBody> {
+  async function completed(
+    started: LightMyRequestResponse,
+    by: Admin
+  ): Promise<RevocationBody> {
     const location = String(started.headers['location']);
     return vi.waitFor(
       async () => {
@@ -441,7 +513,9 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     const otherToken = await refreshToken(elsewhere, otherClient.id);
 
     const live = await sessionsOf(realm.id, requester, 'live');
-    expect(live.map(({ sessionId }) => sessionId).sort()).toEqual([...sids].sort());
+    expect(live.map(({ sessionId }) => sessionId).sort()).toEqual(
+      [...sids].sort()
+    );
     expect(
       live
         .find(({ sessionId }) => sessionId === sids[0])
@@ -458,19 +532,28 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
       requestedBy: { type: 'user', userId: requester.userId },
     });
     // The refresh tokens and codes went with the call itself.
-    for (const { client: each, value } of tokens) await expectRefused(realm, each, value);
+    for (const { client: each, value } of tokens)
+      await expectRefused(realm, each, value);
     const { rows: codes } = await app().dbPool.query<{ used: boolean }>(
       'SELECT used FROM authorization_codes WHERE oauth_client_id = $1',
       [told.id]
     );
     expect(codes).toEqual([{ used: true }]);
 
-    expect(await completed(started, requester)).toMatchObject({ total: 3, ended: 3 });
+    expect(await completed(started, requester)).toMatchObject({
+      total: 3,
+      ended: 3,
+    });
     for (const sid of sids) {
-      expect(await app().sessionService.get({ realmId: realm.id, sid })).toBeNull();
+      expect(
+        await app().sessionService.get({ realmId: realm.id, sid })
+      ).toBeNull();
     }
     expect(await sessionsOf(realm.id, requester, 'live')).toEqual([]);
-    const { rows: revoked } = await app().dbPool.query<{ actor_id: string; data: unknown }>(
+    const { rows: revoked } = await app().dbPool.query<{
+      actor_id: string;
+      data: unknown;
+    }>(
       'SELECT actor_id, data FROM events WHERE realm_id = $1 AND type = $2 ORDER BY seq',
       [realm.id, SESSION_REVOKED]
     );
@@ -489,11 +572,20 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
       interval: 200,
     });
     const logoutTokens = receiver.requests.map((request) =>
-      decodeJwt(new URLSearchParams(request.body.toString('utf8')).get('logout_token') ?? '')
+      decodeJwt(
+        new URLSearchParams(request.body.toString('utf8')).get(
+          'logout_token'
+        ) ?? ''
+      )
     );
-    expect(logoutTokens.map(({ sid }) => sid).sort()).toEqual(sids.slice(0, 2).sort());
+    expect(logoutTokens.map(({ sid }) => sid).sort()).toEqual(
+      sids.slice(0, 2).sort()
+    );
     for (const { iss, aud } of logoutTokens) {
-      expect({ iss, aud }).toEqual({ iss: `https://${realm.host}`, aud: told.clientId });
+      expect({ iss, aud }).toEqual({
+        iss: `https://${realm.host}`,
+        aud: told.clientId,
+      });
     }
     // The delivery's state, as the list of the ended sessions shows it.
     await vi.waitFor(
@@ -503,7 +595,10 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
         const deliveries = Object.fromEntries(
           ended.map(({ sessionId, end }) => [
             sessionId,
-            end?.logoutDeliveries.map((each) => [each.client.client_id, each.status]),
+            end?.logoutDeliveries.map((each) => [
+              each.client.client_id,
+              each.status,
+            ]),
           ])
         );
         expect(deliveries).toEqual({
@@ -511,14 +606,18 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
           [sids[1] as string]: [[told.clientId, 'delivered']],
           [sids[2] as string]: [],
         });
-        expect(new Set(ended.map(({ end }) => end?.reason))).toEqual(new Set(['admin']));
+        expect(new Set(ended.map(({ end }) => end?.reason))).toEqual(
+          new Set(['admin'])
+        );
       },
       { timeout: 20_000, interval: 200 }
     );
 
     // A later sign-in lives, and the other realm was not touched.
     const later = await session(realm.id, ada, [told.id]);
-    expect(await app().sessionService.get({ realmId: realm.id, sid: later })).not.toBeNull();
+    expect(
+      await app().sessionService.get({ realmId: realm.id, sid: later })
+    ).not.toBeNull();
     expect(await liveSids(other.id)).toEqual([otherSid]);
     const refreshed = await refresh(other, otherClient.clientId, otherToken);
     expect(refreshed.statusCode, refreshed.body).toBe(200);
@@ -561,7 +660,11 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     expect(await liveSids(realm.id)).toEqual([old, recent].sort());
 
     const started = await signOut(realm.id, requester, { activeSince });
-    expect(started.json()).toMatchObject({ activeSince, total: 1, refreshFamilies: 1 });
+    expect(started.json()).toMatchObject({
+      activeSince,
+      total: 1,
+      refreshFamilies: 1,
+    });
     expect(await completed(started, requester)).toMatchObject({ ended: 1 });
     expect(await liveSids(realm.id)).toEqual([old]);
     await expectRefused(realm, reports, recentToken);
@@ -569,7 +672,9 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     expect(kept.statusCode, kept.body).toBe(200);
 
     const future = new Date(Date.now() + HOUR_MS).toISOString();
-    expect((await file(realm.id, requester, { activeSince: future })).statusCode).toBe(400);
+    expect(
+      (await file(realm.id, requester, { activeSince: future })).statusCode
+    ).toBe(400);
   }, 120_000);
 
   it('ends a large realm in batches, and the job takes over a sign-out whose process stopped', async () => {
@@ -585,7 +690,10 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     await many(250);
     const started = await signOut(realm.id, requester);
     expect(started.json()).toMatchObject({ total: 250 });
-    expect(await completed(started, requester)).toMatchObject({ total: 250, ended: 250 });
+    expect(await completed(started, requester)).toMatchObject({
+      total: 250,
+      ended: 250,
+    });
     expect(await liveSids(realm.id)).toEqual([]);
 
     // A record whose process stopped before its first batch, two minutes ago.
@@ -614,7 +722,11 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
       `${realmPath(realm.id)}/session-revocations/${id}`,
       requester.token
     );
-    expect(read.json()).toMatchObject({ state: 'completed', total: 5, ended: 5 });
+    expect(read.json()).toMatchObject({
+      state: 'completed',
+      total: 5,
+      ended: 5,
+    });
     expect(await liveSids(realm.id)).toEqual([]);
   }, 120_000);
 
@@ -628,21 +740,45 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     const sid = await session(realm.id, await account(realm.id));
 
     const writer = await adminOf(realm.id, { scope: WRITE_SCOPES });
-    const byWriter = await send('POST', revokeAllPath(realm.id), writer.token, {});
+    const byWriter = await send(
+      'POST',
+      revokeAllPath(realm.id),
+      writer.token,
+      {}
+    );
     expect(byWriter.statusCode, byWriter.body).toBe(403);
-    expect(byWriter.headers['www-authenticate']).toContain('qauth:admin:security');
+    expect(byWriter.headers['www-authenticate']).toContain(
+      'qauth:admin:security'
+    );
     expect((await file(realm.id, writer, {})).statusCode).toBe(403);
     const editor = await adminOf(realm.id, { role: 'editor' });
-    const byEditor = await send('POST', revokeAllPath(realm.id), editor.token, {});
+    const byEditor = await send(
+      'POST',
+      revokeAllPath(realm.id),
+      editor.token,
+      {}
+    );
     expect(byEditor.statusCode, byEditor.body).toBe(403);
-    const unapproved = await send('POST', revokeAllPath(realm.id), requester.token, {});
+    const unapproved = await send(
+      'POST',
+      revokeAllPath(realm.id),
+      requester.token,
+      {}
+    );
     expect(unapproved.statusCode, unapproved.body).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
     // One account's sign-out is mandatory: the whole realm's is with it.
-    const mandatory = { admin: { twoAdminMandatoryOperations: ['users.sessions.revokeAll'] } };
+    const mandatory = {
+      admin: { twoAdminMandatoryOperations: ['users.sessions.revokeAll'] },
+    };
     const read = await send('GET', realmPath(realm.id), requester.token);
-    const policy = await file(realm.id, requester, mandatory, 'realms.policies.update');
+    const policy = await file(
+      realm.id,
+      requester,
+      mandatory,
+      'realms.policies.update'
+    );
     expect(policy.statusCode, policy.body).toBe(201);
     await approve(realm.id, policy.json<Filed>().id, requester);
     const patched = await send(
@@ -663,7 +799,13 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     const { id, approvalsRequired } = filed.json<Filed>();
     expect(approvalsRequired).toBe(2);
     const run = () =>
-      send('POST', revokeAllPath(realm.id), requester.token, {}, { 'qauth-approval': id });
+      send(
+        'POST',
+        revokeAllPath(realm.id),
+        requester.token,
+        {},
+        { 'qauth-approval': id }
+      );
     expect((await approve(realm.id, id, requester)).status).toBe('pending');
     const early = await run();
     expect(early.statusCode, early.body).toBe(403);
@@ -684,24 +826,39 @@ describe("a realm's sessions through the admin API (#1510, real containers)", ()
     const alphaAdmin = await adminOf(alpha.id, { realmLocal: true });
     const betaUser = await account(beta.id);
     await session(beta.id, betaUser);
-    const signedOut = await completed(await signOut(beta.id, betaAdmin), betaAdmin);
+    const signedOut = await completed(
+      await signOut(beta.id, betaAdmin),
+      betaAdmin
+    );
     const sid = await session(beta.id, betaUser);
 
     for (const [method, url, body] of [
       ['GET', `${realmPath(beta.id)}/sessions`, undefined],
       ['POST', revokeAllPath(beta.id), {}],
-      ['GET', `${realmPath(beta.id)}/session-revocations/${signedOut.id}`, undefined],
+      [
+        'GET',
+        `${realmPath(beta.id)}/session-revocations/${signedOut.id}`,
+        undefined,
+      ],
       // Through its own realm's path the other realm's sign-out names nothing.
-      ['GET', `${realmPath(alpha.id)}/session-revocations/${signedOut.id}`, undefined],
+      [
+        'GET',
+        `${realmPath(alpha.id)}/session-revocations/${signedOut.id}`,
+        undefined,
+      ],
     ] as const) {
       const response = await send(method, url, alphaAdmin.token, body);
-      expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(404);
+      expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(
+        404
+      );
     }
     expect((await file(beta.id, alphaAdmin, {})).statusCode).toBe(404);
     expect(await liveSids(beta.id)).toEqual([sid]);
 
     // Their own realm they sign out, and nothing of the other's goes with it.
-    expect(await completed(await signOut(alpha.id, alphaAdmin), alphaAdmin)).toMatchObject({
+    expect(
+      await completed(await signOut(alpha.id, alphaAdmin), alphaAdmin)
+    ).toMatchObject({
       total: 0,
       ended: 0,
     });

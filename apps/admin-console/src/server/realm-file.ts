@@ -1,4 +1,8 @@
-import { AdminApiError, type AdminClient, type AdminSchemas } from '@qauth-labs/admin';
+import {
+  AdminApiError,
+  type AdminClient,
+  type AdminSchemas,
+} from '@qauth-labs/admin';
 import { isRedirect, redirect } from '@tanstack/react-router';
 
 import { failureOf, type ListFailure } from './administration';
@@ -74,7 +78,10 @@ export type PlanResult =
       readonly issues: readonly ImportIssue[];
       readonly traceId: string | null;
     }
-  | Extract<StepUpResult, { readonly kind: 'refused' | 'signedOut' | 'signInAgain' }>;
+  | Extract<
+      StepUpResult,
+      { readonly kind: 'refused' | 'signedOut' | 'signInAgain' }
+    >;
 
 /** Where an import's configuration comes from: a file the admin picked, or the paired sandbox. */
 export type ImportSourceInput =
@@ -116,11 +123,14 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The source of an import request, checked, or `undefined`. */
-function sourceOf(input: Record<string, unknown>): ImportSourceInput | undefined {
+function sourceOf(
+  input: Record<string, unknown>
+): ImportSourceInput | undefined {
   const { file, source } = input;
   if ((file === undefined) === (source === undefined)) return undefined;
   if (file !== undefined) return isRecord(file) ? { file } : undefined;
-  if (!isRecord(source) || source['type'] !== PROMOTION_SOURCE) return undefined;
+  if (!isRecord(source) || source['type'] !== PROMOTION_SOURCE)
+    return undefined;
   const { realmId, select = [] } = source;
   if (typeof realmId !== 'string' || !UUID.test(realmId)) return undefined;
   if (
@@ -128,27 +138,41 @@ function sourceOf(input: Record<string, unknown>): ImportSourceInput | undefined
     select.length > MAX_SELECTED_PATHS ||
     !select.every(
       (path) =>
-        typeof path === 'string' && path.startsWith('/') && path.length <= MAX_SELECTED_PATH_LENGTH
+        typeof path === 'string' &&
+        path.startsWith('/') &&
+        path.length <= MAX_SELECTED_PATH_LENGTH
     )
   ) {
     return undefined;
   }
-  return { source: { type: PROMOTION_SOURCE, realmId, select: select as string[] } };
+  return {
+    source: { type: PROMOTION_SOURCE, realmId, select: select as string[] },
+  };
 }
 
 /** The input the import route takes, checked: `undefined` for anything else. */
-export function realmImportInputOf(value: unknown): RealmImportInput | undefined {
+export function realmImportInputOf(
+  value: unknown
+): RealmImportInput | undefined {
   if (!isRecord(value)) return undefined;
   const { action, realmId, prune = false, planDigest, reason } = value;
   if (action !== 'plan' && action !== 'apply') return undefined;
-  if (typeof realmId !== 'string' || !UUID.test(realmId) || typeof prune !== 'boolean') {
+  if (
+    typeof realmId !== 'string' ||
+    !UUID.test(realmId) ||
+    typeof prune !== 'boolean'
+  ) {
     return undefined;
   }
   const source = sourceOf(value);
   if (source === undefined) return undefined;
   if (action === 'plan') return { action, realmId, prune, ...source };
-  if (typeof planDigest !== 'string' || !PLAN_DIGEST.test(planDigest)) return undefined;
-  if (reason !== undefined && (typeof reason !== 'string' || reason.length > MAX_REASON_LENGTH)) {
+  if (typeof planDigest !== 'string' || !PLAN_DIGEST.test(planDigest))
+    return undefined;
+  if (
+    reason !== undefined &&
+    (typeof reason !== 'string' || reason.length > MAX_REASON_LENGTH)
+  ) {
     return undefined;
   }
   return {
@@ -170,7 +194,9 @@ const sourceBody = (input: ImportSourceInput) =>
           type: input.source.type,
           realmId: input.source.realmId,
           // Left out, none is promoted: the admin API's default, said once.
-          ...(input.source.select.length === 0 ? {} : { select: [...input.source.select] }),
+          ...(input.source.select.length === 0
+            ? {}
+            : { select: [...input.source.select] }),
         },
       };
 
@@ -180,7 +206,10 @@ function planRefusal(error: unknown): PlanResult | undefined {
   if (error.status === 422) {
     return {
       kind: 'invalid',
-      issues: error.errors.map(({ pointer, message }) => ({ pointer, message })),
+      issues: error.errors.map(({ pointer, message }) => ({
+        pointer,
+        message,
+      })),
       traceId: error.traceId ?? null,
     };
   }
@@ -258,7 +287,10 @@ function fromOwnPagesOrTyped(request: Request): boolean {
 }
 
 const seeOther = (location: string) =>
-  new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
+  new Response(null, {
+    status: 303,
+    headers: { location, 'cache-control': 'no-store' },
+  });
 
 /**
  * Answer `GET /realm-file/download`: the file of the realm the pages act on (`?realm=`), as the
@@ -275,13 +307,18 @@ export async function answerRealmFileDownload(
   if (!fromOwnPagesOrTyped(request)) {
     return new Response('Forbidden.', {
       status: 403,
-      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+      },
     });
   }
   try {
     const view = await loadConsoleView();
     const { admin } = await requireSignedIn();
-    const answer = await admin.realms.export({ path: { realmId: view.selected.id } });
+    const answer = await admin.realms.export({
+      path: { realmId: view.selected.id },
+    });
     return new Response(`${JSON.stringify(answer.data, null, 2)}\n`, {
       status: 200,
       headers: {
@@ -291,8 +328,12 @@ export async function answerRealmFileDownload(
       },
     });
   } catch (error) {
-    if (isRedirect(error) || isSignedOut(error)) return seeOther(SIGNED_OUT_PATH);
-    if (error instanceof AdminApiError && (error.status === 403 || error.status === 404)) {
+    if (isRedirect(error) || isSignedOut(error))
+      return seeOther(SIGNED_OUT_PATH);
+    if (
+      error instanceof AdminApiError &&
+      (error.status === 403 || error.status === 404)
+    ) {
       return errorResponse('not-found', 404, traceId, locale);
     }
     // A realm holding a value no realm file can hold (422) exports nothing: the page says so.
@@ -354,7 +395,11 @@ export async function loadRealmFileImport(): Promise<RealmFileImportView> {
       action: 'plan',
       realmId: realm.id,
       prune: query.prune,
-      source: { type: PROMOTION_SOURCE, realmId: pair.sandbox.id, select: query.select },
+      source: {
+        type: PROMOTION_SOURCE,
+        realmId: pair.sandbox.id,
+        select: query.select,
+      },
     });
     switch (answer.kind) {
       case 'plan':
@@ -381,11 +426,13 @@ export async function loadRealmFileImport(): Promise<RealmFileImportView> {
           realm,
           query,
           promotion:
-            answer.kind === 'refused' && (answer.status === 403 || answer.status === 404)
+            answer.kind === 'refused' &&
+            (answer.status === 403 || answer.status === 404)
               ? { kind: 'refused' }
               : {
                   kind: 'failed',
-                  traceId: answer.kind === 'refused' ? (answer.traceId ?? null) : null,
+                  traceId:
+                    answer.kind === 'refused' ? (answer.traceId ?? null) : null,
                 },
         };
     }

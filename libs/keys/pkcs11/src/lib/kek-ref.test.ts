@@ -4,23 +4,34 @@ import { formatKekRef, MAX_KEY_ID_BYTES, parseKekRef } from './kek-ref';
 
 describe('the kekRef of the PKCS#11 provider', () => {
   it('names the key label and its CKA_ID in lowercase hex', () => {
-    expect(formatKekRef('qauth-kek', Buffer.from([0x01]))).toBe('pkcs11:qauth-kek#01');
-    expect(formatKekRef('qauth-kek', Buffer.from([0x0a, 0xff]))).toBe('pkcs11:qauth-kek#0aff');
+    expect(formatKekRef('qauth-kek', Buffer.from([0x01]))).toBe(
+      'pkcs11:qauth-kek#01'
+    );
+    expect(formatKekRef('qauth-kek', Buffer.from([0x0a, 0xff]))).toBe(
+      'pkcs11:qauth-kek#0aff'
+    );
   });
 
   it('parses what it formats, splitting at the last #', () => {
     for (const label of ['qauth-kek', 'kek#2026', 'a b', '#']) {
       const id = Buffer.from([0x00, 0x2a]);
-      expect(parseKekRef(formatKekRef(label, id))).toEqual({ label, version: '002a' });
+      expect(parseKekRef(formatKekRef(label, id))).toEqual({
+        label,
+        version: '002a',
+      });
     }
   });
 
   it('refuses an empty or overlong CKA_ID', () => {
-    expect(() => formatKekRef('qauth-kek', Buffer.alloc(0))).toThrow(RangeError);
-    expect(() => formatKekRef('qauth-kek', Buffer.alloc(MAX_KEY_ID_BYTES + 1))).toThrow(RangeError);
-    expect(formatKekRef('qauth-kek', Buffer.alloc(MAX_KEY_ID_BYTES))).toHaveLength(
-      'pkcs11:qauth-kek#'.length + MAX_KEY_ID_BYTES * 2
+    expect(() => formatKekRef('qauth-kek', Buffer.alloc(0))).toThrow(
+      RangeError
     );
+    expect(() =>
+      formatKekRef('qauth-kek', Buffer.alloc(MAX_KEY_ID_BYTES + 1))
+    ).toThrow(RangeError);
+    expect(
+      formatKekRef('qauth-kek', Buffer.alloc(MAX_KEY_ID_BYTES))
+    ).toHaveLength('pkcs11:qauth-kek#'.length + MAX_KEY_ID_BYTES * 2);
   });
 
   it.each([

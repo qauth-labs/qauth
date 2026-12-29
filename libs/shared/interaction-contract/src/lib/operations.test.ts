@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { componentValidator, describeErrors } from '../testing/schema-validator';
+import {
+  componentValidator,
+  describeErrors,
+} from '../testing/schema-validator';
 import {
   FLOW_COOKIE_NAME,
   INTERACTION_API_PREFIX,
@@ -27,7 +30,9 @@ type Operation = Record<string, unknown> & {
 };
 
 const document = INTERACTION_OPENAPI as Record<string, unknown>;
-const schemas = (document['components'] as { schemas: Record<string, JsonSchema> }).schemas;
+const schemas = (
+  document['components'] as { schemas: Record<string, JsonSchema> }
+).schemas;
 const paths = document['paths'] as Record<string, Record<string, Operation>>;
 
 const operations = Object.entries(paths).flatMap(([path, item]) =>
@@ -56,22 +61,26 @@ const variantsOf = (schema: JsonSchema): JsonSchema[] => {
 
 describe('the Interaction API operations', () => {
   it('are the four of #590, read, read personal data, answer, cancel, the download of #650, the QR code and key of #654, the device details of #661, the wallet status of #620 and the language choice of #1365', () => {
-    expect(operations.map(({ operation }) => operation['operationId'])).toEqual([
-      'interactions.get',
-      'interactions.personal.get',
-      'interactions.recoveryCodes.get',
-      'interactions.qrCode.get',
-      'interactions.totpKey.get',
-      'interactions.deviceDetails.get',
-      'interactions.walletStatus.get',
-      'interactions.answer',
-      'interactions.cancel',
-      'interactions.locale.set',
-    ]);
+    expect(operations.map(({ operation }) => operation['operationId'])).toEqual(
+      [
+        'interactions.get',
+        'interactions.personal.get',
+        'interactions.recoveryCodes.get',
+        'interactions.qrCode.get',
+        'interactions.totpKey.get',
+        'interactions.deviceDetails.get',
+        'interactions.walletStatus.get',
+        'interactions.answer',
+        'interactions.cancel',
+        'interactions.locale.set',
+      ]
+    );
   });
 
   it('all sit under the versioned prefix, and none under the reserved wallet prefix', () => {
-    expect(document['x-qauth-reserved-prefixes']).toEqual([WALLET_RETURN_PREFIX]);
+    expect(document['x-qauth-reserved-prefixes']).toEqual([
+      WALLET_RETURN_PREFIX,
+    ]);
     expect(WALLET_RETURN_PREFIX).toBe('/interaction/v1-rc.0/wallet/');
     expect(WALLET_RETURN_PATH).toBe('/interaction/v1-rc.0/wallet/return');
     expect(WALLET_LINK_START_PATH).toBe('/interaction/v1-rc.0/wallet/link');
@@ -80,7 +89,10 @@ describe('the Interaction API operations', () => {
       expect(path.startsWith(WALLET_RETURN_PREFIX), at).toBe(false);
     }
     // An interaction id can never be the reserved segment, nor the document's file name.
-    const idPattern = new RegExp(String(schemas['InteractionId']?.['pattern']), 'u');
+    const idPattern = new RegExp(
+      String(schemas['InteractionId']?.['pattern']),
+      'u'
+    );
     expect(idPattern.test('wallet')).toBe(false);
     expect(idPattern.test('openapi.json')).toBe(false);
     expect(INTERACTION_OPENAPI_PATH).toBe('/interaction/v1-rc.0/openapi.json');
@@ -92,23 +104,40 @@ describe('the Interaction API operations', () => {
       const csrf = operation['x-qauth-csrf'];
       expect(['required', 'none'], at).toContain(cookie);
       expect(['required', 'none'], at).toContain(csrf);
-      expect(operation['security'], at).toEqual(cookie === 'required' ? [{ flowCookie: [] }] : []);
+      expect(operation['security'], at).toEqual(
+        cookie === 'required' ? [{ flowCookie: [] }] : []
+      );
       if (csrf === 'required') {
-        expect(cookie, `${at}: a CSRF value is always bound to the flow cookie`).toBe('required');
+        expect(
+          cookie,
+          `${at}: a CSRF value is always bound to the flow cookie`
+        ).toBe('required');
         expect(operation.requestBody, at).toBeDefined();
-        for (const [mediaType, media] of Object.entries(operation.requestBody?.content ?? {})) {
+        for (const [mediaType, media] of Object.entries(
+          operation.requestBody?.content ?? {}
+        )) {
           for (const variant of variantsOf(media.schema)) {
             expect(variant['required'], `${at} ${mediaType}`).toContain('csrf');
-            expect(variant['additionalProperties'], `${at} ${mediaType}`).toBe(false);
+            expect(variant['additionalProperties'], `${at} ${mediaType}`).toBe(
+              false
+            );
           }
         }
       } else {
-        expect(operation.requestBody, `${at}: a read takes no body`).toBeUndefined();
+        expect(
+          operation.requestBody,
+          `${at}: a read takes no body`
+        ).toBeUndefined();
       }
     }
-    const scheme = (document['components'] as { securitySchemes: Record<string, JsonSchema> })
-      .securitySchemes['flowCookie'];
-    expect(scheme).toMatchObject({ type: 'apiKey', in: 'cookie', name: FLOW_COOKIE_NAME });
+    const scheme = (
+      document['components'] as { securitySchemes: Record<string, JsonSchema> }
+    ).securitySchemes['flowCookie'];
+    expect(scheme).toMatchObject({
+      type: 'apiKey',
+      in: 'cookie',
+      name: FLOW_COOKIE_NAME,
+    });
   });
 
   it('read with the id alone, and need the flow cookie for personal data, answers and cancels', () => {
@@ -149,21 +178,32 @@ describe('the Interaction API operations', () => {
         statuses.some((status) => status.startsWith('2')),
         at
       ).toBe(true);
-      expect(statuses.filter((status) => /^[45]/.test(status)).length, at).toBeGreaterThan(3);
+      expect(
+        statuses.filter((status) => /^[45]/.test(status)).length,
+        at
+      ).toBeGreaterThan(3);
       for (const [status, response] of Object.entries(operation.responses)) {
-        expect(response['description'], `${at} ${status}`).toEqual(expect.any(String));
+        expect(response['description'], `${at} ${status}`).toEqual(
+          expect.any(String)
+        );
         if (!/^[45]/.test(status)) continue;
         const codes = response['x-qauth-problem-codes'] as string[];
         expect(codes.length, `${at} ${status}`).toBeGreaterThan(0);
         for (const code of codes) {
-          const entry = INTERACTION_PROBLEM_CODES[code as keyof typeof INTERACTION_PROBLEM_CODES];
+          const entry =
+            INTERACTION_PROBLEM_CODES[
+              code as keyof typeof INTERACTION_PROBLEM_CODES
+            ];
           expect(entry?.status, `${at} ${status} ${code}`).toBe(Number(status));
         }
-        expect(Object.keys(response['content'] as object), `${at} ${status}`).toEqual([
-          'application/problem+json',
-        ]);
+        expect(
+          Object.keys(response['content'] as object),
+          `${at} ${status}`
+        ).toEqual(['application/problem+json']);
       }
-      expect(statuses, `${at}: every operation can be throttled`).toContain('429');
+      expect(statuses, `${at}: every operation can be throttled`).toContain(
+        '429'
+      );
     }
   });
 
@@ -171,9 +211,9 @@ describe('the Interaction API operations', () => {
     const listing = operations
       .filter(({ operation }) =>
         Object.values(operation.responses).some((response) =>
-          ((response['x-qauth-problem-codes'] as string[] | undefined) ?? []).includes(
-            'already_shown'
-          )
+          (
+            (response['x-qauth-problem-codes'] as string[] | undefined) ?? []
+          ).includes('already_shown')
         )
       )
       .map(({ operation }) => operation['operationId']);
@@ -200,17 +240,25 @@ describe('the Interaction API operations', () => {
   });
 
   it('send Cache-Control: no-store on every response, and Retry-After on a 429', () => {
-    const headers = (document['components'] as { headers: Record<string, { schema: JsonSchema }> })
-      .headers;
+    const headers = (
+      document['components'] as {
+        headers: Record<string, { schema: JsonSchema }>;
+      }
+    ).headers;
     expect(headers['CacheControl']?.schema['const']).toBe('no-store');
     for (const { at, operation } of operations) {
       for (const [status, response] of Object.entries(operation.responses)) {
-        const responseHeaders = response['headers'] as Record<string, { $ref: string }>;
+        const responseHeaders = response['headers'] as Record<
+          string,
+          { $ref: string }
+        >;
         expect(responseHeaders['Cache-Control']?.$ref, `${at} ${status}`).toBe(
           '#/components/headers/CacheControl'
         );
         if (status === '429') {
-          expect(responseHeaders['Retry-After']?.$ref, at).toBe('#/components/headers/RetryAfter');
+          expect(responseHeaders['Retry-After']?.$ref, at).toBe(
+            '#/components/headers/RetryAfter'
+          );
         }
       }
     }
@@ -220,14 +268,19 @@ describe('the Interaction API operations', () => {
     const navigational =
       /^(?:return_?to|returnTo|redirect(?:_?uri|Uri|_?to|To)?|client_?id|clientId|state)$/;
     for (const { at, operation } of operations) {
-      const parameters = (operation['parameters'] ?? []) as Array<{ in: string; name: string }>;
+      const parameters = (operation['parameters'] ?? []) as Array<{
+        in: string;
+        name: string;
+      }>;
       expect(
         parameters.filter((parameter) => parameter.in !== 'path'),
         at
       ).toEqual([]);
       for (const media of Object.values(operation.requestBody?.content ?? {})) {
         for (const variant of variantsOf(media.schema)) {
-          for (const name of Object.keys((variant['properties'] ?? {}) as object)) {
+          for (const name of Object.keys(
+            (variant['properties'] ?? {}) as object
+          )) {
             expect(name, at).not.toMatch(navigational);
           }
         }
@@ -249,18 +302,23 @@ describe('the Interaction API operations', () => {
           ([type, value]) => [`${at} request ${type}`, value] as const
         ),
         ...Object.entries(operation.responses).flatMap(([status, response]) =>
-          Object.entries((response['content'] ?? {}) as Record<string, unknown>).map(
-            ([type, value]) => [`${at} ${status} ${type}`, value] as const
-          )
+          Object.entries(
+            (response['content'] ?? {}) as Record<string, unknown>
+          ).map(([type, value]) => [`${at} ${status} ${type}`, value] as const)
         ),
       ] as Array<
         readonly [
           string,
-          { schema: JsonSchema; example?: unknown; examples?: Record<string, { value: unknown }> },
+          {
+            schema: JsonSchema;
+            example?: unknown;
+            examples?: Record<string, { value: unknown }>;
+          },
         ]
       >;
       for (const [where, content] of media) {
-        if (content.example !== undefined) check(content.schema, content.example, where);
+        if (content.example !== undefined)
+          check(content.schema, content.example, where);
         for (const [name, example] of Object.entries(content.examples ?? {})) {
           check(content.schema, example.value, `${where} ${name}`);
         }
@@ -292,12 +350,21 @@ describe('the client display data and the problem body', () => {
     expect(client({ kind: 'federation', newClient: false })).toBe(false);
     expect(client({ ...cimd, redirect: { target: 'host' } })).toBe(false);
     expect(client({ ...cimd, redirect: { target: 'app' } })).toBe(false);
-    const unverified = { kind: 'unverified', redirect: { target: 'this_device' }, newClient: true };
+    const unverified = {
+      kind: 'unverified',
+      redirect: { target: 'this_device' },
+      newClient: true,
+    };
     expect(client(unverified), describeErrors(client)).toBe(true);
     expect(
-      client({ ...unverified, logo: { url: '/ui/assets/logo-3f9a1c2e.svg', width: 1, height: 1 } })
+      client({
+        ...unverified,
+        logo: { url: '/ui/assets/logo-3f9a1c2e.svg', width: 1, height: 1 },
+      })
     ).toBe(false);
-    expect(client({ ...unverified, verifiedDomain: cimd.verifiedDomain })).toBe(false);
+    expect(client({ ...unverified, verifiedDomain: cimd.verifiedDomain })).toBe(
+      false
+    );
     // Each kind refuses the other kinds' members.
     const federation = {
       kind: 'federation',
@@ -305,11 +372,17 @@ describe('the client display data and the problem body', () => {
       newClient: false,
     };
     expect(client(federation), describeErrors(client)).toBe(true);
-    expect(client({ ...federation, verifiedDomain: cimd.verifiedDomain })).toBe(false);
-    expect(client({ ...cimd, federation: federation.federation })).toBe(false);
-    expect(client({ ...cimd, kind: 'admin_registered', federation: federation.federation })).toBe(
+    expect(client({ ...federation, verifiedDomain: cimd.verifiedDomain })).toBe(
       false
     );
+    expect(client({ ...cimd, federation: federation.federation })).toBe(false);
+    expect(
+      client({
+        ...cimd,
+        kind: 'admin_registered',
+        federation: federation.federation,
+      })
+    ).toBe(false);
     expect(client({ ...cimd, unknownMember: true })).toBe(false);
   });
 
@@ -330,9 +403,10 @@ describe('the client display data and the problem body', () => {
       // What a URL parser leaves as it is in a query, though RFC 3986 does not.
       'https://files.example.com/raw?file=a\\b|c^{d}`e',
     ]) {
-      expect(client({ ...cimd, clientIdUrl }), `${clientIdUrl}\n${describeErrors(client)}`).toBe(
-        true
-      );
+      expect(
+        client({ ...cimd, clientIdUrl }),
+        `${clientIdUrl}\n${describeErrors(client)}`
+      ).toBe(true);
     }
     for (const clientIdUrl of [
       '',
@@ -356,7 +430,9 @@ describe('the client display data and the problem body', () => {
       },
       { kind: 'unverified', newClient: true },
     ]) {
-      expect(client(other), `${other.kind}\n${describeErrors(client)}`).toBe(true);
+      expect(client(other), `${other.kind}\n${describeErrors(client)}`).toBe(
+        true
+      );
       expect(client({ ...other, clientIdUrl }), other.kind).toBe(false);
     }
   });
@@ -392,14 +468,20 @@ describe('the client display data and the problem body', () => {
     ).toBe(true);
     expect(interaction({ ...consentRead, client: unverified })).toBe(false);
     expect(interaction(consentRead)).toBe(false);
-    expect(interaction({ ...base, client: unverified }), describeErrors(interaction)).toBe(true);
+    expect(
+      interaction({ ...base, client: unverified }),
+      describeErrors(interaction)
+    ).toBe(true);
   });
 
   it('take a language choice as one tag in the form of uiLocales, and return it as chosenLocale (#1365)', () => {
     const choice = validator.schema('LocaleRequest');
     const csrf = 'cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE';
     for (const locale of ['de', 'en-XA', 'de-CH-1996', 'zh-Hant-TW']) {
-      expect(choice({ csrf, locale }), `${locale}\n${describeErrors(choice)}`).toBe(true);
+      expect(
+        choice({ csrf, locale }),
+        `${locale}\n${describeErrors(choice)}`
+      ).toBe(true);
     }
     for (const locale of [
       '',
@@ -418,11 +500,14 @@ describe('the client display data and the problem body', () => {
     expect(choice({ csrf, locale: ['de'] })).toBe(false);
     const properties = (name: string) =>
       (schemas[name]?.['properties'] ?? {}) as Record<string, JsonSchema>;
-    const uiLocaleItems = (properties('Interaction')['uiLocales']?.['items'] ?? {}) as JsonSchema;
+    const uiLocaleItems = (properties('Interaction')['uiLocales']?.['items'] ??
+      {}) as JsonSchema;
     const uiLocale = uiLocaleItems['pattern'];
     expect(uiLocale).toBeTypeOf('string');
     expect(properties('LocaleRequest')['locale']?.['pattern']).toBe(uiLocale);
-    expect(properties('Interaction')['chosenLocale']?.['pattern']).toBe(uiLocale);
+    expect(properties('Interaction')['chosenLocale']?.['pattern']).toBe(
+      uiLocale
+    );
     expect(schemas['Interaction']?.['required']).not.toContain('chosenLocale');
 
     const interaction = validator.schema('Interaction');
@@ -435,7 +520,10 @@ describe('the client display data and the problem body', () => {
       brand: { font: 'system', darkMode: 'enabled' },
       expiresAt: '2026-10-26T10:00:00Z',
     };
-    expect(interaction({ ...read, chosenLocale: 'de' }), describeErrors(interaction)).toBe(true);
+    expect(
+      interaction({ ...read, chosenLocale: 'de' }),
+      describeErrors(interaction)
+    ).toBe(true);
     expect(interaction({ ...read, chosenLocale: 'de,fr' })).toBe(false);
     expect(interaction({ ...read, chosenLocale: ['de'] })).toBe(false);
   });
@@ -446,7 +534,12 @@ describe('the client display data and the problem body', () => {
     for (const value of [
       {},
       { en: {} },
-      { 'de-CH': { [heading]: 'Bei {realm} anmelden', 'ui.copy-field.copy': 'Kopieren' } },
+      {
+        'de-CH': {
+          [heading]: 'Bei {realm} anmelden',
+          'ui.copy-field.copy': 'Kopieren',
+        },
+      },
     ]) {
       expect(texts(value), describeErrors(texts)).toBe(true);
     }
@@ -485,17 +578,29 @@ describe('the client display data and the problem body', () => {
       })
     ).toBe(true);
     for (const member of ['detail', 'instance', 'errors']) {
-      expect(problem({ ...base, [member]: 'The interaction expired.' }), member).toBe(false);
+      expect(
+        problem({ ...base, [member]: 'The interaction expired.' }),
+        member
+      ).toBe(false);
     }
-    expect(problem({ ...base, title: '<b>Interaction expired</b>' })).toBe(false);
+    expect(problem({ ...base, title: '<b>Interaction expired</b>' })).toBe(
+      false
+    );
   });
 
   it('refuse a redirect to a scheme a browser would run', () => {
     const redirect = validator.schema('RedirectResult');
-    expect(redirect({ result: 'redirect', location: 'com.example.app:/callback?code=x' })).toBe(
-      true
-    );
-    for (const location of ['javascript:alert(1)', 'data:text/html,x', 'JavaScript:alert(1)']) {
+    expect(
+      redirect({
+        result: 'redirect',
+        location: 'com.example.app:/callback?code=x',
+      })
+    ).toBe(true);
+    for (const location of [
+      'javascript:alert(1)',
+      'data:text/html,x',
+      'JavaScript:alert(1)',
+    ]) {
       expect(redirect({ result: 'redirect', location }), location).toBe(false);
     }
   });

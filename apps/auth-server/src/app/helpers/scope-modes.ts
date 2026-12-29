@@ -79,9 +79,13 @@ const SCOPE_TO_MODE: ReadonlyMap<string, AgentMode> = new Map(
  * mode (callers must treat `null` as "no agent privilege"), never silently
  * upgraded to a default mode.
  */
-export function parseAgentMode(value: string | null | undefined): AgentMode | null {
+export function parseAgentMode(
+  value: string | null | undefined
+): AgentMode | null {
   if (typeof value !== 'string') return null;
-  return (AGENT_MODES as readonly string[]).includes(value) ? (value as AgentMode) : null;
+  return (AGENT_MODES as readonly string[]).includes(value)
+    ? (value as AgentMode)
+    : null;
 }
 
 /** True iff `scope` is one of the reserved agent-mode scopes. */
@@ -108,7 +112,10 @@ export function agentModeForScope(scope: string): AgentMode | null {
  * `isModeWithinCap('exec', 'admin')`     → false  (Exec exceeds the cap)
  * `isModeWithinCap('readonly', null)`    → false  (no cap ⇒ deny)
  */
-export function isModeWithinCap(mode: AgentMode, cap: AgentMode | null): boolean {
+export function isModeWithinCap(
+  mode: AgentMode,
+  cap: AgentMode | null
+): boolean {
   if (cap === null) return false;
   return AGENT_MODE_RANK[mode] <= AGENT_MODE_RANK[cap];
 }
@@ -129,7 +136,9 @@ export function isModeWithinCap(mode: AgentMode, cap: AgentMode | null): boolean
  * including every `agent:*` scope, is preserved verbatim in the audit row's
  * `metadata.scope`; `scope_mode` is the queryable rollup over that detail.
  */
-export function highestAgentModeInScopes(scopes: readonly string[]): AgentMode | null {
+export function highestAgentModeInScopes(
+  scopes: readonly string[]
+): AgentMode | null {
   let highest: AgentMode | null = null;
   for (const scope of scopes) {
     const mode = agentModeForScope(scope);

@@ -69,7 +69,9 @@ export const auditLogs = pgTable(
      */
     scopeMode: agentModeEnum('scope_mode'),
     metadata: jsonb('metadata').$type<Record<string, unknown> | null>(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     index('idx_audit_logs_user_id').on(t.userId),

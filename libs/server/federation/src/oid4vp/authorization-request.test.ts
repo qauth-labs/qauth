@@ -54,7 +54,9 @@ const PID: CredentialRequestSpec = {
   claims: [{ path: ['given_name'] }],
 };
 
-function build(overrides: Partial<Parameters<typeof buildOid4vpAuthorizationRequest>[0]> = {}) {
+function build(
+  overrides: Partial<Parameters<typeof buildOid4vpAuthorizationRequest>[0]> = {}
+) {
   return buildOid4vpAuthorizationRequest({
     profile: BASE,
     responseUri: RESPONSE_URI,
@@ -76,7 +78,9 @@ describe('buildOid4vpAuthorizationRequest — oid4vp-1.0-base', () => {
     expect(request.nonce).toBe('nonce-value');
     expect(request.state).toBe('state-value');
     expect(request.dcql_query.credentials).toHaveLength(1);
-    expect(request.client_metadata.vp_formats_supported).toHaveProperty('dc+sd-jwt');
+    expect(request.client_metadata.vp_formats_supported).toHaveProperty(
+      'dc+sd-jwt'
+    );
   });
 
   it("carries a 'redirect_uri'-prefixed client_id equal to the response_uri (§5.9.3)", () => {
@@ -87,7 +91,9 @@ describe('buildOid4vpAuthorizationRequest — oid4vp-1.0-base', () => {
   it('NEVER emits a redirect_uri parameter alongside response_uri (§8.2)', () => {
     const request = build();
 
-    expect(Object.prototype.hasOwnProperty.call(request, 'redirect_uri')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(request, 'redirect_uri')).toBe(
+      false
+    );
     expect(Object.keys(request)).not.toContain('redirect_uri');
     expect(request.response_uri).toBeDefined();
     expect(() => assertNoRedirectUriParameter(request)).not.toThrow();
@@ -98,15 +104,25 @@ describe('buildOid4vpAuthorizationRequest — oid4vp-1.0-base', () => {
 
     const encoded = encodeOid4vpRequestUri('openid4vp://', request);
     expect(new URL(encoded).searchParams.has('redirect_uri')).toBe(false);
-    expect(new URL(encoded).searchParams.get('response_uri')).toBe(RESPONSE_URI);
+    expect(new URL(encoded).searchParams.get('response_uri')).toBe(
+      RESPONSE_URI
+    );
   });
 
   it('refuses a request object that acquired a redirect_uri through an untyped path', () => {
-    const smuggled = { ...build(), redirect_uri: 'https://evil.example.com/cb' };
+    const smuggled = {
+      ...build(),
+      redirect_uri: 'https://evil.example.com/cb',
+    };
 
-    expect(() => assertNoRedirectUriParameter(smuggled)).toThrow(/MUST NOT carry a 'redirect_uri'/);
+    expect(() => assertNoRedirectUriParameter(smuggled)).toThrow(
+      /MUST NOT carry a 'redirect_uri'/
+    );
     expect(() =>
-      encodeOid4vpRequestUri('openid4vp://', smuggled as ReturnType<typeof build>)
+      encodeOid4vpRequestUri(
+        'openid4vp://',
+        smuggled as ReturnType<typeof build>
+      )
     ).toThrow(/MUST NOT carry a 'redirect_uri'/);
   });
 
@@ -117,22 +133,32 @@ describe('buildOid4vpAuthorizationRequest — oid4vp-1.0-base', () => {
     expect(request.dcql_query.credentials[0]).toMatchObject({
       id: 'pid',
       format: 'dc+sd-jwt',
-      meta: { vct_values: ['https://credentials.example.com/identity_credential'] },
+      meta: {
+        vct_values: ['https://credentials.example.com/identity_credential'],
+      },
     });
   });
 
   it('serializes JSON-valued parameters as JSON strings in the wallet URI (§5)', () => {
     const request = build();
-    const params = new URL(encodeOid4vpRequestUri('openid4vp://', request)).searchParams;
+    const params = new URL(encodeOid4vpRequestUri('openid4vp://', request))
+      .searchParams;
 
-    expect(JSON.parse(params.get('dcql_query') ?? '')).toEqual(request.dcql_query);
-    expect(JSON.parse(params.get('client_metadata') ?? '')).toEqual(request.client_metadata);
+    expect(JSON.parse(params.get('dcql_query') ?? '')).toEqual(
+      request.dcql_query
+    );
+    expect(JSON.parse(params.get('client_metadata') ?? '')).toEqual(
+      request.client_metadata
+    );
     expect(params.get('response_type')).toBe('vp_token');
     expect(params.get('response_mode')).toBe('direct_post');
   });
 
   it('appends to a wallet endpoint that already carries a query string', () => {
-    const encoded = encodeOid4vpRequestUri('https://wallet.example.com/authorize?x=1', build());
+    const encoded = encodeOid4vpRequestUri(
+      'https://wallet.example.com/authorize?x=1',
+      build()
+    );
 
     expect(encoded).toContain('?x=1&');
     expect(new URL(encoded).searchParams.get('x')).toBe('1');
@@ -140,7 +166,9 @@ describe('buildOid4vpAuthorizationRequest — oid4vp-1.0-base', () => {
 
   it('includes client_name only when the deployment configured one', () => {
     expect(build().client_metadata.client_name).toBeUndefined();
-    expect(build({ clientName: 'QAuth' }).client_metadata.client_name).toBe('QAuth');
+    expect(build({ clientName: 'QAuth' }).client_metadata.client_name).toBe(
+      'QAuth'
+    );
   });
 });
 
@@ -165,15 +193,23 @@ describe('buildOid4vpAuthorizationRequest — profile gating (fail-closed)', () 
   it('refuses a profile whose posture requires encryption but whose mode list forbids it', () => {
     // The table contradiction: `responseEncryption: 'required'` with only the
     // plain mode permitted. Refused rather than resolved by picking a side.
-    const contradictory: VerifierProfile = { ...BASE, responseEncryption: 'required' };
+    const contradictory: VerifierProfile = {
+      ...BASE,
+      responseEncryption: 'required',
+    };
 
-    expect(() => build({ profile: contradictory, responseEncryptionKey: ENCRYPTION_JWK })).toThrow(
+    expect(() =>
+      build({ profile: contradictory, responseEncryptionKey: ENCRYPTION_JWK })
+    ).toThrow(
       /does not permit the 'direct_post.jwt' Response Mode that carries them/
     );
   });
 
   it('refuses a profile that requires signed requests, since this build cannot sign', () => {
-    const signingRequired: VerifierProfile = { ...BASE, requestSigning: 'required' };
+    const signingRequired: VerifierProfile = {
+      ...BASE,
+      requestSigning: 'required',
+    };
 
     expect(() => build({ profile: signingRequired })).toThrow(
       /requires signed Authorization Requests/
@@ -183,18 +219,25 @@ describe('buildOid4vpAuthorizationRequest — profile gating (fail-closed)', () 
   it('refuses a credential format the profile does not permit', () => {
     expect(() =>
       build({
-        credentials: [{ ...PID, format: 'mso_mdoc', typeValues: ['org.iso.18013.5.1.mDL'] }],
+        credentials: [
+          { ...PID, format: 'mso_mdoc', typeValues: ['org.iso.18013.5.1.mDL'] },
+        ],
       })
     ).toThrow(/not permitted by the active verifier profile/);
   });
 
   it('refuses a format the profile permits but QAuth ships no adapter for', () => {
-    const mdocBase: VerifierProfile = { ...BASE, credentialFormats: ['mso_mdoc'] };
+    const mdocBase: VerifierProfile = {
+      ...BASE,
+      credentialFormats: ['mso_mdoc'],
+    };
 
     expect(() =>
       build({
         profile: mdocBase,
-        credentials: [{ ...PID, format: 'mso_mdoc', typeValues: ['org.iso.18013.5.1.mDL'] }],
+        credentials: [
+          { ...PID, format: 'mso_mdoc', typeValues: ['org.iso.18013.5.1.mDL'] },
+        ],
       })
     ).toThrow(/No credential format adapter is implemented/);
   });
@@ -206,7 +249,9 @@ describe('buildOid4vpAuthorizationRequest — profile gating (fail-closed)', () 
 
 describe('buildOid4vpAuthorizationRequest — Client Identifier Prefixes', () => {
   it('defaults to the profile-preferred prefix', () => {
-    expect(BASE.verifierIdentity.presentedPrefixes[0]?.prefix).toBe('redirect_uri');
+    expect(BASE.verifierIdentity.presentedPrefixes[0]?.prefix).toBe(
+      'redirect_uri'
+    );
     expect(build().client_id.startsWith('redirect_uri:')).toBe(true);
   });
 
@@ -217,7 +262,9 @@ describe('buildOid4vpAuthorizationRequest — Client Identifier Prefixes', () =>
   });
 
   it('refuses x509_san_dns when no leaf certificate is provisioned (#299)', () => {
-    expect(() => build({ clientIdPrefix: 'x509_san_dns' })).toThrow(/leaf-cert/);
+    expect(() => build({ clientIdPrefix: 'x509_san_dns' })).toThrow(
+      /leaf-cert/
+    );
   });
 
   // #377 builds ONE signed verifier identity, not two: HAIP §5 mandates
@@ -238,7 +285,10 @@ describe('buildOid4vpAuthorizationRequest — Client Identifier Prefixes', () =>
     let built: ReturnType<typeof build> | undefined;
 
     try {
-      built = build({ clientIdPrefix: 'x509_san_dns', provisioned: { available: ['leaf-cert'] } });
+      built = build({
+        clientIdPrefix: 'x509_san_dns',
+        provisioned: { available: ['leaf-cert'] },
+      });
     } catch {
       built = undefined;
     }
@@ -253,28 +303,36 @@ describe('assertValidResponseUri', () => {
   });
 
   it('accepts loopback http for local development', () => {
-    expect(() => assertValidResponseUri('http://localhost:3000/oid4vp/response')).not.toThrow();
-    expect(() => assertValidResponseUri('http://127.0.0.1:3000/oid4vp/response')).not.toThrow();
+    expect(() =>
+      assertValidResponseUri('http://localhost:3000/oid4vp/response')
+    ).not.toThrow();
+    expect(() =>
+      assertValidResponseUri('http://127.0.0.1:3000/oid4vp/response')
+    ).not.toThrow();
   });
 
   it('rejects plaintext http on a real host', () => {
-    expect(() => assertValidResponseUri('http://auth.example.com/oid4vp/response')).toThrow(
-      /must use https/
-    );
+    expect(() =>
+      assertValidResponseUri('http://auth.example.com/oid4vp/response')
+    ).toThrow(/must use https/);
   });
 
   it('rejects a relative URI', () => {
-    expect(() => assertValidResponseUri('/oid4vp/response')).toThrow(/absolute URI/);
+    expect(() => assertValidResponseUri('/oid4vp/response')).toThrow(
+      /absolute URI/
+    );
   });
 
   it('rejects a fragment', () => {
-    expect(() => assertValidResponseUri('https://auth.example.com/cb#frag')).toThrow(/fragment/);
+    expect(() =>
+      assertValidResponseUri('https://auth.example.com/cb#frag')
+    ).toThrow(/fragment/);
   });
 
   it('is enforced by the builder', () => {
-    expect(() => build({ responseUri: 'http://auth.example.com/oid4vp/response' })).toThrow(
-      /must use https/
-    );
+    expect(() =>
+      build({ responseUri: 'http://auth.example.com/oid4vp/response' })
+    ).toThrow(/must use https/);
   });
 });
 
@@ -305,7 +363,11 @@ function buildSigningMaterial(): {
   readonly intermediateX5c: string;
 } {
   const anchor = createTestCertificate({ subject: 'anchor', ca: true });
-  const intermediate = createTestCertificate({ subject: 'issuing-ca', issuer: anchor, ca: true });
+  const intermediate = createTestCertificate({
+    subject: 'issuing-ca',
+    issuer: anchor,
+    ca: true,
+  });
   const leaf = createTestCertificate({
     subject: 'verifier.example',
     issuer: intermediate,
@@ -342,7 +404,9 @@ function buildSigned(
 
 describe('buildOid4vpAuthorizationRequest — the x509_hash prefix (#377)', () => {
   it('presents x509_hash as the profile-preferred prefix', () => {
-    expect(HAIP.verifierIdentity.presentedPrefixes[0]?.prefix).toBe('x509_hash');
+    expect(HAIP.verifierIdentity.presentedPrefixes[0]?.prefix).toBe(
+      'x509_hash'
+    );
     expect(buildSigned().client_id.startsWith('x509_hash:')).toBe(true);
   });
 
@@ -394,7 +458,10 @@ describe('buildOid4vpAuthorizationRequest — the x509_hash prefix (#377)', () =
 
   it('refuses a profile that FORBIDS signing from presenting x509_hash', () => {
     const { material } = buildSigningMaterial();
-    const forbidden: VerifierProfile = { ...HAIP_SIGNING_POSTURE, requestSigning: 'forbidden' };
+    const forbidden: VerifierProfile = {
+      ...HAIP_SIGNING_POSTURE,
+      requestSigning: 'forbidden',
+    };
 
     expect(() =>
       buildOid4vpAuthorizationRequest({
@@ -413,7 +480,10 @@ describe('buildOid4vpAuthorizationRequest — the x509_hash prefix (#377)', () =
     // The `redirect_uri` prefix can never be signed (§5.9.3), so a profile that
     // both permits it and requires signing is a contradiction the posture check
     // catches rather than one the builder resolves.
-    const contradictory: VerifierProfile = { ...BASE, requestSigning: 'required' };
+    const contradictory: VerifierProfile = {
+      ...BASE,
+      requestSigning: 'required',
+    };
 
     expect(() => build({ profile: contradictory })).toThrow(
       /requires signed Authorization Requests/
@@ -467,16 +537,19 @@ describe('buildOid4vpAuthorizationRequest — the x509_hash prefix (#377)', () =
     const { material } = buildSigningMaterial();
 
     expect(
-      build({ provisioned: verifierMaterialProvisionedBy(material), signingMaterial: material })
+      build({
+        provisioned: verifierMaterialProvisionedBy(material),
+        signingMaterial: material,
+      })
     ).toEqual(build());
   });
 });
 
 describe('verifierMaterialProvisionedBy (#377)', () => {
   it('declares a non-self-signed chain for real material', () => {
-    expect(verifierMaterialProvisionedBy(buildSigningMaterial().material).available).toEqual([
-      'non-self-signed-chain',
-    ]);
+    expect(
+      verifierMaterialProvisionedBy(buildSigningMaterial().material).available
+    ).toEqual(['non-self-signed-chain']);
   });
 
   it('declares NOTHING for an unprovisioned deployment', () => {
@@ -484,9 +557,9 @@ describe('verifierMaterialProvisionedBy (#377)', () => {
   });
 
   it('never declares leaf-cert, which x509_san_dns would need a SAN match for', () => {
-    expect(verifierMaterialProvisionedBy(buildSigningMaterial().material).available).not.toContain(
-      'leaf-cert'
-    );
+    expect(
+      verifierMaterialProvisionedBy(buildSigningMaterial().material).available
+    ).not.toContain('leaf-cert');
   });
 });
 
@@ -526,7 +599,11 @@ describe('encodeOid4vpRequestUri — delivery follows the prefix (#377)', () => 
       /MUST be delivered by 'request_uri'/
     );
     expect(() =>
-      encodeOid4vpRequestUri('openid4vp://', buildSigned(), QUERY_PARAMETER_DELIVERY)
+      encodeOid4vpRequestUri(
+        'openid4vp://',
+        buildSigned(),
+        QUERY_PARAMETER_DELIVERY
+      )
     ).toThrow(/MUST be delivered by 'request_uri'/);
   });
 
@@ -553,13 +630,20 @@ describe('encodeOid4vpRequestUri — delivery follows the prefix (#377)', () => 
   });
 
   it('still refuses a smuggled redirect_uri on the signed path', () => {
-    const smuggled = { ...buildSigned(), redirect_uri: 'https://evil.example.com/cb' };
+    const smuggled = {
+      ...buildSigned(),
+      redirect_uri: 'https://evil.example.com/cb',
+    };
 
     expect(() =>
-      encodeOid4vpRequestUri('openid4vp://', smuggled as ReturnType<typeof buildSigned>, {
-        mode: 'request-uri',
-        requestUri: REQUEST_URI,
-      })
+      encodeOid4vpRequestUri(
+        'openid4vp://',
+        smuggled as ReturnType<typeof buildSigned>,
+        {
+          mode: 'request-uri',
+          requestUri: REQUEST_URI,
+        }
+      )
     ).toThrow(/MUST NOT carry a 'redirect_uri'/);
   });
 });
@@ -593,8 +677,12 @@ describe('selectOid4vpResponseMode (#377 Phase C)', () => {
       responseEncryption: 'permitted',
     };
 
-    expect(selectOid4vpResponseMode(preferEncrypted)).toBe(DIRECT_POST_JWT_RESPONSE_MODE);
-    expect(selectOid4vpResponseMode(preferPlain)).toBe(DIRECT_POST_RESPONSE_MODE);
+    expect(selectOid4vpResponseMode(preferEncrypted)).toBe(
+      DIRECT_POST_JWT_RESPONSE_MODE
+    );
+    expect(selectOid4vpResponseMode(preferPlain)).toBe(
+      DIRECT_POST_RESPONSE_MODE
+    );
   });
 
   it('refuses a profile that forbids encryption but lists only the encrypted mode', () => {
@@ -612,9 +700,15 @@ describe('selectOid4vpResponseMode (#377 Phase C)', () => {
   });
 
   it('refuses a profile that permits no mode at all', () => {
-    const empty: VerifierProfile = { ...BASE, responseModes: [], responseEncryption: 'permitted' };
+    const empty: VerifierProfile = {
+      ...BASE,
+      responseModes: [],
+      responseEncryption: 'permitted',
+    };
 
-    expect(() => selectOid4vpResponseMode(empty)).toThrow(/permits no Response Mode at all/);
+    expect(() => selectOid4vpResponseMode(empty)).toThrow(
+      /permits no Response Mode at all/
+    );
   });
 });
 
@@ -627,9 +721,15 @@ describe('buildOid4vpAuthorizationRequest — the encrypted direct_post.jwt mode
   };
 
   function buildEncrypted(
-    overrides: Partial<Parameters<typeof buildOid4vpAuthorizationRequest>[0]> = {}
+    overrides: Partial<
+      Parameters<typeof buildOid4vpAuthorizationRequest>[0]
+    > = {}
   ) {
-    return build({ profile: ENCRYPTED_BASE, responseEncryptionKey: ENCRYPTION_JWK, ...overrides });
+    return build({
+      profile: ENCRYPTED_BASE,
+      responseEncryptionKey: ENCRYPTION_JWK,
+      ...overrides,
+    });
   }
 
   it('asks for direct_post.jwt', () => {
@@ -649,12 +749,12 @@ describe('buildOid4vpAuthorizationRequest — the encrypted direct_post.jwt mode
   it("advertises exactly the crypto layer's decrypt allowlist as enc values (§5.1)", () => {
     // By construction the same set `decryptJwe` pins, so QAuth cannot advertise
     // an `enc` it would then refuse.
-    expect(buildEncrypted().client_metadata.encrypted_response_enc_values_supported).toEqual([
-      ...OID4VP_ENCRYPTED_RESPONSE_ENC_VALUES,
-    ]);
-    expect(buildEncrypted().client_metadata.encrypted_response_enc_values_supported).toContain(
-      'A128GCM'
-    );
+    expect(
+      buildEncrypted().client_metadata.encrypted_response_enc_values_supported
+    ).toEqual([...OID4VP_ENCRYPTED_RESPONSE_ENC_VALUES]);
+    expect(
+      buildEncrypted().client_metadata.encrypted_response_enc_values_supported
+    ).toContain('A128GCM');
   });
 
   it('keeps vp_formats_supported and client_name alongside the encryption members', () => {
@@ -667,7 +767,9 @@ describe('buildOid4vpAuthorizationRequest — the encrypted direct_post.jwt mode
   it('refuses a key with no kid — the wallet could not name it back (§5.1, §8.3)', () => {
     const unnamed: JWK = { ...ENCRYPTION_JWK, kid: undefined };
 
-    expect(() => buildEncrypted({ responseEncryptionKey: unnamed })).toThrow(/carries no 'kid'/);
+    expect(() => buildEncrypted({ responseEncryptionKey: unnamed })).toThrow(
+      /carries no 'kid'/
+    );
   });
 
   /**
@@ -678,27 +780,41 @@ describe('buildOid4vpAuthorizationRequest — the encrypted direct_post.jwt mode
    * about is refused, not just `d`.
    */
   it.each([
-    ['an EC private scalar', { d: 'ZJ6qKoJ9a4nXvDtUqQ3H5Rk3L1Xx0qXbJhfR9Wx8bR0' }],
+    [
+      'an EC private scalar',
+      { d: 'ZJ6qKoJ9a4nXvDtUqQ3H5Rk3L1Xx0qXbJhfR9Wx8bR0' },
+    ],
     ['an RSA prime', { p: 'not-actually-a-prime' }],
     ['an RSA CRT exponent', { dp: 'crt' }],
     ['a symmetric key', { k: 'AAAA' }],
-  ])('refuses a key carrying %s — only the public half may be published', (_, members) => {
-    const leaked: JWK = { ...ENCRYPTION_JWK, ...members };
+  ])(
+    'refuses a key carrying %s — only the public half may be published',
+    (_, members) => {
+      const leaked: JWK = { ...ENCRYPTION_JWK, ...members };
 
-    expect(() => buildEncrypted({ responseEncryptionKey: leaked })).toThrow(
-      /carries private key material/
-    );
-  });
+      expect(() => buildEncrypted({ responseEncryptionKey: leaked })).toThrow(
+        /carries private key material/
+      );
+    }
+  );
 
   it('refuses the private half even under a profile where the mode check would refuse anyway', () => {
     // Whichever refusal wins, the scalar never reaches a document.
-    const leaked: JWK = { ...ENCRYPTION_JWK, d: 'ZJ6qKoJ9a4nXvDtUqQ3H5Rk3L1Xx0qXbJhfR9Wx8bR0' };
+    const leaked: JWK = {
+      ...ENCRYPTION_JWK,
+      d: 'ZJ6qKoJ9a4nXvDtUqQ3H5Rk3L1Xx0qXbJhfR9Wx8bR0',
+    };
 
-    expect(() => build({ profile: BASE, responseEncryptionKey: leaked })).toThrow();
+    expect(() =>
+      build({ profile: BASE, responseEncryptionKey: leaked })
+    ).toThrow();
   });
 
   it('never lets a private member into the serialised request, whichever form', () => {
-    const leaked: JWK = { ...ENCRYPTION_JWK, d: 'ZJ6qKoJ9a4nXvDtUqQ3H5Rk3L1Xx0qXbJhfR9Wx8bR0' };
+    const leaked: JWK = {
+      ...ENCRYPTION_JWK,
+      d: 'ZJ6qKoJ9a4nXvDtUqQ3H5Rk3L1Xx0qXbJhfR9Wx8bR0',
+    };
     let request: unknown;
 
     try {
@@ -713,16 +829,18 @@ describe('buildOid4vpAuthorizationRequest — the encrypted direct_post.jwt mode
   });
 
   it('refuses a key under a profile that FORBIDS encryption (forbidden is unreachable)', () => {
-    expect(() => build({ profile: BASE, responseEncryptionKey: ENCRYPTION_JWK })).toThrow(
-      /must not invite a wallet to encrypt a response/
-    );
+    expect(() =>
+      build({ profile: BASE, responseEncryptionKey: ENCRYPTION_JWK })
+    ).toThrow(/must not invite a wallet to encrypt a response/);
   });
 
   it('publishes NO encryption members under the plain mode', () => {
     const metadata = build().client_metadata;
 
     expect(metadata).not.toHaveProperty('jwks');
-    expect(metadata).not.toHaveProperty('encrypted_response_enc_values_supported');
+    expect(metadata).not.toHaveProperty(
+      'encrypted_response_enc_values_supported'
+    );
   });
 
   it('leaves the base profile bit-for-bit unchanged', () => {
@@ -731,18 +849,26 @@ describe('buildOid4vpAuthorizationRequest — the encrypted direct_post.jwt mode
     const request = build();
 
     expect(request.response_mode).toBe(DIRECT_POST_RESPONSE_MODE);
-    expect(Object.keys(request.client_metadata).sort()).toEqual(['vp_formats_supported']);
+    expect(Object.keys(request.client_metadata).sort()).toEqual([
+      'vp_formats_supported',
+    ]);
   });
 
   it('serialises the encryption members into the inline query form', () => {
     // An unsigned request under a `permitted` profile still carries the key set
     // in `client_metadata`; the wallet reads it off the URI.
-    const encoded = new URL(encodeOid4vpRequestUri('openid4vp://', buildEncrypted()));
-    const metadata = JSON.parse(encoded.searchParams.get('client_metadata') as string) as {
+    const encoded = new URL(
+      encodeOid4vpRequestUri('openid4vp://', buildEncrypted())
+    );
+    const metadata = JSON.parse(
+      encoded.searchParams.get('client_metadata') as string
+    ) as {
       jwks?: { keys: unknown[] };
     };
 
-    expect(encoded.searchParams.get('response_mode')).toBe(DIRECT_POST_JWT_RESPONSE_MODE);
+    expect(encoded.searchParams.get('response_mode')).toBe(
+      DIRECT_POST_JWT_RESPONSE_MODE
+    );
     expect(metadata.jwks?.keys).toEqual([ENCRYPTION_JWK]);
   });
 });

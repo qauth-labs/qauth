@@ -32,7 +32,8 @@ export interface FixturePluginOptions {
 /** A fixture method: a callback under `/callback`, and a bounce from a POST to it. */
 export function fixturePluginMethod(options: FixturePluginOptions): AuthMethod {
   return {
-    contract: (options.contract ?? AUTH_METHOD_CONTRACT) as typeof AUTH_METHOD_CONTRACT,
+    contract: (options.contract ??
+      AUTH_METHOD_CONTRACT) as typeof AUTH_METHOD_CONTRACT,
     type: options.type,
     id: options.id ?? options.type,
     display: { name: 'Fixture provider' },
@@ -51,7 +52,8 @@ export function fixturePluginMethod(options: FixturePluginOptions): AuthMethod {
         path: '/callback',
         handle: async (request) => {
           const state = request.form['state'];
-          const query: Record<string, string> = typeof state === 'string' ? { state } : {};
+          const query: Record<string, string> =
+            typeof state === 'string' ? { state } : {};
           return { to: '/callback', query };
         },
       },
@@ -61,7 +63,8 @@ export function fixturePluginMethod(options: FixturePluginOptions): AuthMethod {
       transaction: {},
       binding: 'fixture-binding-0123456789',
     }),
-    verify: async () => Promise.reject(new Error('the fixture verifies nothing')),
+    verify: async () =>
+      Promise.reject(new Error('the fixture verifies nothing')),
     extractAttributes: () => [],
   };
 }

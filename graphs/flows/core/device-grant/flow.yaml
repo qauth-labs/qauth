@@ -371,14 +371,16 @@ failures:
   burningCode: { from: deviceAuthorizationStore, server: [server_error] }
   spendingAgentCode: { from: deviceAuthorizationStore, server: [server_error] }
   redeemingCode: { from: deviceAuthorizationStore, server: [server_error] }
-  issuingTokens: { from: tokenStore, signedOut: [realm_signed_out], server: [server_error] }
+  issuingTokens:
+    { from: tokenStore, signedOut: [realm_signed_out], server: [server_error] }
   readingReplayMark: { from: deviceAuthorizationStore, server: [server_error] }
   revokingFamily: { from: tokenStore, server: [server_error] }
   # the code-entry page (#660)
   readingEntrySession: { from: sessionStore, server: [server_error] }
   startingSignIn: { from: interactionStore, server: [server_error] }
   readingSignedInSession: { from: sessionStore, server: [server_error] }
-  checkingEntryLimits: { from: deviceAuthorizationStore, server: [server_error] }
+  checkingEntryLimits:
+    { from: deviceAuthorizationStore, server: [server_error] }
   lookingUpCode: { from: deviceAuthorizationStore, server: [server_error] }
   startingCodeStep: { from: interactionStore, server: [server_error] }
   checkingClient: { from: clientStore, server: [server_error] }
@@ -391,7 +393,8 @@ failures:
     from: interactionStore
     expired: [interaction_expired]
     server: [server_error]
-  rereadingAuthorization: { from: deviceAuthorizationStore, server: [server_error] }
+  rereadingAuthorization:
+    { from: deviceAuthorizationStore, server: [server_error] }
   writingDenial: { from: deviceAuthorizationStore, server: [server_error] }
   checkingClientAtAnswer: { from: clientStore, server: [server_error] }
   readingSessionAtAnswer: { from: sessionStore, server: [server_error] }

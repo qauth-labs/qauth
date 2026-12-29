@@ -24,7 +24,10 @@ import type { JobLease, JobLock } from './job-runner';
 
 /** The part of a `pg` pool client the lock uses. */
 export interface AdvisoryLockClient {
-  query(text: string, values: unknown[]): Promise<{ rows: Array<Record<string, unknown>> }>;
+  query(
+    text: string,
+    values: unknown[]
+  ): Promise<{ rows: Array<Record<string, unknown>> }>;
   /** Back to the pool; with an error or `true`, the connection is closed instead. */
   release(destroy?: Error | boolean): void;
   on(event: 'error', listener: (error: Error) => void): unknown;
@@ -51,7 +54,11 @@ export const ADVISORY_LOCK_STATEMENT_TIMEOUT_MS = 5_000;
  * same database might choose.
  */
 export function advisoryLockKey(jobName: string): string {
-  return createHash('sha256').update(`qauth:job:${jobName}`).digest().readBigInt64BE(0).toString();
+  return createHash('sha256')
+    .update(`qauth:job:${jobName}`)
+    .digest()
+    .readBigInt64BE(0)
+    .toString();
 }
 
 function asError(error: unknown): Error {
@@ -86,7 +93,10 @@ interface LockSession {
  * @param pool - Where the locks' shared connection comes from.
  * @param log - Where a lost or unreleasable lock is reported.
  */
-export function createAdvisoryJobLock(pool: AdvisoryLockPool, log: FastifyBaseLogger): JobLock {
+export function createAdvisoryJobLock(
+  pool: AdvisoryLockPool,
+  log: FastifyBaseLogger
+): JobLock {
   /** The session new attempts join; `undefined` while no lock is held or tried. */
   let current: Promise<LockSession> | undefined;
   /**
@@ -111,12 +121,16 @@ export function createAdvisoryJobLock(pool: AdvisoryLockPool, log: FastifyBaseLo
     // being closed, which can still emit errors.
     const onError = (error: Error): void => {
       if (lost.signal.aborted || session.users === 0) return;
-      log.warn({ err: error, jobs: [...taken] }, 'job lock connection failed; its locks are lost');
+      log.warn(
+        { err: error, jobs: [...taken] },
+        'job lock connection failed; its locks are lost'
+      );
       retire(session, true);
       session.usable = false;
       lost.abort(error);
     };
-    const onEnd = (): void => onError(new Error('The job lock connection ended'));
+    const onEnd = (): void =>
+      onError(new Error('The job lock connection ended'));
     const session: LockSession = {
       client,
       lost: lost.signal,
@@ -180,7 +194,8 @@ export function createAdvisoryJobLock(pool: AdvisoryLockPool, log: FastifyBaseLo
   ): Promise<boolean | undefined> {
     const answer = session.turn.then(async () => {
       if (!session.usable) return undefined;
-      if (statement === 'lock' && session.retired !== undefined) return undefined;
+      if (statement === 'lock' && session.retired !== undefined)
+        return undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const { rows } = await Promise.race([
@@ -222,11 +237,18 @@ export function createAdvisoryJobLock(pool: AdvisoryLockPool, log: FastifyBaseLo
     }
   }
 
-  async function unlock(session: LockSession, jobName: string, key: string): Promise<void> {
+  async function unlock(
+    session: LockSession,
+    jobName: string,
+    key: string
+  ): Promise<void> {
     try {
       const released = await ask(session, 'unlock', key);
       if (released === false) {
-        log.warn({ job: jobName }, 'job lock was not held at release; closing its connection');
+        log.warn(
+          { job: jobName },
+          'job lock was not held at release; closing its connection'
+        );
         retire(session, true);
       }
     } catch (error) {
@@ -257,7 +279,9 @@ export function createAdvisoryJobLock(pool: AdvisoryLockPool, log: FastifyBaseLo
       return {
         lost: held.lost,
         release(): Promise<void> {
-          releasing ??= unlock(held, jobName, key).finally(() => taken.delete(jobName));
+          releasing ??= unlock(held, jobName, key).finally(() =>
+            taken.delete(jobName)
+          );
           return releasing;
         },
       };

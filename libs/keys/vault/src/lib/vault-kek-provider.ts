@@ -1,7 +1,11 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { createTlsKeyExchangeRecorder } from '@qauth-labs/core-crypto';
-import { isKeyCustodyError, KeyDecryptionError, UnknownKekRefError } from '@qauth-labs/server-keys';
+import {
+  isKeyCustodyError,
+  KeyDecryptionError,
+  UnknownKekRefError,
+} from '@qauth-labs/server-keys';
 import {
   DATA_KEY_BYTES,
   type KekProvider,
@@ -80,7 +84,10 @@ export const KEY_CHECK_MAX_AGE_MS = 15 * 60_000;
  * The Transit key types the provider accepts: AEAD ciphers with a 256-bit key
  * that support key derivation.
  */
-const KEY_TYPES: ReadonlySet<string> = new Set(['aes256-gcm96', 'chacha20-poly1305']);
+const KEY_TYPES: ReadonlySet<string> = new Set([
+  'aes256-gcm96',
+  'chacha20-poly1305',
+]);
 
 /** The key settings that let the key leave Vault. */
 const LEAVING_FLAGS = ['exportable', 'allow_plaintext_backup'] as const;
@@ -116,7 +123,10 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /** The `data` object of a Vault answer. */
-function dataOf(operation: VaultOperation, answer: VaultHttpResponse): Record<string, unknown> {
+function dataOf(
+  operation: VaultOperation,
+  answer: VaultHttpResponse
+): Record<string, unknown> {
   const data = (answer.body as { data?: unknown } | undefined)?.data;
   if (typeof data !== 'object' || data === null)
     throw new VaultAnswerError(operation, 'has no data');
@@ -171,25 +181,34 @@ function healthReason(error: unknown): string {
  * garbage collector reclaims it. The bytes the provider returns are the
  * caller's to zero.
  */
-export function createVaultKekProvider(options: VaultKekProviderOptions): KekProvider {
+export function createVaultKekProvider(
+  options: VaultKekProviderOptions
+): KekProvider {
   const { client, session, transitMount, keyName } = options;
   const clock = options.clock ?? SYSTEM_CLOCK;
   const keyPath = transitKeyPath(options.namespace, transitMount, keyName);
 
   /** One Vault call with the session's token; a token Vault no longer accepts is replaced once. */
-  async function call(operation: VaultOperation, request: Omit<VaultCall, 'token'>) {
+  async function call(
+    operation: VaultOperation,
+    request: Omit<VaultCall, 'token'>
+  ) {
     const token = await session.token();
     try {
       return await client.send(operation, { ...request, token });
     } catch (error) {
-      if (!(error instanceof VaultHttpError) || error.status !== 403) throw error;
+      if (!(error instanceof VaultHttpError) || error.status !== 403)
+        throw error;
       if (!(await session.refused(token))) throw error;
     }
     return client.send(operation, { ...request, token: await session.token() });
   }
 
   /** Run Vault calls, reporting their failure as a key-custody error. */
-  async function custody<T>(run: () => Promise<T>, kekRef?: string): Promise<T> {
+  async function custody<T>(
+    run: () => Promise<T>,
+    kekRef?: string
+  ): Promise<T> {
     try {
       return await run();
     } catch (error) {
@@ -220,7 +239,10 @@ export function createVaultKekProvider(options: VaultKekProviderOptions): KekPro
         `The Transit key ${keyPath} must be of type aes256-gcm96 or chacha20-poly1305.`
       );
     }
-    if (data['supports_encryption'] !== true || data['supports_decryption'] !== true) {
+    if (
+      data['supports_encryption'] !== true ||
+      data['supports_decryption'] !== true
+    ) {
       throw new VaultKeyRefusedError(
         `The Transit key ${keyPath} must support both encryption and decryption.`
       );
@@ -234,10 +256,18 @@ export function createVaultKekProvider(options: VaultKekProviderOptions): KekPro
 
   // A passed check holds for KEY_CHECK_MAX_AGE_MS; calls meanwhile share it.
   // A failed check, and one that refuses a wrap, is tried again at the next call.
-  let keyChecked: { readonly at: number; readonly done: Promise<KeyState> } | undefined;
-  function currentCheck(): { readonly at: number; readonly done: Promise<KeyState> } {
+  let keyChecked:
+    | { readonly at: number; readonly done: Promise<KeyState> }
+    | undefined;
+  function currentCheck(): {
+    readonly at: number;
+    readonly done: Promise<KeyState>;
+  } {
     const now = clock.now();
-    if (keyChecked === undefined || now - keyChecked.at >= KEY_CHECK_MAX_AGE_MS) {
+    if (
+      keyChecked === undefined ||
+      now - keyChecked.at >= KEY_CHECK_MAX_AGE_MS
+    ) {
       const entry = {
         at: now,
         done: checkKey().catch((error: unknown) => {
@@ -255,7 +285,11 @@ export function createVaultKekProvider(options: VaultKekProviderOptions): KekPro
   function warnOnce(message: string, everyCheck: boolean): void {
     const now = clock.now();
     const last = warnedAt.get(message);
-    if (last !== undefined && (!everyCheck || now - last < KEY_CHECK_MAX_AGE_MS)) return;
+    if (
+      last !== undefined &&
+      (!everyCheck || now - last < KEY_CHECK_MAX_AGE_MS)
+    )
+      return;
     warnedAt.set(message, now);
     options.warn?.({ variable: TRANSIT_KEY_VARIABLE, message });
   }
@@ -277,8 +311,12 @@ export function createVaultKekProvider(options: VaultKekProviderOptions): KekPro
       );
     }
     const reasons = [
-      ...(state.leaves.length > 0 ? [`can leave Vault (${state.leaves.join(', ')})`] : []),
-      ...(state.deletable ? ['can be deleted (deletion_allowed), losing every key it wraps'] : []),
+      ...(state.leaves.length > 0
+        ? [`can leave Vault (${state.leaves.join(', ')})`]
+        : []),
+      ...(state.deletable
+        ? ['can be deleted (deletion_allowed), losing every key it wraps']
+        : []),
     ];
     if (reasons.length === 0) return;
     if (operation === 'unwrap') {
@@ -303,8 +341,15 @@ export function createVaultKekProvider(options: VaultKekProviderOptions): KekPro
    * to refuse it: a key that opens it ignores the context, so it is not
    * derived, whatever its settings said at the last check.
    */
-  async function proveDerived(bytes: Uint8Array, version: number, context: string): Promise<void> {
-    const other = Buffer.concat([Buffer.from(context, 'base64'), Buffer.of(0)]).toString('base64');
+  async function proveDerived(
+    bytes: Uint8Array,
+    version: number,
+    context: string
+  ): Promise<void> {
+    const other = Buffer.concat([
+      Buffer.from(context, 'base64'),
+      Buffer.of(0),
+    ]).toString('base64');
     let opened: Buffer;
     try {
       opened = await decryptDataKey(bytes, version, other);
@@ -338,7 +383,9 @@ export function createVaultKekProvider(options: VaultKekProviderOptions): KekPro
     const dek = Buffer.from(data['plaintext'], 'base64');
     if (dek.length !== DATA_KEY_BYTES) {
       dek.fill(0);
-      throw new KeyDecryptionError({ detail: 'the wrapped value is not a data key' });
+      throw new KeyDecryptionError({
+        detail: 'the wrapped value is not a data key',
+      });
     }
     return dek;
   }
@@ -356,7 +403,11 @@ export function createVaultKekProvider(options: VaultKekProviderOptions): KekPro
           method: 'POST',
           path: `${transitMount}/encrypt/${keyName}`,
           body: {
-            plaintext: Buffer.from(dek.buffer, dek.byteOffset, dek.byteLength).toString('base64'),
+            plaintext: Buffer.from(
+              dek.buffer,
+              dek.byteOffset,
+              dek.byteLength
+            ).toString('base64'),
             context,
           },
         })
@@ -364,14 +415,23 @@ export function createVaultKekProvider(options: VaultKekProviderOptions): KekPro
       const ciphertext = parseCiphertext(data['ciphertext']);
       if (ciphertext === undefined)
         throw new VaultAnswerError('encrypt', 'has no Vault ciphertext');
-      if (data['key_version'] !== undefined && data['key_version'] !== ciphertext.version) {
+      if (
+        data['key_version'] !== undefined &&
+        data['key_version'] !== ciphertext.version
+      ) {
         throw new VaultAnswerError('encrypt', 'names two key versions');
       }
 
-      const opened = await decryptDataKey(ciphertext.bytes, ciphertext.version, context);
+      const opened = await decryptDataKey(
+        ciphertext.bytes,
+        ciphertext.version,
+        context
+      );
       try {
         if (!sameBytes(opened, dek)) {
-          throw new KeyDecryptionError({ detail: 'the wrapped data key opened to other bytes' });
+          throw new KeyDecryptionError({
+            detail: 'the wrapped data key opened to other bytes',
+          });
         }
       } finally {
         opened.fill(0);
@@ -389,15 +449,23 @@ export function createVaultKekProvider(options: VaultKekProviderOptions): KekPro
 
     wrap,
 
-    async unwrap(wrapped: Uint8Array, aad: KeyAad, kekRef: string): Promise<Uint8Array> {
+    async unwrap(
+      wrapped: Uint8Array,
+      aad: KeyAad,
+      kekRef: string
+    ): Promise<Uint8Array> {
       const parsed = parseKekRef(kekRef);
-      if (parsed === undefined || parsed.keyPath !== keyPath) throw new UnknownKekRefError(kekRef);
+      if (parsed === undefined || parsed.keyPath !== keyPath)
+        throw new UnknownKekRefError(kekRef);
 
       let context: string;
       try {
         context = transitContextOf(aad);
       } catch (error) {
-        throw new KeyDecryptionError({ detail: 'unusable associated data', cause: error });
+        throw new KeyDecryptionError({
+          detail: 'unusable associated data',
+          cause: error,
+        });
       }
       if (wrapped.length === 0 || wrapped.length > MAX_WRAPPED_BYTES) {
         throw new KeyDecryptionError({ detail: 'malformed wrapped data key' });
@@ -412,7 +480,11 @@ export function createVaultKekProvider(options: VaultKekProviderOptions): KekPro
       const probe = randomBytes(DATA_KEY_BYTES);
       try {
         const { kekRef } = await wrap(probe, HEALTH_AAD);
-        return Object.freeze({ ok: true, provider: VAULT_KEK_PROVIDER, kekRef });
+        return Object.freeze({
+          ok: true,
+          provider: VAULT_KEK_PROVIDER,
+          kekRef,
+        });
       } catch (error) {
         return Object.freeze({
           ok: false,
@@ -465,13 +537,17 @@ export function createKekProviderWith(
       dependencies.transport ??
       createHttpsTransport({
         origin: settings.address,
-        ...(settings.caCertificates !== undefined ? { ca: settings.caCertificates } : {}),
+        ...(settings.caCertificates !== undefined
+          ? { ca: settings.caCertificates }
+          : {}),
         onSecureConnection: createTlsKeyExchangeRecorder('Vault', {
           info: () => undefined,
           warn: (message) => context.warn({ variable: ADDR_VARIABLE, message }),
         }),
       }),
-    ...(settings.namespace !== undefined ? { namespace: settings.namespace } : {}),
+    ...(settings.namespace !== undefined
+      ? { namespace: settings.namespace }
+      : {}),
     ...(dependencies.clock !== undefined ? { clock: dependencies.clock } : {}),
   });
   const credentials =

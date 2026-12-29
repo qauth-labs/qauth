@@ -9,5 +9,7 @@ import { readUpgradeConfig } from './config';
  */
 export default function setup(): void {
   const config = readUpgradeConfig();
-  console.log(`upgrade-test: target ${config.baseUrl}, state file ${config.statePath}`);
+  console.log(
+    `upgrade-test: target ${config.baseUrl}, state file ${config.statePath}`
+  );
 }

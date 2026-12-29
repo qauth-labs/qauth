@@ -54,7 +54,9 @@ export interface SubjectGrantContext {
 export type AuthorizationSubject = BrowserSession | RegisteredSubject;
 
 /** Whether `subject` is a registration's ({@link RegisteredSubject}). */
-export function isRegisteredSubject(subject: AuthorizationSubject): subject is RegisteredSubject {
+export function isRegisteredSubject(
+  subject: AuthorizationSubject
+): subject is RegisteredSubject {
   return 'registered' in subject && subject.registered === true;
 }
 
@@ -64,7 +66,9 @@ export function isRegisteredSubject(subject: AuthorizationSubject): subject is R
  * that asks for a fresh sign-in asks for one.
  */
 export function subjectAuthTimeMs(subject: AuthorizationSubject): number {
-  return isRegisteredSubject(subject) ? Number.NEGATIVE_INFINITY : sessionSignInTimeMs(subject);
+  return isRegisteredSubject(subject)
+    ? Number.NEGATIVE_INFINITY
+    : sessionSignInTimeMs(subject);
 }
 
 /**
@@ -76,7 +80,9 @@ export function subjectAuthTimeMs(subject: AuthorizationSubject): number {
 export function sessionSignInTimeMs(
   session: Pick<BrowserSession, 'authTime' | 'silentSignIn'>
 ): number {
-  return session.silentSignIn === true ? Number.NEGATIVE_INFINITY : session.authTime;
+  return session.silentSignIn === true
+    ? Number.NEGATIVE_INFINITY
+    : session.authTime;
 }
 
 /**
@@ -126,9 +132,13 @@ export function subjectGrant(
 ): SubjectGrant {
   if (isRegisteredSubject(subject)) {
     if (context === undefined) {
-      throw new Error('a registration or a reset needs its realm and request to name a session');
+      throw new Error(
+        'a registration or a reset needs its realm and request to name a session'
+      );
     }
-    const expiresAt = Date.now() + (context.realm.ssoMaxLifespan ?? env.SESSION_COOKIE_TTL) * 1000;
+    const expiresAt =
+      Date.now() +
+      (context.realm.ssoMaxLifespan ?? env.SESSION_COOKIE_TTL) * 1000;
     const userAgent = context.request.headers['user-agent'];
     // As a browser session stores them (`createBrowserSession`).
     const origin = eventRequest({

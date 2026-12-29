@@ -42,19 +42,30 @@ export const RESOURCE_SERVER_OPERATIONS = [
 ] as const;
 
 /** Where a resource server's registration stands, in the admin API's order. */
-export const RESOURCE_SERVER_STATUSES = ['pending', 'approved', 'rejected', 'disabled'] as const;
+export const RESOURCE_SERVER_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+  'disabled',
+] as const;
 
 /** A status of {@link RESOURCE_SERVER_STATUSES}. */
 export type ResourceServerStatus = (typeof RESOURCE_SERVER_STATUSES)[number];
 
 /** A UUID, as the admin API names a resource server. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The most developer accounts one page looks up by name: the others show by their id. */
 const OWNER_LOOKUPS = 50;
 
 /** What a change on the resource server screens did, as a page loaded after it says (`?done=`). */
-export type ResourceServersDone = 'approved' | 'rejected' | 'disabled' | 'updated' | 'deleted';
+export type ResourceServersDone =
+  | 'approved'
+  | 'rejected'
+  | 'disabled'
+  | 'updated'
+  | 'deleted';
 
 const DONE: ReadonlySet<string> = new Set<ResourceServersDone>([
   'approved',
@@ -65,7 +76,9 @@ const DONE: ReadonlySet<string> = new Set<ResourceServersDone>([
 ]);
 
 /** The accounts of the developers who registered resource servers, by id: `null` for one the console could not read. */
-export type ResourceServerOwners = Readonly<Record<string, AdminSchemas.AdminUserDetail | null>>;
+export type ResourceServerOwners = Readonly<
+  Record<string, AdminSchemas.AdminUserDetail | null>
+>;
 
 /** The admin's view of the realm's resource servers. */
 export type ResourceServersView =
@@ -114,7 +127,9 @@ export type ResourceServerView =
 
 /** A cursor as the admin API takes one, or `undefined`. */
 function cursorOf(value: string | null | undefined): string | undefined {
-  return value !== null && value !== undefined && /^[\x21-\x7e]{1,512}$/.test(value)
+  return value !== null &&
+    value !== undefined &&
+    /^[\x21-\x7e]{1,512}$/.test(value)
     ? value
     : undefined;
 }
@@ -122,7 +137,9 @@ function cursorOf(value: string | null | undefined): string | undefined {
 /** The status `?status=` names, or `null`. */
 function statusOf(url: URL | undefined): ResourceServerStatus | null {
   const status = url?.searchParams.get('status');
-  return (RESOURCE_SERVER_STATUSES as readonly (string | null | undefined)[]).includes(status)
+  return (
+    RESOURCE_SERVER_STATUSES as readonly (string | null | undefined)[]
+  ).includes(status)
     ? (status as ResourceServerStatus)
     : null;
 }
@@ -145,7 +162,8 @@ async function accountOf(
     return (await admin.users.get({ path: { realmId, userId } })).data;
   } catch (error) {
     if (isSignedOut(error)) throw error;
-    if (!isRealmRefused(error)) logged(error, 'the console could not read a developer account');
+    if (!isRealmRefused(error))
+      logged(error, 'the console could not read a developer account');
     return null;
   }
 }
@@ -158,15 +176,24 @@ async function ownersOf(
 ): Promise<ResourceServerOwners> {
   const ids = [
     ...new Set(
-      servers.map((server) => server.owner).filter((owner): owner is string => owner !== null)
+      servers
+        .map((server) => server.owner)
+        .filter((owner): owner is string => owner !== null)
     ),
   ].slice(0, OWNER_LOOKUPS);
-  const accounts = await Promise.all(ids.map((id) => accountOf(admin, realmId, id)));
-  return Object.fromEntries(ids.map((id, index) => [id, accounts[index] ?? null]));
+  const accounts = await Promise.all(
+    ids.map((id) => accountOf(admin, realmId, id))
+  );
+  return Object.fromEntries(
+    ids.map((id, index) => [id, accounts[index] ?? null])
+  );
 }
 
 /** Whether the realm asks an admin to approve a developer's new resource server, or `null`. */
-async function approvalRequiredOf(admin: Admin, realmId: string): Promise<boolean | null> {
+async function approvalRequiredOf(
+  admin: Admin,
+  realmId: string
+): Promise<boolean | null> {
   try {
     const realm = await admin.realms.get({ path: { realmId } });
     const policies: unknown = realm.data.policies;
@@ -181,7 +208,8 @@ async function approvalRequiredOf(admin: Admin, realmId: string): Promise<boolea
     return typeof value === 'boolean' ? value : null;
   } catch (error) {
     if (isSignedOut(error)) throw error;
-    if (!isRealmRefused(error)) logged(error, 'the console could not read the realm policies');
+    if (!isRealmRefused(error))
+      logged(error, 'the console could not read the realm policies');
     return null;
   }
 }
@@ -214,7 +242,10 @@ export async function loadResourceServers(): Promise<ResourceServersView> {
       }),
       approvalRequiredOf(admin, realmId),
     ]);
-    const owners = await ownersOf(admin, realmId, [...queue.data.items, ...page.data.items]);
+    const owners = await ownersOf(admin, realmId, [
+      ...queue.data.items,
+      ...page.data.items,
+    ]);
     return {
       kind: 'shown',
       realm: view.selected,
@@ -238,7 +269,9 @@ export async function loadResourceServers(): Promise<ResourceServersView> {
  * the account of the developer who registered it, and the clients the client
  * picker offers. Another realm's resource server is not found.
  */
-export async function loadResourceServer(resourceServerId: string): Promise<ResourceServerView> {
+export async function loadResourceServer(
+  resourceServerId: string
+): Promise<ResourceServerView> {
   const view = await loadConsoleView();
   if (!UUID_PATTERN.test(resourceServerId)) return { kind: 'not-found' };
   const { admin } = await requireSignedIn();
@@ -250,7 +283,9 @@ export async function loadResourceServer(resourceServerId: string): Promise<Reso
     });
     const server = answer.data;
     const [owner, clients] = await Promise.all([
-      server.owner === null ? undefined : accountOf(admin, realmId, server.owner),
+      server.owner === null
+        ? undefined
+        : accountOf(admin, realmId, server.owner),
       clientChoices(admin, realmId),
     ]);
     const done = doneOf(url);
@@ -266,7 +301,8 @@ export async function loadResourceServer(resourceServerId: string): Promise<Reso
     };
   } catch (error) {
     // The realm selector offers only realms the admin reaches: a 404 here is the resource server's.
-    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    if (error instanceof AdminApiError && error.status === 404)
+      return { kind: 'not-found' };
     return failureOf(error, 'the console could not read the resource server');
   }
 }

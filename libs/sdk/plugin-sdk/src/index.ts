@@ -45,7 +45,10 @@ export {
 
 // The manifest a plugin package ships beside its code (#950), and the
 // function its build makes it with.
-export type { AuthMethodPluginKind, AuthMethodPluginManifest } from './lib/manifest.js';
+export type {
+  AuthMethodPluginKind,
+  AuthMethodPluginManifest,
+} from './lib/manifest.js';
 export {
   AUTH_METHOD_PLUGIN_MANIFEST_FILE,
   AUTH_METHOD_PLUGIN_MANIFEST_FORMAT,
@@ -53,7 +56,11 @@ export {
 } from './lib/manifest.js';
 
 // The static checks the server's registry and loader run on a method.
-export { assertAuthMethod, authMethodProblems, isAuthMethod } from './lib/validate.js';
+export {
+  assertAuthMethod,
+  authMethodProblems,
+  isAuthMethod,
+} from './lib/validate.js';
 
 // An upstream OpenID Connect preset (#671): a provider's facts and claim
 // rules, which the server's own client runs. Its types, its constants, the

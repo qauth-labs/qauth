@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 
 import { DEFAULT_SIGN_IN_POLICY } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { FLOW_COOKIE_NAME, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  FLOW_COOKIE_NAME,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -52,7 +55,9 @@ vi.mock('../../config/env', () => ({
   },
 }));
 
-vi.mock('./user-events', () => ({ emitUserEvent: vi.fn(async () => undefined) }));
+vi.mock('./user-events', () => ({
+  emitUserEvent: vi.fn(async () => undefined),
+}));
 
 /**
  * The callback host of the upstream sign-in flow (#639): what a provider's
@@ -73,7 +78,9 @@ describe('upstreamRouteHost (#639)', () => {
     params: {},
     alternatives: [stepUrn('upstream')],
     alternativeParams: {
-      [stepUrn('upstream')]: { providers: [{ provider: 'oidc_corp', name: 'Example Corp' }] },
+      [stepUrn('upstream')]: {
+        providers: [{ provider: 'oidc_corp', name: 'Example Corp' }],
+      },
     },
   };
   /** What the live interaction was answered with. */
@@ -116,7 +123,9 @@ describe('upstreamRouteHost (#639)', () => {
   // The realm's ceremony app error page (#1106), which a test may set.
   const policies = { errorPage: null as string | null };
   const policyStore = {
-    ofRealm: vi.fn(() => ({ policies: { ceremonyApp: { errorPage: policies.errorPage } } })),
+    ofRealm: vi.fn(() => ({
+      policies: { ceremonyApp: { errorPage: policies.errorPage } },
+    })),
   };
   const host = upstreamRouteHost(
     { redis, log: { error: vi.fn(), warn: vi.fn() }, policyStore } as never,
@@ -138,7 +147,11 @@ describe('upstreamRouteHost (#639)', () => {
         realmId: REALM.id,
         type,
         binding: BINDING,
-        transaction: { state: 'state-1', nonce: 'nonce-1', codeVerifier: 'verifier-1' },
+        transaction: {
+          state: 'state-1',
+          nonce: 'nonce-1',
+          codeVerifier: 'verifier-1',
+        },
         interactionId: INTERACTION_ID,
         revision: 1,
         flowBinding: flowBindingOf(secret),
@@ -150,7 +163,8 @@ describe('upstreamRouteHost (#639)', () => {
   /** A callback request in a browser holding the flow cookie `secret`, or none. */
   function callback(secret?: string): FastifyRequest {
     return {
-      headers: secret === undefined ? {} : { cookie: `${FLOW_COOKIE_NAME}=${secret}` },
+      headers:
+        secret === undefined ? {} : { cookie: `${FLOW_COOKIE_NAME}=${secret}` },
       realm: REALM,
       id: 'req-639',
       log: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
@@ -158,7 +172,11 @@ describe('upstreamRouteHost (#639)', () => {
   }
 
   function reply() {
-    const sent: { status?: number; body?: string; headers: Record<string, string> } = {
+    const sent: {
+      status?: number;
+      body?: string;
+      headers: Record<string, string>;
+    } = {
       headers: {},
     };
     const value = {
@@ -177,7 +195,11 @@ describe('upstreamRouteHost (#639)', () => {
       }),
       redirect: vi.fn(),
     };
-    return { reply: value as unknown as FastifyReply, sent, redirect: value.redirect };
+    return {
+      reply: value as unknown as FastifyReply,
+      sent,
+      redirect: value.redirect,
+    };
   }
 
   beforeEach(() => {
@@ -188,31 +210,43 @@ describe('upstreamRouteHost (#639)', () => {
     decided.length = 0;
     // An interaction still live: it is decided at the step the provider was picked at.
     answerInteraction.mockReset();
-    answerInteraction.mockImplementation(async (_request, _reply, _answer, decide) => {
-      const decision = await decide({
-        purpose: 'authorization',
-        request: { client_id: 'app' },
-        step: PICKED_AT,
-        personal: {},
-      });
-      decided.push(decision);
-      return decision;
-    });
+    answerInteraction.mockImplementation(
+      async (_request, _reply, _answer, decide) => {
+        const decision = await decide({
+          purpose: 'authorization',
+          request: { client_id: 'app' },
+          step: PICKED_AT,
+          personal: {},
+        });
+        decided.push(decision);
+        return decision;
+      }
+    );
   });
 
   it('hands the pending sign-in once, to the browser whose flow cookie its start bound', async () => {
     const secret = mintFlowSecret();
     park(secret);
 
-    expect(await host.peekTransaction(method, callback(secret), BINDING)).toEqual({
+    expect(
+      await host.peekTransaction(method, callback(secret), BINDING)
+    ).toEqual({
       binding: BINDING,
-      transaction: { state: 'state-1', nonce: 'nonce-1', codeVerifier: 'verifier-1' },
+      transaction: {
+        state: 'state-1',
+        nonce: 'nonce-1',
+        codeVerifier: 'verifier-1',
+      },
     });
-    expect(await host.takeTransaction(method, callback(secret), BINDING)).toMatchObject({
+    expect(
+      await host.takeTransaction(method, callback(secret), BINDING)
+    ).toMatchObject({
       binding: BINDING,
     });
     // Taken: a second callback with the same state finds nothing.
-    expect(await host.takeTransaction(method, callback(secret), BINDING)).toBeUndefined();
+    expect(
+      await host.takeTransaction(method, callback(secret), BINDING)
+    ).toBeUndefined();
   });
 
   it('leaves it alone for a callback replayed in another browser', async () => {
@@ -220,13 +254,19 @@ describe('upstreamRouteHost (#639)', () => {
     const key = park(secret);
 
     for (const other of [mintFlowSecret(), undefined]) {
-      expect(await host.peekTransaction(method, callback(other), BINDING)).toBeUndefined();
-      expect(await host.takeTransaction(method, callback(other), BINDING)).toBeUndefined();
+      expect(
+        await host.peekTransaction(method, callback(other), BINDING)
+      ).toBeUndefined();
+      expect(
+        await host.takeTransaction(method, callback(other), BINDING)
+      ).toBeUndefined();
     }
     expect(store.has(key)).toBe(true);
     expect(redis.getdel).not.toHaveBeenCalledWith(key);
     // The browser that started it still completes it.
-    expect(await host.takeTransaction(method, callback(secret), BINDING)).toBeDefined();
+    expect(
+      await host.takeTransaction(method, callback(secret), BINDING)
+    ).toBeDefined();
   });
 
   describe('the callback rate limit', () => {
@@ -234,18 +274,25 @@ describe('upstreamRouteHost (#639)', () => {
       readonly rateLimit: {
         readonly max: number;
         readonly timeWindow: number;
-        readonly keyGenerator: (request: FastifyRequest) => Promise<string> | string;
+        readonly keyGenerator: (
+          request: FastifyRequest
+        ) => Promise<string> | string;
       };
     }
     const limitOf = (verb: 'GET' | 'POST') => {
       const route = method.routes?.find((declared) => declared.method === verb);
-      if (route === undefined) throw new Error(`the fixture declares no ${verb} route`);
+      if (route === undefined)
+        throw new Error(`the fixture declares no ${verb} route`);
       return upstreamCallbackRateLimit(
         { redis, log: { error: vi.fn(), warn: vi.fn() } } as never,
         route
       ) as unknown as Limit;
     };
-    const at = (secret: string | undefined, state: string, type = method.type) =>
+    const at = (
+      secret: string | undefined,
+      state: string,
+      type = method.type
+    ) =>
       Object.assign(callback(secret), {
         ip: '192.0.2.7',
         url: `/upstream/${type}/callback?state=${state}`,
@@ -278,11 +325,17 @@ describe('upstreamRouteHost (#639)', () => {
 
     it('gives the form post, which is sent on as a GET, the general request ceiling, one count per sign-in', async () => {
       const { rateLimit } = limitOf('POST');
-      expect(rateLimit).toMatchObject({ hook: 'preHandler', max: 100, timeWindow: 60_000 });
+      expect(rateLimit).toMatchObject({
+        hook: 'preHandler',
+        max: 100,
+        timeWindow: 60_000,
+      });
       park(mintFlowSecret());
       // It comes cross-site: no flow cookie.
       const post = async (body: unknown, type?: string) =>
-        rateLimit.keyGenerator(Object.assign(at(undefined, '', type), { body }));
+        rateLimit.keyGenerator(
+          Object.assign(at(undefined, '', type), { body })
+        );
 
       const own = await post({ state: BINDING });
       const others = await Promise.all([
@@ -297,7 +350,9 @@ describe('upstreamRouteHost (#639)', () => {
     });
 
     it('reads the provider from the path', () => {
-      expect(upstreamRouteType('/upstream/oidc_corp/callback?state=s')).toBe('oidc_corp');
+      expect(upstreamRouteType('/upstream/oidc_corp/callback?state=s')).toBe(
+        'oidc_corp'
+      );
       expect(upstreamRouteType('/other')).toBeUndefined();
       expect(upstreamRouteType(undefined)).toBeUndefined();
     });
@@ -307,9 +362,15 @@ describe('upstreamRouteHost (#639)', () => {
     const secret = mintFlowSecret();
     park(secret, 'oidc_other');
 
-    expect(await host.takeTransaction(method, callback(secret), BINDING)).toBeUndefined();
-    expect(await host.takeTransaction(method, callback(secret), 'c'.repeat(43))).toBeUndefined();
-    expect(await host.takeTransaction(method, callback(secret), undefined)).toBeUndefined();
+    expect(
+      await host.takeTransaction(method, callback(secret), BINDING)
+    ).toBeUndefined();
+    expect(
+      await host.takeTransaction(method, callback(secret), 'c'.repeat(43))
+    ).toBeUndefined();
+    expect(
+      await host.takeTransaction(method, callback(secret), undefined)
+    ).toBeUndefined();
   });
 
   it('answers a callback with nothing pending with the error page and its trace id, audited', async () => {
@@ -329,7 +390,11 @@ describe('upstreamRouteHost (#639)', () => {
       expect.anything(),
       'urn:qauth:event:user.sign_in_failed:v1-rc.0',
       { method: 'upstream', reason: 'transaction_mismatch' },
-      expect.objectContaining({ realmId: REALM.id, userId: null, actor: 'user' })
+      expect.objectContaining({
+        realmId: REALM.id,
+        userId: null,
+        actor: 'user',
+      })
     );
   });
 
@@ -357,7 +422,10 @@ describe('upstreamRouteHost (#639)', () => {
     expect(sent.headers['cache-control']).toBe('no-store');
     // The refusal is logged under the request's id, which the page shows.
     expect(vi.mocked(request.log.info)).toHaveBeenCalledWith(
-      { upstreamProvider: method.type, upstreamRefusal: 'transaction_mismatch' },
+      {
+        upstreamProvider: method.type,
+        upstreamRefusal: 'transaction_mismatch',
+      },
       'upstream sign-in refused'
     );
     expect(vi.mocked(emitUserEvent)).toHaveBeenCalledWith(
@@ -378,7 +446,12 @@ describe('upstreamRouteHost (#639)', () => {
       await host.takeTransaction(method, request, BINDING);
       const { reply: answer, sent, redirect } = reply();
 
-      await host.complete(method, { kind: 'failed', reason: 'invalid_response' }, request, answer);
+      await host.complete(
+        method,
+        { kind: 'failed', reason: 'invalid_response' },
+        request,
+        answer
+      );
 
       expect(sent.headers['cache-control']).toBe('no-store');
       if (errorPage === null) {
@@ -432,7 +505,9 @@ describe('upstreamRouteHost (#639)', () => {
             name: stepUrn('upstream'),
             error,
             alternatives: [stepUrn('identifier')],
-            params: { error_provider: { provider: 'oidc_corp', name: 'Example Corp' } },
+            params: {
+              error_provider: { provider: 'oidc_corp', name: 'Example Corp' },
+            },
           },
         },
       ]);
@@ -480,7 +555,10 @@ describe('upstreamRouteHost (#639)', () => {
     await off.complete(proved, { kind: 'result', result: {} }, request, answer);
 
     expect(decided).toMatchObject([
-      { kind: 'step', step: { name: stepUrn('upstream'), error: 'provider_unavailable' } },
+      {
+        kind: 'step',
+        step: { name: stepUrn('upstream'), error: 'provider_unavailable' },
+      },
     ]);
     expect(redirect).toHaveBeenCalledExactlyOnceWith(CEREMONY_PAGE, 303);
     expect(vi.mocked(emitUserEvent)).toHaveBeenCalledWith(
@@ -505,7 +583,13 @@ describe('upstreamRouteHost (#639)', () => {
 
     expect(redirect).toHaveBeenCalledExactlyOnceWith(CEREMONY_PAGE, 303);
     expect(decided).toMatchObject([
-      { step: { params: { error_provider: { provider: 'oidc_corp', name: 'Example Corp' } } } },
+      {
+        step: {
+          params: {
+            error_provider: { provider: 'oidc_corp', name: 'Example Corp' },
+          },
+        },
+      },
     ]);
   });
 });
@@ -524,9 +608,15 @@ describe('lookUpAccount (#639, #670)', () => {
 
   function server(credential: Record<string, unknown> | undefined) {
     const findByRealmProviderSub = vi.fn(async () => credential);
-    const findById = vi.fn(async (_realmId: string, id: string) => ({ id, enabled: true }));
+    const findById = vi.fn(async (_realmId: string, id: string) => ({
+      id,
+      enabled: true,
+    }));
     const fastify = {
-      repositories: { userCredentials: { findByRealmProviderSub }, users: { findById } },
+      repositories: {
+        userCredentials: { findByRealmProviderSub },
+        users: { findById },
+      },
     } as unknown as FastifyInstance;
     return { fastify, findByRealmProviderSub, findById };
   }
@@ -534,9 +624,13 @@ describe('lookUpAccount (#639, #670)', () => {
   it('reads the credential of the provider type and subject, and no other, for an unknown identity', async () => {
     const { fastify, findByRealmProviderSub, findById } = server(undefined);
 
-    expect(await lookUpAccount(fastify, request, REALM, 'oidc_corp', SUBJECT)).toBeNull();
+    expect(
+      await lookUpAccount(fastify, request, REALM, 'oidc_corp', SUBJECT)
+    ).toBeNull();
 
-    expect(findByRealmProviderSub.mock.calls).toEqual([[REALM.id, 'oidc_corp', 'corp-user-1']]);
+    expect(findByRealmProviderSub.mock.calls).toEqual([
+      [REALM.id, 'oidc_corp', 'corp-user-1'],
+    ]);
     expect(findById).not.toHaveBeenCalled();
   });
 
@@ -548,14 +642,18 @@ describe('lookUpAccount (#639, #670)', () => {
       credentialData: { kind: 'upstream', iss: SUBJECT.iss, verified: true },
     });
 
-    expect(await lookUpAccount(fastify, request, REALM, 'oidc_corp', SUBJECT)).toEqual({
+    expect(
+      await lookUpAccount(fastify, request, REALM, 'oidc_corp', SUBJECT)
+    ).toEqual({
       kind: 'account',
       userId: 'user-1',
       enabled: true,
       verified: true,
       created: false,
     });
-    expect(findByRealmProviderSub.mock.calls).toEqual([[REALM.id, 'oidc_corp', 'corp-user-1']]);
+    expect(findByRealmProviderSub.mock.calls).toEqual([
+      [REALM.id, 'oidc_corp', 'corp-user-1'],
+    ]);
     expect(findById.mock.calls).toEqual([[REALM.id, 'user-1']]);
   });
 });
@@ -601,7 +699,12 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       rawClaims: { iss: ISSUER, sub: 'corp-user-1', dept: 'Research' },
     }),
     extractAttributes: () => [
-      { source: 'oidc_corp', attrKey: 'email', attrValue: 'ada@example.com', verified: true },
+      {
+        source: 'oidc_corp',
+        attrKey: 'email',
+        attrValue: 'ada@example.com',
+        verified: true,
+      },
     ],
   };
   const provider = {
@@ -613,7 +716,10 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     mapperKey: { providerType: 'oidc_corp' },
     context: async () => ({}),
   } as unknown as Awaited<ReturnType<UpstreamProviderCatalog['find']>> & object;
-  const COMPLETE = { kind: 'complete', signIn: { subject: 'user-1', amr: [], authTime: 1 } };
+  const COMPLETE = {
+    kind: 'complete',
+    signIn: { subject: 'user-1', amr: [], authTime: 1 },
+  };
 
   /** The first step of a sign-in to an existing account, as the engine offers it. */
   const FIRST_STEP = {
@@ -625,15 +731,28 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
 
   /** The transaction a new account is created in, and a savepoint of it. */
   const SAVEPOINT = { savepoint: true };
-  const TX = { transaction: async (run: (tx: unknown) => Promise<unknown>) => run(SAVEPOINT) };
+  const TX = {
+    transaction: async (run: (tx: unknown) => Promise<unknown>) =>
+      run(SAVEPOINT),
+  };
 
   /** A server whose account `user-1` holds the identity when `known`. */
-  function setUp(known: boolean, round: unknown = COMPLETE, upstreamLink?: unknown) {
-    const upsertMany = vi.fn<(...args: unknown[]) => Promise<unknown[]>>(async () => []);
-    const listByProvider = vi.fn(async (): Promise<unknown[]> => [{ definition: DEPARTMENT }]);
+  function setUp(
+    known: boolean,
+    round: unknown = COMPLETE,
+    upstreamLink?: unknown
+  ) {
+    const upsertMany = vi.fn<(...args: unknown[]) => Promise<unknown[]>>(
+      async () => []
+    );
+    const listByProvider = vi.fn(async (): Promise<unknown[]> => [
+      { definition: DEPARTMENT },
+    ]);
     const create = vi.fn(async () => ({ id: 'user-2' }));
     const lockTrust = vi.fn(async (..._args: unknown[]) => undefined);
-    const findProvider = vi.fn(async (..._args: unknown[]): Promise<typeof ROW | undefined> => ROW);
+    const findProvider = vi.fn(
+      async (..._args: unknown[]): Promise<typeof ROW | undefined> => ROW
+    );
     const error = vi.fn();
     const policies = {
       accounts: { requireVerifiedAccount: true, allowSignUp: true },
@@ -665,8 +784,13 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
         getdel: async (key: string) => store.get(key) ?? null,
       },
       log: { error: vi.fn(), warn: vi.fn() },
-      policyStore: { ofRealm: () => ({ policies }), get: async () => ({ policies }) },
-      db: { transaction: async (run: (tx: unknown) => Promise<unknown>) => run(TX) },
+      policyStore: {
+        ofRealm: () => ({ policies }),
+        get: async () => ({ policies }),
+      },
+      db: {
+        transaction: async (run: (tx: unknown) => Promise<unknown>) => run(TX),
+      },
       repositories: {
         userCredentials: {
           findByRealmProviderSub: async () =>
@@ -675,15 +799,27 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
                   id: 'cred-1',
                   userId: 'user-1',
                   disabledAt: null,
-                  credentialData: { kind: 'upstream', iss: ISSUER, verified: true },
+                  credentialData: {
+                    kind: 'upstream',
+                    iss: ISSUER,
+                    verified: true,
+                  },
                 }
               : undefined,
         },
         users: {
-          findById: async (_realmId: string, id: string) => ({ id, enabled: true }),
+          findById: async (_realmId: string, id: string) => ({
+            id,
+            enabled: true,
+          }),
           create,
         },
-        oauthClients: { findByClientId: async () => ({ scopes: [], environment: 'development' }) },
+        oauthClients: {
+          findByClientId: async () => ({
+            scopes: [],
+            environment: 'development',
+          }),
+        },
         userAttributes: { findByUserIdAndSource: async () => [], upsertMany },
         upstreamProviderMappers: { listByProvider },
         realmUpstreamProviders: { lockTrust, find: findProvider },
@@ -711,20 +847,24 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     const completions: unknown[][] = [];
     let outcome: 'step' | 'stale' = 'step';
     answerInteraction.mockReset();
-    answerInteraction.mockImplementation(async (_request, _reply, _answer, decide) => {
-      decided.push(
-        (await decide({
-          purpose: 'authorization',
-          step: { name: stepUrn('identifier'), params: {}, alternatives: [] },
-          personal: {},
-          request: { client_id: 'app' },
-          signInTransaction: {},
-          ...(upstreamLink === undefined ? {} : { upstreamLink }),
-        })) as Record<string, unknown>
-      );
-      return { kind: outcome };
-    });
-    const find = vi.fn(async (): Promise<typeof provider | undefined> => provider);
+    answerInteraction.mockImplementation(
+      async (_request, _reply, _answer, decide) => {
+        decided.push(
+          (await decide({
+            purpose: 'authorization',
+            step: { name: stepUrn('identifier'), params: {}, alternatives: [] },
+            personal: {},
+            request: { client_id: 'app' },
+            signInTransaction: {},
+            ...(upstreamLink === undefined ? {} : { upstreamLink }),
+          })) as Record<string, unknown>
+        );
+        return { kind: outcome };
+      }
+    );
+    const find = vi.fn(
+      async (): Promise<typeof provider | undefined> => provider
+    );
     const host = upstreamRouteHost(fastify, {
       catalog: {
         offered: async () => [],
@@ -763,7 +903,12 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       callBack: async () => {
         await host.takeTransaction(method, request, BINDING);
         await host.contextFor(method, request);
-        await host.complete(method, { kind: 'result', result: {} }, request, reply);
+        await host.complete(
+          method,
+          { kind: 'result', result: {} },
+          request,
+          reply
+        );
       },
     };
   }
@@ -775,7 +920,9 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       providerType: 'oidc_corp',
     });
     // The mapped attribute alone: the provider's own ones keep their values.
-    expect(at.upsertMany.mock.calls).toEqual([['user-1', [DEPARTMENT_ROW], undefined]]);
+    expect(at.upsertMany.mock.calls).toEqual([
+      ['user-1', [DEPARTMENT_ROW], undefined],
+    ]);
     expect(at.redirect).toHaveBeenCalledOnce();
   });
 
@@ -825,7 +972,10 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
   });
 
   it('shows a requested link the account at the provider before its sign-in, offers no new account, and writes nothing', async () => {
-    const at = setUp(false, COMPLETE, { state: 'requested', provider: 'oidc_corp' });
+    const at = setUp(false, COMPLETE, {
+      state: 'requested',
+      provider: 'oidc_corp',
+    });
     await at.callBack();
     expect(at.upsertMany).not.toHaveBeenCalled();
     expect(at.decided).toMatchObject([
@@ -848,7 +998,9 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     // The provider's own attributes stay out of the record: a link stores
     // none for the account. Beyond the label, nothing of them is held. The
     // stamp of the provider's trust is no attribute (#714).
-    const [{ upstreamLink }] = at.decided as [{ upstreamLink: Record<string, unknown> }];
+    const [{ upstreamLink }] = at.decided as [
+      { upstreamLink: Record<string, unknown> },
+    ];
     expect(Object.keys(upstreamLink).sort()).toEqual(
       [
         'attributes',
@@ -867,13 +1019,21 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
   });
 
   it('shows no domain of an address whose verification the provider is not taken at its word for', async () => {
-    const at = setUp(false, COMPLETE, { state: 'requested', provider: 'oidc_corp' });
+    const at = setUp(false, COMPLETE, {
+      state: 'requested',
+      provider: 'oidc_corp',
+    });
     at.find.mockResolvedValue({ ...provider, marksVerified: false });
     await at.callBack();
     expect(at.decided).toMatchObject([
-      { personal: { account: 'a…' }, upstreamLink: { label: 'ada@example.com' } },
+      {
+        personal: { account: 'a…' },
+        upstreamLink: { label: 'ada@example.com' },
+      },
     ]);
-    const [{ upstreamLink }] = at.decided as [{ upstreamLink: Record<string, unknown> }];
+    const [{ upstreamLink }] = at.decided as [
+      { upstreamLink: Record<string, unknown> },
+    ];
     expect(upstreamLink).not.toHaveProperty('labelVerified');
   });
 
@@ -893,7 +1053,11 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
           state: {
             purpose: 'authorization',
             request: { client_id: 'app' },
-            step: { name: stepUrn('upstream_link'), params: {}, alternatives: [] },
+            step: {
+              name: stepUrn('upstream_link'),
+              params: {},
+              alternatives: [],
+            },
             upstreamLink: {
               state: 'choosing',
               provider: 'oidc_corp',
@@ -914,7 +1078,9 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     const created = setUp(false);
     await choose(created);
     expect(created.create).toHaveBeenCalledOnce();
-    expect(created.completions.map(([, proof]) => proof)).toMatchObject([{ created: true }]);
+    expect(created.completions.map(([, proof]) => proof)).toMatchObject([
+      { created: true },
+    ]);
 
     // A returning person's account is not new: nothing says it is.
     const returning = setUp(true);
@@ -942,12 +1108,22 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
         state: {
           purpose: 'authorization',
           request: { client_id: 'app' },
-          step: { name: stepUrn('upstream_link'), params: {}, alternatives: [] },
+          step: {
+            name: stepUrn('upstream_link'),
+            params: {},
+            alternatives: [],
+          },
           upstreamLink: {
             state: 'choosing',
             ...carried,
             create: true,
-            attributes: [{ attrKey: 'email', attrValue: 'ada@example.com', verified: true }],
+            attributes: [
+              {
+                attrKey: 'email',
+                attrValue: 'ada@example.com',
+                verified: true,
+              },
+            ],
           },
         },
         decision: 'link',
@@ -965,7 +1141,10 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
   });
 
   /** The provider's identity as a new account, with a mapped department. */
-  const createdAccount = (at: ReturnType<typeof setUp>, trust: string | undefined = TRUST) =>
+  const createdAccount = (
+    at: ReturnType<typeof setUp>,
+    trust: string | undefined = TRUST
+  ) =>
     resolveUpstreamAccount(
       at.fastify,
       at.request,
@@ -1004,15 +1183,23 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
 
   it('creates the account though its mapped attributes cannot be written, or the profile schema read', async () => {
     const unwritten = setUp(false);
-    unwritten.upsertMany.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('refused'));
-    expect(await createdAccount(unwritten)).toMatchObject({ userId: 'user-2', created: true });
+    unwritten.upsertMany
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('refused'));
+    expect(await createdAccount(unwritten)).toMatchObject({
+      userId: 'user-2',
+      created: true,
+    });
     expect(unwritten.error).toHaveBeenCalledOnce();
 
     const unread = setUp(false);
     unread.fastify.policyStore.get = async () => {
       throw new Error('no policies');
     };
-    expect(await createdAccount(unread)).toMatchObject({ userId: 'user-2', created: true });
+    expect(await createdAccount(unread)).toMatchObject({
+      userId: 'user-2',
+      created: true,
+    });
     expect(unread.upsertMany.mock.calls).toEqual([['user-2', [EMAIL_ROW], TX]]);
     expect(unread.error).toHaveBeenCalledOnce();
   });
@@ -1022,7 +1209,9 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     it('holds the trust before it writes the account', async () => {
       const at = setUp(false);
       await createdAccount(at);
-      expect(at.lockTrust.mock.calls).toEqual([[REALM.id, 'oidc_corp', 'use', TX]]);
+      expect(at.lockTrust.mock.calls).toEqual([
+        [REALM.id, 'oidc_corp', 'use', TX],
+      ]);
       expect(at.findProvider.mock.calls).toEqual([[REALM.id, 'oidc_corp', TX]]);
       expect(at.lockTrust.mock.invocationCallOrder[0]).toBeLessThan(
         at.create.mock.invocationCallOrder[0] as number
@@ -1030,25 +1219,40 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
     });
 
     it.each([
-      ['another issuer', { ...ROW, config: { issuer: 'https://other.example' } }],
-      ['a provider created again under the alias', { ...ROW, id: 'provider-2' }],
+      [
+        'another issuer',
+        { ...ROW, config: { issuer: 'https://other.example' } },
+      ],
+      [
+        'a provider created again under the alias',
+        { ...ROW, id: 'provider-2' },
+      ],
       ['the provider turned off', { ...ROW, enabled: false }],
       ['no provider', undefined],
-    ])('creates no account from an identity proved before it: %s', async (_change, row) => {
-      const at = setUp(false);
-      at.findProvider.mockResolvedValue(row);
-      expect(await createdAccount(at)).toEqual({
-        kind: 'refused',
-        reason: 'upstream_unavailable',
-      });
-      expect(at.create).not.toHaveBeenCalled();
-      expect(at.upsertMany).not.toHaveBeenCalled();
-    });
+    ])(
+      'creates no account from an identity proved before it: %s',
+      async (_change, row) => {
+        const at = setUp(false);
+        at.findProvider.mockResolvedValue(row);
+        expect(await createdAccount(at)).toEqual({
+          kind: 'refused',
+          reason: 'upstream_unavailable',
+        });
+        expect(at.create).not.toHaveBeenCalled();
+        expect(at.upsertMany).not.toHaveBeenCalled();
+      }
+    );
 
     it('finds no account for an identity proved before it, and finds it while the trust stands', async () => {
       const at = setUp(true);
-      expect(await createdAccount(at)).toMatchObject({ userId: 'user-1', created: false });
-      at.findProvider.mockResolvedValue({ ...ROW, config: { issuer: 'https://other.example' } });
+      expect(await createdAccount(at)).toMatchObject({
+        userId: 'user-1',
+        created: false,
+      });
+      at.findProvider.mockResolvedValue({
+        ...ROW,
+        config: { issuer: 'https://other.example' },
+      });
       expect(await createdAccount(at)).toEqual({
         kind: 'refused',
         reason: 'upstream_unavailable',
@@ -1078,7 +1282,9 @@ describe('the claim mappers of an upstream sign-in (#713)', () => {
       await at.callBack();
       // Back at the ceremony page, which this engine starts over: no proof
       // reached it, and nothing was written.
-      expect(at.decided).toMatchObject([{ kind: 'step', step: { name: stepUrn('identifier') } }]);
+      expect(at.decided).toMatchObject([
+        { kind: 'step', step: { name: stepUrn('identifier') } },
+      ]);
       expect(at.upsertMany).not.toHaveBeenCalled();
     });
   });

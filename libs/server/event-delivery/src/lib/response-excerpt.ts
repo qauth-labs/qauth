@@ -11,7 +11,8 @@ const UNSHOWN =
   /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 
 /** A surrogate without its pair: Postgres stores none, and no answer means one. */
-const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+const LONE_SURROGATE =
+  /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 
 /** The most bytes of an answer read for an excerpt: four for each character kept. */
 const EXCERPT_BYTES = RESPONSE_EXCERPT_MAX_LENGTH * 4;
@@ -30,7 +31,9 @@ const EXCERPT_BYTES = RESPONSE_EXCERPT_MAX_LENGTH * 4;
  *
  * @param answer - The answer's body, or text already taken from it
  */
-export function responseExcerptOf(answer: Uint8Array | string): string | undefined {
+export function responseExcerptOf(
+  answer: Uint8Array | string
+): string | undefined {
   const text =
     typeof answer === 'string'
       ? answer.slice(0, EXCERPT_BYTES)

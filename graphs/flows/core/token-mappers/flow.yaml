@@ -39,7 +39,16 @@ scope:
 
 context:
   grant:
-    values: [code, deviceCode, refresh, exchange, jwtBearer, clientCredentials, userinfo]
+    values:
+      [
+        code,
+        deviceCode,
+        refresh,
+        exchange,
+        jwtBearer,
+        clientCredentials,
+        userinfo,
+      ]
     initial: any
     say:
       code: 'the authorization code grant issues an access token and, under openid, an ID token'
@@ -87,7 +96,15 @@ context:
       'true': "the server or an earlier mapper already set the claim's name in that token, and not both as lists"
       'false': "nothing set the claim's name yet, or an earlier mapper set it as a list this mapper's list joins"
   resourceFit:
-    values: [fits, resourceNamed, closedToClient, otherAlgorithm, definesGrantedScope, qauthApi]
+    values:
+      [
+        fits,
+        resourceNamed,
+        closedToClient,
+        otherAlgorithm,
+        definesGrantedScope,
+        qauthApi,
+      ]
     initial: any
     say:
       fits: 'the request named no resource, and the resource would accept the token and learn nothing it was not granted'

@@ -82,10 +82,13 @@ export interface RealmPolicyState {
 }
 
 /** The secret fields of the realm policies, as the registry names them. */
-const SECRET_FIELDS = REALM_POLICY_REGISTRY.fields().filter((entry) => entry.field.secret);
+const SECRET_FIELDS = REALM_POLICY_REGISTRY.fields().filter(
+  (entry) => entry.field.secret
+);
 
 /** A JSON Pointer token (RFC 6901). */
-const pointerToken = (key: string): string => key.replace(/~/g, '~0').replace(/\//g, '~1');
+const pointerToken = (key: string): string =>
+  key.replace(/~/g, '~0').replace(/\//g, '~1');
 
 /** The JSON Pointer of a field's segments in the policies, and so in a patch body. */
 const pointerOf = (segments: readonly string[]): string =>
@@ -97,9 +100,14 @@ const pointerOf = (segments: readonly string[]): string =>
  * or not. A merge patch names such a field's members as leaves below it.
  */
 function holdsMembers(schema: z.ZodType): boolean {
-  let def = schema._zod.def as { readonly type: string; readonly innerType?: z.ZodType };
+  let def = schema._zod.def as {
+    readonly type: string;
+    readonly innerType?: z.ZodType;
+  };
   while (
-    (def.type === 'nullable' || def.type === 'optional' || def.type === 'default') &&
+    (def.type === 'nullable' ||
+      def.type === 'optional' ||
+      def.type === 'default') &&
     def.innerType !== undefined
   ) {
     def = def.innerType._zod.def as typeof def;
@@ -128,7 +136,10 @@ function fieldsWithMembers(): readonly string[] {
  * leaf below any other field stays as it is, and fails the patch closed.
  */
 function fieldOfLeaf(leaf: string): string {
-  return fieldsWithMembers().find((pointer) => leaf.startsWith(`${pointer}/`)) ?? leaf;
+  return (
+    fieldsWithMembers().find((pointer) => leaf.startsWith(`${pointer}/`)) ??
+    leaf
+  );
 }
 
 /**
@@ -144,7 +155,11 @@ export const REALM_POLICY_SECRET_MEMBERS: readonly string[] = Object.freeze(
 function valueAt(root: unknown, segments: readonly string[]): unknown {
   let node: unknown = root;
   for (const segment of segments) {
-    if (typeof node !== 'object' || node === null || !Object.hasOwn(node, segment)) {
+    if (
+      typeof node !== 'object' ||
+      node === null ||
+      !Object.hasOwn(node, segment)
+    ) {
       return undefined;
     }
     node = (node as Record<string, unknown>)[segment];
@@ -167,9 +182,9 @@ export function setSecretsOf(policies: unknown): string[] {
 
 /** The secret fields a patch body sets or clears: every one it names. */
 export function secretMembersNamed(body: unknown): string[] {
-  return SECRET_FIELDS.filter((entry) => valueAt(body, entry.segments) !== undefined).map(
-    (entry) => entry.path
-  );
+  return SECRET_FIELDS.filter(
+    (entry) => valueAt(body, entry.segments) !== undefined
+  ).map((entry) => entry.path);
 }
 
 /**
@@ -180,11 +195,16 @@ export function secretMembersNamed(body: unknown): string[] {
  * @throws PolicyValidationError when the patch names a member the policies do
  *   not have, or the merged document is not valid
  */
-export function policyPatchDiff(body: unknown, state: RealmPolicyState): PolicyPatchDiff {
+export function policyPatchDiff(
+  body: unknown,
+  state: RealmPolicyState
+): PolicyPatchDiff {
   // The representation's `<name>Set` flags are dropped by the `input` view:
   // what remains is the stored document.
   const before = REALM_POLICY_REGISTRY.parse(state.policies, 'input');
-  return diffPolicyPatch(before, body, { setSecrets: setSecretsOf(state.policies) });
+  return diffPolicyPatch(before, body, {
+    setSecrets: setSecretsOf(state.policies),
+  });
 }
 
 /** What a request that changes nothing, or a change that is a write, needs. */
@@ -210,9 +230,15 @@ const READ: Classification = Object.freeze({
  * What one changed field needs: its annotation decides (CFG-02). The
  * classification of a patch merges these, and the preview shows each.
  */
-export function classificationOfPolicyChange(change: PolicyChange): Classification {
+export function classificationOfPolicyChange(
+  change: PolicyChange
+): Classification {
   return change.class === 'security'
-    ? { class: 'security', effects: [...change.effects], permissions: ['realms.policies.security'] }
+    ? {
+        class: 'security',
+        effects: [...change.effects],
+        permissions: ['realms.policies.security'],
+      }
     : WRITE;
 }
 
@@ -236,7 +262,8 @@ export function classifyPolicyPatch(
   for (const entry of REALM_POLICY_REGISTRY.fields()) {
     const pointer = pointerOf(entry.segments);
     const change = byPath.get(entry.path);
-    const rule = change === undefined ? WRITE : classificationOfPolicyChange(change);
+    const rule =
+      change === undefined ? WRITE : classificationOfPolicyChange(change);
     fields[pointer] = rule;
     if (entry.field.secret) {
       // A sealed value is `{ sealed }`, whose one member is a leaf too; the
@@ -329,7 +356,8 @@ export function checkPolicyPatch(
         named.map((path) =>
           unprocessablePolicyField({
             path,
-            message: 'is a secret, and this server has no secret store to keep it in',
+            message:
+              'is a secret, and this server has no secret store to keep it in',
           })
         ),
         REALM_POLICIES_REFUSED_MESSAGE
@@ -349,7 +377,8 @@ export function checkPolicyPatch(
     throw error;
   }
   // Only a security change has an approver, who is shown the whole patch.
-  const unshowable = diff.class === 'security' ? policyLinesProblem(diff.changes) : undefined;
+  const unshowable =
+    diff.class === 'security' ? policyLinesProblem(diff.changes) : undefined;
   if (unshowable !== undefined) {
     throw new UnprocessableContentError(
       [unprocessablePolicyField({ path: '', message: unshowable })],
@@ -378,7 +407,9 @@ async function loadPolicyState(
   // not through the pipeline module, which imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error('realms.policies.update reads its realm only behind the admin pipeline');
+    throw new Error(
+      'realms.policies.update reads its realm only behind the admin pipeline'
+    );
   }
   // Inside a handler, the
   // read takes the handler's transaction: a second connection from the pool
@@ -414,7 +445,9 @@ async function loadPolicyState(
 function renderPolicyPatch(input: RenderInput) {
   const state = input.state as RealmPolicyState | undefined;
   if (state === undefined) {
-    throw new Error('A policy patch is shown against the policies it was filed against');
+    throw new Error(
+      'A policy patch is shown against the policies it was filed against'
+    );
   }
   const diff = policyPatchDiff(input.body, state);
   const problem = policyLinesProblem(diff.changes);
@@ -434,7 +467,9 @@ function renderPolicyPatch(input: RenderInput) {
 
 /** Every effect any policy field has: what `realms.policies.update` declares, at most. */
 const POLICY_EFFECTS = [
-  ...new Set(REALM_POLICY_REGISTRY.fields().flatMap((entry) => entry.field.effects)),
+  ...new Set(
+    REALM_POLICY_REGISTRY.fields().flatMap((entry) => entry.field.effects)
+  ),
 ];
 
 /**
@@ -443,43 +478,49 @@ const POLICY_EFFECTS = [
  * (`admin-operations-reserved.ts`) and every effect a policy field has, so a
  * group another area registers later is within its declaration.
  */
-export const REALM_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: REALM_OPERATION_IDS.get,
-    class: 'read',
-    effects: [],
-    permissions: ['realms.read'],
-    description:
-      'Read a realm: its name, whether it is enabled and the operator realm, its times, and its policies, each secret field only as whether it is set.',
-  },
-  {
-    id: REALM_OPERATION_IDS.updatePolicies,
-    class: 'security',
-    effects: [
-      ...new Set([
-        'credential-path',
-        'token-content',
-        'posture-loosening',
-        'administration',
-        ...POLICY_EFFECTS,
-      ] as const),
-    ],
-    permissions: ['realms.policies.write', 'realms.policies.security', 'realms.read'],
-    description:
-      "Change a realm's policies with a JSON Merge Patch against the version it names; each field it changes needs what its annotation says, a security change an approval, and a secret field only sealed; it answers the realm, so it needs realms.read too.",
-    loadState: loadPolicyState,
-    stateVersion: (state: unknown) => String((state as RealmPolicyState).version),
-    classify: (request: ClassifyInput, state: unknown) =>
-      classifyPolicyPatch(request, state as RealmPolicyState),
-    render: renderPolicyPatch,
-    secretMembers: REALM_POLICY_SECRET_MEMBERS,
-  } as AdminOperationDefinition,
-  {
-    id: REALM_OPERATION_IDS.previewPolicies,
-    class: 'read',
-    effects: [],
-    permissions: ['realms.read'],
-    description:
-      "Preview a change of a realm's policies: what the patch realms.policies.update takes would change, field by field, each before and after with its direction, class, effects and scopes, and what the save would need, its approval included; it writes nothing and shows a secret field only as set or not set.",
-  },
-]);
+export const REALM_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: REALM_OPERATION_IDS.get,
+      class: 'read',
+      effects: [],
+      permissions: ['realms.read'],
+      description:
+        'Read a realm: its name, whether it is enabled and the operator realm, its times, and its policies, each secret field only as whether it is set.',
+    },
+    {
+      id: REALM_OPERATION_IDS.updatePolicies,
+      class: 'security',
+      effects: [
+        ...new Set([
+          'credential-path',
+          'token-content',
+          'posture-loosening',
+          'administration',
+          ...POLICY_EFFECTS,
+        ] as const),
+      ],
+      permissions: [
+        'realms.policies.write',
+        'realms.policies.security',
+        'realms.read',
+      ],
+      description:
+        "Change a realm's policies with a JSON Merge Patch against the version it names; each field it changes needs what its annotation says, a security change an approval, and a secret field only sealed; it answers the realm, so it needs realms.read too.",
+      loadState: loadPolicyState,
+      stateVersion: (state: unknown) =>
+        String((state as RealmPolicyState).version),
+      classify: (request: ClassifyInput, state: unknown) =>
+        classifyPolicyPatch(request, state as RealmPolicyState),
+      render: renderPolicyPatch,
+      secretMembers: REALM_POLICY_SECRET_MEMBERS,
+    } as AdminOperationDefinition,
+    {
+      id: REALM_OPERATION_IDS.previewPolicies,
+      class: 'read',
+      effects: [],
+      permissions: ['realms.read'],
+      description:
+        "Preview a change of a realm's policies: what the patch realms.policies.update takes would change, field by field, each before and after with its direction, class, effects and scopes, and what the save would need, its approval included; it writes nothing and shows a secret field only as set or not set.",
+    },
+  ]);

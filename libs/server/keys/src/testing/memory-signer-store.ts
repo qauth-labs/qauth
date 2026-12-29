@@ -36,7 +36,11 @@ export interface MemorySignerStore extends SignerKeyStore {
   /** Change a stored key's status and times. */
   update(realmId: string, kid: string, changes: KeyLifecycle): void;
   /** Replace a stored key's sealed bytes, as tampering or corruption would. */
-  replaceSealed(realmId: string, kid: string, sealed: Partial<WrappedSignerKey>): void;
+  replaceSealed(
+    realmId: string,
+    kid: string,
+    sealed: Partial<WrappedSignerKey>
+  ): void;
 }
 
 export function createMemorySignerStore(
@@ -62,7 +66,10 @@ export function createMemorySignerStore(
     upstreamClients,
 
     update(realmId, kid, changes) {
-      lifecycle.set(id(realmId, kid), { ...lifecycle.get(id(realmId, kid)), ...changes });
+      lifecycle.set(id(realmId, kid), {
+        ...lifecycle.get(id(realmId, kid)),
+        ...changes,
+      });
     },
 
     replaceSealed(realmId, kid, sealed) {
@@ -86,7 +93,10 @@ export function createMemorySignerStore(
             algorithm: row.key.algorithm,
             status: changes.status ?? row.key.status,
             pairId: row.key.pairId,
-            activateAt: changes.activateAt === undefined ? row.key.activateAt : changes.activateAt,
+            activateAt:
+              changes.activateAt === undefined
+                ? row.key.activateAt
+                : changes.activateAt,
             retireAt: changes.retireAt ?? row.key.retireAt ?? null,
             unpublishAt: changes.unpublishAt ?? row.key.unpublishAt ?? null,
             createdAt: index,
@@ -123,7 +133,9 @@ export function createMemorySignerStore(
     async listPublicKeys(realmId): Promise<readonly PublicKeyRecord[]> {
       calls.push('listPublicKeys');
       return rowsOf(realmId)
-        .filter(({ row }) => row.publicJwk !== undefined && row.key.publishAt !== null)
+        .filter(
+          ({ row }) => row.publicJwk !== undefined && row.key.publishAt !== null
+        )
         .map(({ row }) => {
           const changes = lifecycle.get(id(realmId, row.key.kid)) ?? {};
           return {

@@ -61,8 +61,16 @@ export const ROUND_LIMITS_REDIS_TIMEOUT_MS = 2_000;
 
 /** What the round limits need of the Redis client (ioredis), by shape. */
 export interface RoundLimitsRedis {
-  evalsha(sha: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
-  eval(script: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
+  evalsha(
+    sha: string,
+    numKeys: number,
+    ...args: (string | number)[]
+  ): Promise<unknown>;
+  eval(
+    script: string,
+    numKeys: number,
+    ...args: (string | number)[]
+  ): Promise<unknown>;
 }
 
 /** Options of {@link createRedisRoundLimits}. */
@@ -359,7 +367,8 @@ end
 return {'admitted', '', 0}
 `;
 
-const sha1 = (script: string) => createHash('sha1').update(script).digest('hex');
+const sha1 = (script: string) =>
+  createHash('sha1').update(script).digest('hex');
 export const ADMIT_ROUND_SCRIPT_SHA = sha1(ADMIT_ROUND_SCRIPT);
 export const RESERVE_CREDENTIAL_SCRIPT_SHA = sha1(RESERVE_CREDENTIAL_SCRIPT);
 export const SETTLE_CREDENTIAL_SCRIPT_SHA = sha1(SETTLE_CREDENTIAL_SCRIPT);
@@ -369,7 +378,8 @@ export const REGISTRATION_START_SCRIPT_SHA = sha1(REGISTRATION_START_SCRIPT);
 const KEY_PART = /^[A-Za-z0-9_-]{1,64}$/;
 
 function part(value: string, what: string): string {
-  if (!KEY_PART.test(value)) throw new Error(`round limits: ${what} out of shape`);
+  if (!KEY_PART.test(value))
+    throw new Error(`round limits: ${what} out of shape`);
   return value;
 }
 
@@ -384,10 +394,17 @@ function hashPart(id: string): string {
 }
 
 /** A Redis call bounded by `ms`: a call that takes longer rejects, and its late answer is dropped. */
-async function bounded<T>(call: Promise<T>, ms: number, what: string): Promise<T> {
+async function bounded<T>(
+  call: Promise<T>,
+  ms: number,
+  what: string
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`round limits: ${what} timed out`)), ms);
+    timer = setTimeout(
+      () => reject(new Error(`round limits: ${what} timed out`)),
+      ms
+    );
   });
   call.catch(() => undefined);
   try {
@@ -404,19 +421,22 @@ function isNoScript(error: unknown): boolean {
 const flag = (on: boolean) => (on ? '1' : '0');
 
 /** A log member no other round of the same millisecond takes. */
-const uniqueMember = (at: number) => `${at}-${randomBytes(9).toString('base64url')}`;
+const uniqueMember = (at: number) =>
+  `${at}-${randomBytes(9).toString('base64url')}`;
 
 /** An alert the script named, or none. */
 function alertsOf(values: readonly unknown[]): RoundLimitAlert[] {
   return values.filter(
     (value): value is RoundLimitAlert =>
-      typeof value === 'string' && (ROUND_LIMIT_ALERTS as readonly string[]).includes(value)
+      typeof value === 'string' &&
+      (ROUND_LIMIT_ALERTS as readonly string[]).includes(value)
   );
 }
 
 /** Read a decision script's reply, refusing any shape it never returns. */
 function decisionOf(reply: unknown): RoundLimitDecision {
-  if (!Array.isArray(reply)) throw new Error('round limits: the script answered out of shape');
+  if (!Array.isArray(reply))
+    throw new Error('round limits: the script answered out of shape');
   const [kind, limit, wait, alert, soft] = reply as unknown[];
   const alerts = alertsOf([alert]);
   if (kind === 'admitted') {
@@ -474,14 +494,18 @@ export function createRedisRoundLimits(
   const rows = (keys: RoundLimitKeys) => {
     const realm = keys.realmId;
     const ip =
-      keys.endUserIpHmac === undefined ? undefined : part(keys.endUserIpHmac, 'an IP HMAC');
+      keys.endUserIpHmac === undefined
+        ? undefined
+        : part(keys.endUserIpHmac, 'an IP HMAC');
     const bucket =
       ip === undefined || keys.ipBucketHmac === undefined
         ? undefined
         : part(keys.ipBucketHmac, 'a bucket HMAC');
-    const client = keys.clientKey === undefined ? undefined : hashPart(keys.clientKey);
+    const client =
+      keys.clientKey === undefined ? undefined : hashPart(keys.clientKey);
     const ipKey = (name: string) => roundLimitKey(realm, 'ip', ip ?? '-', name);
-    const bucketKey = (name: string) => roundLimitKey(realm, 'bucket', bucket ?? '-', name);
+    const bucketKey = (name: string) =>
+      roundLimitKey(realm, 'bucket', bucket ?? '-', name);
     const clientKey = (...names: string[]) =>
       roundLimitKey(realm, 'client', client ?? '-', ...names);
     return { realm, ip, bucket, client, ipKey, bucketKey, clientKey };
@@ -490,7 +514,9 @@ export function createRedisRoundLimits(
   const credentialArgs = (round: CredentialRoundKeys) => {
     const reservation = part(round.reservation, 'a reservation');
     const identifier =
-      round.identifierHmac === undefined ? '' : part(round.identifierHmac, 'an identifier HMAC');
+      round.identifierHmac === undefined
+        ? ''
+        : part(round.identifierHmac, 'an identifier HMAC');
     return { reservation, identifier };
   };
 
@@ -514,7 +540,9 @@ export function createRedisRoundLimits(
         ],
         [
           at,
-          flag(r.ip !== undefined) + flag(r.client !== undefined) + flag(r.bucket !== undefined),
+          flag(r.ip !== undefined) +
+            flag(r.client !== undefined) +
+            flag(r.bucket !== undefined),
           uniqueMember(at),
           p.client.maxRounds,
           p.client.maxRoundsWindowMs,
@@ -580,10 +608,15 @@ export function createRedisRoundLimits(
       const r = rows(round);
       const { reservation, identifier } = credentialArgs(round);
       const outcome: CredentialRoundOutcome = round.outcome;
-      if (outcome !== 'success' && outcome !== 'failure' && outcome !== 'withdrawn') {
+      if (
+        outcome !== 'success' &&
+        outcome !== 'failure' &&
+        outcome !== 'withdrawn'
+      ) {
         throw new Error('round limits: not an outcome');
       }
-      const account = round.accountKey === undefined ? '' : hashPart(round.accountKey);
+      const account =
+        round.accountKey === undefined ? '' : hashPart(round.accountKey);
       const reply = await run(
         SETTLE_CREDENTIAL_SCRIPT,
         SETTLE_CREDENTIAL_SCRIPT_SHA,
@@ -627,12 +660,16 @@ export function createRedisRoundLimits(
         ],
         'settle'
       );
-      if (!Array.isArray(reply)) throw new Error('round limits: the script answered out of shape');
+      if (!Array.isArray(reply))
+        throw new Error('round limits: the script answered out of shape');
       return alertsOf(reply);
     },
 
     async reserveRegistrationStart(keys) {
-      const p = roundLimitPolicyFor(keys.environment, policies).registrationStarts;
+      const p = roundLimitPolicyFor(
+        keys.environment,
+        policies
+      ).registrationStarts;
       const r = rows(keys);
       const at = now();
       const reply = await run(

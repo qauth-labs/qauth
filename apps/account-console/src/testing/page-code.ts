@@ -39,12 +39,22 @@ function runs(type: string | undefined): boolean {
   );
 }
 
-const URL_ATTRIBUTES = new Set(['action', 'formaction', 'href', 'src', 'poster', 'data']);
+const URL_ATTRIBUTES = new Set([
+  'action',
+  'formaction',
+  'href',
+  'src',
+  'poster',
+  'data',
+]);
 
 interface Node {
   readonly nodeName: string;
   readonly tagName?: string;
-  readonly attrs?: ReadonlyArray<{ readonly name: string; readonly value: string }>;
+  readonly attrs?: ReadonlyArray<{
+    readonly name: string;
+    readonly value: string;
+  }>;
   readonly childNodes?: readonly Node[];
   readonly content?: Node;
   readonly value?: string;
@@ -83,10 +93,12 @@ export function readPage(html: string): PageCode {
         if (name === 'style') inlineStyles.push(`${tag}[style]`);
         if (URL_ATTRIBUTES.has(name)) {
           urls.push(value);
-          if (/^\s*javascript:/i.test(value)) scriptAttributes.push(`${tag}[${name}]`);
+          if (/^\s*javascript:/i.test(value))
+            scriptAttributes.push(`${tag}[${name}]`);
         }
       }
-      if (tag === 'meta' && attr('property') === 'csp-nonce') metaNonce = attr('content');
+      if (tag === 'meta' && attr('property') === 'csp-nonce')
+        metaNonce = attr('content');
       if (tag === 'style') inlineStyles.push('style');
       if (tag === 'script' && runs(attr('type'))) {
         const src = attr('src');

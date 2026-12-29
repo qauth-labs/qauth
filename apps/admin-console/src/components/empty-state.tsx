@@ -39,7 +39,9 @@ export function EmptyState({
       </Heading>
       <Text>{body}</Text>
       <CopyField label={snippet.label} value={snippet.code} multiline />
-      {guide === undefined ? null : <Link href={guide.href}>{guide.label}</Link>}
+      {guide === undefined ? null : (
+        <Link href={guide.href}>{guide.label}</Link>
+      )}
     </section>
   );
 }

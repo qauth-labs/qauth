@@ -117,7 +117,8 @@ function frozenCopy<T>(value: T): T {
   if (value === undefined) return value;
   const copy = structuredClone(value);
   const freeze = (inner: unknown): void => {
-    if (typeof inner !== 'object' || inner === null || Object.isFrozen(inner)) return;
+    if (typeof inner !== 'object' || inner === null || Object.isFrozen(inner))
+      return;
     // A typed array's elements cannot be frozen; its copy is the handler's own.
     if (ArrayBuffer.isView(inner)) return;
     Object.freeze(inner);
@@ -138,13 +139,19 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
  *
  * @throws {Error} for a grant with no approval, no effect or no admin key
  */
-export function issueAuthorizedOperation(grant: AuthorizedOperationGrant): AuthorizedOperation {
+export function issueAuthorizedOperation(
+  grant: AuthorizedOperationGrant
+): AuthorizedOperation {
   if (grant.approvalId.length === 0 || grant.effects.length === 0) {
-    throw new Error('Only an approved security operation is issued a capability');
+    throw new Error(
+      'Only an approved security operation is issued a capability'
+    );
   }
   const { issuer, clientId, jkt } = grant.adminToken;
   if (issuer.length === 0 || clientId.length === 0 || jkt.length === 0) {
-    throw new Error('A capability is issued for a DPoP-bound admin token naming its client');
+    throw new Error(
+      'A capability is issued for a DPoP-bound admin token naming its client'
+    );
   }
   const effects = Object.freeze([...grant.effects]);
   const permissions = Object.freeze([...grant.permissions]);
@@ -175,7 +182,9 @@ export function issueAuthorizedOperation(grant: AuthorizedOperationGrant): Autho
 }
 
 /** End the capability's life: its handler returned or threw. Only the admin pipeline calls it. */
-export function retireAuthorizedOperation(operation: AuthorizedOperation): void {
+export function retireAuthorizedOperation(
+  operation: AuthorizedOperation
+): void {
   const entry = issued.get(operation);
   if (entry !== undefined) entry.live = false;
 }
@@ -194,7 +203,9 @@ export function spendAuthorizedOperation(
   effect: SecurityEffect
 ): AuthorizedOperationContext {
   const entry =
-    typeof operation === 'object' && operation !== null ? issued.get(operation) : undefined;
+    typeof operation === 'object' && operation !== null
+      ? issued.get(operation)
+      : undefined;
   if (entry === undefined) {
     throw new AuthorizedOperationRefusedError(
       'Not an approved operation: only the admin pipeline issues one'
@@ -206,7 +217,9 @@ export function spendAuthorizedOperation(
     );
   }
   if (entry.spent) {
-    throw new AuthorizedOperationRefusedError('The approved operation has made its one write');
+    throw new AuthorizedOperationRefusedError(
+      'The approved operation has made its one write'
+    );
   }
   if (!entry.context.effects.includes(effect)) {
     throw new AuthorizedOperationRefusedError(

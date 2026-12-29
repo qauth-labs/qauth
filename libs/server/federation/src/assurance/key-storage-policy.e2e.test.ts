@@ -20,7 +20,10 @@ import type { ValidatedCredential } from '../oid4vp/validated-credential';
 import { VERIFIER_PROFILES } from '../profiles/verifier-profiles';
 import { resolveCredentialAssurance } from './credential-assurance';
 import { translateKeyStorageAssurance } from './key-storage-evidence';
-import { type AssurancePolicyEnvLike, resolveAssurancePolicy } from './resolve-assurance-policy';
+import {
+  type AssurancePolicyEnvLike,
+  resolveAssurancePolicy,
+} from './resolve-assurance-policy';
 
 /**
  * THE HEADLINE of issue #379, end to end over real signatures.
@@ -91,7 +94,8 @@ async function validateOne(
   );
 
   const credential = validated[0];
-  if (credential === undefined) throw new Error('the fixture presentation failed to validate');
+  if (credential === undefined)
+    throw new Error('the fixture presentation failed to validate');
   return credential;
 }
 
@@ -99,18 +103,29 @@ async function validateOne(
  * The operator's configuration, verbatim in the shape `OID4VP_ISSUER_ASSURANCE`
  * parses to — the point being that this is authorable, which is Break 3.
  */
-function envAssurance(statement: Record<string, unknown>): AssurancePolicyEnvLike {
+function envAssurance(
+  statement: Record<string, unknown>
+): AssurancePolicyEnvLike {
   return { OID4VP_ISSUER_ASSURANCE: { [REALM]: { [TEST_ISSUER]: statement } } };
 }
 
 /** The whole chain: evidence → the one translation → the realm's policy → a level. */
-function levelFor(credential: ValidatedCredential, env: AssurancePolicyEnvLike) {
-  const translated = translateKeyStorageAssurance(credential.assurance.keyStorageAssurance);
+function levelFor(
+  credential: ValidatedCredential,
+  env: AssurancePolicyEnvLike
+) {
+  const translated = translateKeyStorageAssurance(
+    credential.assurance.keyStorageAssurance
+  );
 
-  return resolveCredentialAssurance(resolveAssurancePolicy({ name: REALM }, env), credential, {
-    keyStorage: translated.keyStorage,
-    keyStorageAttackPotential: translated.establishedAttackPotential,
-  });
+  return resolveCredentialAssurance(
+    resolveAssurancePolicy({ name: REALM }, env),
+    credential,
+    {
+      keyStorage: translated.keyStorage,
+      keyStorageAttackPotential: translated.establishedAttackPotential,
+    }
+  );
 }
 
 describe('a hardware-demanding OID4VP_ISSUER_ASSURANCE entry, end to end (#379)', () => {
@@ -120,13 +135,20 @@ describe('a hardware-demanding OID4VP_ISSUER_ASSURANCE entry, end to end (#379)'
     const issued = await issueSdJwtVc({ issuer: TEST_ISSUER, vct: TEST_VCT });
     const credential = await validateOne(
       issued,
-      gateFor([{ issuer: TEST_ISSUER, keyStorage: 'iso_18045_high' }], 'haip-1.0')
+      gateFor(
+        [{ issuer: TEST_ISSUER, keyStorage: 'iso_18045_high' }],
+        'haip-1.0'
+      )
     );
 
     // Link 1: the gate is reachable from a real presentation at all — the
     // acceptance criterion that `keyStorageAssurance` is no longer `'none'`.
-    expect(credential.assurance.keyStorageAssurance.assurance).toBe('issuer-attested');
-    expect(credential.assurance.keyStorageAssurance.keyStorage).toBe('iso_18045_high');
+    expect(credential.assurance.keyStorageAssurance.assurance).toBe(
+      'issuer-attested'
+    );
+    expect(credential.assurance.keyStorageAssurance.keyStorage).toBe(
+      'iso_18045_high'
+    );
 
     // Links 2 and 3: the evidence reaches a policy an operator could author.
     expect(levelFor(credential, envAssurance(HARDWARE_ENTRY))).toBe('high');
@@ -137,7 +159,9 @@ describe('a hardware-demanding OID4VP_ISSUER_ASSURANCE entry, end to end (#379)'
    * `rejects.toThrow()` alone would pass on a `TypeError` from a broken fixture,
    * which is how a fail-closed test quietly stops testing the thing it names.
    */
-  async function expectKeyStorageRefusal(promise: Promise<unknown>): Promise<void> {
+  async function expectKeyStorageRefusal(
+    promise: Promise<unknown>
+  ): Promise<void> {
     await expect(promise).rejects.toMatchObject({
       reason: 'key-storage-assurance-unestablished',
     });
@@ -161,7 +185,10 @@ describe('a hardware-demanding OID4VP_ISSUER_ASSURANCE entry, end to end (#379)'
     await expectKeyStorageRefusal(
       validateOne(
         issued,
-        gateFor([{ issuer: TEST_ISSUER, keyStorage: 'iso_18045_basic' }], 'haip-1.0')
+        gateFor(
+          [{ issuer: TEST_ISSUER, keyStorage: 'iso_18045_basic' }],
+          'haip-1.0'
+        )
       )
     );
   });
@@ -211,9 +238,14 @@ describe('a hardware-demanding OID4VP_ISSUER_ASSURANCE entry, end to end (#379)'
 
     it('GRANTS at a stated floor the strict default would have refused', async () => {
       const issued = await issueSdJwtVc({ issuer: TEST_ISSUER, vct: TEST_VCT });
-      const credential = await validateOne(issued, permissiveGate('iso_18045_moderate'));
+      const credential = await validateOne(
+        issued,
+        permissiveGate('iso_18045_moderate')
+      );
 
-      expect(credential.assurance.keyStorageAssurance.assurance).toBe('issuer-attested');
+      expect(credential.assurance.keyStorageAssurance.assurance).toBe(
+        'issuer-attested'
+      );
 
       // The SAME credential and the SAME evidence, read by two entries that
       // differ only in the floor they state. This is the whole of the knob.
@@ -231,11 +263,16 @@ describe('a hardware-demanding OID4VP_ISSUER_ASSURANCE entry, end to end (#379)'
 
     it('REFUSES a grade below the floor the ENTRY states', async () => {
       const issued = await issueSdJwtVc({ issuer: TEST_ISSUER, vct: TEST_VCT });
-      const credential = await validateOne(issued, permissiveGate('iso_18045_basic'));
+      const credential = await validateOne(
+        issued,
+        permissiveGate('iso_18045_basic')
+      );
 
       // Evidence exists and is read; it is simply not good enough for this
       // entry. A stated floor lowers the bar, it does not remove it.
-      expect(credential.assurance.keyStorageAssurance.assurance).toBe('issuer-attested');
+      expect(credential.assurance.keyStorageAssurance.assurance).toBe(
+        'issuer-attested'
+      );
       expect(
         levelFor(
           credential,
@@ -252,14 +289,19 @@ describe('a hardware-demanding OID4VP_ISSUER_ASSURANCE entry, end to end (#379)'
     const issued = await issueSdJwtVc({ issuer: TEST_ISSUER, vct: TEST_VCT });
     const credential = await validateOne(
       issued,
-      gateFor([{ issuer: TEST_ISSUER, keyStorage: 'iso_18045_high' }], 'haip-1.0')
+      gateFor(
+        [{ issuer: TEST_ISSUER, keyStorage: 'iso_18045_high' }],
+        'haip-1.0'
+      )
     );
 
     // The acceptance criterion that `acr` behaviour is UNCHANGED for every
     // deployment that configures no key-storage requirement: the same evidence,
     // an entry that does not mention key storage, and the level the entry
     // states — not one derived from the attestation's mere presence.
-    expect(levelFor(credential, envAssurance({ level: 'substantial' }))).toBe('substantial');
+    expect(levelFor(credential, envAssurance({ level: 'substantial' }))).toBe(
+      'substantial'
+    );
     expect(levelFor(credential, envAssurance({}))).toBe('low');
   });
 });
@@ -269,7 +311,10 @@ describe('the oid4vp-1.0-base path is unchanged end to end (#379)', () => {
     const issued = await issueSdJwtVc({ issuer: TEST_ISSUER, vct: TEST_VCT });
     const credential = await validateOne(
       issued,
-      gateFor([{ issuer: TEST_ISSUER, keyStorage: 'iso_18045_high' }], 'oid4vp-1.0-base')
+      gateFor(
+        [{ issuer: TEST_ISSUER, keyStorage: 'iso_18045_high' }],
+        'oid4vp-1.0-base'
+      )
     );
 
     // The base profile's posture is `forbidden`, and the resolver returns
@@ -279,7 +324,10 @@ describe('the oid4vp-1.0-base path is unchanged end to end (#379)', () => {
     // entry to grant.
     expect(credential.assurance.keyStorageAssurance.assurance).toBe('none');
     expect(
-      levelFor(credential, envAssurance({ level: 'high', requiresKeyStorage: 'hardware' }))
+      levelFor(
+        credential,
+        envAssurance({ level: 'high', requiresKeyStorage: 'hardware' })
+      )
     ).toBe('low');
 
     // An entry that demands nothing still grants, exactly as it did before.

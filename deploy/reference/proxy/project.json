@@ -6,7 +6,11 @@
   "targets": {
     "test-integration": {
       "executor": "nx:run-commands",
-      "inputs": ["integration", "^default", "{workspaceRoot}/apps/ceremony-app/Dockerfile"],
+      "inputs": [
+        "integration",
+        "^default",
+        "{workspaceRoot}/apps/ceremony-app/Dockerfile"
+      ],
       "options": {
         "command": "vitest run --config vitest.integration.config.mts {projectRoot}",
         "cwd": "{workspaceRoot}"

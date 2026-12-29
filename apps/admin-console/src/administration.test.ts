@@ -24,7 +24,9 @@ import {
  * security operation that runs only once its approval is approved.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -33,41 +35,65 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 /** The admin API requests the realm saw. */
 /** The permissions a server-rendered picker has checked, in its order. */
 const pickedPermissions = (html: string) => {
   const checked = new Set(
-    [...html.matchAll(/<input id="([^"]+)" type="checkbox"[^>]* checked=""/g)].map(
-      (match) => match[1]
-    )
+    [
+      ...html.matchAll(/<input id="([^"]+)" type="checkbox"[^>]* checked=""/g),
+    ].map((match) => match[1])
   );
-  return [...html.matchAll(/<label for="([^"]+)"[^>]*><code[^>]*>([^<]+)<\/code>/g)]
+  return [
+    ...html.matchAll(/<label for="([^"]+)"[^>]*><code[^>]*>([^<]+)<\/code>/g),
+  ]
     .filter((match) => checked.has(match[1]))
     .map((match) => match[2]);
 };
 
 const adminRequests = (requests: readonly RecordedRequest[]) =>
-  requests.filter((request) => request.url.startsWith(`${TEST_ADMIN_API_URL}/admin/`));
+  requests.filter((request) =>
+    request.url.startsWith(`${TEST_ADMIN_API_URL}/admin/`)
+  );
 
 async function signedIn(options: Parameters<typeof createSignedInApp>[0] = {}) {
   const setup = await createSignedInApp(options);
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
-  const post = async (body: Record<string, unknown>, headers: Record<string, string> = {}) => {
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
+  const post = async (
+    body: Record<string, unknown>,
+    headers: Record<string, string> = {}
+  ) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
-      headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json', ...headers },
+      headers: {
+        origin: CONSOLE_ORIGIN,
+        'content-type': 'application/json',
+        ...headers,
+      },
       body: JSON.stringify({ csrf, returnTo: '/admins', ...body }),
     });
-    return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+    return {
+      status: response.status,
+      body: (await response.json()) as Record<string, unknown>,
+    };
   };
   /** Start `operation`, approve its approval as the approval page would, and run it. */
-  const runApproved = async (operation: string, request: Record<string, unknown>) => {
+  const runApproved = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const started = await post({ action: 'start', operation, request });
     expect(started.body['kind'], JSON.stringify(started.body)).toBe('approval');
-    const approvalId = (started.body['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started.body['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return (await post({ action: 'continue', approvalId })).body;
   };
@@ -92,14 +118,23 @@ describe('the admins page', () => {
     expect(html).toContain('data-approves="never"');
     // Roles, by name and where they apply; a custom role by its name.
     expect(html).toContain(
-      escaped(en.t('admin.admins.grant-text', { role: 'security-admin', target: 'Every realm' }))
+      escaped(
+        en.t('admin.admins.grant-text', {
+          role: 'security-admin',
+          target: 'Every realm',
+        })
+      )
     );
     expect(html).toContain(
-      escaped(en.t('admin.admins.grant-text', { role: 'auditor', target: 'Operator' }))
+      escaped(
+        en.t('admin.admins.grant-text', { role: 'auditor', target: 'Operator' })
+      )
     );
     // A service account's account is listed as one.
     expect(html).toContain(en.t('admin.admins.kind.service-account'));
-    expect(html).toContain(en.t('admin.admins.credentials.count', { count: 0 }));
+    expect(html).toContain(
+      en.t('admin.admins.credentials.count', { count: 0 })
+    );
   });
 
   it('lists another realm’s admins when that realm is picked, and only them', async () => {
@@ -108,7 +143,9 @@ describe('the admins page', () => {
     expect(html).toContain('9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c');
     expect(html).not.toContain(`data-admin="${ADMIN_SUBJECT}"`);
     expect(html).toContain(
-      escaped(en.t('admin.admins.grant-text', { role: 'viewer', target: 'Acme' }))
+      escaped(
+        en.t('admin.admins.grant-text', { role: 'viewer', target: 'Acme' })
+      )
     );
     expect(html).toContain(`href="/admins?realm=${TENANT_REALM_ID}"`);
   });
@@ -120,8 +157,13 @@ describe('the admins page', () => {
       status: 403,
       code: 'forbidden',
     });
-    expect(await page('/admins')).toContain(escaped(en.t('admin.admins.refused')));
-    realm.failAdminApi('the database is down', { route: 'GET admins', status: 500 });
+    expect(await page('/admins')).toContain(
+      escaped(en.t('admin.admins.refused'))
+    );
+    realm.failAdminApi('the database is down', {
+      route: 'GET admins',
+      status: 500,
+    });
     const failed = await page('/admins');
     expect(failed).toContain(en.t('admin.administration.failed'));
     expect(failed).not.toContain('the database is down');
@@ -137,7 +179,11 @@ describe('adding a realm-local admin', () => {
       body: { role: { builtIn: 'security-admin' }, expiresInMinutes: 30 },
     };
     // Before its approval, nothing is created.
-    const started = await post({ action: 'start', operation: 'admins.create', request });
+    const started = await post({
+      action: 'start',
+      operation: 'admins.create',
+      request,
+    });
     expect(started.body['approval']).toMatchObject({
       approvalUrl: expect.stringMatching(
         new RegExp(`^${TEST_ISSUER}/approvals/${TENANT_REALM_ID}/`)
@@ -149,14 +195,21 @@ describe('adding a realm-local admin', () => {
     const done = await runApproved('admins.create', request);
     expect(done).toMatchObject({ kind: 'done', status: 201 });
     const created = (
-      done as { data: { admin: Record<string, unknown>; enrolment: Record<string, string> } }
+      done as {
+        data: {
+          admin: Record<string, unknown>;
+          enrolment: Record<string, string>;
+        };
+      }
     ).data;
     expect(created.admin).toMatchObject({
       realmId: TENANT_REALM_ID,
       kind: 'person',
       credentials: [],
     });
-    expect(created.enrolment['url']).toMatch(new RegExp(`^${TEST_ISSUER}/enrol#token=`));
+    expect(created.enrolment['url']).toMatch(
+      new RegExp(`^${TEST_ISSUER}/enrol#token=`)
+    );
     // A new security admin approves 7 days after it was added.
     const approvesFrom = Date.parse(String(created.admin['approvesFrom']));
     expect(approvesFrom - Date.now()).toBeGreaterThan(6.9 * 24 * 3600_000);
@@ -226,7 +279,12 @@ describe('the admin roles page', () => {
     const { page } = await signedIn();
     const html = await page('/admin-roles');
     expect(html).toContain('<title>Admin roles · Admin console</title>');
-    for (const name of ['viewer', 'editor', 'security-admin', 'account-closer']) {
+    for (const name of [
+      'viewer',
+      'editor',
+      'security-admin',
+      'account-closer',
+    ]) {
       expect(html).toContain(`data-built-in-role="${name}"`);
     }
     expect(html).toContain('data-custom-role="auditor"');
@@ -240,7 +298,9 @@ describe('the admin roles page', () => {
   it('opens the editor of the role ?edit names, from the role as the admin API holds it now', async () => {
     const { runApproved, page } = await signedIn();
     const auditor = 'b2000000-0000-4000-8000-000000000001';
-    const heading = escaped(en.t('admin.roles.edit.heading', { role: 'auditor' }));
+    const heading = escaped(
+      en.t('admin.roles.edit.heading', { role: 'auditor' })
+    );
     expect(await page('/admin-roles')).not.toContain(heading);
     // Another admin takes a permission away after this page was first read.
     await runApproved('adminRoles.update', {
@@ -250,7 +310,11 @@ describe('the admin roles page', () => {
     });
     const html = await page(`/admin-roles?edit=${auditor.toUpperCase()}`);
     expect(html).toContain(heading);
-    expect(pickedPermissions(html)).toEqual(['realms.read', 'admins.read', 'approvals.read']);
+    expect(pickedPermissions(html)).toEqual([
+      'realms.read',
+      'admins.read',
+      'approvals.read',
+    ]);
     expect(await page('/admin-roles?edit=auditor')).not.toContain(heading);
   });
 
@@ -258,9 +322,16 @@ describe('the admin roles page', () => {
     const { runApproved, page } = await signedIn();
     const created = await runApproved('adminRoles.create', {
       path: { realmId: TENANT_REALM_ID },
-      body: { name: 'release-manager', permissions: ['realms.read', 'clients.write'] },
+      body: {
+        name: 'release-manager',
+        permissions: ['realms.read', 'clients.write'],
+      },
     });
-    expect(created).toMatchObject({ kind: 'done', status: 201, data: { name: 'release-manager' } });
+    expect(created).toMatchObject({
+      kind: 'done',
+      status: 201,
+      data: { name: 'release-manager' },
+    });
     const roleId = (created as { data: { id: string } }).data.id;
     expect(
       await runApproved('adminRoles.update', {
@@ -285,7 +356,9 @@ describe('the admin roles page', () => {
         headers: { 'if-match': '*' },
       })
     ).toMatchObject({ kind: 'done', status: 204 });
-    expect(await page(`/admin-roles?realm=${TENANT_REALM_ID}`)).not.toContain('release-manager');
+    expect(await page(`/admin-roles?realm=${TENANT_REALM_ID}`)).not.toContain(
+      'release-manager'
+    );
   });
 });
 
@@ -297,9 +370,13 @@ describe('the service accounts page', () => {
     expect(html).toContain('data-service-account="ci-deployer"');
     // Its grant is on its account, which the admins list names by its userId.
     expect(html).toContain(
-      escaped(en.t('admin.admins.grant-text', { role: 'editor', target: 'Acme' }))
+      escaped(
+        en.t('admin.admins.grant-text', { role: 'editor', target: 'Acme' })
+      )
     );
-    expect(html).toContain('data-workload-issuer="https://token.actions.githubusercontent.com"');
+    expect(html).toContain(
+      'data-workload-issuer="https://token.actions.githubusercontent.com"'
+    );
     expect(html).toContain('repo:acme/infra:ref:refs/heads/main');
     // No key of it reaches the page.
     expect(html).not.toMatch(/"(?:kty|jwks)"/);
@@ -308,8 +385,14 @@ describe('the service accounts page', () => {
   it('says service accounts are the operator realm’s on another realm, and asks the admin API nothing for them', async () => {
     const { page, realm } = await signedIn();
     const html = await page(`/service-accounts?realm=${TENANT_REALM_ID}`);
-    expect(html).toContain(escaped(en.t('admin.service-accounts.operator-only')));
-    expect(realm.requests.some((request) => request.url.includes('/service-accounts'))).toBe(false);
+    expect(html).toContain(
+      escaped(en.t('admin.service-accounts.operator-only'))
+    );
+    expect(
+      realm.requests.some((request) =>
+        request.url.includes('/service-accounts')
+      )
+    ).toBe(false);
   });
 
   it('is not in a realm-local admin’s navigation', async () => {
@@ -331,16 +414,31 @@ describe('the service accounts page', () => {
     expect(
       await runApproved('serviceAccounts.create', {
         path: { realmId: OPERATOR_REALM_ID },
-        body: { name: 'nightly-export', client_id: 'nightly-export', jwks: { keys: [publicKey] } },
+        body: {
+          name: 'nightly-export',
+          client_id: 'nightly-export',
+          jwks: { keys: [publicKey] },
+        },
       })
-    ).toMatchObject({ kind: 'done', status: 201, data: { name: 'nightly-export', enabled: true } });
+    ).toMatchObject({
+      kind: 'done',
+      status: 201,
+      data: { name: 'nightly-export', enabled: true },
+    });
     expect(
       await runApproved('serviceAccounts.create', {
         path: { realmId: OPERATOR_REALM_ID },
         body: {
           name: 'leaky',
           client_id: 'leaky',
-          jwks: { keys: [{ ...publicKey, d: 'nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A' }] },
+          jwks: {
+            keys: [
+              {
+                ...publicKey,
+                d: 'nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A',
+              },
+            ],
+          },
         },
       })
     ).toMatchObject({ kind: 'refused', status: 400 });
@@ -380,7 +478,13 @@ describe('the preview of a workload issuer change', () => {
       preview: {
         class: 'security',
         approvalRequired: true,
-        changes: [{ path: 'admin.workloadIssuers', direction: 'loosening', class: 'security' }],
+        changes: [
+          {
+            path: 'admin.workloadIssuers',
+            direction: 'loosening',
+            class: 'security',
+          },
+        ],
       },
     });
     const etag = (previewed.body['preview'] as { etag: string }).etag;
@@ -394,7 +498,10 @@ describe('the preview of a workload issuer change', () => {
     );
     // The realm moved on: a save against the old preview is refused, not applied.
     expect(
-      await runApproved('realms.policies.update', { ...update([]), headers: { 'if-match': etag } })
+      await runApproved('realms.policies.update', {
+        ...update([]),
+        headers: { 'if-match': etag },
+      })
     ).toMatchObject({ kind: 'refused', status: 412 });
   });
 
@@ -424,8 +531,14 @@ describe('the preview of a workload issuer change', () => {
   it('refuses a preview from another site or without the check value', async () => {
     const { browser, post, realm } = await signedIn();
     const sent = adminRequests(realm.requests).length;
-    const body = { action: 'preview', operation: 'realms.policies.update', request: update([]) };
-    expect((await post(body, { origin: 'https://attacker.example' })).status).toBe(403);
+    const body = {
+      action: 'preview',
+      operation: 'realms.policies.update',
+      request: update([]),
+    };
+    expect(
+      (await post(body, { origin: 'https://attacker.example' })).status
+    ).toBe(403);
     const unchecked = await browser.fetch('/actions/step-up', {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
@@ -441,7 +554,8 @@ describe('the administration pages', () => {
     const { page } = await signedIn();
     for (const path of ['/admins', '/admin-roles', '/service-accounts']) {
       const parsed = readPage(await page(path));
-      for (const script of parsed.scripts) expect(script.nonce, path).toBe(NONCE);
+      for (const script of parsed.scripts)
+        expect(script.nonce, path).toBe(NONCE);
       expect(parsed.scriptAttributes).toEqual([]);
       expect(parsed.inlineStyles).toEqual([]);
     }

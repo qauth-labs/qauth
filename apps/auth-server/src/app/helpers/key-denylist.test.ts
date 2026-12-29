@@ -20,10 +20,14 @@ const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
 const DENIED: DeniedKid[] = [{ realmId: REALM, kid: 'k1' }];
 
 /** A Redis that answers from `store`, or as a test overrides each command. */
-function fakeRedis(overrides: Partial<Record<'get' | 'set' | 'del', () => Promise<unknown>>> = {}) {
+function fakeRedis(
+  overrides: Partial<Record<'get' | 'set' | 'del', () => Promise<unknown>>> = {}
+) {
   const store = new Map<string, string>();
   const redis = {
-    get: vi.fn(overrides.get ?? (async (key: string) => store.get(key) ?? null)),
+    get: vi.fn(
+      overrides.get ?? (async (key: string) => store.get(key) ?? null)
+    ),
     set: vi.fn(
       overrides.set ??
         (async (key: string, value: string) => {
@@ -31,7 +35,9 @@ function fakeRedis(overrides: Partial<Record<'get' | 'set' | 'del', () => Promis
           return 'OK';
         })
     ),
-    del: vi.fn(overrides.del ?? (async (key: string) => (store.delete(key) ? 1 : 0))),
+    del: vi.fn(
+      overrides.del ?? (async (key: string) => (store.delete(key) ? 1 : 0))
+    ),
   };
   return { store, redis: redis as unknown as KeyDenylistRedis & typeof redis };
 }
@@ -52,25 +58,35 @@ afterEach(() => {
 
 describe('parseKeyDenylistSnapshot', () => {
   it('reads a list of denied keys, keeping only their realm and kid', () => {
-    expect(parseKeyDenylistSnapshot(JSON.stringify([{ realmId: REALM, kid: 'k1', x: 1 }]))).toEqual(
-      DENIED
-    );
+    expect(
+      parseKeyDenylistSnapshot(
+        JSON.stringify([{ realmId: REALM, kid: 'k1', x: 1 }])
+      )
+    ).toEqual(DENIED);
     expect(parseKeyDenylistSnapshot('[]')).toEqual([]);
   });
 
-  it.each(['', 'not json', '{}', 'null', '[{"realmId":"r"}]', '[{"realmId":"r","kid":""}]'])(
-    'cannot read %j',
-    (text) => {
-      expect(parseKeyDenylistSnapshot(text)).toBeUndefined();
-    }
-  );
+  it.each([
+    '',
+    'not json',
+    '{}',
+    'null',
+    '[{"realmId":"r"}]',
+    '[{"realmId":"r","kid":""}]',
+  ])('cannot read %j', (text) => {
+    expect(parseKeyDenylistSnapshot(text)).toBeUndefined();
+  });
 });
 
 describe('keyDenylistLoader', () => {
   it('reads the database first, as the whole list, and stores it as the snapshot when none is', async () => {
     const { redis } = fakeRedis();
-    const listDenied = vi.fn(async () => [{ ...defined(DENIED[0]), deniedAt: 1 }]);
-    await expect(keyDenylistLoader({ redis: () => redis, listDenied })()).resolves.toEqual({
+    const listDenied = vi.fn(async () => [
+      { ...defined(DENIED[0]), deniedAt: 1 },
+    ]);
+    await expect(
+      keyDenylistLoader({ redis: () => redis, listDenied })()
+    ).resolves.toEqual({
       entries: DENIED,
       complete: true,
     });
@@ -88,7 +104,11 @@ describe('keyDenylistLoader', () => {
     const clock = { now: 1_000_000 };
     const { store, redis } = fakeRedis();
     const listDenied = vi.fn(async () => []);
-    const load = keyDenylistLoader({ redis: () => redis, listDenied }, {}, () => clock.now);
+    const load = keyDenylistLoader(
+      { redis: () => redis, listDenied },
+      {},
+      () => clock.now
+    );
     await load();
     store.set(KEY_DENYLIST_SNAPSHOT_KEY, JSON.stringify(DENIED));
     clock.now += KEY_DENYLIST_STORE_READ_INTERVAL_MS - 1;
@@ -100,7 +120,11 @@ describe('keyDenylistLoader', () => {
     const clock = { now: 1_000_000 };
     const { store, redis } = fakeRedis();
     const listDenied = vi.fn(async () => DENIED);
-    const load = keyDenylistLoader({ redis: () => redis, listDenied }, {}, () => clock.now);
+    const load = keyDenylistLoader(
+      { redis: () => redis, listDenied },
+      {},
+      () => clock.now
+    );
     await load();
     // A snapshot that never expires, and lacks the kid.
     store.set(KEY_DENYLIST_SNAPSHOT_KEY, '[]');
@@ -130,7 +154,11 @@ describe('keyDenylistLoader', () => {
     const clock = { now: 1_000_000 };
     const { store, redis } = fakeRedis();
     const listDenied = vi.fn(async () => DENIED);
-    const load = keyDenylistLoader({ redis: () => redis, listDenied }, {}, () => clock.now);
+    const load = keyDenylistLoader(
+      { redis: () => redis, listDenied },
+      {},
+      () => clock.now
+    );
     await load();
     store.set(KEY_DENYLIST_SNAPSHOT_KEY, '{"tampered":true}');
     await expect(load()).resolves.toEqual({ entries: DENIED, complete: true });
@@ -150,11 +178,15 @@ describe('keyDenylistLoader', () => {
     }).redis;
     const listDenied = vi.fn(async () => DENIED);
     const read = { entries: DENIED, complete: true };
-    await expect(keyDenylistLoader({ redis: () => down, listDenied })()).resolves.toEqual(read);
+    await expect(
+      keyDenylistLoader({ redis: () => down, listDenied })()
+    ).resolves.toEqual(read);
     const missing = () => {
       throw new Error('fastify.redis is not decorated');
     };
-    await expect(keyDenylistLoader({ redis: missing, listDenied })()).resolves.toEqual(read);
+    await expect(
+      keyDenylistLoader({ redis: missing, listDenied })()
+    ).resolves.toEqual(read);
   });
 
   it('gives up on a Redis that does not answer, and reads the database in time', async () => {
@@ -165,7 +197,11 @@ describe('keyDenylistLoader', () => {
       set: () => new Promise(() => undefined),
     }).redis;
     const listDenied = vi.fn(async () => DENIED);
-    const load = keyDenylistLoader({ redis: () => hung, listDenied }, {}, () => clock.now);
+    const load = keyDenylistLoader(
+      { redis: () => hung, listDenied },
+      {},
+      () => clock.now
+    );
     const first = load();
     await vi.advanceTimersByTimeAsync(KEY_DENYLIST_CACHE_TIMEOUT_MS);
     await expect(first).resolves.toMatchObject({ complete: true });
@@ -179,10 +215,14 @@ describe('keyDenylistLoader', () => {
   it('gives up on a database that does not answer, and answers from the snapshot if there is one', async () => {
     vi.useFakeTimers();
     const { store, redis } = fakeRedis();
-    const listDenied = vi.fn((): Promise<DeniedKid[]> => new Promise(() => undefined));
+    const listDenied = vi.fn(
+      (): Promise<DeniedKid[]> => new Promise(() => undefined)
+    );
     const load = keyDenylistLoader({ redis: () => redis, listDenied });
     const bare = load();
-    const refused = expect(bare).rejects.toThrow('The key denylist table did not answer in time');
+    const refused = expect(bare).rejects.toThrow(
+      'The key denylist table did not answer in time'
+    );
     await vi.advanceTimersByTimeAsync(KEY_DENYLIST_STORE_TIMEOUT_MS);
     await refused;
     store.set(KEY_DENYLIST_SNAPSHOT_KEY, JSON.stringify(DENIED));
@@ -194,7 +234,9 @@ describe('keyDenylistLoader', () => {
   it('runs one database query at a time, and starts another once one hung twice the timeout', async () => {
     vi.useFakeTimers();
     const { redis } = fakeRedis();
-    const listDenied = vi.fn((): Promise<DeniedKid[]> => new Promise(() => undefined));
+    const listDenied = vi.fn(
+      (): Promise<DeniedKid[]> => new Promise(() => undefined)
+    );
     const load = keyDenylistLoader({ redis: () => redis, listDenied });
     for (let round = 0; round < 2; round += 1) {
       const refused = expect(load()).rejects.toThrow('did not answer in time');
@@ -219,7 +261,11 @@ describe('keyDenylistLoader', () => {
     );
     const { redis } = fakeRedis({ get: async () => null });
     // A clock that stands still: both calls begin when the query does.
-    const load = keyDenylistLoader({ redis: () => redis, listDenied }, {}, () => 0);
+    const load = keyDenylistLoader(
+      { redis: () => redis, listDenied },
+      {},
+      () => 0
+    );
     const first = load();
     const second = load();
     await vi.waitFor(() => expect(listDenied).toHaveBeenCalledTimes(1));
@@ -264,7 +310,9 @@ describe('keyDenylistLoader', () => {
     // the snapshot holds, not a read interval after the call that waited.
     store.set(KEY_DENYLIST_SNAPSHOT_KEY, JSON.stringify([]));
     await vi.advanceTimersByTimeAsync(
-      KEY_DENYLIST_STORE_READ_INTERVAL_MS - KEY_DENYLIST_STORE_TIMEOUT_MS - 1_000
+      KEY_DENYLIST_STORE_READ_INTERVAL_MS -
+        KEY_DENYLIST_STORE_TIMEOUT_MS -
+        1_000
     );
     const third = load();
     expect(listDenied).toHaveBeenCalledTimes(2);
@@ -277,9 +325,9 @@ describe('keyDenylistLoader', () => {
     const listDenied = vi.fn(async (): Promise<DeniedKid[]> => {
       throw new Error('database down');
     });
-    await expect(keyDenylistLoader({ redis: () => redis, listDenied })()).rejects.toThrow(
-      'database down'
-    );
+    await expect(
+      keyDenylistLoader({ redis: () => redis, listDenied })()
+    ).rejects.toThrow('database down');
   });
 });
 
@@ -289,10 +337,14 @@ describe('createAppKeyDenylist', () => {
     const log = fakeLog();
     const { redis } = fakeRedis();
     const listDenied = vi.fn(async () => DENIED);
-    const denylist = createAppKeyDenylist({ redis: () => redis, listDenied }, log, {
-      refreshIntervalMs: 100,
-      maxStalenessMs: 1_000,
-    });
+    const denylist = createAppKeyDenylist(
+      { redis: () => redis, listDenied },
+      log,
+      {
+        refreshIntervalMs: 100,
+        maxStalenessMs: 1_000,
+      }
+    );
     await denylist.refresh();
     expect(denylist.isDenied(REALM, 'k1')).toBe(true);
 
@@ -323,7 +375,12 @@ describe('invalidateKeyDenylist', () => {
     store.set(KEY_DENYLIST_SNAPSHOT_KEY, '[]');
     const listDenied = vi.fn(async () => DENIED);
     const denylist = { add: vi.fn(), refresh: vi.fn(async () => undefined) };
-    await invalidateKeyDenylist(denylist, { redis: () => redis, listDenied }, fakeLog(), DENIED);
+    await invalidateKeyDenylist(
+      denylist,
+      { redis: () => redis, listDenied },
+      fakeLog(),
+      DENIED
+    );
     expect(denylist.add).toHaveBeenCalledWith(DENIED);
     expect(store.get(KEY_DENYLIST_SNAPSHOT_KEY)).toBe(JSON.stringify(DENIED));
     expect(redis.set).toHaveBeenCalledWith(
@@ -341,7 +398,12 @@ describe('invalidateKeyDenylist', () => {
   it('keeps the retired kids in the snapshot even if the read missed them', async () => {
     const { store, redis } = fakeRedis();
     const listDenied = vi.fn(async () => []);
-    await invalidateKeyDenylist(null, { redis: () => redis, listDenied }, fakeLog(), DENIED);
+    await invalidateKeyDenylist(
+      null,
+      { redis: () => redis, listDenied },
+      fakeLog(),
+      DENIED
+    );
     expect(store.get(KEY_DENYLIST_SNAPSHOT_KEY)).toBe(JSON.stringify(DENIED));
   });
 
@@ -352,7 +414,12 @@ describe('invalidateKeyDenylist', () => {
       throw new Error('database down');
     });
     const log = fakeLog();
-    await invalidateKeyDenylist(null, { redis: () => redis, listDenied }, log, DENIED);
+    await invalidateKeyDenylist(
+      null,
+      { redis: () => redis, listDenied },
+      log,
+      DENIED
+    );
     expect(store.has(KEY_DENYLIST_SNAPSHOT_KEY)).toBe(false);
     expect(log.warn).not.toHaveBeenCalled();
   });
@@ -388,7 +455,10 @@ describe('invalidateKeyDenylist', () => {
   it('gives up on a read of the copy that does not end, so the session sweep runs', async () => {
     vi.useFakeTimers();
     const { redis } = fakeRedis();
-    const denylist = { add: vi.fn(), refresh: vi.fn(() => new Promise<void>(() => undefined)) };
+    const denylist = {
+      add: vi.fn(),
+      refresh: vi.fn(() => new Promise<void>(() => undefined)),
+    };
     const log = fakeLog();
     const done = invalidateKeyDenylist(
       denylist,

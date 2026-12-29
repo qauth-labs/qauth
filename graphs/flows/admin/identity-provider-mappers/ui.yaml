@@ -120,7 +120,8 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { key: ProviderMappers.entry, params: { count: count, mapper: mapper } }
+    text:
+      { key: ProviderMappers.entry, params: { count: count, mapper: mapper } }
     when: "mappers != 'none'"
     in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/upstream-mappers.tsx:332

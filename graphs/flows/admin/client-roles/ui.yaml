@@ -268,7 +268,15 @@ nodes:
   takesNoneNote:
     type: text
     component: Text
-    text: { oneOf: [ClientRoles.noGrant, ClientRoles.dormant, ClientRoles.documentClient] }
+    text:
+      {
+        oneOf:
+          [
+            ClientRoles.noGrant,
+            ClientRoles.dormant,
+            ClientRoles.documentClient,
+          ],
+      }
     when: 'not takesRoles'
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
     source: apps/admin-console/src/components/client-service-roles.tsx:133
@@ -276,7 +284,15 @@ nodes:
   offerNone:
     type: text
     component: Text
-    text: { oneOf: [ClientRoles.rolesUnreadable, ClientRoles.realmNone, ClientRoles.allHeld] }
+    text:
+      {
+        oneOf:
+          [
+            ClientRoles.rolesUnreadable,
+            ClientRoles.realmNone,
+            ClientRoles.allHeld,
+          ],
+      }
     when: "takesRoles and offer == 'none'"
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
     source: apps/admin-console/src/components/client-service-roles.tsx:141
@@ -307,13 +323,29 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [ClientRoles.reviewHeading, ClientRoles.assignReview, ClientRoles.removeReview] }
+    text:
+      {
+        oneOf:
+          [
+            ClientRoles.reviewHeading,
+            ClientRoles.assignReview,
+            ClientRoles.removeReview,
+          ],
+      }
     in: [reviewing, savingRole, steppingUp, notMade]
     source: apps/admin-console/src/components/administration.tsx:148
   reviewNote:
     type: text
     component: Text
-    text: { oneOf: [ClientRoles.effect, ClientRoles.assignEffect, ClientRoles.removeEffect] }
+    text:
+      {
+        oneOf:
+          [
+            ClientRoles.effect,
+            ClientRoles.assignEffect,
+            ClientRoles.removeEffect,
+          ],
+      }
     in: [reviewing, savingRole, steppingUp, notMade]
     source: apps/admin-console/src/components/client-review.tsx:77
   changesTable:

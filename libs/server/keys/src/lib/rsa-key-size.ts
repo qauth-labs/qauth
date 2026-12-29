@@ -22,7 +22,9 @@ export const RECOMMENDED_RSA_MODULUS_BITS = RSA_SIGNING_KEY_MODULUS_BITS;
  * The modulus length in bits of an RSA public JWK, from its `n` member, or
  * `undefined` when the JWK is not RSA or `n` is no base64url string.
  */
-export function rsaModulusBits(jwk: Readonly<Record<string, unknown>>): number | undefined {
+export function rsaModulusBits(
+  jwk: Readonly<Record<string, unknown>>
+): number | undefined {
   if (jwk['kty'] !== 'RSA') return undefined;
   const n = jwk['n'];
   if (typeof n !== 'string' || !/^[A-Za-z0-9_-]+$/.test(n)) return undefined;

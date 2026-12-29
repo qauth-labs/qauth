@@ -29,11 +29,25 @@ import {
  */
 
 const identity = (document: Record<string, unknown>) => document;
-const step = (from: string, to: string): PolicySchemaUpgrade => ({ from, to, upgrade: identity });
+const step = (from: string, to: string): PolicySchemaUpgrade => ({
+  from,
+  to,
+  upgrade: identity,
+});
 
 describe('compareSchemaVersions', () => {
   it('puts a release candidate before its release, and a release before the next candidates', () => {
-    const ordered = ['1-rc.0', '1-rc.1', '1-rc.2', '1-rc.10', '1', '2-rc.0', '2', '10-rc.3', '10'];
+    const ordered = [
+      '1-rc.0',
+      '1-rc.1',
+      '1-rc.2',
+      '1-rc.10',
+      '1',
+      '2-rc.0',
+      '2',
+      '10-rc.3',
+      '10',
+    ];
     for (const [index, version] of ordered.entries()) {
       for (const [other, otherVersion] of ordered.entries()) {
         expect(Math.sign(compareSchemaVersions(version, otherVersion))).toBe(
@@ -60,7 +74,11 @@ describe('upgradePathsTo', () => {
     const paths = upgradePathsTo([third, first, second], '1');
 
     expect([...paths.keys()].sort()).toEqual(['1-rc.0', '1-rc.1', '1-rc.3']);
-    expect(paths.get('1-rc.0')?.map((entry) => entry.to)).toEqual(['1-rc.1', '1-rc.3', '1']);
+    expect(paths.get('1-rc.0')?.map((entry) => entry.to)).toEqual([
+      '1-rc.1',
+      '1-rc.3',
+      '1',
+    ]);
     expect(paths.get('1-rc.3')?.map((entry) => entry.to)).toEqual(['1']);
     // A version no release stored, between two that were, has no path.
     expect(paths.get('1-rc.2')).toBeUndefined();
@@ -73,11 +91,19 @@ describe('upgradePathsTo', () => {
   it('refuses an upgrade list a store could not read every version with', () => {
     const refused: [string, PolicySchemaUpgrade[], string][] = [
       ['a version that is not one', [step('v1', '1-rc.1')], '1-rc.1'],
-      ['an upgrade to what is not a version', [step('1-rc.0', 'next')], '1-rc.1'],
+      [
+        'an upgrade to what is not a version',
+        [step('1-rc.0', 'next')],
+        '1-rc.1',
+      ],
       ['an upgrade that stays', [step('1-rc.1', '1-rc.1')], '1-rc.1'],
       ['an upgrade that goes back', [step('1-rc.1', '1-rc.0')], '1-rc.1'],
       ['an upgrade past the target', [step('1-rc.0', '1-rc.2')], '1-rc.1'],
-      ['two upgrades from one version', [step('1-rc.0', '1-rc.1'), step('1-rc.0', '1')], '1'],
+      [
+        'two upgrades from one version',
+        [step('1-rc.0', '1-rc.1'), step('1-rc.0', '1')],
+        '1',
+      ],
       ['a path that stops short', [step('1-rc.0', '1-rc.1')], '1-rc.2'],
       [
         'an upgrade with no function',
@@ -86,7 +112,9 @@ describe('upgradePathsTo', () => {
       ],
     ];
     for (const [, upgrades, target] of refused) {
-      expect(() => upgradePathsTo(upgrades, target)).toThrow(PolicyDefinitionError);
+      expect(() => upgradePathsTo(upgrades, target)).toThrow(
+        PolicyDefinitionError
+      );
     }
   });
 
@@ -116,15 +144,17 @@ describe('REALM_POLICY_UPGRADES (contract, #908)', () => {
       version = upgrade.to;
     }
     expect(version).toBe(REALM_POLICY_SCHEMA_VERSION);
-    expect(upgradePathsTo(REALM_POLICY_UPGRADES, REALM_POLICY_SCHEMA_VERSION).size).toBe(
-      REALM_POLICY_UPGRADES.length
-    );
+    expect(
+      upgradePathsTo(REALM_POLICY_UPGRADES, REALM_POLICY_SCHEMA_VERSION).size
+    ).toBe(REALM_POLICY_UPGRADES.length);
   });
 
   it('is what a store over the default registry reads with', () => {
     const storage = {} as RealmPolicyStorage<never, never>;
 
-    expect(() => createPolicyStore({ storage, seeds: defaultsFromEnv({}) })).not.toThrow();
+    expect(() =>
+      createPolicyStore({ storage, seeds: defaultsFromEnv({}) })
+    ).not.toThrow();
     expect(Object.isFrozen(REALM_POLICY_UPGRADES)).toBe(true);
   });
 });
@@ -142,14 +172,19 @@ describe('the one-time error page fill (1-rc.1 to 1-rc.2, #1118)', () => {
   });
 
   it('goes from 1-rc.1 to 1-rc.2, the step of the list from 1-rc.1', () => {
-    expect(CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE).toMatchObject({ from: '1-rc.1', to: '1-rc.2' });
+    expect(CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE).toMatchObject({
+      from: '1-rc.1',
+      to: '1-rc.2',
+    });
     expect(REALM_POLICY_UPGRADES.find((entry) => entry.from === '1-rc.1')).toBe(
       CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE
     );
   });
 
   it('drops a stored null, leaving the rest of the document', () => {
-    expect(upgrade(documentWith({ errorPage: null }))).toEqual(documentWith({}));
+    expect(upgrade(documentWith({ errorPage: null }))).toEqual(
+      documentWith({})
+    );
   });
 
   it('keeps a stored path', () => {
@@ -164,8 +199,14 @@ describe('the one-time error page fill (1-rc.1 to 1-rc.2, #1118)', () => {
   });
 
   it('leaves a value the schema refuses as it is, so it is still refused', () => {
-    for (const ceremonyApp of [{ errorPage: 'https://example.com/x' }, { errorPage: 0 }, 'x']) {
-      expect(upgrade(documentWith(ceremonyApp))).toEqual(documentWith(ceremonyApp));
+    for (const ceremonyApp of [
+      { errorPage: 'https://example.com/x' },
+      { errorPage: 0 },
+      'x',
+    ]) {
+      expect(upgrade(documentWith(ceremonyApp))).toEqual(
+        documentWith(ceremonyApp)
+      );
     }
   });
 });
@@ -190,7 +231,10 @@ describe('the workload issuer entries (1-rc.2 to 1-rc.3, #526)', () => {
   });
 
   it('goes from 1-rc.2 to 1-rc.3, the step of the list from 1-rc.2', () => {
-    expect(WORKLOAD_ISSUER_ENTRIES_UPGRADE).toMatchObject({ from: '1-rc.2', to: '1-rc.3' });
+    expect(WORKLOAD_ISSUER_ENTRIES_UPGRADE).toMatchObject({
+      from: '1-rc.2',
+      to: '1-rc.3',
+    });
     expect(REALM_POLICY_UPGRADES.find((entry) => entry.from === '1-rc.2')).toBe(
       WORKLOAD_ISSUER_ENTRIES_UPGRADE
     );
@@ -202,7 +246,10 @@ describe('the workload issuer entries (1-rc.2 to 1-rc.3, #526)', () => {
       upgrade(
         documentWith({
           ...twoAdmin,
-          workloadIssuers: ['https://ci.example.com', 'https://ci.example.com/oidc'],
+          workloadIssuers: [
+            'https://ci.example.com',
+            'https://ci.example.com/oidc',
+          ],
         })
       )
     ).toEqual(documentWith({ ...twoAdmin, workloadIssuers: [] }));
@@ -210,16 +257,18 @@ describe('the workload issuer entries (1-rc.2 to 1-rc.3, #526)', () => {
 
   it('keeps an entry that is not a URL, so an entry is read and one the schema refuses is still refused', () => {
     expect(
-      upgrade(documentWith({ workloadIssuers: ['https://ci.example.com', ENTRY, 7] }))
+      upgrade(
+        documentWith({ workloadIssuers: ['https://ci.example.com', ENTRY, 7] })
+      )
     ).toEqual(documentWith({ workloadIssuers: [ENTRY, 7] }));
   });
 
   it('leaves a document without the field, or without the group, and a value that is no list, unchanged', () => {
     expect(upgrade(documentWith({}))).toEqual(documentWith({}));
     expect(upgrade(documentWith())).toEqual(documentWith());
-    expect(upgrade(documentWith({ workloadIssuers: 'https://ci.example.com' }))).toEqual(
-      documentWith({ workloadIssuers: 'https://ci.example.com' })
-    );
+    expect(
+      upgrade(documentWith({ workloadIssuers: 'https://ci.example.com' }))
+    ).toEqual(documentWith({ workloadIssuers: 'https://ci.example.com' }));
     expect(upgrade(documentWith('x'))).toEqual(documentWith('x'));
   });
 });
@@ -233,32 +282,57 @@ describe('the brute-force floor (1-rc.3 to 1-rc.4, #696)', () => {
   });
 
   it('goes from 1-rc.3 to 1-rc.4', () => {
-    expect(BRUTE_FORCE_FLOOR_UPGRADE).toMatchObject({ from: '1-rc.3', to: '1-rc.4' });
+    expect(BRUTE_FORCE_FLOOR_UPGRADE).toMatchObject({
+      from: '1-rc.3',
+      to: '1-rc.4',
+    });
   });
 
   it('reads a value past the floor as the floor, which is stricter', () => {
     expect(
       upgrade(
-        documentWith({ enabled: false, maxAttempts: 500, windowSeconds: 1, lockoutSeconds: 30 })
+        documentWith({
+          enabled: false,
+          maxAttempts: 500,
+          windowSeconds: 1,
+          lockoutSeconds: 30,
+        })
       )
     ).toEqual(
-      documentWith({ enabled: false, maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 60 })
+      documentWith({
+        enabled: false,
+        maxAttempts: 100,
+        windowSeconds: 60,
+        lockoutSeconds: 60,
+      })
     );
   });
 
   it('keeps a value within the floor, the floor itself included', () => {
-    const within = { enabled: true, maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 86_400 };
+    const within = {
+      enabled: true,
+      maxAttempts: 100,
+      windowSeconds: 60,
+      lockoutSeconds: 86_400,
+    };
     expect(upgrade(documentWith({ ...within }))).toEqual(documentWith(within));
-    const defaults = { enabled: true, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 };
-    expect(upgrade(documentWith({ ...defaults }))).toEqual(documentWith(defaults));
+    const defaults = {
+      enabled: true,
+      maxAttempts: 5,
+      windowSeconds: 900,
+      lockoutSeconds: 900,
+    };
+    expect(upgrade(documentWith({ ...defaults }))).toEqual(
+      documentWith(defaults)
+    );
   });
 
   it('leaves a document without the group, and a value that is no number, unchanged', () => {
     expect(upgrade(documentWith())).toEqual(documentWith());
     expect(upgrade(documentWith('x'))).toEqual(documentWith('x'));
-    expect(upgrade(documentWith({ maxAttempts: '500', lockoutSeconds: null }))).toEqual(
-      documentWith({ maxAttempts: '500', lockoutSeconds: null })
-    );
+    expect(
+      upgrade(documentWith({ maxAttempts: '500', lockoutSeconds: null }))
+    ).toEqual(documentWith({ maxAttempts: '500', lockoutSeconds: null }));
   });
 });
 
@@ -271,7 +345,10 @@ describe('the least step-up window (1-rc.4 to 1-rc.5, #1504)', () => {
   });
 
   it('goes from 1-rc.4 to 1-rc.5, the step of the list from 1-rc.4', () => {
-    expect(STEP_UP_WINDOW_FLOOR_UPGRADE).toMatchObject({ from: '1-rc.4', to: '1-rc.5' });
+    expect(STEP_UP_WINDOW_FLOOR_UPGRADE).toMatchObject({
+      from: '1-rc.4',
+      to: '1-rc.5',
+    });
     expect(REALM_POLICY_UPGRADES.find(({ from }) => from === '1-rc.4')).toBe(
       STEP_UP_WINDOW_FLOOR_UPGRADE
     );
@@ -307,21 +384,31 @@ describe('the password failure ladder (1-rc.6 to 1-rc.7, #1603)', () => {
   });
 
   it('goes from 1-rc.6 to 1-rc.7', () => {
-    expect(PASSWORD_LADDER_UPGRADE).toMatchObject({ from: '1-rc.6', to: '1-rc.7' });
+    expect(PASSWORD_LADDER_UPGRADE).toMatchObject({
+      from: '1-rc.6',
+      to: '1-rc.7',
+    });
   });
 
   it('removes the two fields that mean nothing on the ladder, whatever they hold', () => {
     for (const enabled of [true, false]) {
       expect(
-        upgrade(documentWith({ enabled, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 }))
+        upgrade(
+          documentWith({
+            enabled,
+            maxAttempts: 5,
+            windowSeconds: 900,
+            lockoutSeconds: 900,
+          })
+        )
       ).toEqual(documentWith({ maxAttempts: 5, lockoutSeconds: 900 }));
     }
   });
 
   it('reads a value past the floor as the floor, which is stricter', () => {
-    expect(upgrade(documentWith({ maxAttempts: 100, lockoutSeconds: 60 }))).toEqual(
-      documentWith({ maxAttempts: 5, lockoutSeconds: 900 })
-    );
+    expect(
+      upgrade(documentWith({ maxAttempts: 100, lockoutSeconds: 60 }))
+    ).toEqual(documentWith({ maxAttempts: 5, lockoutSeconds: 900 }));
   });
 
   it('keeps a value within the floor, which starts to work', () => {
@@ -332,9 +419,9 @@ describe('the password failure ladder (1-rc.6 to 1-rc.7, #1603)', () => {
   it('leaves a document without the group, and a value that is no number, unchanged', () => {
     expect(upgrade(documentWith())).toEqual(documentWith());
     expect(upgrade(documentWith('x'))).toEqual(documentWith('x'));
-    expect(upgrade(documentWith({ maxAttempts: '500', lockoutSeconds: null }))).toEqual(
-      documentWith({ maxAttempts: '500', lockoutSeconds: null })
-    );
+    expect(
+      upgrade(documentWith({ maxAttempts: '500', lockoutSeconds: null }))
+    ).toEqual(documentWith({ maxAttempts: '500', lockoutSeconds: null }));
   });
 });
 
@@ -343,27 +430,47 @@ describe('the display name of a new realm (1-rc.5 to 1-rc.6, #1094)', () => {
   const tokens = { accessTokenLifespanSeconds: 900 };
 
   it('goes from 1-rc.5 to 1-rc.6, the step of the list from 1-rc.5', () => {
-    expect(DISPLAY_NAME_FIELD_UPGRADE).toMatchObject({ from: '1-rc.5', to: '1-rc.6' });
+    expect(DISPLAY_NAME_FIELD_UPGRADE).toMatchObject({
+      from: '1-rc.5',
+      to: '1-rc.6',
+    });
     expect(REALM_POLICY_UPGRADES.find(({ from }) => from === '1-rc.5')).toBe(
       DISPLAY_NAME_FIELD_UPGRADE
     );
   });
 
   it('writes down that a realm which stored no profile schema has none', () => {
-    expect(upgrade({ tokens })).toEqual({ tokens, userProfile: { fields: [] } });
-    expect(upgrade({ tokens, userProfile: {} })).toEqual({ tokens, userProfile: { fields: [] } });
+    expect(upgrade({ tokens })).toEqual({
+      tokens,
+      userProfile: { fields: [] },
+    });
+    expect(upgrade({ tokens, userProfile: {} })).toEqual({
+      tokens,
+      userProfile: { fields: [] },
+    });
   });
 
   it('keeps a stored schema, empty or not, and a value the schema refuses', () => {
     const nickname = { name: 'nickname', type: 'text' };
-    for (const userProfile of [{ fields: [] }, { fields: [nickname] }, { fields: null }, 'x']) {
+    for (const userProfile of [
+      { fields: [] },
+      { fields: [nickname] },
+      { fields: null },
+      'x',
+    ]) {
       expect(upgrade({ tokens, userProfile })).toEqual({ tokens, userProfile });
     }
   });
 
   it('gives the field to a new realm alone, never to one from before it', async () => {
     const seeds = defaultsFromEnv({});
-    expect(seeds.userProfile.fields.map(({ name, required, editor }) => [name, required, editor]))
+    expect(
+      seeds.userProfile.fields.map(({ name, required, editor }) => [
+        name,
+        required,
+        editor,
+      ])
+    )
       // Optional, and the person's own.
       .toEqual([['name', false, 'user']]);
     const record = {
@@ -375,10 +482,15 @@ describe('the display name of a new realm (1-rc.5 to 1-rc.6, #1094)', () => {
       document: { tokens },
     };
     const store = createPolicyStore({
-      storage: { read: async () => record } as unknown as RealmPolicyStorage<never, never>,
+      storage: { read: async () => record } as unknown as RealmPolicyStorage<
+        never,
+        never
+      >,
       seeds,
     });
-    expect((await store.get('realm-a'))?.policies.userProfile.fields).toEqual([]);
+    expect((await store.get('realm-a'))?.policies.userProfile.fields).toEqual(
+      []
+    );
   });
 });
 
@@ -389,7 +501,10 @@ describe('the messages no override reaches (1-rc.7 to 1-rc.8, #1508)', () => {
   });
 
   it('goes from 1-rc.7 to 1-rc.8, the last step of the list', () => {
-    expect(PROTECTED_MESSAGES_UPGRADE).toMatchObject({ from: '1-rc.7', to: '1-rc.8' });
+    expect(PROTECTED_MESSAGES_UPGRADE).toMatchObject({
+      from: '1-rc.7',
+      to: '1-rc.8',
+    });
     expect(REALM_POLICY_UPGRADES.at(-1)).toBe(PROTECTED_MESSAGES_UPGRADE);
   });
 
@@ -407,12 +522,20 @@ describe('the messages no override reaches (1-rc.7 to 1-rc.8, #1508)', () => {
         })
       )
     ).toEqual(
-      documentWith({ en: { 'account.connected-apps.removed': 'The app is gone.' }, de: {} })
+      documentWith({
+        en: { 'account.connected-apps.removed': 'The app is gone.' },
+        de: {},
+      })
     );
   });
 
   it('leaves a document without overrides, and what is no map of texts, unchanged', () => {
-    for (const document of [{}, { localization: {} }, documentWith('x'), documentWith({ en: 1 })]) {
+    for (const document of [
+      {},
+      { localization: {} },
+      documentWith('x'),
+      documentWith({ en: 1 }),
+    ]) {
       expect(upgrade(structuredClone(document))).toEqual(document);
     }
   });

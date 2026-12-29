@@ -57,12 +57,17 @@ export async function* pages<R extends ListRequest, T>(
   const stream = streams.has(list);
   let cursor = request.query?.cursor;
   for (;;) {
-    const query = { ...request.query, ...(cursor === undefined ? {} : { cursor }) };
+    const query = {
+      ...request.query,
+      ...(cursor === undefined ? {} : { cursor }),
+    };
     const { data } = await list({ ...request, query }, init);
     yield data;
     if (data.nextCursor === null || (stream && data.items.length === 0)) return;
     if (data.nextCursor === cursor) {
-      throw new TypeError('the list answered the cursor it was given: its pages would never end');
+      throw new TypeError(
+        'the list answered the cursor it was given: its pages would never end'
+      );
     }
     cursor = data.nextCursor;
   }

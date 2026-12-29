@@ -9,7 +9,12 @@ import { ADMIN_API_AUDIENCE } from '@qauth-labs/shared-validation';
 import { assert, describe, expect, it } from 'vitest';
 
 import { IMPORT_CLIENT_FIELD_NAMES } from './client-fields';
-import { type ImportChange, type ImportPlan, planDigest, planImport } from './plan';
+import {
+  type ImportChange,
+  type ImportPlan,
+  planDigest,
+  planImport,
+} from './plan';
 import { ImportPlanError, type ImportState } from './section';
 
 /**
@@ -27,7 +32,9 @@ const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 type Document = Record<string, Record<string, unknown>>;
 
 /** The policies of an empty environment, edited. */
-function policiesOf(edit: (document: Document) => void = () => undefined): Document {
+function policiesOf(
+  edit: (document: Document) => void = () => undefined
+): Document {
   const document = structuredClone(defaultsFromEnv({})) as unknown as Document;
   edit(document);
   return document;
@@ -64,7 +71,10 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
     setSecrets: [],
     clients: [client(APP), client(WORKER)],
     unmanagedClients: new Map([
-      ['system', 'the system client, which the system_client section describes'],
+      [
+        'system',
+        'the system client, which the system_client section describes',
+      ],
       ['dev-app', 'a client a developer owns'],
     ]),
     scopes: [],
@@ -113,7 +123,10 @@ describe('the plan of a fixture state and file (#518)', () => {
         {
           ...APP,
           name: 'The App',
-          redirect_uris: [...APP.redirect_uris, 'https://app.example.com/other'],
+          redirect_uris: [
+            ...APP.redirect_uris,
+            'https://app.example.com/other',
+          ],
         },
         {
           client_id: 'cli',
@@ -204,7 +217,10 @@ describe('the plan of a fixture state and file (#518)', () => {
     });
     // A public client gets no secret; a development client with a loopback
     // redirect URI describes the environment it runs in.
-    expect([created.needsSecret, created.environmentBound]).toEqual([false, true]);
+    expect([created.needsSecret, created.environmentBound]).toEqual([
+      false,
+      true,
+    ]);
     expect(created.scopes).toEqual(['qauth:admin:security']);
     expect(lifetime.scopes).toEqual(['qauth:admin:write']);
 
@@ -230,7 +246,10 @@ describe('the plan of a fixture state and file (#518)', () => {
   });
 
   it('warns when the file names another realm, and plans it all the same', () => {
-    const plan = planImport(stateOf(), parseRealmFile({ realm: 'acme-sandbox' }));
+    const plan = planImport(
+      stateOf(),
+      parseRealmFile({ realm: 'acme-sandbox' })
+    );
     expect(plan.changes).toEqual([]);
     expect(plan.warnings).toEqual([
       'the file describes the realm "acme-sandbox" and is imported into "acme": the target realm is the one the import names',
@@ -239,7 +258,9 @@ describe('the plan of a fixture state and file (#518)', () => {
 
   it('refuses a section it does not plan yet, naming it', () => {
     const file = fileOf({
-      cimd_clients: [{ client_id: 'https://agent.example.com/client.json', scopes: [] }],
+      cimd_clients: [
+        { client_id: 'https://agent.example.com/client.json', scopes: [] },
+      ],
     });
     expect(() => planImport(stateOf(), file)).toThrow(ImportPlanError);
     try {
@@ -285,22 +306,33 @@ describe('the plan of a fixture state and file (#518)', () => {
       expect.unreachable('a reserved client_id is never created');
     } catch (error) {
       expect(error).toBeInstanceOf(ImportPlanError);
-      expect((error as ImportPlanError).issues.map((issue) => issue.pointer)).toEqual([
-        '/clients/1/client_id',
-        '/clients/2/client_id',
-      ]);
-      expect((error as ImportPlanError).issues[0]?.message).toContain('the system client');
+      expect(
+        (error as ImportPlanError).issues.map((issue) => issue.pointer)
+      ).toEqual(['/clients/1/client_id', '/clients/2/client_id']);
+      expect((error as ImportPlanError).issues[0]?.message).toContain(
+        'the system client'
+      );
     }
   });
 
   it('plans a change of a client the realm already manages, whatever its id', () => {
     const state = stateOf({
-      clients: [client({ ...APP, client_id: 'https://legacy.example.com/app' }), client(WORKER)],
+      clients: [
+        client({ ...APP, client_id: 'https://legacy.example.com/app' }),
+        client(WORKER),
+      ],
     });
     const plan = planImport(
       state,
       fileOf({
-        clients: [{ ...APP, client_id: 'https://legacy.example.com/app', name: 'Renamed' }, WORKER],
+        clients: [
+          {
+            ...APP,
+            client_id: 'https://legacy.example.com/app',
+            name: 'Renamed',
+          },
+          WORKER,
+        ],
       })
     );
     expect(plan.changes.map((change) => change.path)).toEqual(['name']);
@@ -310,7 +342,11 @@ describe('the plan of a fixture state and file (#518)', () => {
     const plan = planImport(
       stateOf(),
       fileOf({
-        clients: [APP, WORKER, { ...WORKER, client_id: 'ops', audience: [ADMIN_API_AUDIENCE] }],
+        clients: [
+          APP,
+          WORKER,
+          { ...WORKER, client_id: 'ops', audience: [ADMIN_API_AUDIENCE] },
+        ],
       })
     );
     expect(plan.changes.find((change) => change.key === 'ops')).toMatchObject({
@@ -334,7 +370,11 @@ describe('the plan of a fixture state and file (#518)', () => {
             token_endpoint_auth_method: 'private_key_jwt',
             jwks_uri: 'https://console.example.com/jwks.json',
           },
-          { client_id: 'web', name: 'Web', grant_types: ['client_credentials'] },
+          {
+            client_id: 'web',
+            name: 'Web',
+            grant_types: ['client_credentials'],
+          },
         ],
       })
     );
@@ -374,12 +414,23 @@ const SIGNED = {
   token_endpoint_auth_method: 'private_key_jwt',
   jwks_uri: 'https://c.example.com/jwks.json',
 };
-const MACHINE = { client_id: 'c', name: 'C', grant_types: ['client_credentials'] };
-const KEY = { kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' };
+const MACHINE = {
+  client_id: 'c',
+  name: 'C',
+  grant_types: ['client_credentials'],
+};
+const KEY = {
+  kty: 'OKP',
+  crv: 'Ed25519',
+  x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+};
 const OTHER_KEY = {
   kty: 'OKP',
   crv: 'Ed25519',
-  x: 'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a'.slice(0, 43),
+  x: 'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a'.slice(
+    0,
+    43
+  ),
 };
 
 /** One field of #518's table: a stricter entry, a looser one, and which way the change from the first to the second moves. */
@@ -393,7 +444,10 @@ const DIRECTION_CASES: readonly DirectionCase[] = [
   {
     field: 'redirect_uris',
     stricter: BASE,
-    looser: { ...BASE, redirect_uris: [...BASE.redirect_uris, 'https://c.example.com/two'] },
+    looser: {
+      ...BASE,
+      redirect_uris: [...BASE.redirect_uris, 'https://c.example.com/two'],
+    },
   },
   {
     field: 'scopes',
@@ -413,9 +467,16 @@ const DIRECTION_CASES: readonly DirectionCase[] = [
   {
     field: 'audience',
     stricter: { ...MACHINE, audience: ['https://api.example.com'] },
-    looser: { ...MACHINE, audience: ['https://api.example.com', 'https://other.example.com'] },
+    looser: {
+      ...MACHINE,
+      audience: ['https://api.example.com', 'https://other.example.com'],
+    },
   },
-  { field: 'require_pkce', stricter: BASE, looser: { ...BASE, require_pkce: false } },
+  {
+    field: 'require_pkce',
+    stricter: BASE,
+    looser: { ...BASE, require_pkce: false },
+  },
   {
     field: 'token_endpoint_auth_method',
     stricter: SIGNED,
@@ -426,7 +487,11 @@ const DIRECTION_CASES: readonly DirectionCase[] = [
     stricter: { ...BASE, token_endpoint_auth_method: 'client_secret_post' },
     looser: { ...BASE, token_endpoint_auth_method: 'none' },
   },
-  { field: 'is_agent', stricter: SIGNED, looser: { ...SIGNED, is_agent: true } },
+  {
+    field: 'is_agent',
+    stricter: SIGNED,
+    looser: { ...SIGNED, is_agent: true },
+  },
   {
     field: 'max_agent_mode',
     stricter: { ...SIGNED, is_agent: true },
@@ -437,7 +502,11 @@ const DIRECTION_CASES: readonly DirectionCase[] = [
     stricter: { ...SIGNED, is_agent: true, max_agent_mode: 'readonly' },
     looser: { ...SIGNED, is_agent: true, max_agent_mode: 'exec' },
   },
-  { field: 'environment', stricter: BASE, looser: { ...BASE, environment: 'development' } },
+  {
+    field: 'environment',
+    stricter: BASE,
+    looser: { ...BASE, environment: 'development' },
+  },
   {
     field: 'environment',
     stricter: { ...BASE, environment: 'production' },
@@ -456,7 +525,10 @@ const DIRECTION_CASES: readonly DirectionCase[] = [
   {
     field: 'service_account_roles',
     stricter: { ...MACHINE, service_account_roles: [{ role: 'viewer' }] },
-    looser: { ...MACHINE, service_account_roles: [{ role: 'admin' }, { role: 'viewer' }] },
+    looser: {
+      ...MACHINE,
+      service_account_roles: [{ role: 'admin' }, { role: 'viewer' }],
+    },
   },
 ];
 
@@ -464,32 +536,55 @@ describe('the direction of each client field of #518’s table, both ways', () =
   it.each(DIRECTION_CASES)(
     '$field: toward the stricter tightens, toward the looser loosens',
     ({ field, stricter, looser }) => {
-      expect(changeOfField(field, stricter, looser)?.direction).toBe('loosening');
-      expect(changeOfField(field, looser, stricter)?.direction).toBe('tightening');
+      expect(changeOfField(field, stricter, looser)?.direction).toBe(
+        'loosening'
+      );
+      expect(changeOfField(field, looser, stricter)?.direction).toBe(
+        'tightening'
+      );
     }
   );
 
   it('counts any change of a key set or its URL as loosening, its direction unknown', () => {
-    const one = { ...BASE, token_endpoint_auth_method: 'private_key_jwt', jwks: { keys: [KEY] } };
+    const one = {
+      ...BASE,
+      token_endpoint_auth_method: 'private_key_jwt',
+      jwks: { keys: [KEY] },
+    };
     const two = { ...one, jwks: { keys: [OTHER_KEY] } };
     expect(changeOfField('jwks', one, two)?.direction).toBe('loosening');
     expect(changeOfField('jwks', two, one)?.direction).toBe('loosening');
     const moved = { ...SIGNED, jwks_uri: 'https://keys.example.com/jwks.json' };
-    expect(changeOfField('jwks_uri', SIGNED, moved)?.direction).toBe('loosening');
-    expect(changeOfField('jwks_uri', moved, SIGNED)?.direction).toBe('loosening');
+    expect(changeOfField('jwks_uri', SIGNED, moved)?.direction).toBe(
+      'loosening'
+    );
+    expect(changeOfField('jwks_uri', moved, SIGNED)?.direction).toBe(
+      'loosening'
+    );
   });
 
   it('leaves the two secret methods as strict as each other', () => {
-    const basic = { ...BASE, token_endpoint_auth_method: 'client_secret_basic' };
+    const basic = {
+      ...BASE,
+      token_endpoint_auth_method: 'client_secret_basic',
+    };
     const post = { ...BASE, token_endpoint_auth_method: 'client_secret_post' };
-    expect(changeOfField('token_endpoint_auth_method', basic, post)?.direction).toBe('neutral');
-    expect(changeOfField('token_endpoint_auth_method', post, basic)?.direction).toBe('neutral');
+    expect(
+      changeOfField('token_endpoint_auth_method', basic, post)?.direction
+    ).toBe('neutral');
+    expect(
+      changeOfField('token_endpoint_auth_method', post, basic)?.direction
+    ).toBe('neutral');
   });
 
   it('ranks private_key_jwt above a secret above none, both ways', () => {
     const none = { ...SIGNED, token_endpoint_auth_method: 'none' };
-    expect(changeOfField('token_endpoint_auth_method', SIGNED, none)?.direction).toBe('loosening');
-    expect(changeOfField('token_endpoint_auth_method', none, SIGNED)?.direction).toBe('tightening');
+    expect(
+      changeOfField('token_endpoint_auth_method', SIGNED, none)?.direction
+    ).toBe('loosening');
+    expect(
+      changeOfField('token_endpoint_auth_method', none, SIGNED)?.direction
+    ).toBe('tightening');
   });
 
   it('gives a looser environment the effect posture-loosening, and a stricter one none', () => {
@@ -515,7 +610,9 @@ describe('the direction of each client field of #518’s table, both ways', () =
 
   it('has a direction for every member of a clients entry but its natural key', () => {
     expect(IMPORT_CLIENT_FIELD_NAMES).toEqual(
-      Object.keys(realmFileClientSchema.shape).filter((name) => name !== 'client_id')
+      Object.keys(realmFileClientSchema.shape).filter(
+        (name) => name !== 'client_id'
+      )
     );
   });
 });
@@ -524,9 +621,17 @@ describe('the class of a plan (#518)', () => {
   it('is write when every change is a display field, and security once one change is', () => {
     const display = planImport(
       stateOf(),
-      fileOf({ clients: [{ ...APP, name: 'Renamed', description: 'Shown to admins' }, WORKER] })
+      fileOf({
+        clients: [
+          { ...APP, name: 'Renamed', description: 'Shown to admins' },
+          WORKER,
+        ],
+      })
     );
-    expect(display.changes.map((change) => change.path)).toEqual(['name', 'description']);
+    expect(display.changes.map((change) => change.path)).toEqual([
+      'name',
+      'description',
+    ]);
     expect(display).toMatchObject({
       class: 'write',
       effects: [],
@@ -542,7 +647,10 @@ describe('the class of a plan (#518)', () => {
           {
             ...APP,
             name: 'Renamed',
-            redirect_uris: [...APP.redirect_uris, 'https://app.example.com/more'],
+            redirect_uris: [
+              ...APP.redirect_uris,
+              'https://app.example.com/more',
+            ],
           },
           WORKER,
         ],
@@ -563,7 +671,9 @@ describe('the class of a plan (#518)', () => {
       [SIGNED, targets],
       [targets, SIGNED],
     ]) {
-      expect(changeOfField('id_jag_targets', defined(before), defined(after))).toMatchObject({
+      expect(
+        changeOfField('id_jag_targets', defined(before), defined(after))
+      ).toMatchObject({
         class: 'security',
         effects: ['token-content'],
         permissions: ['clients.security'],
@@ -572,8 +682,14 @@ describe('the class of a plan (#518)', () => {
   });
 
   it('makes every change of a client that holds an admin scope a security change with administration', () => {
-    const admin = { ...SIGNED, grant_types: ['client_credentials'], scopes: ['qauth:admin:read'] };
-    expect(changeOfField('name', admin, { ...admin, name: 'Renamed' })).toMatchObject({
+    const admin = {
+      ...SIGNED,
+      grant_types: ['client_credentials'],
+      scopes: ['qauth:admin:read'],
+    };
+    expect(
+      changeOfField('name', admin, { ...admin, name: 'Renamed' })
+    ).toMatchObject({
       class: 'security',
       effects: ['administration'],
       permissions: ['admins.security', 'clients.security'],
@@ -608,7 +724,10 @@ describe('the digest of a plan (#518)', () => {
     const base = planImport(stateOf(), file()).digest;
     const digests = [
       planImport(stateOf({ policiesVersion: 8 }), file()).digest,
-      planImport(stateOf({ realmId: '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e70' }), file()).digest,
+      planImport(
+        stateOf({ realmId: '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e70' }),
+        file()
+      ).digest,
       planImport(stateOf(), file(), { prune: true }).digest,
       planImport(
         stateOf(),
@@ -620,7 +739,9 @@ describe('the digest of a plan (#518)', () => {
         })
       ).digest,
       planImport(
-        stateOf({ clients: [client({ ...APP, name: 'Old name' }), client(WORKER)] }),
+        stateOf({
+          clients: [client({ ...APP, name: 'Old name' }), client(WORKER)],
+        }),
         file()
       ).digest,
     ];
@@ -689,7 +810,9 @@ describe('deletes (#518)', () => {
   });
 
   it('deletes a client the file leaves out only when the import prunes', () => {
-    const plan = planImport(stateOf(), fileOf({ clients: [APP] }), { prune: true });
+    const plan = planImport(stateOf(), fileOf({ clients: [APP] }), {
+      prune: true,
+    });
     expect(plan.changes.map(summary)).toEqual([
       {
         section: 'clients',
@@ -702,13 +825,18 @@ describe('deletes (#518)', () => {
         permissions: ['clients.security'],
       },
     ]);
-    expect(plan.changes[0]?.before).toMatchObject({ client_id: 'worker', name: 'Report worker' });
+    expect(plan.changes[0]?.before).toMatchObject({
+      client_id: 'worker',
+      name: 'Report worker',
+    });
     expect(plan.changes[0]?.after).toBeNull();
     expect(plan.prune).toBe(true);
   });
 
   it('deletes nothing for a file without a clients section, pruning or not', () => {
-    expect(planImport(stateOf(), fileOf({}), { prune: true }).changes).toEqual([]);
+    expect(planImport(stateOf(), fileOf({}), { prune: true }).changes).toEqual(
+      []
+    );
   });
 });
 
@@ -728,9 +856,17 @@ describe('the secrets a file needs (#518)', () => {
   it('names mail.smtp.password when the file selects smtp and none is stored, on the change that selects it', () => {
     const plan = planImport(stateOf(), fileOf({ policies: smtp() }));
     expect(plan.secretsToSet).toEqual(['mail.smtp.password']);
-    const provider = plan.changes.find((change) => change.path === 'mail.provider');
-    expect(provider).toMatchObject({ before: 'mock', after: 'smtp', needsSecret: true });
-    const from = plan.changes.find((change) => change.path === 'mail.fromAddress');
+    const provider = plan.changes.find(
+      (change) => change.path === 'mail.provider'
+    );
+    expect(provider).toMatchObject({
+      before: 'mock',
+      after: 'smtp',
+      needsSecret: true,
+    });
+    const from = plan.changes.find(
+      (change) => change.path === 'mail.fromAddress'
+    );
     expect(from?.needsSecret).toBe(false);
   });
 
@@ -748,7 +884,10 @@ describe('the secrets a file needs (#518)', () => {
       fileOf({ policies: smtp('smtp.other.example.com') })
     );
     expect(plan.secretsToSet).toEqual(['mail.smtp.password']);
-    expect(plan.changes.find((change) => change.path === 'mail.smtp.host')?.needsSecret).toBe(true);
+    expect(
+      plan.changes.find((change) => change.path === 'mail.smtp.host')
+        ?.needsSecret
+    ).toBe(true);
   });
 
   it('keeps a stored secret: a file holds none, so no change sets or clears it', () => {
@@ -766,10 +905,16 @@ describe('the secrets a file needs (#518)', () => {
 
 describe('values that carry a secret (#518)', () => {
   it('masks the user name and password of a URL the realm stores', () => {
-    const stored = { ...SIGNED, jwks_uri: 'https://keys.example.com/jwks.json' };
+    const stored = {
+      ...SIGNED,
+      jwks_uri: 'https://keys.example.com/jwks.json',
+    };
     const state = stateOf({
       clients: [
-        { ...client(stored), jwks_uri: 'https://user:s3cret-value@keys.example.com/jwks.json' },
+        {
+          ...client(stored),
+          jwks_uri: 'https://user:s3cret-value@keys.example.com/jwks.json',
+        },
       ],
     });
     const plan = planImport(state, fileOf({ clients: [SIGNED] }));

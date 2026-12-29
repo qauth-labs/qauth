@@ -93,7 +93,8 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { key: Webhook.destinationValue, params: { destination: destination } }
+    text:
+      { key: Webhook.destinationValue, params: { destination: destination } }
     in:
       [
         webhookShown,
@@ -252,7 +253,11 @@ nodes:
   failuresValue:
     type: text
     component: Text
-    text: { key: Webhook.failures, params: { count: count, consecutive: consecutive } }
+    text:
+      {
+        key: Webhook.failures,
+        params: { count: count, consecutive: consecutive },
+      }
     in:
       [
         webhookShown,
@@ -356,7 +361,8 @@ nodes:
     component: TextField
     role: textbox
     text: { key: Webhook.url }
-    value: { key: Webhook.destinationValue, params: { destination: destination } }
+    value:
+      { key: Webhook.destinationValue, params: { destination: destination } }
     emits: TYPE
     in: [webhookShown]
     source: apps/admin-console/src/components/webhooks.tsx:344
@@ -390,7 +396,8 @@ nodes:
     component: TextField
     role: textbox
     text: { key: Webhook.description }
-    value: { key: Webhook.descriptionValue, params: { description: description } }
+    value:
+      { key: Webhook.descriptionValue, params: { description: description } }
     in:
       [
         webhookShown,
@@ -784,7 +791,12 @@ nodes:
     text:
       {
         oneOf:
-          [Webhook.updateReview, Webhook.testReview, Webhook.rotateReview, Webhook.deleteReview],
+          [
+            Webhook.updateReview,
+            Webhook.testReview,
+            Webhook.rotateReview,
+            Webhook.deleteReview,
+          ],
       }
     in: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/administration.tsx:148
@@ -842,7 +854,16 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [Webhook.closed, Webhook.refusedChange, Webhook.signInAgain, Webhook.signedOut] }
+    text:
+      {
+        oneOf:
+          [
+            Webhook.closed,
+            Webhook.refusedChange,
+            Webhook.signInAgain,
+            Webhook.signedOut,
+          ],
+      }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161
   # The new signing secret, once: Escape and the backdrop do not close the dialog.

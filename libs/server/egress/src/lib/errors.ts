@@ -45,7 +45,11 @@ export class EgressFailure extends Error {
   readonly reason: EgressErrorReason;
   readonly outcome: EgressOutcome;
 
-  constructor(reason: EgressErrorReason, outcome: EgressOutcome, message: string) {
+  constructor(
+    reason: EgressErrorReason,
+    outcome: EgressOutcome,
+    message: string
+  ) {
     super(message);
     this.reason = reason;
     this.outcome = outcome;

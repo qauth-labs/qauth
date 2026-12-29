@@ -37,14 +37,20 @@ function statementsOf(tag: string): string[] {
 }
 
 describe('migration 0037 (DPoP binding)', () => {
-  const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+  const entry = journal.entries.find(
+    (candidate) => candidate.tag === MIGRATION_TAG
+  );
 
   it('is in the journal', () => {
     expect(entry?.idx).toBe(37);
   });
 
   it('holds exactly the three columns and the two thumbprint CHECKs', () => {
-    expect(statementsOf(MIGRATION_TAG).map((statement) => statement.replace(/\s+/g, ' '))).toEqual([
+    expect(
+      statementsOf(MIGRATION_TAG).map((statement) =>
+        statement.replace(/\s+/g, ' ')
+      )
+    ).toEqual([
       'ALTER TABLE "oauth_clients" ADD COLUMN "dpop_bound_access_tokens" boolean DEFAULT false NOT NULL;',
       'ALTER TABLE "authorization_codes" ADD COLUMN "dpop_jkt" varchar(43);',
       'ALTER TABLE "refresh_tokens" ADD COLUMN "cnf_jkt" varchar(43);',

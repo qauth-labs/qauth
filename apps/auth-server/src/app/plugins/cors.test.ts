@@ -6,7 +6,10 @@
  * the plugin first, then the routes, some under a prefix. What the assembled
  * app does with its real routes is checked in `route-surfaces.test.ts`.
  */
-import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify';
+import Fastify, {
+  type FastifyInstance,
+  type LightMyRequestResponse,
+} from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { RouteSurface } from '../helpers/route-surface';
@@ -28,7 +31,11 @@ function booted(): FastifyInstance {
 }
 
 /** The routes of the stub app, and the surface each names. */
-const ROUTES: readonly { method: 'GET' | 'POST'; url: string; surface: RouteSurface }[] = [
+const ROUTES: readonly {
+  method: 'GET' | 'POST';
+  url: string;
+  surface: RouteSurface;
+}[] = [
   { method: 'GET', url: '/oauth/authorize', surface: 'browser' },
   { method: 'POST', url: '/oauth/authorize', surface: 'browser' },
   { method: 'POST', url: '/oauth/token', surface: 'api' },
@@ -39,16 +46,26 @@ const ROUTES: readonly { method: 'GET' | 'POST'; url: string; surface: RouteSurf
 ];
 
 async function buildApp(options: CorsPluginOptions): Promise<FastifyInstance> {
-  const instance = Fastify({ logger: false, routerOptions: { ignoreTrailingSlash: true } });
+  const instance = Fastify({
+    logger: false,
+    routerOptions: { ignoreTrailingSlash: true },
+  });
   await instance.register(async (scope) => {
     await scope.register(corsPlugin, options);
     for (const { method, url, surface } of ROUTES) {
-      scope.route({ method, url, config: { surface }, handler: async () => ({ url }) });
+      scope.route({
+        method,
+        url,
+        config: { surface },
+        handler: async () => ({ url }),
+      });
     }
     // Under a prefix, with a parameter, as the route manifest registers the Interaction API.
     await scope.register(
       async (api) => {
-        api.get('/:id', { config: { surface: 'browser' } }, async () => ({ api: true }));
+        api.get('/:id', { config: { surface: 'browser' } }, async () => ({
+          api: true,
+        }));
       },
       { prefix: '/interaction/v1-rc.0' }
     );
@@ -58,43 +75,64 @@ async function buildApp(options: CorsPluginOptions): Promise<FastifyInstance> {
   return instance;
 }
 
-function preflight(url: string, method?: string): Promise<LightMyRequestResponse> {
+function preflight(
+  url: string,
+  method?: string
+): Promise<LightMyRequestResponse> {
   return booted().inject({
     method: 'OPTIONS',
     url,
     headers: {
       origin: SPA_ORIGIN,
-      ...(method === undefined ? {} : { 'access-control-request-method': method }),
+      ...(method === undefined
+        ? {}
+        : { 'access-control-request-method': method }),
     },
   });
 }
 
-function call(method: 'GET' | 'POST', url: string): Promise<LightMyRequestResponse> {
+function call(
+  method: 'GET' | 'POST',
+  url: string
+): Promise<LightMyRequestResponse> {
   return booted().inject({ method, url, headers: { origin: SPA_ORIGIN } });
 }
 
 /** The `Access-Control-*` header fields of an answer. */
 function corsHeaders(response: LightMyRequestResponse): string[] {
-  return Object.keys(response.headers).filter((name) => name.startsWith('access-control-'));
+  return Object.keys(response.headers).filter((name) =>
+    name.startsWith('access-control-')
+  );
 }
 
 /** An answer as to a path no route serves: 404, the problem document, no CORS. */
-function expectRefusedPreflight(response: LightMyRequestResponse, label: string): void {
+function expectRefusedPreflight(
+  response: LightMyRequestResponse,
+  label: string
+): void {
   expect(response.statusCode, label).toBe(404);
-  expect(response.json(), label).toMatchObject({ code: 'not_found', status: 404 });
+  expect(response.json(), label).toMatchObject({
+    code: 'not_found',
+    status: 404,
+  });
   expect(corsHeaders(response), label).toEqual([]);
 }
 
 describe('corsOriginOption', () => {
   it('splits CORS_ORIGIN into trimmed origins and drops empty entries', () => {
     expect(
-      corsOriginOption({ corsOrigin: ' https://a.example, https://b.example ,', production: true })
+      corsOriginOption({
+        corsOrigin: ' https://a.example, https://b.example ,',
+        production: true,
+      })
     ).toEqual(['https://a.example', 'https://b.example']);
   });
 
   it('allows no origin in production when CORS_ORIGIN is unset or empty', () => {
     expect(corsOriginOption({ production: true })).toBe(false);
-    expect(corsOriginOption({ corsOrigin: ' , ', production: true })).toBe(false);
+    expect(corsOriginOption({ corsOrigin: ' , ', production: true })).toBe(
+      false
+    );
   });
 
   it('allows any origin outside production when CORS_ORIGIN is unset', () => {
@@ -117,7 +155,12 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
         marks[`${String(route.method)} ${route.url}`] = route.config?.cors;
       });
       for (const { method, url, surface } of ROUTES) {
-        scope.route({ method, url, config: { surface }, handler: async () => ({}) });
+        scope.route({
+          method,
+          url,
+          config: { surface },
+          handler: async () => ({}),
+        });
       }
     });
     await instance.ready();
@@ -132,9 +175,18 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
 
   it('answers no preflight for a browser route, for the method it announces', async () => {
     await buildApp(options);
-    expectRefusedPreflight(await preflight('/oauth/authorize', 'GET'), 'GET /oauth/authorize');
-    expectRefusedPreflight(await preflight('/oauth/authorize', 'POST'), 'POST /oauth/authorize');
-    expectRefusedPreflight(await preflight('/spa/page', 'GET'), 'GET /spa/page');
+    expectRefusedPreflight(
+      await preflight('/oauth/authorize', 'GET'),
+      'GET /oauth/authorize'
+    );
+    expectRefusedPreflight(
+      await preflight('/oauth/authorize', 'POST'),
+      'POST /oauth/authorize'
+    );
+    expectRefusedPreflight(
+      await preflight('/spa/page', 'GET'),
+      'GET /spa/page'
+    );
     expectRefusedPreflight(
       await preflight('/interaction/v1-rc.0/abc', 'GET'),
       'GET /interaction/v1-rc.0/:id'
@@ -157,7 +209,10 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
 
   it('answers no OPTIONS request for a browser route that announces no method', async () => {
     await buildApp(options);
-    expectRefusedPreflight(await preflight('/oauth/authorize'), 'OPTIONS /oauth/authorize');
+    expectRefusedPreflight(
+      await preflight('/oauth/authorize'),
+      'OPTIONS /oauth/authorize'
+    );
   });
 
   it('answers no preflight for other spellings of the path the router serves', async () => {
@@ -196,13 +251,19 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
 
     const tokenPreflight = await preflight('/oauth/token', 'POST');
     expect(tokenPreflight.statusCode).toBe(204);
-    expect(tokenPreflight.headers['access-control-allow-origin']).toBe(SPA_ORIGIN);
-    expect(tokenPreflight.headers['access-control-allow-methods']).toBe('GET,HEAD,POST');
+    expect(tokenPreflight.headers['access-control-allow-origin']).toBe(
+      SPA_ORIGIN
+    );
+    expect(tokenPreflight.headers['access-control-allow-methods']).toBe(
+      'GET,HEAD,POST'
+    );
 
     // The API route beside the page keeps its preflight.
     const pagePreflight = await preflight('/spa/page', 'POST');
     expect(pagePreflight.statusCode).toBe(204);
-    expect(pagePreflight.headers['access-control-allow-origin']).toBe(SPA_ORIGIN);
+    expect(pagePreflight.headers['access-control-allow-origin']).toBe(
+      SPA_ORIGIN
+    );
     const verify = await call('POST', '/spa/page');
     expect(verify.headers['access-control-allow-origin']).toBe(SPA_ORIGIN);
 
@@ -221,7 +282,9 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
         { config: { surface: 'api', cors: false } },
         async () => ({ ok: true })
       );
-      scope.post('/oauth/token', { config: { surface: 'api' } }, async () => ({ ok: true }));
+      scope.post('/oauth/token', { config: { surface: 'api' } }, async () => ({
+        ok: true,
+      }));
     });
     await instance.ready();
     app = instance;
@@ -234,9 +297,11 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
       'POST /oauth/authorize-challenge'
     );
     // The token endpoint beside it keeps CORS.
-    expect((await call('POST', '/oauth/token')).headers['access-control-allow-origin']).toBe(
-      SPA_ORIGIN
-    );
+    expect(
+      (await call('POST', '/oauth/token')).headers[
+        'access-control-allow-origin'
+      ]
+    ).toBe(SPA_ORIGIN);
   });
 
   it('allows no origin CORS_ORIGIN does not list', async () => {
@@ -253,9 +318,16 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
 describe('the CORS plugin outside production with CORS_ORIGIN unset', () => {
   it('allows any origin but on the browser routes', async () => {
     await buildApp({ production: false });
-    expect((await call('POST', '/oauth/token')).headers['access-control-allow-origin']).toBe('*');
+    expect(
+      (await call('POST', '/oauth/token')).headers[
+        'access-control-allow-origin'
+      ]
+    ).toBe('*');
     expect(corsHeaders(await call('GET', '/oauth/authorize'))).toEqual([]);
-    expectRefusedPreflight(await preflight('/oauth/authorize', 'GET'), 'GET /oauth/authorize');
+    expectRefusedPreflight(
+      await preflight('/oauth/authorize', 'GET'),
+      'GET /oauth/authorize'
+    );
   });
 });
 

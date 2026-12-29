@@ -128,7 +128,8 @@ export const UPSTREAM_ID_TOKEN_ALGORITHMS = Object.freeze([
  *
  * @experimental
  */
-export type UpstreamIdTokenAlgorithm = (typeof UPSTREAM_ID_TOKEN_ALGORITHMS)[number];
+export type UpstreamIdTokenAlgorithm =
+  (typeof UPSTREAM_ID_TOKEN_ALGORITHMS)[number];
 
 /**
  * The algorithms the signer role signs a client assertion, or a signed
@@ -136,14 +137,19 @@ export type UpstreamIdTokenAlgorithm = (typeof UPSTREAM_ID_TOKEN_ALGORITHMS)[num
  *
  * @experimental
  */
-export const UPSTREAM_ASSERTION_ALGORITHMS = Object.freeze(['RS256', 'ES256', 'EdDSA'] as const);
+export const UPSTREAM_ASSERTION_ALGORITHMS = Object.freeze([
+  'RS256',
+  'ES256',
+  'EdDSA',
+] as const);
 
 /**
  * An algorithm the signer role signs a client assertion with.
  *
  * @experimental
  */
-export type UpstreamAssertionAlgorithm = (typeof UPSTREAM_ASSERTION_ALGORITHMS)[number];
+export type UpstreamAssertionAlgorithm =
+  (typeof UPSTREAM_ASSERTION_ALGORITHMS)[number];
 
 /**
  * The longest `assertionIssuer` a signed client secret may name, in
@@ -242,11 +248,13 @@ export const UPSTREAM_ID_TOKEN_ONLY_CLAIMS: readonly string[] = Object.freeze([
  *
  * @experimental
  */
-export const UPSTREAM_VERIFIED_CLAIM_PAIRS: readonly (readonly [value: string, flag: string])[] =
-  Object.freeze([
-    Object.freeze(['email', 'email_verified'] as const),
-    Object.freeze(['phone_number', 'phone_number_verified'] as const),
-  ]);
+export const UPSTREAM_VERIFIED_CLAIM_PAIRS: readonly (readonly [
+  value: string,
+  flag: string,
+])[] = Object.freeze([
+  Object.freeze(['email', 'email_verified'] as const),
+  Object.freeze(['phone_number', 'phone_number_verified'] as const),
+]);
 
 /**
  * How a preset's client authenticates at the token endpoint
@@ -426,21 +434,26 @@ export function upstreamClaimIsTrue(
  *
  * @experimental
  */
-export const UPSTREAM_STANDARD_ATTRIBUTES: readonly UpstreamClaimAttribute[] = Object.freeze([
-  { claim: 'email', verified: (claims) => upstreamClaimIsTrue(claims, 'email_verified') },
-  {
-    claim: 'phone_number',
-    verified: (claims) => upstreamClaimIsTrue(claims, 'phone_number_verified'),
-  },
-  { claim: 'name' },
-  { claim: 'given_name' },
-  { claim: 'family_name' },
-  { claim: 'middle_name' },
-  { claim: 'nickname' },
-  { claim: 'preferred_username' },
-  { claim: 'locale' },
-  { claim: 'zoneinfo' },
-]);
+export const UPSTREAM_STANDARD_ATTRIBUTES: readonly UpstreamClaimAttribute[] =
+  Object.freeze([
+    {
+      claim: 'email',
+      verified: (claims) => upstreamClaimIsTrue(claims, 'email_verified'),
+    },
+    {
+      claim: 'phone_number',
+      verified: (claims) =>
+        upstreamClaimIsTrue(claims, 'phone_number_verified'),
+    },
+    { claim: 'name' },
+    { claim: 'given_name' },
+    { claim: 'family_name' },
+    { claim: 'middle_name' },
+    { claim: 'nickname' },
+    { claim: 'preferred_username' },
+    { claim: 'locale' },
+    { claim: 'zoneinfo' },
+  ]);
 
 /**
  * The most entries a preset's `clientAssertions` holds.
@@ -615,7 +628,9 @@ export interface UpstreamOidcPresetOptions<TConfig> {
  * @typeParam TConfig - the preset's parsed config
  * @experimental
  */
-export interface UpstreamOidcPreset<TConfig = unknown> extends UpstreamOidcPresetOptions<TConfig> {
+export interface UpstreamOidcPreset<
+  TConfig = unknown,
+> extends UpstreamOidcPresetOptions<TConfig> {
   readonly contract: typeof AUTH_METHOD_CONTRACT;
 }
 
@@ -669,7 +684,11 @@ export function defineUpstreamOidcPreset<TConfig>(
       : { attributes: Object.freeze([...options.attributes]) }),
     ...(options.secretDestinationMembers === undefined
       ? {}
-      : { secretDestinationMembers: Object.freeze([...options.secretDestinationMembers]) }),
+      : {
+          secretDestinationMembers: Object.freeze([
+            ...options.secretDestinationMembers,
+          ]),
+        }),
     ...(options.clientAssertions === undefined
       ? {}
       : { clientAssertions: Object.freeze([...options.clientAssertions]) }),
@@ -681,7 +700,9 @@ export function defineUpstreamOidcPreset<TConfig>(
  *
  * @experimental
  */
-export function isUpstreamOidcPreset(value: unknown): value is UpstreamOidcPreset {
+export function isUpstreamOidcPreset(
+  value: unknown
+): value is UpstreamOidcPreset {
   return upstreamOidcPresetProblems(value).length === 0;
 }
 
@@ -703,7 +724,8 @@ export function isUpstreamOidcPreset(value: unknown): value is UpstreamOidcPrese
  * @experimental
  */
 export function upstreamOidcPresetProblems(value: unknown): string[] {
-  if (typeof value !== 'object' || value === null) return ['it is not an object'];
+  if (typeof value !== 'object' || value === null)
+    return ['it is not an object'];
   const preset = value as Record<string, unknown>;
   const problems: string[] = [];
 
@@ -721,7 +743,10 @@ export function upstreamOidcPresetProblems(value: unknown): string[] {
   problems.push(...typeProblems);
   // The whole `oidc_` prefix, which claim resolution ranks as the generic
   // client's, not only the types its aliases make.
-  if (typeProblems.length === 0 && (preset['type'] as string).startsWith('oidc_')) {
+  if (
+    typeProblems.length === 0 &&
+    (preset['type'] as string).startsWith('oidc_')
+  ) {
     problems.push(
       `type ${String(preset['type'])} is in the generic upstream OpenID Connect client's namespace (oidc_<alias>), which no preset may take`
     );
@@ -741,7 +766,10 @@ export function upstreamOidcPresetProblems(value: unknown): string[] {
   if (typeof preset['upstreamConfig'] !== 'function') {
     problems.push('upstreamConfig must be a function of the parsed config');
   }
-  if (preset['identityClaims'] !== undefined && typeof preset['identityClaims'] !== 'function') {
+  if (
+    preset['identityClaims'] !== undefined &&
+    typeof preset['identityClaims'] !== 'function'
+  ) {
     problems.push('identityClaims must be a function when the preset has it');
   }
   if (preset['loginPrompt'] !== undefined && preset['loginPrompt'] !== false) {
@@ -749,7 +777,9 @@ export function upstreamOidcPresetProblems(value: unknown): string[] {
   }
   problems.push(...responseMemberProblems(preset['responseMembers']));
   problems.push(...attributeRuleProblems(preset['attributes']));
-  problems.push(...secretDestinationMemberProblems(preset['secretDestinationMembers']));
+  problems.push(
+    ...secretDestinationMemberProblems(preset['secretDestinationMembers'])
+  );
   problems.push(...clientAssertionProblems(preset['clientAssertions']));
   return problems;
 }
@@ -763,29 +793,42 @@ export function upstreamOidcPresetProblems(value: unknown): string[] {
  */
 export function clientAssertionProblems(assertions: unknown): string[] {
   if (assertions === undefined) return [];
-  if (!Array.isArray(assertions) || assertions.length > MAX_UPSTREAM_CLIENT_ASSERTIONS) {
-    return [`clientAssertions must list at most ${MAX_UPSTREAM_CLIENT_ASSERTIONS} entries`];
+  if (
+    !Array.isArray(assertions) ||
+    assertions.length > MAX_UPSTREAM_CLIENT_ASSERTIONS
+  ) {
+    return [
+      `clientAssertions must list at most ${MAX_UPSTREAM_CLIENT_ASSERTIONS} entries`,
+    ];
   }
-  const isPath = (value: unknown) => typeof value === 'string' && value.length > 0;
+  const isPath = (value: unknown) =>
+    typeof value === 'string' && value.length > 0;
   return assertions.flatMap((entry: unknown, index) => {
     const at = `clientAssertions[${index}]`;
-    if (typeof entry !== 'object' || entry === null) return [`${at} must be an object`];
-    const { when, clientIdMember, assertionIssuerMember, algorithm, ...rest } = entry as Record<
-      string,
-      unknown
-    >;
+    if (typeof entry !== 'object' || entry === null)
+      return [`${at} must be an object`];
+    const { when, clientIdMember, assertionIssuerMember, algorithm, ...rest } =
+      entry as Record<string, unknown>;
     const problems: string[] = [];
     if (Object.keys(rest).length > 0) {
-      problems.push(`${at} takes only when, clientIdMember, assertionIssuerMember and algorithm`);
+      problems.push(
+        `${at} takes only when, clientIdMember, assertionIssuerMember and algorithm`
+      );
     }
     if (!isPath(clientIdMember)) {
       problems.push(`${at}.clientIdMember must be the path of a config member`);
     }
     if (assertionIssuerMember !== undefined && !isPath(assertionIssuerMember)) {
-      problems.push(`${at}.assertionIssuerMember must be the path of a config member`);
+      problems.push(
+        `${at}.assertionIssuerMember must be the path of a config member`
+      );
     }
-    if (!(UPSTREAM_ASSERTION_ALGORITHMS as readonly unknown[]).includes(algorithm)) {
-      problems.push(`${at}.algorithm must be one of ${UPSTREAM_ASSERTION_ALGORITHMS.join(', ')}`);
+    if (
+      !(UPSTREAM_ASSERTION_ALGORITHMS as readonly unknown[]).includes(algorithm)
+    ) {
+      problems.push(
+        `${at}.algorithm must be one of ${UPSTREAM_ASSERTION_ALGORITHMS.join(', ')}`
+      );
     }
     if (
       when !== undefined &&
@@ -793,10 +836,15 @@ export function clientAssertionProblems(assertions: unknown): string[] {
         when === null ||
         Array.isArray(when) ||
         !Object.values(when).every(
-          (value) => value === null || typeof value === 'string' || typeof value === 'boolean'
+          (value) =>
+            value === null ||
+            typeof value === 'string' ||
+            typeof value === 'boolean'
         ))
     ) {
-      problems.push(`${at}.when must give each member a string, a boolean or null`);
+      problems.push(
+        `${at}.when must give each member a string, a boolean or null`
+      );
     }
     return problems;
   });
@@ -821,7 +869,8 @@ function originProblems(origins: unknown): string[] {
       );
     }
   });
-  if (new Set(origins).size !== origins.length) problems.push('origins must not repeat');
+  if (new Set(origins).size !== origins.length)
+    problems.push('origins must not repeat');
   return problems;
 }
 
@@ -839,13 +888,19 @@ function isBareHttpsOrigin(value: unknown): boolean {
 /** The problems of a preset's response members. */
 function responseMemberProblems(members: unknown): string[] {
   if (members === undefined) return [];
-  if (typeof members !== 'object' || members === null || Array.isArray(members)) {
+  if (
+    typeof members !== 'object' ||
+    members === null ||
+    Array.isArray(members)
+  ) {
     return ['responseMembers must be an object of member names and functions'];
   }
   const entries = Object.entries(members);
   const problems: string[] = [];
   if (entries.length === 0 || entries.length > MAX_UPSTREAM_RESPONSE_MEMBERS) {
-    problems.push(`responseMembers must name one to ${MAX_UPSTREAM_RESPONSE_MEMBERS} members`);
+    problems.push(
+      `responseMembers must name one to ${MAX_UPSTREAM_RESPONSE_MEMBERS} members`
+    );
   }
   for (const [name, map] of entries) {
     if (!UPSTREAM_RESPONSE_MEMBER_NAME_PATTERN.test(name)) {
@@ -866,7 +921,8 @@ function responseMemberProblems(members: unknown): string[] {
 /** The problems of a preset's attribute rules. */
 function attributeRuleProblems(rules: unknown): string[] {
   if (rules === undefined) return [];
-  if (!Array.isArray(rules)) return ['attributes must be a list of claim attribute rules'];
+  if (!Array.isArray(rules))
+    return ['attributes must be a list of claim attribute rules'];
   const problems: string[] = [];
   rules.forEach((rule: unknown, index) => {
     const at = `attributes[${index}]`;
@@ -879,7 +935,10 @@ function attributeRuleProblems(rules: unknown): string[] {
       problems.push(`${at}.claim must name a claim`);
     }
     const key = attribute ?? claim;
-    if (typeof key !== 'string' || !AUTH_METHOD_ATTRIBUTE_KEY_PATTERN.test(key)) {
+    if (
+      typeof key !== 'string' ||
+      !AUTH_METHOD_ATTRIBUTE_KEY_PATTERN.test(key)
+    ) {
       problems.push(
         `${at} must map to an attribute key that matches ${AUTH_METHOD_ATTRIBUTE_KEY_PATTERN.source}`
       );
@@ -893,7 +952,8 @@ function attributeRuleProblems(rules: unknown): string[] {
 
 /** How a preset is named in an error: its type, when it has a usable one. */
 function describePreset(value: { readonly type?: unknown }): string {
-  return typeof value.type === 'string' && authMethodTypeProblems(value.type).length === 0
+  return typeof value.type === 'string' &&
+    authMethodTypeProblems(value.type).length === 0
     ? `The upstream OpenID Connect preset ${value.type}`
     : 'An upstream OpenID Connect preset';
 }

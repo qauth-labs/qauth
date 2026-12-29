@@ -298,7 +298,10 @@ states:
     description: "The session ended: the page goes to the console's signed-out page (flows/admin/console-sign-in)."
     source: apps/admin-console/src/components/mappers.tsx:1330
     response:
-      body: { outcome: 'signed out: the browser goes to /signed-out, and nothing was previewed' }
+      body:
+        {
+          outcome: 'signed out: the browser goes to /signed-out, and nothing was previewed',
+        }
 
   left:
     type: final

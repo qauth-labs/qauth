@@ -86,8 +86,13 @@ export function buildProtectedResourceMetadata(
   if (input.resourceDocumentation) {
     metadata.resource_documentation = input.resourceDocumentation;
   }
-  if (input.dpopSigningAlgValuesSupported && input.dpopSigningAlgValuesSupported.length > 0) {
-    metadata.dpop_signing_alg_values_supported = [...input.dpopSigningAlgValuesSupported];
+  if (
+    input.dpopSigningAlgValuesSupported &&
+    input.dpopSigningAlgValuesSupported.length > 0
+  ) {
+    metadata.dpop_signing_alg_values_supported = [
+      ...input.dpopSigningAlgValuesSupported,
+    ];
   }
   if (input.dpopBoundAccessTokensRequired === true) {
     metadata.dpop_bound_access_tokens_required = true;

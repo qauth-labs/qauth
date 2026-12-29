@@ -91,7 +91,8 @@ guards:
 effects:
   revokeFamily: { set: { familyLive: false } }
   endSession: { set: { signedIn: false } }
-  revokeEverything: { set: { familyLive: false, signedIn: false, revokedAll: true } }
+  revokeEverything:
+    { set: { familyLive: false, signedIn: false, revokedAll: true } }
   confirmAll: { set: { confirmedAll: true } }
   answerToken: { set: { answer: token } }
   answerInvalidGrant: { set: { answer: invalidGrant } }

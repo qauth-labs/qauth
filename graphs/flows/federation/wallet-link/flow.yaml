@@ -180,7 +180,12 @@ failures:
     from: walletRequestStore
     signer: [temporarily_unavailable]
     build: [server_error]
-  redeemingCode: { from: walletRequestStore, spent: [not_redeemable], server: [server_error] }
+  redeemingCode:
+    {
+      from: walletRequestStore,
+      spent: [not_redeemable],
+      server: [server_error],
+    }
   claiming: { from: walletRequestStore, taken: [already_claimed] }
   showing: { from: walletVerifier, refused: [not_resolved] }
   verifying: { from: walletVerifier, refused: [not_resolved] }

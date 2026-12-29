@@ -47,9 +47,13 @@ const FLAG_LINE = /^experimental:[ \t]*(?:true|True|TRUE)[ \t]*(?:#.*)?\r?$/m;
  * Read one page: its route, whether its frontmatter sets `experimental: true`
  * at the top level, and its text. A file without frontmatter is not flagged.
  */
-export function readDocsPage(pathInCollection: string, source: string): DocsPage {
+export function readDocsPage(
+  pathInCollection: string,
+  source: string
+): DocsPage {
   const route = docsPageRoute(pathInCollection);
-  const [block, frontmatter] = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source) ?? [];
+  const [block, frontmatter] =
+    /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source) ?? [];
   if (block === undefined || frontmatter === undefined) {
     return { route, experimental: false, body: source };
   }
@@ -94,7 +98,9 @@ export function docsFlagProblems(
     itemOf.set(item.docsPage, item.id);
     const page = byRoute.get(item.docsPage);
     if (page === undefined) {
-      problems.push(`${item.id}: its docs page ${item.docsPage} does not exist`);
+      problems.push(
+        `${item.id}: its docs page ${item.docsPage} does not exist`
+      );
     } else if (!page.experimental) {
       problems.push(
         `${item.id}: its docs page ${item.docsPage} does not set experimental: true in its frontmatter`

@@ -12,13 +12,30 @@
  * Requires Docker; self-skips without it and fails on CI
  * (`requireDockerOrSkip`).
  */
-import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  BadRequestError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
-import { oauthClients, realms, serviceAccounts, userCredentials, users } from '../schema';
+import {
+  oauthClients,
+  realms,
+  serviceAccounts,
+  userCredentials,
+  users,
+} from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 import {
   createServiceAccountsRepository,
@@ -26,7 +43,15 @@ import {
 } from './service-accounts.repository';
 
 const KEYS = {
-  keys: [{ kty: 'EC', crv: 'P-256', x: 'x-coordinate', y: 'y-coordinate', kid: 'ci-1' }],
+  keys: [
+    {
+      kty: 'EC',
+      crv: 'P-256',
+      x: 'x-coordinate',
+      y: 'y-coordinate',
+      kid: 'ci-1',
+    },
+  ],
 };
 
 describe('service accounts (real Postgres, #522)', () => {
@@ -85,10 +110,20 @@ describe('service accounts (real Postgres, #522)', () => {
       enabled: true,
       createdBy: null,
     });
-    const [user] = await db().select().from(users).where(eq(users.id, created.userId));
-    expect(user).toMatchObject({ realmId: operator, enabled: true, isServiceAccount: true });
+    const [user] = await db()
+      .select()
+      .from(users)
+      .where(eq(users.id, created.userId));
+    expect(user).toMatchObject({
+      realmId: operator,
+      enabled: true,
+      isServiceAccount: true,
+    });
     expect(
-      await db().select().from(userCredentials).where(eq(userCredentials.userId, created.userId))
+      await db()
+        .select()
+        .from(userCredentials)
+        .where(eq(userCredentials.userId, created.userId))
     ).toEqual([]);
 
     const [client] = await db()
@@ -113,15 +148,15 @@ describe('service accounts (real Postgres, #522)', () => {
       enabled: true,
     });
 
-    await expect(repository.findByUser(operator, created.userId)).resolves.toEqual(
-      created.serviceAccount
-    );
-    await expect(repository.findByClient(operator, created.client.id)).resolves.toEqual(
-      created.serviceAccount
-    );
-    await expect(repository.findByName(operator, 'ci-realm-import')).resolves.toEqual(
-      created.serviceAccount
-    );
+    await expect(
+      repository.findByUser(operator, created.userId)
+    ).resolves.toEqual(created.serviceAccount);
+    await expect(
+      repository.findByClient(operator, created.client.id)
+    ).resolves.toEqual(created.serviceAccount);
+    await expect(
+      repository.findByName(operator, 'ci-realm-import')
+    ).resolves.toEqual(created.serviceAccount);
   });
 
   it('refuses any realm but the operator realm, and writes nothing', async () => {
@@ -179,7 +214,13 @@ describe('service accounts (real Postgres, #522)', () => {
       { clientId: 'portal', reservedClientIds: ['portal'] },
     ]) {
       await expect(
-        repository.create({ realmId: operator, name: 'ci', jwks: KEYS, createdBy: null, ...input }),
+        repository.create({
+          realmId: operator,
+          name: 'ci',
+          jwks: KEYS,
+          createdBy: null,
+          ...input,
+        }),
         JSON.stringify(input)
       ).rejects.toThrow(BadRequestError);
     }
@@ -192,9 +233,22 @@ describe('service accounts (real Postgres, #522)', () => {
       { name: 'CI', clientId: 'ci', jwks: KEYS },
       { name: 'ci', clientId: ' ci', jwks: KEYS },
       { name: 'ci', clientId: 'ci' },
-      { name: 'ci', clientId: 'ci', jwks: KEYS, jwksUri: 'https://ci.example.com/jwks.json' },
-      { name: 'ci', clientId: 'ci', jwksUri: 'http://ci.example.com/jwks.json' },
-      { name: 'ci', clientId: 'ci', jwks: { keys: [{ ...KEYS.keys[0], d: 'private' }] } },
+      {
+        name: 'ci',
+        clientId: 'ci',
+        jwks: KEYS,
+        jwksUri: 'https://ci.example.com/jwks.json',
+      },
+      {
+        name: 'ci',
+        clientId: 'ci',
+        jwksUri: 'http://ci.example.com/jwks.json',
+      },
+      {
+        name: 'ci',
+        clientId: 'ci',
+        jwks: { keys: [{ ...KEYS.keys[0], d: 'private' }] },
+      },
     ]) {
       await expect(
         repository.create({ realmId: operator, createdBy: null, ...input }),
@@ -252,9 +306,14 @@ describe('service accounts (real Postgres, #522)', () => {
         `INSERT INTO service_accounts (realm_id, name, user_id, client_id) VALUES ($1, 'y', $2, $3)`,
         [operator, local.id, client.id]
       )
-    ).rejects.toMatchObject({ constraint: 'service_accounts_client_id_unique' });
+    ).rejects.toMatchObject({
+      constraint: 'service_accounts_client_id_unique',
+    });
     await expect(
-      pool.query(`UPDATE service_accounts SET name = 'Not A Name' WHERE user_id = $1`, [userId])
+      pool.query(
+        `UPDATE service_accounts SET name = 'Not A Name' WHERE user_id = $1`,
+        [userId]
+      )
     ).rejects.toMatchObject({ constraint: 'service_accounts_name_grammar' });
   });
 
@@ -268,14 +327,22 @@ describe('service accounts (real Postgres, #522)', () => {
       jwks: KEYS,
       createdBy: null,
     });
-    await expect(repository.setEnabled(other, serviceAccount.id, false)).resolves.toBeUndefined();
-    await expect(repository.setEnabled(operator, serviceAccount.id, false)).resolves.toMatchObject({
+    await expect(
+      repository.setEnabled(other, serviceAccount.id, false)
+    ).resolves.toBeUndefined();
+    await expect(
+      repository.setEnabled(operator, serviceAccount.id, false)
+    ).resolves.toMatchObject({
       enabled: false,
     });
-    await expect(repository.findById(operator, serviceAccount.id)).resolves.toMatchObject({
+    await expect(
+      repository.findById(operator, serviceAccount.id)
+    ).resolves.toMatchObject({
       enabled: false,
     });
-    await expect(repository.findById(other, serviceAccount.id)).resolves.toBeUndefined();
+    await expect(
+      repository.findById(other, serviceAccount.id)
+    ).resolves.toBeUndefined();
     await expect(repository.list(operator)).resolves.toHaveLength(1);
     await expect(repository.list(other)).resolves.toEqual([]);
   });
@@ -291,8 +358,12 @@ describe('service accounts (real Postgres, #522)', () => {
       jwks: KEYS,
       createdBy: null,
     });
-    const account = async () => (await db().select().from(users).where(eq(users.id, userId)))[0];
-    expect(await account()).toMatchObject({ enabled: true, notValidBefore: null });
+    const account = async () =>
+      (await db().select().from(users).where(eq(users.id, userId)))[0];
+    expect(await account()).toMatchObject({
+      enabled: true,
+      notValidBefore: null,
+    });
 
     const before = Date.now();
     await repository.setEnabled(operator, serviceAccount.id, false);
@@ -322,12 +393,17 @@ describe('service accounts (real Postgres, #522)', () => {
       .returning({ id: users.id });
     assert.isDefined(person);
     const before = Date.now();
-    await expect(repository.endTokensOfClient(operator, client.id)).resolves.toBe(1);
+    await expect(
+      repository.endTokensOfClient(operator, client.id)
+    ).resolves.toBe(1);
     const [ended] = await db().select().from(users).where(eq(users.id, userId));
     assert.isDefined(ended);
     expect(ended.enabled).toBe(true);
     expect(ended.notValidBefore).toBeGreaterThanOrEqual(before - 1000);
-    const [untouched] = await db().select().from(users).where(eq(users.id, person.id));
+    const [untouched] = await db()
+      .select()
+      .from(users)
+      .where(eq(users.id, person.id));
     assert.isDefined(untouched);
     expect(untouched.notValidBefore).toBeNull();
     // A client no service account binds, or another realm's: nothing moves.
@@ -342,9 +418,13 @@ describe('service accounts (real Postgres, #522)', () => {
       })
       .returning({ id: oauthClients.id });
     assert.isDefined(spare);
-    await expect(repository.endTokensOfClient(operator, spare.id)).resolves.toBe(0);
+    await expect(
+      repository.endTokensOfClient(operator, spare.id)
+    ).resolves.toBe(0);
     const other = await realm('other', false);
-    await expect(repository.endTokensOfClient(other, client.id)).resolves.toBe(0);
+    await expect(repository.endTokensOfClient(other, client.id)).resolves.toBe(
+      0
+    );
   });
 
   it('keeps the mark of a service account for good', async () => {
@@ -359,7 +439,9 @@ describe('service accounts (real Postgres, #522)', () => {
     const pool = ctx?.database.pool;
     if (!pool) throw new Error('integration db not initialised');
     await expect(
-      pool.query('UPDATE users SET is_service_account = false WHERE id = $1', [userId])
+      pool.query('UPDATE users SET is_service_account = false WHERE id = $1', [
+        userId,
+      ])
     ).rejects.toMatchObject({ constraint: 'users_service_account_permanent' });
     const [person] = await db()
       .insert(users)
@@ -367,7 +449,9 @@ describe('service accounts (real Postgres, #522)', () => {
       .returning({ id: users.id });
     assert.isDefined(person);
     await expect(
-      pool.query('UPDATE users SET is_service_account = true WHERE id = $1', [person.id])
+      pool.query('UPDATE users SET is_service_account = true WHERE id = $1', [
+        person.id,
+      ])
     ).rejects.toMatchObject({ constraint: 'users_service_account_permanent' });
   });
 
@@ -397,7 +481,9 @@ describe('service accounts (real Postgres, #522)', () => {
       constraint: 'service_accounts_client_id_oauth_clients_id_fk',
     });
     await db().delete(users).where(eq(users.id, first.userId));
-    expect((await db().select().from(serviceAccounts)).map((row) => row.name)).toEqual(['second']);
+    expect(
+      (await db().select().from(serviceAccounts)).map((row) => row.name)
+    ).toEqual(['second']);
     // The realm's own cascade removes the row and its client together.
     await db().delete(realms).where(eq(realms.id, operator));
     expect(await db().select().from(serviceAccounts)).toEqual([]);

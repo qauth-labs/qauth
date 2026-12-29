@@ -17,8 +17,14 @@ import {
   type SystemClientResult,
   type SystemClientSpec,
 } from './lib/system-client/provision';
-import { applyCimdClientGrant, type CimdGrantResult } from './scripts/cimd-client-grants';
-import { applyResourceEntry, type ResourceSeedResult } from './scripts/protected-resource-seed';
+import {
+  applyCimdClientGrant,
+  type CimdGrantResult,
+} from './scripts/cimd-client-grants';
+import {
+  applyResourceEntry,
+  type ResourceSeedResult,
+} from './scripts/protected-resource-seed';
 import type { CimdClientSpec, ResourceSpec } from './scripts/seed-manifest';
 import type { DbTransaction } from './types';
 
@@ -30,7 +36,8 @@ export type { CimdGrantResult, ResourceSeedResult, SystemClientResult };
 type OperatorDb = NodePgDatabase<any>;
 
 /** `tx` as the appliers take a database: they call only its `transaction`. */
-const asDatabase = (tx: DbTransaction): OperatorDb => tx as unknown as OperatorDb;
+const asDatabase = (tx: DbTransaction): OperatorDb =>
+  tx as unknown as OperatorDb;
 
 /**
  * Converge one `cimd_clients` entry (#770) in `tx`: the client's `scopes`,

@@ -4,7 +4,10 @@ import { hasRequiredScopes, missingScopes, parseScopes } from './scope';
 
 describe('parseScopes', () => {
   it('splits a space-separated scope string', () => {
-    expect(parseScopes('mcp:read mcp:write')).toEqual(['mcp:read', 'mcp:write']);
+    expect(parseScopes('mcp:read mcp:write')).toEqual([
+      'mcp:read',
+      'mcp:write',
+    ]);
   });
 
   it('collapses arbitrary whitespace runs and trims', () => {

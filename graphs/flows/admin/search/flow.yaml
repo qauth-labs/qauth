@@ -84,7 +84,8 @@ context:
       expired: 'an admin token that has expired'
       badProof: 'a valid token whose DPoP proof is missing, used, for another request or under another key'
   caller:
-    values: [viewer, usersReader, noPermission, readScopeMissing, otherRealmAdmin]
+    values:
+      [viewer, usersReader, noPermission, readScopeMissing, otherRealmAdmin]
     initial: any
     say:
       viewer: 'an admin whose role holds users.read and clients.read, such as viewer, with qauth:admin:read, on a realm their grants cover'
@@ -207,7 +208,15 @@ failures:
     from: adminApi
     signedOut: [session_ended, session_not_found, unauthorized]
     refused: [forbidden, not_found]
-    failed: [bad_request, too_many_requests, server_error, network, timeout, undeclared_answer]
+    failed:
+      [
+        bad_request,
+        too_many_requests,
+        server_error,
+        network,
+        timeout,
+        undeclared_answer,
+      ]
   searchingFromPalette:
     from: searchAction
     signedOut: [no_session, session_ended]
@@ -226,7 +235,15 @@ failures:
     from: adminApi
     signedOut: [session_ended, session_not_found, unauthorized]
     refused: [forbidden, not_found]
-    failed: [bad_request, too_many_requests, server_error, network, timeout, undeclared_answer]
+    failed:
+      [
+        bad_request,
+        too_many_requests,
+        server_error,
+        network,
+        timeout,
+        undeclared_answer,
+      ]
 
 # The main story: an admin opens the search box on a console page, types a query, and opens the account it finds.
 main:

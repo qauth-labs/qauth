@@ -82,8 +82,10 @@ nodes:
     type: action
     component: LinkButton
     role: link
-    name: { key: Webhooks.destinationValue, params: { destination: destination } }
-    text: { key: Webhooks.destinationValue, params: { destination: destination } }
+    name:
+      { key: Webhooks.destinationValue, params: { destination: destination } }
+    text:
+      { key: Webhooks.destinationValue, params: { destination: destination } }
     emits: OPEN_WEBHOOK
     when: hasRows
     in: [listShown]
@@ -108,7 +110,8 @@ nodes:
   stateCell:
     type: text
     component: Text
-    text: { oneOf: [Webhooks.stateOn, Webhooks.stateOff, Webhooks.stateFailing] }
+    text:
+      { oneOf: [Webhooks.stateOn, Webhooks.stateOff, Webhooks.stateFailing] }
     when: hasRows
     in: [listShown]
     source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:106

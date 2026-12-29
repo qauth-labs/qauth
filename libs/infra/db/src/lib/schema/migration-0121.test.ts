@@ -48,9 +48,13 @@ describe('migration 0121 (upstream_provider_mappers)', () => {
   const create = statements[0];
 
   it('is in the journal, after 0120', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0120_users_delete_own_account');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0120_users_delete_own_account'
+    );
   });
 
   it('attaches a mapper to one generic provider or one plugin, and names it once there', () => {
@@ -75,14 +79,14 @@ describe('migration 0121 (upstream_provider_mappers)', () => {
     );
     // The key the first one points at: a unique index with no predicate.
     const key = getTableConfig(realmUpstreamProviders).indexes.find(
-      (index) => index.config.name === 'idx_realm_upstream_providers_realm_type_unique'
+      (index) =>
+        index.config.name === 'idx_realm_upstream_providers_realm_type_unique'
     );
     expect(key?.config.unique).toBe(true);
     expect(key?.config.where).toBeUndefined();
-    expect(key?.config.columns.map((column) => (column as { name?: string }).name)).toEqual([
-      'realm_id',
-      'type',
-    ]);
+    expect(
+      key?.config.columns.map((column) => (column as { name?: string }).name)
+    ).toEqual(['realm_id', 'type']);
   });
 
   it('checks the stored form of a mapper', () => {

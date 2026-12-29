@@ -111,7 +111,9 @@ export interface WalletVerificationSetup {
 let cachedIssuerKeyResolver: IssuerKeyResolver | undefined;
 
 function issuerKeyResolver(): IssuerKeyResolver {
-  cachedIssuerKeyResolver ??= createConfiguredIssuerKeyResolver(env.OID4VP_ISSUER_JWKS);
+  cachedIssuerKeyResolver ??= createConfiguredIssuerKeyResolver(
+    env.OID4VP_ISSUER_JWKS
+  );
   return cachedIssuerKeyResolver;
 }
 
@@ -130,11 +132,12 @@ function issuerKeyResolver(): IssuerKeyResolver {
 let cachedKeyStorageAssuranceResolver: KeyStorageAssuranceResolver | undefined;
 let keyStorageAssuranceResolverBuilt = false;
 
-function keyStorageAssuranceResolver(): KeyStorageAssuranceResolver | undefined {
+function keyStorageAssuranceResolver():
+  | KeyStorageAssuranceResolver
+  | undefined {
   if (!keyStorageAssuranceResolverBuilt) {
-    cachedKeyStorageAssuranceResolver = createConfiguredKeyStorageAssuranceResolver(
-      env.OID4VP_ATTESTING_ISSUERS
-    );
+    cachedKeyStorageAssuranceResolver =
+      createConfiguredKeyStorageAssuranceResolver(env.OID4VP_ATTESTING_ISSUERS);
     keyStorageAssuranceResolverBuilt = true;
   }
   return cachedKeyStorageAssuranceResolver;
@@ -187,7 +190,8 @@ function recordCredentialStatusAudit(event: CredentialStatusAuditEvent): void {
   const log = scope?.log ?? auditLogger;
   if (log === undefined) return;
 
-  const record = scope === undefined ? { ...event } : { ...event, realmId: scope.realmId };
+  const record =
+    scope === undefined ? { ...event } : { ...event, realmId: scope.realmId };
 
   if (event.decision === 'rejected') {
     log.warn(record, 'credential status check refused a credential');
@@ -222,7 +226,8 @@ function recordCredentialStatusAudit(event: CredentialStatusAuditEvent): void {
  * Safe when unset: an unwrapped caller falls back to the server logger and loses
  * only the correlation, never the event.
  */
-const credentialStatusAuditScope = new AsyncLocalStorage<CredentialStatusAuditScope>();
+const credentialStatusAuditScope =
+  new AsyncLocalStorage<CredentialStatusAuditScope>();
 
 /** Request-scoped correlation carried alongside a status audit event. */
 interface CredentialStatusAuditScope {
@@ -325,7 +330,11 @@ export function resolveWalletVerificationSetup(
   // The realm argument is null because `realms.subject_resolution` does not
   // exist yet (#300) — the same call shape `resolveVerifierProfile` is given
   // everywhere else, so per-realm selection lands in one edit.
-  const subjectResolution = resolveSubjectResolution(null, env, capability.profile);
+  const subjectResolution = resolveSubjectResolution(
+    null,
+    env,
+    capability.profile
+  );
   if (subjectResolution === undefined) {
     fastify.log.warn(
       'wallet flows unavailable: no usable subject-resolution strategy is selected (#300)'
@@ -354,7 +363,9 @@ export function resolveWalletVerificationSetup(
 }
 
 /** The transaction a caller that holds one reads the realm in. */
-type RealmTransaction = Parameters<FastifyInstance['repositories']['realms']['findById']>[1];
+type RealmTransaction = Parameters<
+  FastifyInstance['repositories']['realms']['findById']
+>[1];
 
 /**
  * Resolve the issuer allowlist in force for a realm (#236).
@@ -384,7 +395,10 @@ export async function resolveRealmTrustRegistry(
   } catch (error) {
     // Contained: an unreadable realm must land on deny-all, not on a 500 that
     // an attacker can tell apart from a refusal.
-    fastify.log.error({ err: error, realmId }, 'failed to read the realm for its issuer allowlist');
+    fastify.log.error(
+      { err: error, realmId },
+      'failed to read the realm for its issuer allowlist'
+    );
   }
 
   return resolveTrustRegistry(

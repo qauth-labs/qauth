@@ -115,11 +115,27 @@ failures:
     imageRefused: [unprocessable_content]
     changed: [precondition_failed]
     tooLarge: [content_too_large]
-    refused: [forbidden, not_found, bad_request, bad_response, admin_api_unavailable, session_ended]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        bad_response,
+        admin_api_unavailable,
+        session_ended,
+      ]
     unanswered: [network, timeout]
   removing:
     from: brandLogoRoute
-    refused: [forbidden, not_found, bad_request, bad_response, admin_api_unavailable, session_ended]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        bad_response,
+        admin_api_unavailable,
+        session_ended,
+      ]
     unanswered: [network, timeout]
   readingPicture:
     from: adminApi

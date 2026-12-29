@@ -164,7 +164,8 @@ nodes:
   recoveryCode:
     type: text
     component: Text
-    text: { key: RecoveryCodes.sheet.code, params: { recoveryCode: recoveryCode } }
+    text:
+      { key: RecoveryCodes.sheet.code, params: { recoveryCode: recoveryCode } }
     in: [showingCodes, savingNotConfirmed]
     source: apps/account-console/src/components/recovery-code-sheet.tsx:102
   copyCodes:

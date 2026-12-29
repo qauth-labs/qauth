@@ -55,8 +55,11 @@ function ipv6Prefix(canonical: string): string {
   const [head, tail] = canonical.split('::');
   const headGroups = groups(head);
   const tailGroups = groups(tail);
-  const zeros = tail === undefined ? 0 : 8 - headGroups.length - tailGroups.length;
-  return [...headGroups, ...Array<string>(zeros).fill('0'), ...tailGroups].slice(0, 4).join(':');
+  const zeros =
+    tail === undefined ? 0 : 8 - headGroups.length - tailGroups.length;
+  return [...headGroups, ...Array<string>(zeros).fill('0'), ...tailGroups]
+    .slice(0, 4)
+    .join(':');
 }
 
 export type SignInDecision =
@@ -91,7 +94,9 @@ export type SignInLimit = (address: string | undefined) => SignInDecision;
  * when it holds `maxBrowsers` windows the oldest-started one is dropped first:
  * memory stays bounded whatever addresses arrive.
  */
-export function createSignInLimit(options: SignInLimitOptions = {}): SignInLimit {
+export function createSignInLimit(
+  options: SignInLimitOptions = {}
+): SignInLimit {
   const limit = options.limit ?? SIGN_IN_STARTS_PER_WINDOW;
   const windowMs = options.windowMs ?? SIGN_IN_WINDOW_MS;
   const maxBrowsers = options.maxBrowsers ?? MAX_COUNTED_BROWSERS;
@@ -120,7 +125,10 @@ export function createSignInLimit(options: SignInLimitOptions = {}): SignInLimit
     window.refused = true;
     return {
       allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((window.start + windowMs - time) / 1000)),
+      retryAfterSeconds: Math.max(
+        1,
+        Math.ceil((window.start + windowMs - time) / 1000)
+      ),
       firstRefusal,
     };
   };

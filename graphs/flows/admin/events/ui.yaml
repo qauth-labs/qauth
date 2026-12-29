@@ -158,7 +158,11 @@ nodes:
   retentionDays:
     type: text
     component: Text
-    text: { oneOf: [Events.retentionUser, Events.retentionAdmin], params: { days: days } }
+    text:
+      {
+        oneOf: [Events.retentionUser, Events.retentionAdmin],
+        params: { days: days },
+      }
     when: "descriptions == 'read'"
     in:
       - events_page.listed
@@ -171,7 +175,11 @@ nodes:
   retentionOldest:
     type: text
     component: Text
-    text: { oneOf: [Events.retentionOldest, Events.retentionNone], params: { time: time } }
+    text:
+      {
+        oneOf: [Events.retentionOldest, Events.retentionNone],
+        params: { time: time },
+      }
     when: "descriptions == 'read'"
     in:
       - events_page.listed
@@ -508,7 +516,12 @@ nodes:
     text: { key: Events.eventTime, params: { time: row.time } }
     repeat: events.rows
     when: "answer == 'events'"
-    in: [events_page.listed, events_page.event_open, events_page.event_not_on_page]
+    in:
+      [
+        events_page.listed,
+        events_page.event_open,
+        events_page.event_not_on_page,
+      ]
     source: apps/admin-console/src/components/events.tsx:435
   eventLink:
     type: action
@@ -519,7 +532,12 @@ nodes:
     emits: NAVIGATE
     repeat: events.rows
     when: "answer == 'events'"
-    in: [events_page.listed, events_page.event_open, events_page.event_not_on_page]
+    in:
+      [
+        events_page.listed,
+        events_page.event_open,
+        events_page.event_not_on_page,
+      ]
     source: apps/admin-console/src/components/events.tsx:359
   eventType:
     type: text
@@ -527,13 +545,19 @@ nodes:
     text: { key: Events.eventType, params: { type: row.type } }
     repeat: events.rows
     when: "answer == 'events' and descriptions == 'read'"
-    in: [events_page.listed, events_page.event_open, events_page.event_not_on_page]
+    in:
+      [
+        events_page.listed,
+        events_page.event_open,
+        events_page.event_not_on_page,
+      ]
     source: apps/admin-console/src/components/events.tsx:364
   # Why the table is empty: a marked filter, the read reached a stretch the filters do not match, or the newest event.
   emptyText:
     type: text
     component: Text
-    text: { oneOf: [Events.emptyInvalid, Events.emptyReadOn, Events.emptyLater] }
+    text:
+      { oneOf: [Events.emptyInvalid, Events.emptyReadOn, Events.emptyLater] }
     in: [events_page.none_on_page, events_page.filter_refused]
     source: apps/admin-console/src/components/events.tsx:492
   # The table's own pages link (libs/ui DataTable), while the read answered a cursor to read on from.
@@ -799,7 +823,11 @@ nodes:
   approvalTitle:
     type: text
     component: Text
-    text: { oneOf: [Events.approvalsOwn, Events.approvalsApproval], params: { number: row.number } }
+    text:
+      {
+        oneOf: [Events.approvalsOwn, Events.approvalsApproval],
+        params: { number: row.number },
+      }
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]

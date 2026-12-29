@@ -17,7 +17,10 @@ import type {
   SubjectResolutionOutcome,
   SubjectResolutionStrategy,
 } from './subject-resolution.types';
-import { type AssertedLookupConfig, normalizeBindingClaims } from './subject-resolution-config';
+import {
+  type AssertedLookupConfig,
+  normalizeBindingClaims,
+} from './subject-resolution-config';
 
 /**
  * `asserted-lookup` — the DEFAULT subject-resolution strategy (ADR-009 §1).
@@ -92,7 +95,10 @@ export function createAssertedLookupStrategy(
      * column `PasswordProvider` fills"*, which is why wallet federation needs no
      * schema migration under the realm scoping that ships today.
      */
-    deriveExternalSub(_credential: ValidatedCredential, context: SubjectResolutionContext) {
+    deriveExternalSub(
+      _credential: ValidatedCredential,
+      context: SubjectResolutionContext
+    ) {
       return normalizeAssertedIdentifier(context?.assertedIdentifier) ?? null;
     },
 
@@ -100,7 +106,9 @@ export function createAssertedLookupStrategy(
       credential: ValidatedCredential,
       context: SubjectResolutionContext
     ): Promise<SubjectResolutionOutcome> {
-      const identifier = normalizeAssertedIdentifier(context?.assertedIdentifier);
+      const identifier = normalizeAssertedIdentifier(
+        context?.assertedIdentifier
+      );
       // No identifier asserted: this strategy has no lookup key at all. A
       // refusal rather than `no-match`, because "the user told us nothing" must
       // not be a route to creating an account.
@@ -133,7 +141,8 @@ export function createAssertedLookupStrategy(
         everyAccount.kind === 'ambiguous'
           ? selectSoleAccount(
               candidates.filter(
-                ({ walletBinding }) => walletBinding !== null && walletBinding.length > 0
+                ({ walletBinding }) =>
+                  walletBinding !== null && walletBinding.length > 0
               )
             )
           : everyAccount;

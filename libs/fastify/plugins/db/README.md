@@ -43,7 +43,8 @@ await fastify.register(databasePlugin, {
       connectionTimeoutMillis: env.DB_POOL_CONNECTION_TIMEOUT,
       statementTimeoutMillis: env.DB_STATEMENT_TIMEOUT,
       lockTimeoutMillis: env.DB_LOCK_TIMEOUT,
-      idleInTransactionSessionTimeoutMillis: env.DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT,
+      idleInTransactionSessionTimeoutMillis:
+        env.DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT,
       applicationName: env.DB_APPLICATION_NAME,
     },
   },
@@ -131,7 +132,10 @@ For type-safe database operations with proper error handling, use the repository
 // userCredentials, userAttributes, emailVerificationTokens, oauthClients,
 // oauthConsents, refreshTokens, authorizationCodes, auditLogs, apiKeys,
 // userRequiredActions, realmUpstreamProviders.
-import { NotFoundError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 
 // Get user by ID
 fastify.get('/users/:id', async (request, reply) => {
@@ -208,7 +212,10 @@ fastify.post('/setup', async (request, reply) => {
   // Drive the transaction through the decorated Drizzle client.
   const result = await fastify.db.transaction(async (tx) => {
     // Create realm
-    const realm = await fastify.repositories.realms.create({ name: realmName }, tx);
+    const realm = await fastify.repositories.realms.create(
+      { name: realmName },
+      tx
+    );
 
     // Create the admin identity anchor with its primary credential. Since
     // ADR-002 (#230) `users` carries no email or password — those live on the
@@ -218,7 +225,10 @@ fastify.post('/setup', async (request, reply) => {
       {
         providerType: 'password',
         externalSub: adminEmail,
-        credentialData: buildPasswordCredentialData(await hashPassword('admin123'), true),
+        credentialData: buildPasswordCredentialData(
+          await hashPassword('admin123'),
+          true
+        ),
       },
       tx
     );
@@ -301,7 +311,9 @@ The PostgreSQL connection pool. This is the same pool instance exported from `@q
 fastify.get('/query', async (request, reply) => {
   const client = await fastify.dbPool.connect();
   try {
-    const result = await client.query('SELECT * FROM users WHERE id = $1', [userId]);
+    const result = await client.query('SELECT * FROM users WHERE id = $1', [
+      userId,
+    ]);
     return { user: result.rows[0] };
   } finally {
     client.release();
@@ -488,7 +500,9 @@ fastify.get('/users/:id', async (request, reply) => {
 
   const client = await fastify.dbPool.connect();
   try {
-    const result = await client.query('SELECT * FROM users WHERE id = $1', [id]);
+    const result = await client.query('SELECT * FROM users WHERE id = $1', [
+      id,
+    ]);
 
     if (result.rows.length === 0) {
       reply.code(404).send({ error: 'User not found' });

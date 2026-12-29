@@ -34,7 +34,9 @@ export const REALM_SESSION_OPERATION_IDS = Object.freeze({
 
 /** What an approver is shown of a realm-wide sign-out: its bounds, and what ends. */
 function renderSignOut(input: RenderInput): RenderedOperation {
-  const { activeSince } = (input.body ?? {}) as { readonly activeSince?: string };
+  const { activeSince } = (input.body ?? {}) as {
+    readonly activeSince?: string;
+  };
   const what =
     activeSince === undefined
       ? 'Every session of the realm ends'
@@ -48,7 +50,10 @@ function renderSignOut(input: RenderInput): RenderedOperation {
     fields: [
       {
         label: 'sessions',
-        value: activeSince === undefined ? 'all of them' : `used since ${activeSince}`,
+        value:
+          activeSince === undefined
+            ? 'all of them'
+            : `used since ${activeSince}`,
       },
       {
         label: 'effect',

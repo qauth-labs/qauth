@@ -17,7 +17,9 @@ function jobOf(workflow, name) {
   const lines = workflow.split('\n');
   const start = lines.indexOf(`  ${name}:`);
   if (start === -1) return undefined;
-  const end = lines.findIndex((line, index) => index > start && /^ {2}\S/.test(line));
+  const end = lines.findIndex(
+    (line, index) => index > start && /^ {2}\S/.test(line)
+  );
   return lines.slice(start, end === -1 ? undefined : end).join('\n');
 }
 
@@ -37,10 +39,12 @@ export function publishedOutputs(workflow) {
   const outputs = /^ {4}outputs:\n((?: {6}[\w-]+: .*\n)+)/m.exec(
     `${jobOf(workflow, 'publish') ?? ''}\n`
   );
-  return [...(outputs?.[1] ?? '').matchAll(/^ {6}([\w-]+): (.*)$/gm)].map(([, name, value]) => ({
-    name,
-    value,
-  }));
+  return [...(outputs?.[1] ?? '').matchAll(/^ {6}([\w-]+): (.*)$/gm)].map(
+    ([, name, value]) => ({
+      name,
+      value,
+    })
+  );
 }
 
 /** The jobs a job waits for: its `needs`, a list on one line. */
@@ -59,9 +63,9 @@ export function jobCondition(workflow, job) {
 
 /** The images of the docs page's table: each row that starts with an image's name. */
 export function documentedImages(page) {
-  return [...page.matchAll(/^\| `ghcr\.io\/qauth-labs\/qauth\/([\w.-]+)`/gm)].map(
-    ([, name]) => name
-  );
+  return [
+    ...page.matchAll(/^\| `ghcr\.io\/qauth-labs\/qauth\/([\w.-]+)`/gm),
+  ].map(([, name]) => name);
 }
 
 /** `text` on one line: continued lines joined, each run of spaces one space. */
@@ -79,17 +83,23 @@ const oneLine = (text) =>
 export function documentedCommands(page) {
   return [...page.matchAll(/^```bash\n([\s\S]*?)^```$/gm)]
     .flatMap(([, block]) => oneLine(block).split('\n'))
-    .filter((line) => /^(cosign verify|gh attestation verify oci:\/\/)/.test(line))
+    .filter((line) =>
+      /^(cosign verify|gh attestation verify oci:\/\/)/.test(line)
+    )
     .map((line) =>
       line
-        .replace(/ghcr\.io\/qauth-labs\/qauth\/[\w.-]+@sha256:<digest>/, () => '$REF')
+        .replace(
+          /ghcr\.io\/qauth-labs\/qauth\/[\w.-]+@sha256:<digest>/,
+          () => '$REF'
+        )
         .replaceAll('<version>', () => '$VERSION')
         .trim()
     );
 }
 
 const sameNames = (one, other) =>
-  Array.from(one, String).sort().join() === Array.from(other, String).sort().join();
+  Array.from(one, String).sort().join() ===
+  Array.from(other, String).sort().join();
 const listed = (names) => (names.length === 0 ? 'none' : names.join(', '));
 
 /**
@@ -102,7 +112,8 @@ const listed = (names) => (names.length === 0 ? 'none' : names.join(', '));
 export function releaseImageProblems(workflow, page) {
   const problems = [];
   const documented = documentedImages(page);
-  if (documented.length === 0) problems.push(`the docs page lists no ${REGISTRY} image`);
+  if (documented.length === 0)
+    problems.push(`the docs page lists no ${REGISTRY} image`);
 
   for (const job of MATRIX_JOBS) {
     const images = matrixImages(workflow, job);
@@ -126,13 +137,16 @@ export function releaseImageProblems(workflow, page) {
   }
   for (const { name, value } of outputs) {
     if (value !== `\${{ steps.digest.outputs.${name} }}`) {
-      problems.push(`the publish job's output ${name} is not that image's digest: ${value}`);
+      problems.push(
+        `the publish job's output ${name} is not that image's digest: ${value}`
+      );
     }
   }
 
   const needed = neededJobs(workflow, 'tag');
   for (const job of CHECK_JOBS) {
-    if (!needed.includes(job)) problems.push(`the tag job does not wait for the ${job} job`);
+    if (!needed.includes(job))
+      problems.push(`the tag job does not wait for the ${job} job`);
   }
 
   const commands = documentedCommands(page);
@@ -140,10 +154,13 @@ export function releaseImageProblems(workflow, page) {
   const run = oneLine(jobOf(workflow, 'verify') ?? '')
     .replaceAll('"', '')
     .split('\n');
-  if (commands.length === 0) problems.push('the docs page has no command that verifies an image');
+  if (commands.length === 0)
+    problems.push('the docs page has no command that verifies an image');
   for (const command of commands) {
     if (!run.some((line) => line.trim() === command)) {
-      problems.push(`the verify job does not run the docs page's command: ${command}`);
+      problems.push(
+        `the verify job does not run the docs page's command: ${command}`
+      );
     }
   }
   return problems;

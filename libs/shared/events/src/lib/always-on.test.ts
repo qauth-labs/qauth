@@ -42,13 +42,18 @@ describe('namesEvents', () => {
 describe('findEventNames', () => {
   it('lists the names that name events and are not allowed, in order, each once', () => {
     expect(
-      findEventNames(['A', 'EVENTS_SINK', 'LOG_LEVEL', 'B', 'auditLog', 'EVENTS_SINK'], {
-        LOG_LEVEL: 'the process log, not events',
-      })
+      findEventNames(
+        ['A', 'EVENTS_SINK', 'LOG_LEVEL', 'B', 'auditLog', 'EVENTS_SINK'],
+        {
+          LOG_LEVEL: 'the process log, not events',
+        }
+      )
     ).toEqual(['EVENTS_SINK', 'auditLog']);
   });
 
   it('refuses an allowed name without a reason', () => {
-    expect(() => findEventNames([], { LOG_LEVEL: ' ' })).toThrow(/without a reason/);
+    expect(() => findEventNames([], { LOG_LEVEL: ' ' })).toThrow(
+      /without a reason/
+    );
   });
 });

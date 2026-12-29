@@ -27,7 +27,11 @@ import {
 
 const SDK_ROOT = 'libs/sdk';
 const projects = readdirSync(SDK_ROOT, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && existsSync(join(SDK_ROOT, entry.name, 'package.json')))
+  .filter(
+    (entry) =>
+      entry.isDirectory() &&
+      existsSync(join(SDK_ROOT, entry.name, 'package.json'))
+  )
   .map((entry) => entry.name)
   .sort();
 const changelog = readFileSync('CHANGELOG.md', 'utf8');
@@ -39,7 +43,9 @@ try {
   if (mode === 'tag') {
     version = parseReleaseTag(tag ?? '');
     if (!version.includes('-rc.') && !hasReleaseSection(changelog, version)) {
-      throw new SdkReleaseError(`${tag}: CHANGELOG.md has no '## [${version}]' section`);
+      throw new SdkReleaseError(
+        `${tag}: CHANGELOG.md has no '## [${version}]' section`
+      );
     }
     // The draft release needs notes: fail here, before anything is packed,
     // rather than after the packages are staged.
@@ -53,7 +59,8 @@ try {
     process.exit(2);
   }
   const distTag = distTagFor(version);
-  if (projects.length === 0) throw new SdkReleaseError(`${SDK_ROOT} holds no SDK package`);
+  if (projects.length === 0)
+    throw new SdkReleaseError(`${SDK_ROOT} holds no SDK package`);
   const packages = projects.map((project) => ({ project, version, distTag }));
   console.log(JSON.stringify({ publish, version, distTag, packages }));
 } catch (error) {

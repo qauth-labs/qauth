@@ -19,7 +19,9 @@ import type { KeyLike } from '../types/key-management';
 export type TokenVerificationKey = KeyLike | MlDsaKey;
 
 /** Whether `key` is an ML-DSA key: an {@link MlDsaKey} carries its parameter set as `alg`. */
-export function isMlDsaVerificationKey(key: TokenVerificationKey): key is MlDsaKey {
+export function isMlDsaVerificationKey(
+  key: TokenVerificationKey
+): key is MlDsaKey {
   return isMlDsaAlgorithm((key as { readonly alg?: unknown }).alg);
 }
 
@@ -56,7 +58,10 @@ export async function verifyTokenWithKey(
     ...(options.audience !== undefined ? { audience: options.audience } : {}),
   };
   if (!isMlDsaVerificationKey(key)) {
-    return verifyWithHeader(token, key, { algorithms: [...options.algorithms], ...claimOptions });
+    return verifyWithHeader(token, key, {
+      algorithms: [...options.algorithms],
+      ...claimOptions,
+    });
   }
   if (
     options.enabledSignatureAlgorithms === undefined ||

@@ -114,5 +114,7 @@ export interface KekProviderModule {
    * provider. A missing or invalid setting throws an
    * `InvalidConfigurationError` that names the variable.
    */
-  createKekProvider(context: KekProviderContext): KekProvider | Promise<KekProvider>;
+  createKekProvider(
+    context: KekProviderContext
+  ): KekProvider | Promise<KekProvider>;
 }

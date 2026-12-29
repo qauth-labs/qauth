@@ -1,4 +1,8 @@
-import { generateKeyPairSync, type KeyObject, sign as nodeSign } from 'node:crypto';
+import {
+  generateKeyPairSync,
+  type KeyObject,
+  sign as nodeSign,
+} from 'node:crypto';
 
 import { base64url, type JWK } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -34,12 +38,19 @@ beforeAll(() => {
     const exported = pair.publicKey.export({ format: 'jwk' }) as JWK;
     keys.set(set, {
       privateKey: pair.privateKey,
-      jwk: { kty: 'AKP', alg: set, pub: exported['pub'], kid: `plain-${set}`, use: 'sig' },
+      jwk: {
+        kty: 'AKP',
+        alg: set,
+        pub: exported['pub'],
+        kid: `plain-${set}`,
+        use: 'sig',
+      },
     });
   }
 });
 
-const keyOf = (set: Set) => keys.get(set) as { privateKey: KeyObject; jwk: JWK };
+const keyOf = (set: Set) =>
+  keys.get(set) as { privateKey: KeyObject; jwk: JWK };
 const encode = (value: unknown) => base64url.encode(JSON.stringify(value));
 
 /** A plain ML-DSA token of `set`, its header and claims extended or replaced. */
@@ -52,7 +63,12 @@ function plainToken(
   } = {}
 ): string {
   const now = Math.floor(Date.now() / 1000);
-  const header = { alg: set, kid: `plain-${set}`, typ: 'at+jwt', ...options.header };
+  const header = {
+    alg: set,
+    kid: `plain-${set}`,
+    typ: 'at+jwt',
+    ...options.header,
+  };
   const claims = {
     ...CLAIMS,
     iss: ISSUER,
@@ -83,7 +99,13 @@ function issuer(options: { active?: boolean } = {}) {
       body =
         options.active === false
           ? { active: false }
-          : { active: true, ...CLAIMS, iss: ISSUER, aud: RESOURCE, token_type: 'Bearer' };
+          : {
+              active: true,
+              ...CLAIMS,
+              iss: ISSUER,
+              aud: RESOURCE,
+              token_type: 'Bearer',
+            };
     } else {
       throw new Error(`unexpected fetch of ${url}`);
     }
@@ -128,7 +150,9 @@ describe('a plain ML-DSA access token (#1241)', () => {
       const as = issuer();
       const guard = guardFor(as, { allowedAlgorithms: [set] });
 
-      const validated = await guard.authenticate(`Bearer ${plainToken(set)}`, ['mcp:read']);
+      const validated = await guard.authenticate(`Bearer ${plainToken(set)}`, [
+        'mcp:read',
+      ]);
 
       expect(validated).toMatchObject({
         sub: 'user-1',
@@ -143,23 +167,30 @@ describe('a plain ML-DSA access token (#1241)', () => {
     }
   );
 
-  it.each(['required', 'accept', 'off'] as const)('meets pqc: %s', async (pqc) => {
-    const validated = await guardFor(issuer(), { pqc }).authenticate(
-      `Bearer ${plainToken('ML-DSA-87')}`
-    );
-    expect(validated.pqcVerified).toBe(true);
-  });
+  it.each(['required', 'accept', 'off'] as const)(
+    'meets pqc: %s',
+    async (pqc) => {
+      const validated = await guardFor(issuer(), { pqc }).authenticate(
+        `Bearer ${plainToken('ML-DSA-87')}`
+      );
+      expect(validated.pqcVerified).toBe(true);
+    }
+  );
 
   it('is refused by a guard whose allowedAlgorithms do not name its set, the default included', async () => {
     const token = plainToken('ML-DSA-87');
     expect(
       await refusal(
-        guardFor(issuer(), { allowedAlgorithms: undefined }).authenticate(`Bearer ${token}`)
+        guardFor(issuer(), { allowedAlgorithms: undefined }).authenticate(
+          `Bearer ${token}`
+        )
       )
     ).toBe('token algorithm not allowed');
     expect(
       await refusal(
-        guardFor(issuer(), { allowedAlgorithms: ['ML-DSA-65'] }).authenticate(`Bearer ${token}`)
+        guardFor(issuer(), { allowedAlgorithms: ['ML-DSA-65'] }).authenticate(
+          `Bearer ${token}`
+        )
       )
     ).toBe('token algorithm not allowed');
   });
@@ -167,16 +198,16 @@ describe('a plain ML-DSA access token (#1241)', () => {
   it('is refused when its payload was changed after signing, or another key signed it', async () => {
     const [header, , signature] = plainToken('ML-DSA-65').split('.');
     const forged = `${header}.${encode({ ...CLAIMS, sub: 'admin', iss: ISSUER, aud: RESOURCE, exp: 4_102_444_800 })}.${signature}`;
-    expect(await refusal(guardFor(issuer()).authenticate(`Bearer ${forged}`))).toBe(
-      'signature verification failed'
-    );
+    expect(
+      await refusal(guardFor(issuer()).authenticate(`Bearer ${forged}`))
+    ).toBe('signature verification failed');
     // Signed by the ML-DSA-44 key, its header naming the ML-DSA-65 one.
     const other = plainToken('ML-DSA-44', {
       header: { alg: 'ML-DSA-44', kid: 'plain-ML-DSA-65' },
     });
-    expect(await refusal(guardFor(issuer()).authenticate(`Bearer ${other}`))).toBe(
-      'no matching signing key'
-    );
+    expect(
+      await refusal(guardFor(issuer()).authenticate(`Bearer ${other}`))
+    ).toBe('no matching signing key');
   });
 
   it('is refused for another audience, another issuer, and once expired', async () => {
@@ -190,7 +221,9 @@ describe('a plain ML-DSA access token (#1241)', () => {
     ).toBe('token audience does not match this resource');
     expect(
       await refusal(
-        guard.authenticate(`Bearer ${plainToken('ML-DSA-87', { claims: { iss: 'https://evil' } })}`)
+        guard.authenticate(
+          `Bearer ${plainToken('ML-DSA-87', { claims: { iss: 'https://evil' } })}`
+        )
       )
     ).toBe('token issuer not trusted');
     expect(
@@ -206,12 +239,16 @@ describe('a plain ML-DSA access token (#1241)', () => {
     const guard = guardFor(issuer());
     expect(
       await refusal(
-        guard.authenticate(`Bearer ${plainToken('ML-DSA-65', { header: { typ: 'JWT' } })}`)
+        guard.authenticate(
+          `Bearer ${plainToken('ML-DSA-65', { header: { typ: 'JWT' } })}`
+        )
       )
     ).toBe('token is not an access token (typ is not at+jwt)');
     expect(
       await refusal(
-        guard.authenticate(`Bearer ${plainToken('ML-DSA-65', { claims: { cnf: { jkt: 'x' } } })}`)
+        guard.authenticate(
+          `Bearer ${plainToken('ML-DSA-65', { claims: { cnf: { jkt: 'x' } } })}`
+        )
       )
     ).toMatch(/proof/);
   });
@@ -222,37 +259,43 @@ describe('a plain ML-DSA access token (#1241)', () => {
       const token = plainToken('ML-DSA-65', {
         header: { [member]: member === 'b64' ? false : ['x'] },
       });
-      expect(await refusal(guardFor(issuer()).authenticate(`Bearer ${token}`))).toBe(
-        'token verification failed'
-      );
+      expect(
+        await refusal(guardFor(issuer()).authenticate(`Bearer ${token}`))
+      ).toBe('token verification failed');
     }
   );
 
   it('is refused when its key is denied, before any fetch', async () => {
     const as = issuer();
     const guard = guardFor(as, { deniedKids: ['plain-ML-DSA-87'] });
-    expect(await refusal(guard.authenticate(`Bearer ${plainToken('ML-DSA-87')}`))).toBe(
-      'signing key is denied'
-    );
+    expect(
+      await refusal(guard.authenticate(`Bearer ${plainToken('ML-DSA-87')}`))
+    ).toBe('signing key is denied');
     expect(as.calls).toEqual([]);
   });
 
   it('is refused with a signature in a second form: an unused bit of its last character set', async () => {
     // 4627 bytes leave four unused bits in the last character.
     const [header, payload, signature] = plainToken('ML-DSA-87').split('.');
-    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const alphabet =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
     const last = signature.at(-1) ?? 'A';
     const flipped = alphabet[alphabet.indexOf(last) ^ 1];
     const token = `${header}.${payload}.${signature.slice(0, -1)}${flipped}`;
-    expect(await refusal(guardFor(issuer()).authenticate(`Bearer ${token}`))).toBe(
-      'signature verification failed'
-    );
+    expect(
+      await refusal(guardFor(issuer()).authenticate(`Bearer ${token}`))
+    ).toBe('signature verification failed');
   });
 
   it('is introspected in introspection mode, and post-quantum-verified when active', async () => {
     const as = issuer();
-    const guard = guardFor(as, { validationMode: 'introspection', introspectionClient: CLIENT });
-    const validated = await guard.authenticate(`Bearer ${plainToken('ML-DSA-87')}`);
+    const guard = guardFor(as, {
+      validationMode: 'introspection',
+      introspectionClient: CLIENT,
+    });
+    const validated = await guard.authenticate(
+      `Bearer ${plainToken('ML-DSA-87')}`
+    );
     expect(validated.pqcVerified).toBe(true);
     expect(as.calls).toEqual([JWKS_URI, INTROSPECT]);
 
@@ -260,9 +303,9 @@ describe('a plain ML-DSA access token (#1241)', () => {
       validationMode: 'introspection',
       introspectionClient: CLIENT,
     });
-    await expect(inactive.authenticate(`Bearer ${plainToken('ML-DSA-87')}`)).rejects.toBeInstanceOf(
-      InvalidTokenError
-    );
+    await expect(
+      inactive.authenticate(`Bearer ${plainToken('ML-DSA-87')}`)
+    ).rejects.toBeInstanceOf(InvalidTokenError);
   });
 
   it('is accepted by the JwtValidator alone, as post-quantum-verified', async () => {

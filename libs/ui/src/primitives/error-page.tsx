@@ -112,7 +112,13 @@ export function ErrorPage({
           <span id={copyLabelId} hidden>
             {label}
           </span>
-          <Text as="span" role="status" tone="muted" size="sm" data-copy-status="" />
+          <Text
+            as="span"
+            role="status"
+            tone="muted"
+            size="sm"
+            data-copy-status=""
+          />
         </div>
       ) : (
         traceLine

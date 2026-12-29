@@ -1,4 +1,7 @@
-import { INTERACTION_API_VERSION, stepNamed } from '@qauth-labs/shared-interaction-contract';
+import {
+  INTERACTION_API_VERSION,
+  stepNamed,
+} from '@qauth-labs/shared-interaction-contract';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import {
@@ -39,12 +42,17 @@ const round = (supported: readonly string[] = FIPA_URNS): FipaRoundContext => ({
 
 /** A step's example params, as offered without an error: no `reasons`, and no `rejected`. */
 function paramsOf(name: StepName): never {
-  const params = { ...(stepNamed(name).example.step.params as Record<string, unknown>) };
+  const params = {
+    ...(stepNamed(name).example.step.params as Record<string, unknown>),
+  };
   delete params['reasons'];
   delete params['rejected'];
   return params as never;
 }
-const offerOf = (name: StepName, alternatives: readonly StepName[] = []): StepOffer =>
+const offerOf = (
+  name: StepName,
+  alternatives: readonly StepName[] = []
+): StepOffer =>
   ({
     current: { step: name, params: paramsOf(name) },
     alternatives: alternatives.map((alternative) => ({
@@ -65,7 +73,8 @@ function expectRefusal(run: () => unknown, code: StepMappingErrorCode) {
 }
 
 const mapper = createFipaMapper(FIPA_SERVES_ALL);
-const challenge = (offer: StepOffer, context = round()) => mapper.challenge(offer, context);
+const challenge = (offer: StepOffer, context = round()) =>
+  mapper.challenge(offer, context);
 const body = (offer: StepOffer, context = round()) =>
   challenge(offer, context).body as FipaInsufficientAuthorization;
 
@@ -86,7 +95,12 @@ describe('the FiPA mapper', () => {
       {
         current: {
           step: 'email_code',
-          params: { purpose: 'verify_account', length: 6, expires_in: 600, resend_after: 60 },
+          params: {
+            purpose: 'verify_account',
+            length: 6,
+            expires_in: 600,
+            resend_after: 60,
+          },
         },
         alternatives: [],
       },
@@ -120,9 +134,12 @@ describe('the FiPA mapper', () => {
       current: { step: 'password', params: {} },
       alternatives: [{ step: 'password_reset', params: {} }],
     };
-    const supported = ['password', 'email_code', 'new_password', 'password_reset'].map(
-      (name) => STEP_URNS[name as StepName]
-    );
+    const supported = [
+      'password',
+      'email_code',
+      'new_password',
+      'password_reset',
+    ].map((name) => STEP_URNS[name as StepName]);
     const first = body(offer, round(supported));
     expect(first).toStrictEqual({
       error: 'insufficient_authorization',
@@ -139,14 +156,24 @@ describe('the FiPA mapper', () => {
       },
     });
     const refused = body(
-      { ...offer, current: { ...offer.current, error: 'invalid_credentials' } } as StepOffer,
+      {
+        ...offer,
+        current: { ...offer.current, error: 'invalid_credentials' },
+      } as StepOffer,
       round(supported)
     );
-    expect(refused).toStrictEqual({ ...first, qauth_interaction_error: 'invalid_credentials' });
+    expect(refused).toStrictEqual({
+      ...first,
+      qauth_interaction_error: 'invalid_credentials',
+    });
   });
 
   it('puts the required step first in the offered list, and only steps the client listed after it', () => {
-    const supported = [STEP_URNS.password, STEP_URNS.identifier, 'urn:example:unknown'];
+    const supported = [
+      STEP_URNS.password,
+      STEP_URNS.identifier,
+      'urn:example:unknown',
+    ];
     const answer = body(
       offerOf('password', ['webauthn_get', 'identifier', 'password_reset']),
       round(supported)
@@ -165,7 +192,8 @@ describe('the FiPA mapper', () => {
   // `:v1` step name, in the form ADR-018 §5 requires before 1.0.0: the label
   // `v1-rc.<M>`, the same as every step name's and the Interaction API path's.
   it('always gives interaction_type_required a step name of version 1, one the client listed', () => {
-    const versionOne = /^urn:qauth:ia:[a-z][a-z0-9_]{0,62}:v1(?:-rc\.(?:0|[1-9][0-9]*))?$/;
+    const versionOne =
+      /^urn:qauth:ia:[a-z][a-z0-9_]{0,62}:v1(?:-rc\.(?:0|[1-9][0-9]*))?$/;
     let answers = 0;
     for (const name of STEP_NAMES) {
       for (const supported of [
@@ -173,12 +201,17 @@ describe('the FiPA mapper', () => {
         [STEP_URNS[name]],
         FIPA_STEP_NAMES.map((n) => STEP_URNS[n]),
       ]) {
-        for (const serves of [FIPA_STEP_NAMES, FIPA_STEP_NAMES.filter((n) => n !== 'captcha')]) {
+        for (const serves of [
+          FIPA_STEP_NAMES,
+          FIPA_STEP_NAMES.filter((n) => n !== 'captcha'),
+        ]) {
           // A bot challenge is offered alone, and never as an alternative.
           const alternatives =
             name === 'captcha'
               ? []
-              : STEP_NAMES.filter((other) => other !== name && other !== 'captcha').slice(0, 3);
+              : STEP_NAMES.filter(
+                  (other) => other !== name && other !== 'captcha'
+                ).slice(0, 3);
           let response;
           try {
             response = createFipaMapper({ serves }).challenge(
@@ -186,7 +219,9 @@ describe('the FiPA mapper', () => {
               round(supported)
             );
           } catch (error) {
-            expect((error as StepMappingError).code, name).toBe('not_negotiated');
+            expect((error as StepMappingError).code, name).toBe(
+              'not_negotiated'
+            );
             continue;
           }
           if (response.body.error !== 'insufficient_authorization') continue;
@@ -195,7 +230,9 @@ describe('the FiPA mapper', () => {
           expect(required).toMatch(versionOne);
           expect(required.endsWith(`:${INTERACTION_API_VERSION}`)).toBe(true);
           expect(supported).toContain(required);
-          expect(response.body.qauth_interaction_types_offered[0]).toBe(required);
+          expect(response.body.qauth_interaction_types_offered[0]).toBe(
+            required
+          );
         }
       }
     }
@@ -215,7 +252,10 @@ describe('the FiPA mapper and the steps it cannot serve', () => {
         offerOf(name, ['identifier', 'password']),
         round([...FIPA_URNS, STEP_URNS[name]])
       );
-      expect(response).toStrictEqual({ status: 403, body: { error: 'redirect_to_web', iss: ISS } });
+      expect(response).toStrictEqual({
+        status: 403,
+        body: { error: 'redirect_to_web', iss: ISS },
+      });
       const text = JSON.stringify(response);
       expect(text).not.toContain(STEP_URNS[name]);
       expect(text).not.toContain(name);
@@ -239,23 +279,36 @@ describe('the FiPA mapper and the steps it cannot serve', () => {
 
   it('cannot be configured to serve one, at run time or in the type check', () => {
     for (const name of INTERACTION_ONLY_STEP_NAMES) {
-      expectRefusal(() => createFipaMapper({ serves: [name as never] }), 'invalid_configuration');
+      expectRefusal(
+        () => createFipaMapper({ serves: [name as never] }),
+        'invalid_configuration'
+      );
     }
     // @ts-expect-error -- `consent` is not a step the FiPA endpoint may serve.
-    expect(() => createFipaMapper({ serves: ['consent'] })).toThrow(StepMappingError);
+    expect(() => createFipaMapper({ serves: ['consent'] })).toThrow(
+      StepMappingError
+    );
     expectTypeOf<typeof STEP_URNS.consent>().not.toExtend<FipaStepUrn>();
     expectTypeOf<typeof STEP_URNS.totp>().toExtend<FipaStepUrn>();
   });
 
   it('answers redirect_to_web for a step this deployment does not serve, or the client did not list', () => {
     const f1 = createFipaMapper({
-      serves: ['identifier', 'password', 'email_code', 'new_password', 'password_reset'],
+      serves: [
+        'identifier',
+        'password',
+        'email_code',
+        'new_password',
+        'password_reset',
+      ],
     });
     expect(f1.challenge(offerOf('webauthn_get'), round()).body).toStrictEqual({
       error: 'redirect_to_web',
       iss: ISS,
     });
-    expect(challenge(offerOf('totp'), round([STEP_URNS.password])).body).toStrictEqual({
+    expect(
+      challenge(offerOf('totp'), round([STEP_URNS.password])).body
+    ).toStrictEqual({
       error: 'redirect_to_web',
       iss: ISS,
     });
@@ -271,8 +324,13 @@ describe('the FiPA mapper and the steps it cannot serve', () => {
       'not_negotiated'
     );
     const f1 = createFipaMapper({ serves: ['identifier', 'password'] });
-    expectRefusal(() => f1.challenge(offerOf('captcha'), round()), 'not_negotiated');
-    expect(body(offerOf('captcha')).interaction_type_required).toBe(STEP_URNS.captcha);
+    expectRefusal(
+      () => f1.challenge(offerOf('captcha'), round()),
+      'not_negotiated'
+    );
+    expect(body(offerOf('captcha')).interaction_type_required).toBe(
+      STEP_URNS.captcha
+    );
   });
 
   it('serves the email code purpose the Interaction API does not, confirm_sign_in', () => {
@@ -282,8 +340,13 @@ describe('the FiPA mapper and the steps it cannot serve', () => {
       expires_in: 600,
       resend_after: 60,
     } as const;
-    const answer = body({ current: { step: 'email_code', params }, alternatives: [] });
-    expect(answer.qauth_interaction_params[STEP_URNS.email_code]).toEqual(params);
+    const answer = body({
+      current: { step: 'email_code', params },
+      alternatives: [],
+    });
+    expect(answer.qauth_interaction_params[STEP_URNS.email_code]).toEqual(
+      params
+    );
   });
 });
 
@@ -298,13 +361,22 @@ describe('the FiPA round context', () => {
       { ...round(), newAuthSession: AUTH_SESSION },
       { ...round(), issuer: 'https://user:secret@auth.acme.example' },
       { ...round(), issuer: 'https://user@auth.acme.example' },
-      { ...round(), interactionTypesSupported: 'urn:qauth:ia:password:v1-rc.0' },
+      {
+        ...round(),
+        interactionTypesSupported: 'urn:qauth:ia:password:v1-rc.0',
+      },
       { ...round(), error_description: 'Enter your password' },
       { ...round(), issuer: 'https://auth.acme.example/?realm=b' },
       { ...round(), issuer: 'https://auth.acme.example/#x' },
-      { ...round(), interactionTypesSupported: Array(17).fill(STEP_URNS.password) },
+      {
+        ...round(),
+        interactionTypesSupported: Array(17).fill(STEP_URNS.password),
+      },
     ]) {
-      expectRefusal(() => mapper.challenge(offer, context as never), 'invalid_configuration');
+      expectRefusal(
+        () => mapper.challenge(offer, context as never),
+        'invalid_configuration'
+      );
     }
   });
 
@@ -314,9 +386,9 @@ describe('the FiPA round context', () => {
       issuer: 'http://localhost:3000',
     });
     expect(answer.iss).toBe('http://localhost:3000');
-    expect(body(offerOf('password'), round(Array(16).fill(STEP_URNS.password))).error).toBe(
-      'insufficient_authorization'
-    );
+    expect(
+      body(offerOf('password'), round(Array(16).fill(STEP_URNS.password))).error
+    ).toBe('insufficient_authorization');
   });
 
   it('refuses a configuration that names a step twice or has another member', () => {
@@ -324,7 +396,10 @@ describe('the FiPA round context', () => {
       () => createFipaMapper({ serves: ['password', 'password'] }),
       'invalid_configuration'
     );
-    expectRefusal(() => createFipaMapper({ serves: [], phase: 'F1' } as never), 'unknown_member');
+    expectRefusal(
+      () => createFipaMapper({ serves: [], phase: 'F1' } as never),
+      'unknown_member'
+    );
   });
 });
 
@@ -355,11 +430,16 @@ describe('the FiPA round’s new auth_session', () => {
 
   it('is not made for redirect_to_web, a refused offer or a bot challenge the client did not list', () => {
     const { calls, context } = counting();
-    expect(mapper.challenge(offerOf('consent'), context).body.error).toBe('redirect_to_web');
+    expect(mapper.challenge(offerOf('consent'), context).body.error).toBe(
+      'redirect_to_web'
+    );
     expectRefusal(
       () =>
         mapper.challenge(
-          { current: { step: 'totp', params: { digits: 8 } as never }, alternatives: [] },
+          {
+            current: { step: 'totp', params: { digits: 8 } as never },
+            alternatives: [],
+          },
           context
         ),
       'invalid_params'
@@ -378,19 +458,25 @@ describe('the FiPA round’s new auth_session', () => {
 
 describe('whether the FiPA endpoint can offer a step', () => {
   it('is true for a step ADR-017 lists, that the deployment serves and the client listed', () => {
-    expect(mapper.negotiates('captcha', { interactionTypesSupported: FIPA_URNS })).toBe(true);
+    expect(
+      mapper.negotiates('captcha', { interactionTypesSupported: FIPA_URNS })
+    ).toBe(true);
     expect(mapper.negotiates('password', round())).toBe(true);
   });
 
   it('is false for a step the client did not list, the deployment does not serve or only the Interaction API serves', () => {
-    expect(mapper.negotiates('captcha', { interactionTypesSupported: [STEP_URNS.password] })).toBe(
-      false
-    );
+    expect(
+      mapper.negotiates('captcha', {
+        interactionTypesSupported: [STEP_URNS.password],
+      })
+    ).toBe(false);
     const f1 = createFipaMapper({ serves: ['identifier', 'password'] });
     expect(f1.negotiates('captcha', round())).toBe(false);
-    expect(mapper.negotiates('consent', { interactionTypesSupported: [STEP_URNS.consent] })).toBe(
-      false
-    );
+    expect(
+      mapper.negotiates('consent', {
+        interactionTypesSupported: [STEP_URNS.consent],
+      })
+    ).toBe(false);
   });
 
   it('lets the engine keep a bot challenge from a client that cannot answer one', () => {
@@ -399,18 +485,28 @@ describe('whether the FiPA endpoint can offer a step', () => {
     const listing = { interactionTypesSupported: [STEP_URNS.password] };
     expect(mapper.negotiates('captcha', listing)).toBe(false);
     expectRefusal(
-      () => challenge(offerOf('captcha'), round(listing.interactionTypesSupported)),
+      () =>
+        challenge(offerOf('captcha'), round(listing.interactionTypesSupported)),
       'not_negotiated'
     );
   });
 
   it('refuses an unknown step and a malformed listing', () => {
-    expectRefusal(() => mapper.negotiates('sms_code' as never, round()), 'unknown_step');
     expectRefusal(
-      () => mapper.negotiates('captcha', { interactionTypesSupported: Array(17).fill('x') }),
+      () => mapper.negotiates('sms_code' as never, round()),
+      'unknown_step'
+    );
+    expectRefusal(
+      () =>
+        mapper.negotiates('captcha', {
+          interactionTypesSupported: Array(17).fill('x'),
+        }),
       'invalid_configuration'
     );
-    expectRefusal(() => mapper.negotiates('captcha', null as never), 'invalid_configuration');
+    expectRefusal(
+      () => mapper.negotiates('captcha', null as never),
+      'invalid_configuration'
+    );
   });
 });
 
@@ -435,14 +531,22 @@ describe('a current step that is only preferred', () => {
       iss: ISS,
       auth_session: AUTH_SESSION,
       interaction_type_required: STEP_URNS.password,
-      qauth_interaction_types_offered: [STEP_URNS.password, STEP_URNS.identifier],
-      qauth_interaction_params: { [STEP_URNS.password]: {}, [STEP_URNS.identifier]: {} },
+      qauth_interaction_types_offered: [
+        STEP_URNS.password,
+        STEP_URNS.identifier,
+      ],
+      qauth_interaction_params: {
+        [STEP_URNS.password]: {},
+        [STEP_URNS.identifier]: {},
+      },
     });
     // A deployment that does not serve passkeys yet: the same.
     const f1 = createFipaMapper({ serves: ['identifier', 'password'] });
     expect(
-      (f1.challenge(passkeyFirst(false), round()).body as FipaInsufficientAuthorization)
-        .interaction_type_required
+      (
+        f1.challenge(passkeyFirst(false), round())
+          .body as FipaInsufficientAuthorization
+      ).interaction_type_required
     ).toBe(STEP_URNS.password);
   });
 
@@ -458,11 +562,15 @@ describe('a current step that is only preferred', () => {
   });
 
   it('is still served as it is when the client listed it', () => {
-    expect(body(passkeyFirst(false)).interaction_type_required).toBe(STEP_URNS.webauthn_get);
+    expect(body(passkeyFirst(false)).interaction_type_required).toBe(
+      STEP_URNS.webauthn_get
+    );
   });
 
   it('gives redirect_to_web when the client can answer no alternative', () => {
-    expect(challenge(passkeyFirst(false), round([STEP_URNS.totp])).body).toStrictEqual({
+    expect(
+      challenge(passkeyFirst(false), round([STEP_URNS.totp])).body
+    ).toStrictEqual({
       error: 'redirect_to_web',
       iss: ISS,
     });
@@ -470,7 +578,9 @@ describe('a current step that is only preferred', () => {
 
   it('keeps today’s answer when the step is required, or the offer does not say', () => {
     for (const required of [true, undefined]) {
-      expect(challenge(passkeyFirst(required), round(passwordOnly)).body).toStrictEqual({
+      expect(
+        challenge(passkeyFirst(required), round(passwordOnly)).body
+      ).toStrictEqual({
         error: 'redirect_to_web',
         iss: ISS,
       });
@@ -494,7 +604,11 @@ describe('a current step that is only preferred', () => {
 
   it('is refused unless the flag is a boolean', () => {
     expectRefusal(
-      () => challenge({ ...passkeyFirst(), required: 'no' } as never, round(passwordOnly)),
+      () =>
+        challenge(
+          { ...passkeyFirst(), required: 'no' } as never,
+          round(passwordOnly)
+        ),
       'unknown_member'
     );
   });

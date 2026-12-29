@@ -63,7 +63,12 @@ export interface AccountResetRepositories<Tx> {
     ): Promise<unknown>;
   };
   readonly userRequiredActions: {
-    remove(realmId: string, userId: string, action: 'update_password', tx?: Tx): Promise<unknown>;
+    remove(
+      realmId: string,
+      userId: string,
+      action: 'update_password',
+      tx?: Tx
+    ): Promise<unknown>;
   };
   readonly refreshTokens: {
     revokeAllForUser(userId: string, reason?: string, tx?: Tx): Promise<void>;
@@ -74,14 +79,20 @@ export interface AccountResetRepositories<Tx> {
   };
   readonly userSessionEpochs: {
     advance(
-      input: { readonly realmId: string; readonly userId: string; readonly at: number },
+      input: {
+        readonly realmId: string;
+        readonly userId: string;
+        readonly at: number;
+      },
       tx?: Tx
     ): Promise<{ readonly epoch: number; readonly advancedAt: number }>;
   };
 }
 
 /** One database transaction: `work` commits with it, and a throw rolls it back. */
-export type AccountResetTransaction<Tx> = <T>(work: (tx: Tx) => Promise<T>) => Promise<T>;
+export type AccountResetTransaction<Tx> = <T>(
+  work: (tx: Tx) => Promise<T>
+) => Promise<T>;
 
 /** A reset that committed: whose, and the session epoch it advanced to. */
 export interface CommittedReset {
@@ -99,7 +110,10 @@ export interface CommittedReset {
 /** What a reset reads of the realm and the client, and what it does around its transaction. */
 export interface AccountResetPolicy<Tx> {
   /** Whether the realm and the client allow the reset flow (#642). */
-  allowed(input: { readonly realmId: string; readonly clientId: string }): Promise<boolean>;
+  allowed(input: {
+    readonly realmId: string;
+    readonly clientId: string;
+  }): Promise<boolean>;
   /** The Argon2id hash of a password already in its stored form. */
   hash(password: string): Promise<string>;
   /** Whether `password` is the one behind a stored hash: a reset to it keeps a required update. */
@@ -246,7 +260,11 @@ export function createRepositoryAccountResets<Tx>(
       ));
     const passwordHash = await policy.hash(input.password);
     const outcome = await transaction(
-      async (tx): Promise<{ refused: AccountResetOutcome } | { committed: CommittedReset }> => {
+      async (
+        tx
+      ): Promise<
+        { refused: AccountResetOutcome } | { committed: CommittedReset }
+      > => {
         const credential = await stores.userCredentials.findByRealmProviderSub(
           realmId,
           PASSWORD_PROVIDER_TYPE,
@@ -260,11 +278,16 @@ export function createRepositoryAccountResets<Tx>(
         if (user === undefined) {
           return { refused: { kind: 'refused', reason: 'subject_mismatch' } };
         }
-        if (!user.enabled) return { refused: { kind: 'refused', reason: 'account_disabled' } };
-        const data = passwordCredentialDataSchema.safeParse(credential.credentialData);
+        if (!user.enabled)
+          return { refused: { kind: 'refused', reason: 'account_disabled' } };
+        const data = passwordCredentialDataSchema.safeParse(
+          credential.credentialData
+        );
         if (!data.success) {
           // Never the data itself: it holds the old hash.
-          throw new Error('malformed credential_data on the password credential to reset');
+          throw new Error(
+            'malformed credential_data on the password credential to reset'
+          );
         }
         const updated = await stores.userCredentials.updatePassword(
           realmId,
@@ -292,11 +315,20 @@ export function createRepositoryAccountResets<Tx>(
         }
         if (input.within !== undefined) await input.within(credential.id, tx);
         if (!unchanged) {
-          await stores.userRequiredActions.remove(realmId, userId, 'update_password', tx);
+          await stores.userRequiredActions.remove(
+            realmId,
+            userId,
+            'update_password',
+            tx
+          );
         }
         await stores.users.endSetupLink(realmId, userId, tx);
         await stores.authorizationCodes.invalidateForUser(userId, tx);
-        await stores.refreshTokens.revokeAllForUser(userId, RESET_REFRESH_REVOCATION_REASON, tx);
+        await stores.refreshTokens.revokeAllForUser(
+          userId,
+          RESET_REFRESH_REVOCATION_REASON,
+          tx
+        );
         const { epoch, advancedAt } = await stores.userSessionEpochs.advance(
           { realmId, userId, at: now() },
           tx
@@ -320,7 +352,14 @@ export function createRepositoryAccountResets<Tx>(
   const resets: RepositoryAccountResets<Tx> = {
     allowed: (input) => policy.allowed(input),
     // The engine's reset: an email code proved the mailbox.
-    reset: ({ realmId, clientId, userId, identifier, password, normalization }: AccountReset) =>
+    reset: ({
+      realmId,
+      clientId,
+      userId,
+      identifier,
+      password,
+      normalization,
+    }: AccountReset) =>
       write({
         realmId,
         clientId,

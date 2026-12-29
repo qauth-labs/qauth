@@ -39,7 +39,9 @@ describe('createCookieKeyRing (#493)', () => {
     await ring.keys(REALM_A);
     clock.advance(COOKIE_KEY_REFRESH_INTERVAL_MS - 1);
     await ring.keys(REALM_A);
-    expect(await ring.find(REALM_A, (await ring.keys(REALM_A)).current.kid)).toMatchObject({
+    expect(
+      await ring.find(REALM_A, (await ring.keys(REALM_A)).current.kid)
+    ).toMatchObject({
       status: 'found',
     });
 
@@ -70,7 +72,11 @@ describe('createCookieKeyRing (#493)', () => {
     const signer = createFakeCookieSigner();
     const ring = createCookieKeyRing(signer);
 
-    await Promise.all([ring.keys(REALM_A), ring.keys(REALM_A), ring.keys(REALM_A)]);
+    await Promise.all([
+      ring.keys(REALM_A),
+      ring.keys(REALM_A),
+      ring.keys(REALM_A),
+    ]);
 
     expect(signer.getCookieSecrets).toHaveBeenCalledTimes(1);
   });
@@ -88,31 +94,50 @@ describe('createCookieKeyRing (#493)', () => {
     // Well inside the refresh interval: the unknown kid is read for at once,
     // and the signer is told which key the cookie names.
     const found = await ring.find(REALM_A, next);
-    expect(found).toEqual({ status: 'found', key: expect.objectContaining({ kid: next }) });
-    expect(signer.getCookieSecrets).toHaveBeenCalledExactlyOnceWith('local', REALM_A, {
-      kid: next,
+    expect(found).toEqual({
+      status: 'found',
+      key: expect.objectContaining({ kid: next }),
     });
+    expect(signer.getCookieSecrets).toHaveBeenCalledExactlyOnceWith(
+      'local',
+      REALM_A,
+      {
+        kid: next,
+      }
+    );
     // The read refreshed the cache: the old key is the previous one now.
-    expect(await ring.find(REALM_A, before.current.kid)).toMatchObject({ status: 'found' });
+    expect(await ring.find(REALM_A, before.current.kid)).toMatchObject({
+      status: 'found',
+    });
     expect((await ring.keys(REALM_A)).current.kid).toBe(next);
 
     // Made-up kids: one read for the first, then none until the interval passed.
-    expect(await ring.find(REALM_A, 'made-up-0')).toEqual({ status: 'unchecked' });
+    expect(await ring.find(REALM_A, 'made-up-0')).toEqual({
+      status: 'unchecked',
+    });
     clock.advance(COOKIE_KEY_FORCED_REFRESH_INTERVAL_MS);
     expect(await ring.find(REALM_A, 'made-up-1')).toEqual({ status: 'absent' });
     for (let i = 2; i < 20; i++) {
-      expect(await ring.find(REALM_A, `made-up-${i}`)).toEqual({ status: 'unchecked' });
+      expect(await ring.find(REALM_A, `made-up-${i}`)).toEqual({
+        status: 'unchecked',
+      });
     }
     expect(signer.getCookieSecrets).toHaveBeenCalledTimes(2);
   });
 
   it('caches no failure: the next call asks the signer again', async () => {
     const signer = createFakeCookieSigner();
-    signer.getCookieSecrets.mockRejectedValueOnce(new TemporarilyUnavailableError(60));
+    signer.getCookieSecrets.mockRejectedValueOnce(
+      new TemporarilyUnavailableError(60)
+    );
     const ring = createCookieKeyRing(signer);
 
-    await expect(ring.keys(REALM_A)).rejects.toBeInstanceOf(TemporarilyUnavailableError);
-    await expect(ring.keys(REALM_A)).resolves.toMatchObject({ current: expect.any(Object) });
+    await expect(ring.keys(REALM_A)).rejects.toBeInstanceOf(
+      TemporarilyUnavailableError
+    );
+    await expect(ring.keys(REALM_A)).resolves.toMatchObject({
+      current: expect.any(Object),
+    });
     expect(signer.getCookieSecrets).toHaveBeenCalledTimes(2);
   });
 
@@ -132,7 +157,9 @@ describe('createCookieKeyRing (#493)', () => {
 
     expect(handedOut[0]?.equals(Buffer.alloc(32))).toBe(true);
     // The imported key still holds the secret.
-    expect(mac(current, 'x')).toBe(createHmac('sha256', secret).update('x').digest('base64url'));
+    expect(mac(current, 'x')).toBe(
+      createHmac('sha256', secret).update('x').digest('base64url')
+    );
   });
 });
 

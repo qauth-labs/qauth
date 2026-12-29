@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createTestApp, INTERACTION_ID, json, REALM_ORIGIN } from '../../testing/render';
+import {
+  createTestApp,
+  INTERACTION_ID,
+  json,
+  REALM_ORIGIN,
+} from '../../testing/render';
 
 // The pages render the app's own screens: no registry mock here.
 vi.mock('../../enhance/scripts', () => ({
@@ -37,7 +42,9 @@ function read(
   return {
     step: urn(step),
     alternatives: alternatives.map(urn),
-    params: Object.fromEntries(Object.entries(params).map(([name, value]) => [urn(name), value])),
+    params: Object.fromEntries(
+      Object.entries(params).map(([name, value]) => [urn(name), value])
+    ),
     csrf: CSRF,
     brand: {},
     expiresAt: '2030-01-01T00:00:00Z',
@@ -46,11 +53,20 @@ function read(
 }
 
 /** The `upstream` step after `error`, naming Example Corp unless `named` is false. */
-function refused(error: string, named = true, alternatives = ['identifier', 'register']) {
+function refused(
+  error: string,
+  named = true,
+  alternatives = ['identifier', 'register']
+) {
   return read(
     'upstream',
     alternatives,
-    { upstream: { providers: [CORP], ...(named ? { error_provider: CORP } : {}) } },
+    {
+      upstream: {
+        providers: [CORP],
+        ...(named ? { error_provider: CORP } : {}),
+      },
+    },
     { error, trace_id: TRACE }
   );
 }
@@ -90,11 +106,14 @@ function formOf(html: string, step: string): string {
 
 /** Each submit button of `form`: its name and value, and its label. */
 function buttons(form: string): string[] {
-  return [...form.matchAll(/<button([^>]*)>(.*?)<\/button>/gs)].map(([, attributes, label]) => {
-    const of = (name: string) => new RegExp(` ${name}="([^"]*)"`).exec(attributes ?? '')?.[1];
-    expect(of('type')).toBe('submit');
-    return `${of('name')}=${of('value')}: ${label}`;
-  });
+  return [...form.matchAll(/<button([^>]*)>(.*?)<\/button>/gs)].map(
+    ([, attributes, label]) => {
+      const of = (name: string) =>
+        new RegExp(` ${name}="([^"]*)"`).exec(attributes ?? '')?.[1];
+      expect(of('type')).toBe('submit');
+      return `${of('name')}=${of('value')}: ${label}`;
+    }
+  );
 }
 
 const heading = (html: string) => /<h1[^>]*>(.*?)<\/h1>/s.exec(html)?.[1];
@@ -107,27 +126,37 @@ afterEach(() => {
 describe('"Sign in with …" on the first sign-in page (#639)', () => {
   it('is one button for each provider, in the read’s order, in one plain form', async () => {
     const providers = [CORP, { provider: 'partner', name: 'Partner ID' }];
-    const html = await page(read('identifier', ['upstream'], { upstream: { providers } }));
+    const html = await page(
+      read('identifier', ['upstream'], { upstream: { providers } })
+    );
     expect(buttons(formOf(html, 'upstream'))).toEqual([
       'provider=example-corp: Sign in with Example Corp',
       'provider=partner: Sign in with Partner ID',
     ]);
     // Under the address form.
-    expect(html.indexOf('name="login_hint"')).toBeLessThan(html.indexOf('name="provider"'));
+    expect(html.indexOf('name="login_hint"')).toBeLessThan(
+      html.indexOf('name="provider"')
+    );
   });
 
   it('shows a provider’s icon before its name, from the page’s own host alone (#714)', async () => {
     const icon = `/interaction/v1-rc.0/upstream/oidc_corp/icon/${'0a'.repeat(32)}`;
     const providers = [
       { ...CORP, icon: `${REALM_ORIGIN}${icon}` },
-      { provider: 'partner', name: 'Partner ID', icon: `https://cdn.example${icon}` },
+      {
+        provider: 'partner',
+        name: 'Partner ID',
+        icon: `https://cdn.example${icon}`,
+      },
       { provider: 'plain', name: 'Plain' },
     ];
     const form = formOf(
       await page(read('identifier', ['upstream'], { upstream: { providers } })),
       'upstream'
     );
-    expect(buttons(form).map((button) => button.replace(/<img[^>]*>/, '<img>'))).toEqual([
+    expect(
+      buttons(form).map((button) => button.replace(/<img[^>]*>/, '<img>'))
+    ).toEqual([
       'provider=example-corp: <img>Sign in with Example Corp',
       'provider=partner: Sign in with Partner ID',
       'provider=plain: Sign in with Plain',
@@ -139,7 +168,9 @@ describe('"Sign in with …" on the first sign-in page (#639)', () => {
   });
 
   it('is drawn only while the read offers the step', async () => {
-    const html = await page(read('identifier', [], { upstream: { providers: [CORP] } }));
+    const html = await page(
+      read('identifier', [], { upstream: { providers: [CORP] } })
+    );
     expect(html).not.toContain('Example Corp');
     expect(html).not.toContain('data-slot="upstream"');
   });
@@ -166,7 +197,9 @@ describe('"Sign in with …" on the first sign-in page (#639)', () => {
 describe('a sign-in that starts at the providers (#1504)', () => {
   it('lists them with no error and no address form', async () => {
     const html = await page(
-      read('upstream', ['wallet', 'recovery_code'], { upstream: { providers: [CORP] } })
+      read('upstream', ['wallet', 'recovery_code'], {
+        upstream: { providers: [CORP] },
+      })
     );
     expect(heading(html)).toBe('Sign in');
     expect(html).not.toContain('id="upstream-error"');
@@ -235,7 +268,11 @@ describe('a sign-in a provider did not complete (#639, #1081)', () => {
   });
 
   it('keeps the passkey under "Try another way", and no password before anyone is named', async () => {
-    const body = refused('provider_declined', true, ['webauthn_get', 'password', 'identifier']);
+    const body = refused('provider_declined', true, [
+      'webauthn_get',
+      'password',
+      'identifier',
+    ]);
     const html = await page({
       ...body,
       params: { ...body.params, [urn('webauthn_get')]: ASSERTION },
@@ -267,7 +304,9 @@ describe('what a new upstream identity joins (#670)', () => {
         /<p[^>]*data-personal-line=""[^>]*hidden=""[^>]*>You are signed in to Example Corp as <strong[^>]*data-personal="account"[^>]*><\/strong>\.<\/p>/
       );
       // Said with no script too.
-      expect(html).toContain('If that Example Corp account is not yours, cancel.');
+      expect(html).toContain(
+        'If that Example Corp account is not yours, cancel.'
+      );
     }
   );
 
@@ -280,12 +319,18 @@ describe('what a new upstream identity joins (#670)', () => {
   });
 
   const refusals: readonly (readonly [string, string])[] = [
-    ['already_linked', 'This Example Corp account is already linked to another account here.'],
+    [
+      'already_linked',
+      'This Example Corp account is already linked to another account here.',
+    ],
     [
       'provider_linked',
       'The account you signed in to already has another Example Corp account linked.',
     ],
-    ['account_unavailable', 'The account you signed in to cannot be linked right now.'],
+    [
+      'account_unavailable',
+      'The account you signed in to cannot be linked right now.',
+    ],
   ];
   for (const [error, text] of refusals) {
     it(`says why the link was refused (${error}), and leaves only the cancel`, async () => {
@@ -301,8 +346,12 @@ describe('what a new upstream identity joins (#670)', () => {
 
   it('says on the sign-in that follows which provider it links', async () => {
     const note = 'Sign in to your account here to link Example Corp to it.';
-    expect(await page(read('identifier', [], {}, { upstreamLink: CORP }))).toContain(note);
-    expect(await page(read('password', [], {}, { upstreamLink: CORP }))).toContain(note);
+    expect(
+      await page(read('identifier', [], {}, { upstreamLink: CORP }))
+    ).toContain(note);
+    expect(
+      await page(read('password', [], {}, { upstreamLink: CORP }))
+    ).toContain(note);
     expect(await page(read('identifier'))).not.toContain('to link');
   });
 });

@@ -31,7 +31,12 @@ import type { SessionLogger } from './ports';
  */
 export interface SessionEpochRedisClient {
   get(key: string): Promise<string | null>;
-  set(key: string, value: string, mode: 'PX', milliseconds: number): Promise<unknown>;
+  set(
+    key: string,
+    value: string,
+    mode: 'PX',
+    milliseconds: number
+  ): Promise<unknown>;
   set(
     key: string,
     value: string,
@@ -43,7 +48,10 @@ export interface SessionEpochRedisClient {
 
 /** The Postgres port: the epoch row of a user, `undefined` for a user never reset. */
 export interface SessionEpochStore {
-  find(realmId: string, userId: string): Promise<{ readonly advancedAt: number } | undefined>;
+  find(
+    realmId: string,
+    userId: string
+  ): Promise<{ readonly advancedAt: number } | undefined>;
 }
 
 /** A user's session epoch, as {@link SessionEpochs} reads and publishes it. */
@@ -65,7 +73,9 @@ export interface SessionEpochs {
    * Write the epoch a committed reset advanced to over whatever the cache
    * holds. Rejects when Redis fails; the caller reports it.
    */
-  publish(owner: SessionEpochOwner & { readonly advancedAt: number }): Promise<void>;
+  publish(
+    owner: SessionEpochOwner & { readonly advancedAt: number }
+  ): Promise<void>;
 }
 
 /** How long an epoch stays cached when nothing publishes a new one: the session cache's TTL. */
@@ -137,7 +147,9 @@ function decode(raw: string | null | undefined): number | null | undefined {
 }
 
 /** The epochs of every user, over Postgres and its Redis cache (see the module comment). */
-export function createSessionEpochs(options: SessionEpochsOptions): SessionEpochs {
+export function createSessionEpochs(
+  options: SessionEpochsOptions
+): SessionEpochs {
   const { store, redis, logger } = options;
   const ttlMs =
     positive(
@@ -154,23 +166,35 @@ export function createSessionEpochs(options: SessionEpochsOptions): SessionEpoch
     call.catch(() => undefined);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new SessionEpochCacheTimeoutError(timeoutMs)), timeoutMs);
+      timer = setTimeout(
+        () => reject(new SessionEpochCacheTimeoutError(timeoutMs)),
+        timeoutMs
+      );
     });
     return Promise.race([call, timeout]).finally(() => clearTimeout(timer));
   }
 
   return Object.freeze({
-    async lastReset({ realmId, userId }: SessionEpochOwner): Promise<number | null> {
+    async lastReset({
+      realmId,
+      userId,
+    }: SessionEpochOwner): Promise<number | null> {
       const key = sessionEpochCacheKey(realmId, userId);
       try {
         const cached = decode(await bounded(redis.get(key)));
         if (cached !== undefined) return cached;
       } catch (error) {
-        logger.warn({ err: error, realmId }, 'Session epoch cache read failed; reading Postgres');
+        logger.warn(
+          { err: error, realmId },
+          'Session epoch cache read failed; reading Postgres'
+        );
       }
       const row = await store.find(realmId, userId);
       const advancedAt = row === undefined ? null : row.advancedAt;
-      if (advancedAt !== null && (!Number.isSafeInteger(advancedAt) || advancedAt <= 0)) {
+      if (
+        advancedAt !== null &&
+        (!Number.isSafeInteger(advancedAt) || advancedAt <= 0)
+      ) {
         throw new Error('session epochs: the stored epoch is not a time');
       }
       try {
@@ -187,10 +211,17 @@ export function createSessionEpochs(options: SessionEpochsOptions): SessionEpoch
       advancedAt,
     }: SessionEpochOwner & { readonly advancedAt: number }): Promise<void> {
       if (!Number.isSafeInteger(advancedAt) || advancedAt <= 0) {
-        throw new Error('session epochs: an epoch is a positive time in epoch ms');
+        throw new Error(
+          'session epochs: an epoch is a positive time in epoch ms'
+        );
       }
       await bounded(
-        redis.set(sessionEpochCacheKey(realmId, userId), encode(advancedAt), 'PX', ttlMs)
+        redis.set(
+          sessionEpochCacheKey(realmId, userId),
+          encode(advancedAt),
+          'PX',
+          ttlMs
+        )
       );
     },
   });

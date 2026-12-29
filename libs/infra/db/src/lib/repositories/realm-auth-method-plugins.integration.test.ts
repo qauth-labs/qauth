@@ -11,7 +11,15 @@
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { realms } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -24,7 +32,10 @@ import {
 const CIPHERTEXT = 'v1.kid-1.aXY.Y2lwaGVydGV4dA';
 
 /** The plugin the tests write the state for (#949). */
-const BINDING = { package: '@example/qauth-plugin-corp-sso', type: 'corp_sso' } as const;
+const BINDING = {
+  package: '@example/qauth-plugin-corp-sso',
+  type: 'corp_sso',
+} as const;
 
 describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
   let ctx: IntegrationDb | undefined;
@@ -73,12 +84,21 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
     assert.isDefined(created);
     expect(await repo.findVerifiedSwitch(realmId, 'corp_sso')).toBe(true);
     expect(await repo.findVerifiedSwitch(realmId, 'other')).toBeUndefined();
-    expect(await repo.findVerifiedSwitch(await realm('other'), 'corp_sso')).toBeUndefined();
-    expect(await repo.findVerifiedSwitch('not-a-uuid', 'corp_sso')).toBeUndefined();
+    expect(
+      await repo.findVerifiedSwitch(await realm('other'), 'corp_sso')
+    ).toBeUndefined();
+    expect(
+      await repo.findVerifiedSwitch('not-a-uuid', 'corp_sso')
+    ).toBeUndefined();
 
     // Off in one state of the type is off.
     await repo.save(realmId, 'corp-second', state, null);
-    await repo.updateDisplay(realmId, 'corp', { marksVerified: false }, created.version);
+    await repo.updateDisplay(
+      realmId,
+      'corp',
+      { marksVerified: false },
+      created.version
+    );
     expect(await repo.findVerifiedSwitch(realmId, 'corp_sso')).toBe(false);
   });
 
@@ -162,7 +182,10 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
       { enabled: false, config: {}, secrets: {}, binding: other },
       1
     );
-    expect(rebound).toMatchObject({ pluginPackage: other.package, pluginType: other.type });
+    expect(rebound).toMatchObject({
+      pluginPackage: other.package,
+      pluginType: other.type,
+    });
 
     const cleared = await repo.save(
       realmId,
@@ -170,7 +193,11 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
       { enabled: false, config: {}, secrets: {}, binding: null },
       2
     );
-    expect(cleared).toMatchObject({ pluginPackage: null, pluginType: null, version: 3 });
+    expect(cleared).toMatchObject({
+      pluginPackage: null,
+      pluginType: null,
+      version: 3,
+    });
 
     // A release before #949 names neither column: both stay NULL.
     const legacy = await realm('beta');
@@ -192,23 +219,36 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
       'NULL',
       'realm_auth_method_plugins_binding_pair',
     ],
-    ['a type without a package', 'NULL', `'corp_sso'`, 'realm_auth_method_plugins_binding_pair'],
-    ['an empty package', `''`, `'corp_sso'`, 'realm_auth_method_plugins_plugin_package_form'],
+    [
+      'a type without a package',
+      'NULL',
+      `'corp_sso'`,
+      'realm_auth_method_plugins_binding_pair',
+    ],
+    [
+      'an empty package',
+      `''`,
+      `'corp_sso'`,
+      'realm_auth_method_plugins_plugin_package_form',
+    ],
     [
       'a type outside the contract rule',
       `'@example/corp'`,
       `'Corp-SSO'`,
       'realm_auth_method_plugins_plugin_type_form',
     ],
-  ])('refuses a binding with %s', async (_case, pluginPackage, pluginType, constraint) => {
-    const realmId = await realm('alpha');
-    await expect(
-      database().pool.query(
-        `INSERT INTO realm_auth_method_plugins (realm_id, plugin_id, plugin_package, plugin_type) VALUES ($1, 'corp', ${pluginPackage}, ${pluginType})`,
-        [realmId]
-      )
-    ).rejects.toMatchObject({ code: '23514', constraint });
-  });
+  ])(
+    'refuses a binding with %s',
+    async (_case, pluginPackage, pluginType, constraint) => {
+      const realmId = await realm('alpha');
+      await expect(
+        database().pool.query(
+          `INSERT INTO realm_auth_method_plugins (realm_id, plugin_id, plugin_package, plugin_type) VALUES ($1, 'corp', ${pluginPackage}, ${pluginType})`,
+          [realmId]
+        )
+      ).rejects.toMatchObject({ code: '23514', constraint });
+    }
+  );
 
   it("keeps each realm's state apart", async () => {
     const alpha = await realm('alpha');
@@ -223,7 +263,12 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
     expect(await repo.find(beta, 'corp')).toBeUndefined();
     expect(await repo.listByRealm(beta)).toEqual([]);
     expect(
-      await repo.save(beta, 'corp', { enabled: true, config: {}, secrets: {}, binding: BINDING }, 1)
+      await repo.save(
+        beta,
+        'corp',
+        { enabled: true, config: {}, secrets: {}, binding: BINDING },
+        1
+      )
     ).toBeUndefined();
   });
 
@@ -232,18 +277,21 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
     ['a secret that is not a string', { clientSecret: 42 }],
     ['a ciphertext with a part missing', { clientSecret: 'v1.kid.iv' }],
     ['a ciphertext of another format', { clientSecret: 'v2.kid.iv.ct' }],
-  ])('refuses %s, so no secret is stored in the clear', async (_case, secrets) => {
-    const realmId = await realm('alpha');
-    await expect(
-      database().pool.query(
-        `INSERT INTO realm_auth_method_plugins (realm_id, plugin_id, secrets) VALUES ($1, 'corp', $2)`,
-        [realmId, JSON.stringify(secrets)]
-      )
-    ).rejects.toMatchObject({
-      code: '23514',
-      constraint: 'realm_auth_method_plugins_secrets_ciphertext',
-    });
-  });
+  ])(
+    'refuses %s, so no secret is stored in the clear',
+    async (_case, secrets) => {
+      const realmId = await realm('alpha');
+      await expect(
+        database().pool.query(
+          `INSERT INTO realm_auth_method_plugins (realm_id, plugin_id, secrets) VALUES ($1, 'corp', $2)`,
+          [realmId, JSON.stringify(secrets)]
+        )
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'realm_auth_method_plugins_secrets_ciphertext',
+      });
+    }
+  );
 
   it.each([
     ['an array', `'["v1.kid-1.aXY.Y2lwaGVydGV4dA"]'`],
@@ -273,7 +321,12 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
       `'{}'`,
       'realm_auth_method_plugins_plugin_id_form',
     ],
-    ['a config that is not an object', `'corp'`, `'[]'`, 'realm_auth_method_plugins_config_object'],
+    [
+      'a config that is not an object',
+      `'corp'`,
+      `'[]'`,
+      'realm_auth_method_plugins_config_object',
+    ],
   ])('refuses %s', async (_case, pluginId, config, constraint) => {
     const realmId = await realm('alpha');
     await expect(
@@ -295,7 +348,13 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
     const created = await repo.save(
       realmId,
       'corp',
-      { enabled: false, config: {}, secrets: {}, binding: BINDING, assertionClient: client },
+      {
+        enabled: false,
+        config: {},
+        secrets: {},
+        binding: BINDING,
+        assertionClient: client,
+      },
       null
     );
     expect(created).toMatchObject({
@@ -314,8 +373,12 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
     );
     // A write that names no assertion client keeps the row's.
     expect(enabled?.assertionClientId).toBe('com.example.services');
-    expect(await repo.listAssertionClients(realmId, BINDING.type)).toEqual([client]);
-    expect(await repo.listAssertionClients(realmId, 'another_type')).toEqual([]);
+    expect(await repo.listAssertionClients(realmId, BINDING.type)).toEqual([
+      client,
+    ]);
+    expect(await repo.listAssertionClients(realmId, 'another_type')).toEqual(
+      []
+    );
     expect(await repo.listAssertionClients(other, BINDING.type)).toEqual([]);
 
     // Without an assertion issuer, and cleared.
@@ -337,7 +400,13 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
     await repo.save(
       realmId,
       'corp',
-      { enabled: true, config: {}, secrets: {}, binding: BINDING, assertionClient: null },
+      {
+        enabled: true,
+        config: {},
+        secrets: {},
+        binding: BINDING,
+        assertionClient: null,
+      },
       3
     );
     expect(await repo.listAssertionClients(realmId, BINDING.type)).toEqual([]);
@@ -358,7 +427,10 @@ describe('realm AuthMethod plugin state (real Postgres, #600)', () => {
       "UPDATE realm_auth_method_plugins SET assertion_client_id = 'c', assertion_algorithm = 'ES256', assertion_issuer = '' WHERE realm_id = $1",
       "UPDATE realm_auth_method_plugins SET assertion_client_id = 'c', assertion_algorithm = 'HS256' WHERE realm_id = $1",
     ]) {
-      await expect(database().pool.query(sql, [realmId]), sql).rejects.toMatchObject({
+      await expect(
+        database().pool.query(sql, [realmId]),
+        sql
+      ).rejects.toMatchObject({
         code: '23514',
       });
     }

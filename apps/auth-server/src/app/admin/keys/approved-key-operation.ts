@@ -55,7 +55,9 @@ type KeyTransaction = unknown;
 export type UnmovedCheck = () => Promise<void>;
 
 /** Who asked, as the key library's record and the audit name them. */
-function requesterOf(context: AuthorizedOperationContext): SecurityOperationActor {
+function requesterOf(
+  context: AuthorizedOperationContext
+): SecurityOperationActor {
   const { kind, realmId, accountId } = callerAccount(context.caller);
   return { kind, realmId, accountId };
 }
@@ -65,7 +67,10 @@ function requesterOf(context: AuthorizedOperationContext): SecurityOperationActo
  *
  * @throws {OperationApprovalError} for the capability of another operation
  */
-function spend(operation: AuthorizedOperation, operationId: string): AuthorizedOperationContext {
+function spend(
+  operation: AuthorizedOperation,
+  operationId: string
+): AuthorizedOperationContext {
   if (operation.operationId !== operationId) {
     throw new OperationApprovalError(
       'other_operation',
@@ -79,7 +84,10 @@ function spend(operation: AuthorizedOperation, operationId: string): AuthorizedO
 function approvalOf<Op extends string>(
   context: AuthorizedOperationContext,
   operation: Op,
-  recordOf: (requester: SecurityOperationActor, nonce: string) => SecurityOperationRecord,
+  recordOf: (
+    requester: SecurityOperationActor,
+    nonce: string
+  ) => SecurityOperationRecord,
   unmoved: UnmovedCheck
 ): ApprovedOperation<Op, KeyTransaction> {
   const requester = requesterOf(context);
@@ -92,8 +100,15 @@ function approvalOf<Op extends string>(
     requester,
     nonce,
     async consume(digest: Buffer): Promise<void> {
-      if (used || digest.length !== approved.length || !timingSafeEqual(digest, approved)) {
-        throw new OperationApprovalError('refused', 'The approval is for another change');
+      if (
+        used ||
+        digest.length !== approved.length ||
+        !timingSafeEqual(digest, approved)
+      ) {
+        throw new OperationApprovalError(
+          'refused',
+          'The approval is for another change'
+        );
       }
       used = true;
       await unmoved();
@@ -104,7 +119,8 @@ function approvalOf<Op extends string>(
 /** The `kid` the approved request's path names. */
 function approvedKid(context: AuthorizedOperationContext): string {
   const { kid } = context.params;
-  if (typeof kid !== 'string') throw new Error('An approved key operation names its key');
+  if (typeof kid !== 'string')
+    throw new Error('An approved key operation names its key');
   return kid;
 }
 
@@ -126,7 +142,12 @@ export function approvedKeyRotation(
     context,
     KEY_ROTATE_OPERATION,
     (requester, nonce) =>
-      keyRotationOperation({ realmId: context.caller.targetRealm.id, purpose, requester, nonce }),
+      keyRotationOperation({
+        realmId: context.caller.targetRealm.id,
+        purpose,
+        requester,
+        nonce,
+      }),
     unmoved
   );
 }
@@ -146,7 +167,12 @@ export function approvedKeyRetirement(
     context,
     KEY_RETIRE_OPERATION,
     (requester, nonce) =>
-      keyRetirementOperation({ realmId: context.caller.targetRealm.id, kid, requester, nonce }),
+      keyRetirementOperation({
+        realmId: context.caller.targetRealm.id,
+        kid,
+        requester,
+        nonce,
+      }),
     unmoved
   );
 }

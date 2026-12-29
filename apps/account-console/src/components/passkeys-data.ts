@@ -44,7 +44,8 @@ export const NICKNAME_MAX_LENGTH = 64;
 const PROVIDER_MAX_LENGTH = 64;
 
 /** A passkey's id: a UUID, as the account API names one. */
-export const PASSKEY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const PASSKEY_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The characters that render as nothing, which the contract's display rule refuses. */
 const FILLERS = '\\u115F\\u1160\\u3164\\uFFA0';
@@ -68,7 +69,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isDateTime = (value: unknown): value is string =>
   typeof value === 'string' &&
   value.length <= 64 &&
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+    value
+  ) &&
   !Number.isNaN(Date.parse(value));
 
 /** A short text the contract bounds: one character to `max`. */
@@ -80,9 +83,15 @@ export function passkeyOf(value: unknown): ConsolePasskey | undefined {
   if (!isRecord(value)) return undefined;
   const { id, nickname, provider, backedUp, createdAt, lastUsedAt } = value;
   if (typeof id !== 'string' || !PASSKEY_ID.test(id)) return undefined;
-  if (!isText(nickname, NICKNAME_MAX_LENGTH) || typeof backedUp !== 'boolean') return undefined;
-  if (provider !== undefined && !isText(provider, PROVIDER_MAX_LENGTH)) return undefined;
-  if (!isDateTime(createdAt) || (lastUsedAt !== null && !isDateTime(lastUsedAt))) return undefined;
+  if (!isText(nickname, NICKNAME_MAX_LENGTH) || typeof backedUp !== 'boolean')
+    return undefined;
+  if (provider !== undefined && !isText(provider, PROVIDER_MAX_LENGTH))
+    return undefined;
+  if (
+    !isDateTime(createdAt) ||
+    (lastUsedAt !== null && !isDateTime(lastUsedAt))
+  )
+    return undefined;
   return {
     id,
     nickname,
@@ -99,8 +108,12 @@ export function passkeyOf(value: unknown): ConsolePasskey | undefined {
  * or `undefined` when either is not what the contract states: the page shows
  * nothing it cannot read. Only the members the page shows are kept.
  */
-export function passkeysOf(list: unknown, methods: unknown): ConsolePasskeys | undefined {
-  if (!isRecord(list) || !Array.isArray(list['items']) || !isRecord(methods)) return undefined;
+export function passkeysOf(
+  list: unknown,
+  methods: unknown
+): ConsolePasskeys | undefined {
+  if (!isRecord(list) || !Array.isArray(list['items']) || !isRecord(methods))
+    return undefined;
   const { items, nextCursor } = list;
   if (nextCursor !== null && typeof nextCursor !== 'string') return undefined;
   if ((items as unknown[]).length > PASSKEYS_SHOWN) return undefined;
@@ -111,8 +124,10 @@ export function passkeysOf(list: unknown, methods: unknown): ConsolePasskeys | u
     passkeys.push(passkey);
   }
   const { password, passkeys: offered } = methods;
-  if (!isRecord(password) || typeof password['set'] !== 'boolean') return undefined;
-  if (!isRecord(offered) || typeof offered['available'] !== 'boolean') return undefined;
+  if (!isRecord(password) || typeof password['set'] !== 'boolean')
+    return undefined;
+  if (!isRecord(offered) || typeof offered['available'] !== 'boolean')
+    return undefined;
   return {
     items: passkeys,
     more: nextCursor !== null,
@@ -130,7 +145,9 @@ export function passkeysOf(list: unknown, methods: unknown): ConsolePasskeys | u
 export function nicknameOf(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const name = value.trim();
-  return name.length >= 1 && name.length <= NICKNAME_MAX_LENGTH && DISPLAY_TEXT.test(name)
+  return name.length >= 1 &&
+    name.length <= NICKNAME_MAX_LENGTH &&
+    DISPLAY_TEXT.test(name)
     ? name
     : undefined;
 }
@@ -155,16 +172,22 @@ export function passkeyRenameInputOf(
   if (!isRecord(value) || Object.keys(value).length !== 2) return undefined;
   const { passkeyId } = value;
   const nickname = nicknameOf(value['nickname']);
-  return typeof passkeyId === 'string' && PASSKEY_ID.test(passkeyId) && nickname !== undefined
+  return typeof passkeyId === 'string' &&
+    PASSKEY_ID.test(passkeyId) &&
+    nickname !== undefined
     ? { passkeyId, nickname }
     : undefined;
 }
 
 /** The page's input of a removal, checked: the passkey's id and nothing else. */
-export function passkeyRemoveInputOf(value: unknown): { readonly passkeyId: string } | undefined {
+export function passkeyRemoveInputOf(
+  value: unknown
+): { readonly passkeyId: string } | undefined {
   if (!isRecord(value) || Object.keys(value).length !== 1) return undefined;
   const { passkeyId } = value;
-  return typeof passkeyId === 'string' && PASSKEY_ID.test(passkeyId) ? { passkeyId } : undefined;
+  return typeof passkeyId === 'string' && PASSKEY_ID.test(passkeyId)
+    ? { passkeyId }
+    : undefined;
 }
 
 /**
@@ -181,11 +204,14 @@ export interface PasskeySetUpStart {
 }
 
 /** The add action's kept data, as the page reads it back, or `undefined`. */
-export function passkeySetUpStartOf(value: unknown): PasskeySetUpStart | undefined {
+export function passkeySetUpStartOf(
+  value: unknown
+): PasskeySetUpStart | undefined {
   if (!isRecord(value) || !Array.isArray(value['known'])) return undefined;
   const known = value['known'] as unknown[];
   if (known.length > PASSKEYS_SHOWN) return undefined;
-  if (!known.every((id) => typeof id === 'string' && PASSKEY_ID.test(id))) return undefined;
+  if (!known.every((id) => typeof id === 'string' && PASSKEY_ID.test(id)))
+    return undefined;
   if (typeof value['firstFactor'] !== 'boolean') return undefined;
   return { known: known as string[], firstFactor: value['firstFactor'] };
 }
@@ -224,8 +250,18 @@ export const PASSKEYS_PREVIEWS = {
     available: true,
     passwordSet: true,
   },
-  'passkey-only': { items: [SYNCED], more: false, available: true, passwordSet: false },
-  unavailable: { items: [SECURITY_KEY], more: false, available: false, passwordSet: true },
+  'passkey-only': {
+    items: [SYNCED],
+    more: false,
+    available: true,
+    passwordSet: false,
+  },
+  unavailable: {
+    items: [SECURITY_KEY],
+    more: false,
+    available: false,
+    passwordSet: true,
+  },
 } as const satisfies Record<string, ConsolePasskeys>;
 
 export type PasskeysPreview = keyof typeof PASSKEYS_PREVIEWS;

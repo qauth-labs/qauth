@@ -28,7 +28,10 @@ export interface KekCanaryStore {
     limit: number
   ): Promise<readonly { readonly realmId: string; readonly kid: string }[]>;
   /** A key's sealed row, as the signer reads it. */
-  getWrappedKey(realmId: string, kid: string): Promise<WrappedSignerKey | undefined>;
+  getWrappedKey(
+    realmId: string,
+    kid: string
+  ): Promise<WrappedSignerKey | undefined>;
 }
 
 /**
@@ -60,7 +63,9 @@ export async function openKekCanaries(
   const health = await kekProvider.health();
   if (!health.ok) {
     throw new KekUnavailableError({
-      cause: new Error(`${health.provider}: ${health.reason ?? 'no reason given'}`),
+      cause: new Error(
+        `${health.provider}: ${health.reason ?? 'no reason given'}`
+      ),
     });
   }
   for (const canary of await store.listKekCanaries(KEK_CANARY_LIMIT)) {

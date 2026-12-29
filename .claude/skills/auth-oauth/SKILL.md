@@ -85,7 +85,9 @@ const codeVerifier = randomBytes(32).toString('base64url');
 // Result: 43 chars, charset [A-Za-z0-9\-._~]
 
 // Generate code_challenge: SHA256(verifier) → base64url
-const codeChallenge = createHash('sha256').update(codeVerifier, 'ascii').digest('base64url');
+const codeChallenge = createHash('sha256')
+  .update(codeVerifier, 'ascii')
+  .digest('base64url');
 ```
 
 ### Security Requirements
@@ -111,7 +113,10 @@ export function generateCodeChallenge(verifier: string): string {
   return createHash('sha256').update(verifier, 'ascii').digest('base64url');
 }
 
-export function verifyCodeChallenge(verifier: string, challenge: string): boolean {
+export function verifyCodeChallenge(
+  verifier: string,
+  challenge: string
+): boolean {
   const computed = generateCodeChallenge(verifier);
   return timingSafeEqual(Buffer.from(computed), Buffer.from(challenge));
 }
@@ -212,11 +217,16 @@ DPoP binds tokens to a client's key pair, preventing token replay if stolen.
 ### Validation Rules (RFC 9700)
 
 ```typescript
-function validateRedirectUri(requestUri: string, registeredUris: string[]): boolean {
+function validateRedirectUri(
+  requestUri: string,
+  registeredUris: string[]
+): boolean {
   // MUST use exact string matching
   // Exception: localhost with variable port for native apps (RFC 8252 §7.3)
 
-  const isLoopback = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(requestUri);
+  const isLoopback = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(
+    requestUri
+  );
 
   if (isLoopback) {
     // For native apps: match scheme, host, path; ignore port
@@ -269,16 +279,20 @@ const clientSecretValid = await fastify.passwordHasher.verifyPassword(
 );
 
 // 2. Verify PKCE (timing-safe comparison)
-const pkceValid = fastify.pkceUtils.verifyCodeChallenge(body.code_verifier, authCode.codeChallenge);
+const pkceValid = fastify.pkceUtils.verifyCodeChallenge(
+  body.code_verifier,
+  authCode.codeChallenge
+);
 
 // 3. Mark authorization code as used BEFORE issuing tokens
 await fastify.repositories.authorizationCodes.markUsed(authCode.id);
 
 // 4. Resolve email claim from user_attributes (identifier abstraction — no email on users table)
-const emailAttr = await fastify.repositories.userAttributes.findVerifiedByUserIdAndKey(
-  user.id,
-  'email'
-);
+const emailAttr =
+  await fastify.repositories.userAttributes.findVerifiedByUserIdAndKey(
+    user.id,
+    'email'
+  );
 
 // 5. Issue tokens — omit email claim entirely if no verified attribute exists
 const accessToken = await fastify.jwtUtils.signAccessToken({

@@ -22,7 +22,10 @@ import {
   PERMISSION_REGISTRY,
 } from '../helpers/admin-permissions';
 import { openapiOptions } from '../openapi-options';
-import { checkApiConventions, type ConventionRule } from './openapi-conventions';
+import {
+  checkApiConventions,
+  type ConventionRule,
+} from './openapi-conventions';
 import { pageQuerySchema, pageSchema } from './paging';
 import { PROBLEM_SCHEMA_REF, problemResponses } from './problem';
 
@@ -93,7 +96,8 @@ const FIXTURE_OPERATIONS = createOperationRegistry(
 );
 
 /** The check over a fixture document, against the fixture's registry. */
-const check = (doc: unknown) => checkApiConventions(doc, { operations: FIXTURE_OPERATIONS });
+const check = (doc: unknown) =>
+  checkApiConventions(doc, { operations: FIXTURE_OPERATIONS });
 
 /** Generate the fixture document through the server's own swagger options. */
 async function buildFixtureDocument(): Promise<Doc> {
@@ -112,7 +116,10 @@ async function buildFixtureDocument(): Promise<Doc> {
         'x-qauth-class': 'read',
         'x-qauth-permission': 'realms.read',
         querystring: pageQuerySchema,
-        response: { 200: pageSchema(realmSchema), ...problemResponses(400, 401, 403) },
+        response: {
+          200: pageSchema(realmSchema),
+          ...problemResponses(400, 401, 403),
+        },
       },
     },
     async () => ({ items: [], nextCursor: null })
@@ -144,7 +151,10 @@ async function buildFixtureDocument(): Promise<Doc> {
         security: [{ bearerAuth: [] }],
         'x-qauth-stability': 'stable',
         'x-qauth-class': 'security',
-        'x-qauth-permission': ['realms.policies.write', 'realms.policies.security'],
+        'x-qauth-permission': [
+          'realms.policies.write',
+          'realms.policies.security',
+        ],
         'x-qauth-effects': ['credential-path'],
         'x-qauth-two-admin': 'recommended',
         consumes: ['application/merge-patch+json'],
@@ -152,7 +162,9 @@ async function buildFixtureDocument(): Promise<Doc> {
         headers: z.looseObject({ 'if-match': z.string() }),
         body: z.strictObject({
           passwordMinScore: z.int().min(0).max(4).nullable().optional(),
-          lockout: z.strictObject({ maxAttempts: z.int().optional() }).optional(),
+          lockout: z
+            .strictObject({ maxAttempts: z.int().optional() })
+            .optional(),
         }),
         response: {
           200: realmSchema,
@@ -175,7 +187,10 @@ async function buildFixtureDocument(): Promise<Doc> {
         'x-qauth-class': 'read',
         'x-qauth-permission': 'clients.read',
         querystring: pageQuerySchema,
-        response: { 200: pageSchema(clientSchema), ...problemResponses(400, 401) },
+        response: {
+          200: pageSchema(clientSchema),
+          ...problemResponses(400, 401),
+        },
       },
     },
     async () => ({ items: [], nextCursor: null })
@@ -186,7 +201,12 @@ async function buildFixtureDocument(): Promise<Doc> {
     '/oauth/example',
     {
       schema: {
-        response: { 200: z.object({ access_token: z.string(), not_registered: z.string() }) },
+        response: {
+          200: z.object({
+            access_token: z.string(),
+            not_registered: z.string(),
+          }),
+        },
       },
     },
     async () => ({ access_token: 'a', not_registered: 'b' })
@@ -217,7 +237,8 @@ function rulesOf(doc: Doc): ConventionRule[] {
 
 const LIST = (doc: Doc) => doc['paths']['/admin/v1-rc.0/realms'].get;
 const GET = (doc: Doc) => doc['paths']['/admin/v1-rc.0/realms/{realmId}'].get;
-const PATCH = (doc: Doc) => doc['paths']['/admin/v1-rc.0/realms/{realmId}/policies'].patch;
+const PATCH = (doc: Doc) =>
+  doc['paths']['/admin/v1-rc.0/realms/{realmId}/policies'].patch;
 const CLIENTS = (doc: Doc) => doc['paths']['/developer/v1-rc.1/clients'].get;
 const jsonSchema = (operation: Doc, status = '200') =>
   operation['responses'][status].content['application/json'].schema;
@@ -233,26 +254,41 @@ describe('the API conventions check — fixture document (#506)', () => {
     expect(GET(fixture).responses['404'].content).toEqual({
       'application/problem+json': { schema: { $ref: PROBLEM_SCHEMA_REF } },
     });
-    expect(fixture['components'].schemas.Problem.properties.trace_id).toEqual({ type: 'string' });
-    expect(fixture['components'].schemas.Problem.properties.code['x-extensible-enum']).toContain(
-      'validation_error'
-    );
+    expect(fixture['components'].schemas.Problem.properties.trace_id).toEqual({
+      type: 'string',
+    });
+    expect(
+      fixture['components'].schemas.Problem.properties.code['x-extensible-enum']
+    ).toContain('validation_error');
     // `openapiOptions` publishes only referenced components: no `ProblemInput`.
     expect(Object.keys(fixture['components'].schemas)).toEqual(['Problem']);
 
-    const limit = LIST(fixture).parameters.find((p: Doc) => p['name'] === 'limit');
-    expect(limit.schema).toMatchObject({ type: 'integer', minimum: 1, maximum: 200, default: 50 });
+    const limit = LIST(fixture).parameters.find(
+      (p: Doc) => p['name'] === 'limit'
+    );
+    expect(limit.schema).toMatchObject({
+      type: 'integer',
+      minimum: 1,
+      maximum: 200,
+      default: 50,
+    });
     expect(Object.keys(PATCH(fixture).requestBody.content)).toEqual([
       'application/merge-patch+json',
     ]);
     expect(PATCH(fixture).parameters).toContainEqual(
-      expect.objectContaining({ in: 'header', name: 'if-match', required: true })
+      expect.objectContaining({
+        in: 'header',
+        name: 'if-match',
+        required: true,
+      })
     );
   });
 
   it('ignores operations outside the API families', () => {
     const doc = mutated((d) => {
-      d['paths']['/api/clients'] = { get: { responses: { 200: { description: 'x' } } } };
+      d['paths']['/api/clients'] = {
+        get: { responses: { 200: { description: 'x' } } },
+      };
     });
     expect(check(doc).violations).toEqual([]);
   });
@@ -272,25 +308,33 @@ describe('the API conventions check — fixture document (#506)', () => {
     });
 
     it('MUTATION: an operationId that is not <resource>.<verb>', () => {
-      expect(rulesOf(mutated((d) => (GET(d).operationId = 'getRealm')))).toEqual(['operation-id']);
+      expect(
+        rulesOf(mutated((d) => (GET(d).operationId = 'getRealm')))
+      ).toEqual(['operation-id']);
     });
 
     it('MUTATION: two operations with one operationId', () => {
-      expect(rulesOf(mutated((d) => (GET(d).operationId = 'realms.list')))).toEqual([
-        'operation-id',
-      ]);
+      expect(
+        rulesOf(mutated((d) => (GET(d).operationId = 'realms.list')))
+      ).toEqual(['operation-id']);
     });
 
     it('MUTATION: an empty security requirement lets an anonymous caller in', () => {
-      expect(rulesOf(mutated((d) => (GET(d).security = [{}])))).toEqual(['security']);
+      expect(rulesOf(mutated((d) => (GET(d).security = [{}])))).toEqual([
+        'security',
+      ]);
     });
 
     it('MUTATION: a security scheme the document does not define', () => {
-      expect(rulesOf(mutated((d) => (GET(d).security = [{ mtls: [] }])))).toEqual(['security']);
+      expect(
+        rulesOf(mutated((d) => (GET(d).security = [{ mtls: [] }])))
+      ).toEqual(['security']);
     });
 
     it('MUTATION: an unknown class, and a security class outside the admin API', () => {
-      expect(rulesOf(mutated((d) => (GET(d)['x-qauth-class'] = 'admin')))).toEqual(['class']);
+      expect(
+        rulesOf(mutated((d) => (GET(d)['x-qauth-class'] = 'admin')))
+      ).toEqual(['class']);
       expect(
         rulesOf(
           mutated((d) => {
@@ -305,22 +349,31 @@ describe('the API conventions check — fixture document (#506)', () => {
     });
 
     it('MUTATION: a permission that is not a permission id', () => {
-      expect(rulesOf(mutated((d) => (GET(d)['x-qauth-permission'] = 'qauth:admin:read')))).toEqual([
-        'permission',
-      ]);
-      expect(rulesOf(mutated((d) => (GET(d)['x-qauth-permission'] = [])))).toEqual(['permission']);
+      expect(
+        rulesOf(
+          mutated((d) => (GET(d)['x-qauth-permission'] = 'qauth:admin:read'))
+        )
+      ).toEqual(['permission']);
+      expect(
+        rulesOf(mutated((d) => (GET(d)['x-qauth-permission'] = [])))
+      ).toEqual(['permission']);
     });
 
     // #507: an admin operation names permissions of the admin catalog.
     it('MUTATION: an admin permission the catalog does not have', () => {
-      expect(rulesOf(mutated((d) => (GET(d)['x-qauth-permission'] = 'realms.delete')))).toEqual([
-        'permission',
-      ]);
+      expect(
+        rulesOf(
+          mutated((d) => (GET(d)['x-qauth-permission'] = 'realms.delete'))
+        )
+      ).toEqual(['permission']);
       expect(
         rulesOf(
           mutated(
             (d) =>
-              (PATCH(d)['x-qauth-permission'] = ['realms.policies.write', 'realms.policies.admin'])
+              (PATCH(d)['x-qauth-permission'] = [
+                'realms.policies.write',
+                'realms.policies.admin',
+              ])
           )
         )
       ).toEqual(['permission']);
@@ -330,12 +383,22 @@ describe('the API conventions check — fixture document (#506)', () => {
     it('MUTATION: an admin class that is not the strictest class of its permissions', () => {
       // A security operation that names only a write permission.
       expect(
-        rulesOf(mutated((d) => (PATCH(d)['x-qauth-permission'] = 'realms.policies.write')))
+        rulesOf(
+          mutated(
+            (d) => (PATCH(d)['x-qauth-permission'] = 'realms.policies.write')
+          )
+        )
       ).toEqual(['permission']);
       // A read operation that names a write permission.
       expect(
         rulesOf(
-          mutated((d) => (GET(d)['x-qauth-permission'] = ['realms.read', 'realms.policies.write']))
+          mutated(
+            (d) =>
+              (GET(d)['x-qauth-permission'] = [
+                'realms.read',
+                'realms.policies.write',
+              ])
+          )
         )
       ).toEqual(['permission']);
       // A write operation that names a security permission: also missing its
@@ -352,24 +415,30 @@ describe('the API conventions check — fixture document (#506)', () => {
     });
 
     it('MUTATION: a security operation without effects, or without the two-admin marker', () => {
-      expect(rulesOf(mutated((d) => delete PATCH(d)['x-qauth-effects']))).toEqual(['effects']);
-      expect(rulesOf(mutated((d) => delete PATCH(d)['x-qauth-two-admin']))).toEqual(['two-admin']);
+      expect(
+        rulesOf(mutated((d) => delete PATCH(d)['x-qauth-effects']))
+      ).toEqual(['effects']);
+      expect(
+        rulesOf(mutated((d) => delete PATCH(d)['x-qauth-two-admin']))
+      ).toEqual(['two-admin']);
     });
 
     // #508: the effect tags are a closed list.
     it('MUTATION: an effect tag outside the closed list', () => {
-      expect(rulesOf(mutated((d) => (PATCH(d)['x-qauth-effects'] = ['credential-paths'])))).toEqual(
-        ['effects']
-      );
+      expect(
+        rulesOf(
+          mutated((d) => (PATCH(d)['x-qauth-effects'] = ['credential-paths']))
+        )
+      ).toEqual(['effects']);
     });
 
     it('MUTATION: effects or the two-admin marker on an operation that is not security', () => {
-      expect(rulesOf(mutated((d) => (GET(d)['x-qauth-effects'] = ['import'])))).toEqual([
-        'effects',
-      ]);
-      expect(rulesOf(mutated((d) => (GET(d)['x-qauth-two-admin'] = 'recommended')))).toEqual([
-        'two-admin',
-      ]);
+      expect(
+        rulesOf(mutated((d) => (GET(d)['x-qauth-effects'] = ['import'])))
+      ).toEqual(['effects']);
+      expect(
+        rulesOf(mutated((d) => (GET(d)['x-qauth-two-admin'] = 'recommended')))
+      ).toEqual(['two-admin']);
     });
   });
 
@@ -408,8 +477,12 @@ describe('the API conventions check — fixture document (#506)', () => {
         ) as AdminOperation[],
         { reserved: [] }
       );
-      const { violations } = checkApiConventions(fixture, { operations: registry });
-      expect(violations.map((violation) => [violation.operation, violation.rule])).toEqual([
+      const { violations } = checkApiConventions(fixture, {
+        operations: registry,
+      });
+      expect(
+        violations.map((violation) => [violation.operation, violation.rule])
+      ).toEqual([
         ['GET /admin/v1-rc.0/realms/{realmId}', 'registry'],
         ['GET /admin/v1-rc.0/realms/{realmId}', 'registry'],
       ]);
@@ -419,7 +492,9 @@ describe('the API conventions check — fixture document (#506)', () => {
     });
 
     it('MUTATION: an x-qauth-permission the registry does not give the operation', () => {
-      const doc = mutated((d) => (GET(d)['x-qauth-permission'] = ['realms.read', 'realms.export']));
+      const doc = mutated(
+        (d) => (GET(d)['x-qauth-permission'] = ['realms.read', 'realms.export'])
+      );
       expect(rulesOf(doc)).toEqual(['registry']);
       // The same permissions in another order agree.
       expect(
@@ -437,7 +512,11 @@ describe('the API conventions check — fixture document (#506)', () => {
 
     it('MUTATION: x-qauth-effects the registry does not give the operation', () => {
       const doc = mutated(
-        (d) => (PATCH(d)['x-qauth-effects'] = ['credential-path', 'posture-loosening'])
+        (d) =>
+          (PATCH(d)['x-qauth-effects'] = [
+            'credential-path',
+            'posture-loosening',
+          ])
       );
       expect(rulesOf(doc)).toEqual(['registry']);
       expect(registryMessages(doc)).toEqual([
@@ -454,15 +533,21 @@ describe('the API conventions check — fixture document (#506)', () => {
     });
 
     it('reports a malformed member once, by its own rule', () => {
-      expect(rulesOf(mutated((d) => (GET(d)['x-qauth-class'] = 'admin')))).toEqual(['class']);
-      expect(rulesOf(mutated((d) => (GET(d).operationId = 'getRealm')))).toEqual(['operation-id']);
+      expect(
+        rulesOf(mutated((d) => (GET(d)['x-qauth-class'] = 'admin')))
+      ).toEqual(['class']);
+      expect(
+        rulesOf(mutated((d) => (GET(d).operationId = 'getRealm')))
+      ).toEqual(['operation-id']);
     });
 
     it("compares with the server's own registry by default, whose realm operations differ from the fixture's", () => {
       const { violations } = checkApiConventions(fixture);
       // The server's realms.list (#694) is the fixture's; its realms.policies.update
       // is not.
-      expect(violations.map((violation) => [violation.operation, violation.rule])).toEqual([
+      expect(
+        violations.map((violation) => [violation.operation, violation.rule])
+      ).toEqual([
         // Its effects, and its permissions: the server's also hold realms.read.
         ['PATCH /admin/v1-rc.0/realms/{realmId}/policies', 'registry'],
         ['PATCH /admin/v1-rc.0/realms/{realmId}/policies', 'registry'],
@@ -470,7 +555,9 @@ describe('the API conventions check — fixture document (#506)', () => {
     });
 
     it('leaves the account and developer families to their own rules', () => {
-      expect(rulesOf(mutated((d) => (CLIENTS(d).operationId = 'clients.search')))).toEqual([]);
+      expect(
+        rulesOf(mutated((d) => (CLIENTS(d).operationId = 'clients.search')))
+      ).toEqual([]);
     });
 
     it("checks x-qauth-permission against the selected registry's permission catalog", () => {
@@ -498,10 +585,9 @@ describe('the API conventions check — fixture document (#506)', () => {
         { permissions: catalog, reserved: [] }
       );
       const rules = (doc: Doc) =>
-        checkApiConventions(doc, { operations: registry }).violations.map((violation) => [
-          violation.operation,
-          violation.rule,
-        ]);
+        checkApiConventions(doc, { operations: registry }).violations.map(
+          (violation) => [violation.operation, violation.rule]
+        );
 
       // A permission only the selected catalog knows is grantable there...
       const inspecting = mutated((d) => {
@@ -533,16 +619,26 @@ describe('the API conventions check — fixture document (#506)', () => {
 
     it('MUTATION: a snake_case member nested in a list item and in a request body', () => {
       const doc = mutated((d) => {
-        jsonSchema(LIST(d)).properties.items.items.properties.Name = { type: 'string' };
-        const body = PATCH(d).requestBody.content['application/merge-patch+json'].schema;
+        jsonSchema(LIST(d)).properties.items.items.properties.Name = {
+          type: 'string',
+        };
+        const body =
+          PATCH(d).requestBody.content['application/merge-patch+json'].schema;
         body.properties.lockout.properties.max_attempts = { type: 'integer' };
       });
-      expect(check(doc).violations.map((v) => v.rule)).toEqual(['naming', 'naming']);
+      expect(check(doc).violations.map((v) => v.rule)).toEqual([
+        'naming',
+        'naming',
+      ]);
     });
 
     it('MUTATION: a snake_case query parameter', () => {
       const doc = mutated((d) => {
-        LIST(d).parameters.push({ in: 'query', name: 'page_token', schema: { type: 'string' } });
+        LIST(d).parameters.push({
+          in: 'query',
+          name: 'page_token',
+          schema: { type: 'string' },
+        });
       });
       expect(rulesOf(doc)).toEqual(['naming']);
     });
@@ -584,7 +680,9 @@ describe('the API conventions check — fixture document (#506)', () => {
     });
 
     it('MUTATION: the reference resolves to nothing', () => {
-      expect(rulesOf(mutated((d) => delete d['components'].schemas.Problem))).toEqual(['problem']);
+      expect(
+        rulesOf(mutated((d) => delete d['components'].schemas.Problem))
+      ).toEqual(['problem']);
     });
   });
 
@@ -608,7 +706,8 @@ describe('the API conventions check — fixture document (#506)', () => {
 
     it('MUTATION: a request object that accepts unknown members', () => {
       const doc = mutated((d) => {
-        const body = PATCH(d).requestBody.content['application/merge-patch+json'].schema;
+        const body =
+          PATCH(d).requestBody.content['application/merge-patch+json'].schema;
         delete body.properties.lockout.additionalProperties;
       });
       expect(rulesOf(doc)).toEqual(['unknown-fields']);
@@ -625,33 +724,55 @@ describe('the API conventions check — fixture document (#506)', () => {
     });
 
     it('MUTATION: a list without nextCursor, or with a member beside items', () => {
-      expect(rulesOf(mutated((d) => delete jsonSchema(LIST(d)).properties.nextCursor))).toEqual([
-        'paging',
-      ]);
+      expect(
+        rulesOf(
+          mutated((d) => delete jsonSchema(LIST(d)).properties.nextCursor)
+        )
+      ).toEqual(['paging']);
       // nextCursor is null on the last page, so a plain string cannot describe it
       expect(
-        rulesOf(mutated((d) => (jsonSchema(LIST(d)).properties.nextCursor = { type: 'string' })))
+        rulesOf(
+          mutated(
+            (d) =>
+              (jsonSchema(LIST(d)).properties.nextCursor = { type: 'string' })
+          )
+        )
       ).toEqual(['paging']);
       expect(
-        rulesOf(mutated((d) => (jsonSchema(LIST(d)).properties.total = { type: 'integer' })))
+        rulesOf(
+          mutated(
+            (d) => (jsonSchema(LIST(d)).properties.total = { type: 'integer' })
+          )
+        )
       ).toEqual(['paging']);
     });
 
     it('MUTATION: a limit above 200, a missing cursor, an offset parameter', () => {
-      const limitOf = (d: Doc) => LIST(d).parameters.find((p: Doc) => p['name'] === 'limit');
-      expect(rulesOf(mutated((d) => (limitOf(d).schema.maximum = 1000)))).toEqual(['paging']);
-      expect(rulesOf(mutated((d) => (limitOf(d).schema.default = 20)))).toEqual(['paging']);
+      const limitOf = (d: Doc) =>
+        LIST(d).parameters.find((p: Doc) => p['name'] === 'limit');
+      expect(
+        rulesOf(mutated((d) => (limitOf(d).schema.maximum = 1000)))
+      ).toEqual(['paging']);
+      expect(rulesOf(mutated((d) => (limitOf(d).schema.default = 20)))).toEqual(
+        ['paging']
+      );
       expect(
         rulesOf(
           mutated((d) => {
-            LIST(d).parameters = LIST(d).parameters.filter((p: Doc) => p['name'] !== 'cursor');
+            LIST(d).parameters = LIST(d).parameters.filter(
+              (p: Doc) => p['name'] !== 'cursor'
+            );
           })
         )
       ).toEqual(['paging']);
       expect(
         rulesOf(
           mutated((d) => {
-            LIST(d).parameters.push({ in: 'query', name: 'offset', schema: { type: 'integer' } });
+            LIST(d).parameters.push({
+              in: 'query',
+              name: 'offset',
+              schema: { type: 'integer' },
+            });
           })
         )
       ).toEqual(['paging']);
@@ -670,7 +791,9 @@ describe('the API conventions check — fixture document (#506)', () => {
       expect(
         rulesOf(
           mutated((d) => {
-            PATCH(d).parameters = PATCH(d).parameters.filter((p: Doc) => p['in'] !== 'header');
+            PATCH(d).parameters = PATCH(d).parameters.filter(
+              (p: Doc) => p['in'] !== 'header'
+            );
           })
         )
       ).toEqual(['if-match']);
@@ -686,12 +809,14 @@ describe('the API conventions check — fixture document (#506)', () => {
 });
 
 describe('the API conventions check — the generated documents (#506)', () => {
-  it.each(['stable-surface/openapi.json', 'apps/docs-site/public/openapi.json'])(
-    '%s follows the conventions',
-    (path) => {
-      const document = JSON.parse(readFileSync(join(REPO_ROOT, path), 'utf8')) as unknown;
-      const report = checkApiConventions(document);
-      expect(report.violations).toEqual([]);
-    }
-  );
+  it.each([
+    'stable-surface/openapi.json',
+    'apps/docs-site/public/openapi.json',
+  ])('%s follows the conventions', (path) => {
+    const document = JSON.parse(
+      readFileSync(join(REPO_ROOT, path), 'utf8')
+    ) as unknown;
+    const report = checkApiConventions(document);
+    expect(report.violations).toEqual([]);
+  });
 });

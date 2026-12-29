@@ -81,7 +81,11 @@ export interface VerifyOptions {
  * compatibility (and can smuggle must-understand semantics past this layer),
  * and `b64` (RFC 7797) redefines the payload encoding the signature covers.
  */
-export const RESERVED_PROTECTED_HEADER_MEMBERS = ['alg', 'crit', 'b64'] as const;
+export const RESERVED_PROTECTED_HEADER_MEMBERS = [
+  'alg',
+  'crit',
+  'b64',
+] as const;
 
 /**
  * Reject a caller-supplied protected header that carries a reserved member.
@@ -227,8 +231,12 @@ export async function verifyWithHeader(
       algorithms: options.algorithms,
       ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
       ...(options.audience !== undefined ? { audience: options.audience } : {}),
-      ...(options.clockTolerance !== undefined ? { clockTolerance: options.clockTolerance } : {}),
-      ...(options.currentDate !== undefined ? { currentDate: options.currentDate } : {}),
+      ...(options.clockTolerance !== undefined
+        ? { clockTolerance: options.clockTolerance }
+        : {}),
+      ...(options.currentDate !== undefined
+        ? { currentDate: options.currentDate }
+        : {}),
     });
     return { claims: payload, protectedHeader: { ...protectedHeader } };
   } catch (error) {
@@ -275,13 +283,18 @@ export async function verify(
  *   backend message retained as `detail`.
  * - anything else becomes `reason: 'invalid'` with no detail.
  */
-export function toCryptoVerificationError(error: unknown): CryptoVerificationError {
+export function toCryptoVerificationError(
+  error: unknown
+): CryptoVerificationError {
   if (error instanceof Error) {
     if (error.name === 'JWTExpired') {
       return new CryptoVerificationError('expired', { cause: error });
     }
     if ('code' in error && typeof error.code === 'string') {
-      return new CryptoVerificationError('invalid', { detail: error.message, cause: error });
+      return new CryptoVerificationError('invalid', {
+        detail: error.message,
+        cause: error,
+      });
     }
   }
   return new CryptoVerificationError('invalid', { cause: error });

@@ -55,9 +55,13 @@ export function isEndpoint(value: unknown, issuer: URL): value is string {
   } catch {
     return false;
   }
-  if (url.hash !== '' || url.username !== '' || url.password !== '') return false;
+  if (url.hash !== '' || url.username !== '' || url.password !== '')
+    return false;
   // Plain http only for a development issuer on this machine, and only to this machine.
-  return url.protocol === 'https:' || (issuer.protocol === 'http:' && isPlainLoopback(url));
+  return (
+    url.protocol === 'https:' ||
+    (issuer.protocol === 'http:' && isPlainLoopback(url))
+  );
 }
 
 const isStringList = (value: unknown): value is string[] =>
@@ -70,7 +74,8 @@ export function parseMetadata(
   requireJwks: boolean
 ): AuthorizationServerMetadata {
   const fail = () => new LoginError('discovery_failed');
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw fail();
+  if (typeof body !== 'object' || body === null || Array.isArray(body))
+    throw fail();
   const metadata = body as Record<string, unknown>;
   // openid-connect-discovery-1_0@live §4.3: exactly the issuer the document
   // was fetched for.
@@ -84,7 +89,11 @@ export function parseMetadata(
   // Optional; when present, held to the same rules as the other endpoints
   // (#676): the client sends a token or an ID token hint to each.
   for (const member of ['revocation_endpoint', 'end_session_endpoint']) {
-    if (metadata[member] !== undefined && !isEndpoint(metadata[member], issuerUrl)) throw fail();
+    if (
+      metadata[member] !== undefined &&
+      !isEndpoint(metadata[member], issuerUrl)
+    )
+      throw fail();
   }
   const iss = metadata['authorization_response_iss_parameter_supported'];
   if (iss !== undefined && typeof iss !== 'boolean') throw fail();
@@ -93,11 +102,14 @@ export function parseMetadata(
     'id_token_signing_alg_values_supported',
     'token_endpoint_auth_methods_supported',
   ]) {
-    if (metadata[member] !== undefined && !isStringList(metadata[member])) throw fail();
+    if (metadata[member] !== undefined && !isStringList(metadata[member]))
+      throw fail();
   }
   // A server that lists its PKCE methods and leaves out S256 would refuse
   // every request this SDK makes.
-  const pkce = metadata['code_challenge_methods_supported'] as string[] | undefined;
+  const pkce = metadata['code_challenge_methods_supported'] as
+    | string[]
+    | undefined;
   if (pkce !== undefined && !pkce.includes('S256')) throw fail();
   return metadata as AuthorizationServerMetadata;
 }
@@ -119,7 +131,12 @@ export class DiscoveryCache {
   private readonly ttlSeconds: number;
   private readonly limits: HttpLimits;
 
-  constructor(issuer: string, requireJwks: boolean, ttlSeconds: number, limits: HttpLimits) {
+  constructor(
+    issuer: string,
+    requireJwks: boolean,
+    ttlSeconds: number,
+    limits: HttpLimits
+  ) {
     this.issuer = issuer;
     this.requireJwks = requireJwks;
     this.ttlSeconds = ttlSeconds;
@@ -145,7 +162,11 @@ export class DiscoveryCache {
       'discovery_failed'
     );
     if (response.status !== 200) throw new LoginError('discovery_failed');
-    const metadata = parseMetadata(response.body, this.issuer, this.requireJwks);
+    const metadata = parseMetadata(
+      response.body,
+      this.issuer,
+      this.requireJwks
+    );
     this.#cached = { metadata, until: Date.now() + this.ttlSeconds * 1000 };
     return metadata;
   }

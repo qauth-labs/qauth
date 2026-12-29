@@ -1,4 +1,8 @@
-import { type OfferedStep, type StepName, transactionAmr } from '@qauth-labs/server-step-grammar';
+import {
+  type OfferedStep,
+  type StepName,
+  transactionAmr,
+} from '@qauth-labs/server-step-grammar';
 
 import type {
   BoundFactor,
@@ -21,7 +25,9 @@ import type {
  * factor is not ranked: the MFA policy asks for it, the downgrade rule does
  * not. An upstream sign-in ranks with the password: {@link UPSTREAM_STRENGTH}.
  */
-export const FIRST_FACTOR_STRENGTH: Readonly<Partial<Record<FactorType, number>>> = Object.freeze({
+export const FIRST_FACTOR_STRENGTH: Readonly<
+  Partial<Record<FactorType, number>>
+> = Object.freeze({
   password: 1,
   passkey: 2,
 });
@@ -50,11 +56,17 @@ export function isNewFactor(factor: BoundFactor, now: number): boolean {
  * owed after a first factor, a reset or a forced password update. Disabled
  * factors stay, as they always count as bound.
  */
-export function settledAccount(account: SignInAccount, now: number): SignInAccount {
-  if (!account.factors.some((factor) => isNewFactor(factor, now))) return account;
+export function settledAccount(
+  account: SignInAccount,
+  now: number
+): SignInAccount {
+  if (!account.factors.some((factor) => isNewFactor(factor, now)))
+    return account;
   return Object.freeze({
     ...account,
-    factors: Object.freeze(account.factors.filter((factor) => !isNewFactor(factor, now))),
+    factors: Object.freeze(
+      account.factors.filter((factor) => !isNewFactor(factor, now))
+    ),
   });
 }
 
@@ -74,7 +86,10 @@ export function holdsFactorBeyondPassword(account: SignInAccount): boolean {
  * reset reads this, and so does every other path that replaces a password
  * on a mailbox's word alone.
  */
-export function resetOwesFactorBeyondPassword(account: SignInAccount, now: number): boolean {
+export function resetOwesFactorBeyondPassword(
+  account: SignInAccount,
+  now: number
+): boolean {
   return holdsFactorBeyondPassword(settledAccount(account, now));
 }
 
@@ -107,7 +122,9 @@ export function provenFactorStrength(
   let strongest = 0;
   for (const step of verified) {
     const strength =
-      step.step === 'upstream' ? UPSTREAM_STRENGTH : factorStrength(factorOf(step.step));
+      step.step === 'upstream'
+        ? UPSTREAM_STRENGTH
+        : factorStrength(factorOf(step.step));
     strongest = Math.max(strongest, strength);
   }
   return strongest;
@@ -115,7 +132,9 @@ export function provenFactorStrength(
 
 /** Whether a mode asks this account for a second factor. `optional` lets the person choose, so it asks nothing. */
 function requires(mode: MfaMode, account: SignInAccount): boolean {
-  return mode === 'required' || (mode === 'required_for_admins' && account.admin);
+  return (
+    mode === 'required' || (mode === 'required_for_admins' && account.admin)
+  );
 }
 
 /** Whether the round's policy requires a second factor of this account. */
@@ -134,16 +153,20 @@ export function secondFactorRequired(
  * code. `new_password` is not listed either, because what it is for decides:
  * a registration, a reset or a forced update, each with its own gate.
  */
-const METHOD_OF_STEP: Readonly<Partial<Record<StepName, SignInMethod>>> = Object.freeze({
-  password: 'password',
-  password_reset: 'password',
-  webauthn_get: 'passkey',
-  webauthn_create: 'passkey',
-  upstream: 'upstream',
-});
+const METHOD_OF_STEP: Readonly<Partial<Record<StepName, SignInMethod>>> =
+  Object.freeze({
+    password: 'password',
+    password_reset: 'password',
+    webauthn_get: 'passkey',
+    webauthn_create: 'passkey',
+    upstream: 'upstream',
+  });
 
 /** Whether the round's policy allows `step`: its method is allowed, or it belongs to none. */
-export function stepAllowed(policy: Pick<RealmSignInPolicy, 'methods'>, step: StepName): boolean {
+export function stepAllowed(
+  policy: Pick<RealmSignInPolicy, 'methods'>,
+  step: StepName
+): boolean {
   const method = METHOD_OF_STEP[step];
   return method === undefined || policy.methods.includes(method);
 }

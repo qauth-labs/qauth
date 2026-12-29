@@ -132,11 +132,17 @@ events:
 
 states:
   offeringPassword:
-    { url: '{ceremonyApp}/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI' }
+    {
+      url: '{ceremonyApp}/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI',
+    }
   switchedToRegistration:
-    { url: '{ceremonyApp}/ui/interaction/c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0' }
+    {
+      url: '{ceremonyApp}/ui/interaction/c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0',
+    }
   providerPicked:
-    { url: '{ceremonyApp}/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0' }
+    {
+      url: '{ceremonyApp}/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0',
+    }
   completed: { url: '{client}/**' }
 
 nodes:
@@ -149,4 +155,5 @@ nodes:
       - fill: { role: textbox, name: Email address, value: alice@example.com }
   signInButton:
     before:
-      - fill: { role: textbox, name: Password, value: correct horse battery staple }
+      - fill:
+          { role: textbox, name: Password, value: correct horse battery staple }

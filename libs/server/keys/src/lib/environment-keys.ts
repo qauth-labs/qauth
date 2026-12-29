@@ -1,4 +1,9 @@
-import { createPrivateKey, createPublicKey, type KeyObject, randomBytes } from 'node:crypto';
+import {
+  createPrivateKey,
+  createPublicKey,
+  type KeyObject,
+  randomBytes,
+} from 'node:crypto';
 
 import {
   deriveMlDsaPublicKeyAndZeroize,
@@ -98,7 +103,13 @@ export interface EnvironmentKeySettings {
 /** A configured key, ready to be sealed and stored. */
 export interface EnvironmentKey {
   readonly purpose: 'token_signing' | 'cookie_hmac' | 'oid4vp_request_signing';
-  readonly algorithm: 'EdDSA' | 'ES384' | 'RS256' | 'ML-DSA-65' | 'HS256' | 'ES256';
+  readonly algorithm:
+    | 'EdDSA'
+    | 'ES384'
+    | 'RS256'
+    | 'ML-DSA-65'
+    | 'HS256'
+    | 'ES256';
   /** The configured `kid`, the thumbprint, or a random id for the cookie secret. */
   readonly kid: string;
   /** The RFC 7638 thumbprint of the public key; `null` for the cookie secret. */
@@ -146,13 +157,20 @@ export async function prepareEnvironmentKeys(
       keys.push(await preparePemKey('RS256', settings.rs256));
     }
     if (settings.mlDsa !== undefined) {
-      keys.push(await prepareMlDsaKey(settings.mlDsa, options.enabledSignatureAlgorithms));
+      keys.push(
+        await prepareMlDsaKey(
+          settings.mlDsa,
+          options.enabledSignatureAlgorithms
+        )
+      );
     }
     if (settings.cookieSecret !== undefined) {
       keys.push(prepareCookieSecret(settings.cookieSecret));
     }
     if (settings.oid4vpRequestSigning !== undefined) {
-      keys.push(await prepareVerifierKey(settings.oid4vpRequestSigning.privateKey));
+      keys.push(
+        await prepareVerifierKey(settings.oid4vpRequestSigning.privateKey)
+      );
     }
     return keys;
   } catch (error) {
@@ -162,12 +180,20 @@ export async function prepareEnvironmentKeys(
 }
 
 /** How a source is named in a message: its variables, or a description when none is listed. */
-export function describeSource(source: EnvironmentKeySource, fallback: string): string {
-  return source.variables.length > 0 ? source.variables.join(' and ') : fallback;
+export function describeSource(
+  source: EnvironmentKeySource,
+  fallback: string
+): string {
+  return source.variables.length > 0
+    ? source.variables.join(' and ')
+    : fallback;
 }
 
 const PEM_KEY_TYPES = {
-  classical: { label: 'an Ed25519 or EC P-384 private key', fallback: 'the token signing key' },
+  classical: {
+    label: 'an Ed25519 or EC P-384 private key',
+    fallback: 'the token signing key',
+  },
   RS256: { label: 'an RSA private key', fallback: 'the RS256 private key' },
 } as const;
 
@@ -183,7 +209,8 @@ function pemKeyAlgorithm(
   kind: keyof typeof PEM_KEY_TYPES,
   privateKey: KeyObject
 ): 'EdDSA' | 'ES384' | 'RS256' | undefined {
-  if (kind === 'RS256') return privateKey.asymmetricKeyType === 'rsa' ? 'RS256' : undefined;
+  if (kind === 'RS256')
+    return privateKey.asymmetricKeyType === 'rsa' ? 'RS256' : undefined;
   if (privateKey.asymmetricKeyType === 'ed25519') return 'EdDSA';
   if (
     privateKey.asymmetricKeyType === 'ec' &&
@@ -267,7 +294,9 @@ const VERIFIER_KEY_CURVE = 'prime256v1';
  * and are stored as PKCS#8 DER, the form the signer imports. Its `kid` is the
  * thumbprint: a request object names its key through `x5c`, not `kid`.
  */
-async function prepareVerifierKey(source: EnvironmentKeySource): Promise<EnvironmentKey> {
+async function prepareVerifierKey(
+  source: EnvironmentKeySource
+): Promise<EnvironmentKey> {
   const name = describeSource(source, 'the OID4VP verifier signing key');
   const details = { variables: source.variables };
   let privateKey: KeyObject;
@@ -332,7 +361,10 @@ function assertSamePublicKey(
 }
 
 async function prepareMlDsaKey(
-  source: { readonly seed: EnvironmentKeySource; readonly kid?: EnvironmentKeySource },
+  source: {
+    readonly seed: EnvironmentKeySource;
+    readonly kid?: EnvironmentKeySource;
+  },
   enabledSignatureAlgorithms: readonly SignatureAlgorithm[]
 ): Promise<EnvironmentKey> {
   const name = describeSource(source.seed, 'the ML-DSA-65 seed');
@@ -350,10 +382,19 @@ async function prepareMlDsaKey(
   }
   try {
     // The registry gates the backend on SIGNING_ALGORITHM_MODE.
-    const backend = getSignatureBackend('ML-DSA-65', enabledSignatureAlgorithms);
-    const publicKey = deriveMlDsaPublicKeyAndZeroize(backend.importKey(seed, 'private'));
+    const backend = getSignatureBackend(
+      'ML-DSA-65',
+      enabledSignatureAlgorithms
+    );
+    const publicKey = deriveMlDsaPublicKeyAndZeroize(
+      backend.importKey(seed, 'private')
+    );
     // The member order of a generated ML-DSA-65 key (`generateKeyMaterial`).
-    const jwk: JWK = { kty: 'AKP', pub: backend.exportKey(publicKey), use: 'sig' };
+    const jwk: JWK = {
+      kty: 'AKP',
+      pub: backend.exportKey(publicKey),
+      use: 'sig',
+    };
     jwk.alg = PQC_ALG_ML_DSA_65;
     const thumbprint = await jwkThumbprintKid(jwk);
     const kid = configuredKid(source.kid) ?? thumbprint;
@@ -391,7 +432,9 @@ function prepareCookieSecret(source: EnvironmentKeySource): EnvironmentKey {
 }
 
 /** A configured `kid`, or `undefined` when none is set. */
-function configuredKid(source: EnvironmentKeySource | undefined): string | undefined {
+function configuredKid(
+  source: EnvironmentKeySource | undefined
+): string | undefined {
   if (source === undefined) return undefined;
   const kid = source.value;
   if (kid.trim().length === 0 || kid.length > MAX_KID_LENGTH) {
@@ -413,6 +456,8 @@ function withoutPadding(value: string): string {
   return value.slice(0, end);
 }
 
-function variablesOf(...sources: (EnvironmentKeySource | undefined)[]): string[] {
+function variablesOf(
+  ...sources: (EnvironmentKeySource | undefined)[]
+): string[] {
   return sources.flatMap((source) => source?.variables ?? []);
 }

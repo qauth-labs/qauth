@@ -162,7 +162,15 @@ nodes:
     component: Select
     role: combobox
     text: { key: NewProvider.method }
-    value: { oneOf: [NewProvider.methodBasic, NewProvider.methodPost, NewProvider.methodJwt] }
+    value:
+      {
+        oneOf:
+          [
+            NewProvider.methodBasic,
+            NewProvider.methodPost,
+            NewProvider.methodJwt,
+          ],
+      }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/identity-providers.tsx:697
   # A password input: write-only, never filled from the server.
@@ -202,7 +210,15 @@ nodes:
     component: Select
     role: combobox
     text: { key: NewProvider.icon }
-    value: { oneOf: [NewProvider.iconNone, NewProvider.iconBuilding, NewProvider.iconUpload] }
+    value:
+      {
+        oneOf:
+          [
+            NewProvider.iconNone,
+            NewProvider.iconBuilding,
+            NewProvider.iconUpload,
+          ],
+      }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/identity-providers.tsx:989
   hiddenBox:

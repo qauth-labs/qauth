@@ -3,7 +3,16 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -53,8 +62,12 @@ describe(`${id}, what no request brings about`, () => {
       DPOP_ENABLED: 'false',
     });
     app = server.app;
-    errors = await vi.importActual<typeof SharedErrors>('@qauth-labs/shared-errors');
-    const realm = defined(await app.repositories.realms.findByName(E2E_REALM_NAME));
+    errors = await vi.importActual<typeof SharedErrors>(
+      '@qauth-labs/shared-errors'
+    );
+    const realm = defined(
+      await app.repositories.realms.findByName(E2E_REALM_NAME)
+    );
     realmId = realm.id;
     issuer = defined(realm.issuer ?? undefined);
     userId = await registerPasswordAccount(app, 'exchange-flow@example.test');
@@ -96,7 +109,10 @@ describe(`${id}, what no request brings about`, () => {
 
   /** An access token of the user for the agent, signed as the server signs them. */
   function subjectToken(
-    claims: { readonly clientId?: string; readonly cnf?: { readonly jkt: string } } = {}
+    claims: {
+      readonly clientId?: string;
+      readonly cnf?: { readonly jkt: string };
+    } = {}
   ): Promise<string> {
     return signTestAccessToken(
       app,
@@ -117,7 +133,9 @@ describe(`${id}, what no request brings about`, () => {
         client_secret: SECRET,
         subject_token: subject,
         subject_token_type: ACCESS_TOKEN,
-        ...(actor === undefined ? {} : { actor_token: actor, actor_token_type: ACCESS_TOKEN }),
+        ...(actor === undefined
+          ? {}
+          : { actor_token: actor, actor_token_type: ACCESS_TOKEN }),
       }).toString(),
     });
     return httpAnswer(response);
@@ -139,28 +157,44 @@ describe(`${id}, what no request brings about`, () => {
 
   // The verifier's own answer is changed: QAuth signs no token with these claims.
   it.for([
-    ['noSubject', 'subject_token_no_subject', 'subject_token_missing_sub', { sub: '' }],
-    ['notAccessToken', 'subject_token_use', 'subject_token_not_access_token', { token_use: 'id' }],
-  ] as const)('refuses a subject token that is $0', async ([subject, ends, reason, claims]) => {
-    await walk(
-      {
-        given: { subject },
-        events: ['EXCHANGE_TOKEN', 'DONE'],
-        ends: `invalid_request.${ends}`,
-      },
-      async () => {
-        const token = await subjectToken();
-        const verified = await app.jwtUtils.verifyOwnAccessToken({ id: realmId, issuer }, token);
-        vi.spyOn(app.jwtUtils, 'verifyOwnAccessToken').mockResolvedValueOnce({
-          ...verified,
-          ...claims,
-        });
-        const answer = await exchange(token);
-        expect(await recordedReason()).toBe(reason);
-        return answer;
-      }
-    );
-  });
+    [
+      'noSubject',
+      'subject_token_no_subject',
+      'subject_token_missing_sub',
+      { sub: '' },
+    ],
+    [
+      'notAccessToken',
+      'subject_token_use',
+      'subject_token_not_access_token',
+      { token_use: 'id' },
+    ],
+  ] as const)(
+    'refuses a subject token that is $0',
+    async ([subject, ends, reason, claims]) => {
+      await walk(
+        {
+          given: { subject },
+          events: ['EXCHANGE_TOKEN', 'DONE'],
+          ends: `invalid_request.${ends}`,
+        },
+        async () => {
+          const token = await subjectToken();
+          const verified = await app.jwtUtils.verifyOwnAccessToken(
+            { id: realmId, issuer },
+            token
+          );
+          vi.spyOn(app.jwtUtils, 'verifyOwnAccessToken').mockResolvedValueOnce({
+            ...verified,
+            ...claims,
+          });
+          const answer = await exchange(token);
+          expect(await recordedReason()).toBe(reason);
+          return answer;
+        }
+      );
+    }
+  );
 
   it('refuses a token bound to a DPoP key while DPoP is off', async () => {
     await walk(
@@ -181,7 +215,9 @@ describe(`${id}, what no request brings about`, () => {
         ends: 'invalid_request.subject_client_suspended',
       },
       async () => {
-        const answer = await exchange(await subjectToken({ clientId: OTHER_APP }));
+        const answer = await exchange(
+          await subjectToken({ clientId: OTHER_APP })
+        );
         expect(await recordedReason()).toBe('client_suspended');
         return answer;
       }
@@ -237,27 +273,42 @@ describe(`${id}, what no request brings about`, () => {
         'temporarily_unavailable.signature_store',
         new errors.PqcSignatureUnavailableError(),
       ],
-      ['FAIL.server', 'server_error.store', new Error('the keys cannot be read')],
+      [
+        'FAIL.server',
+        'server_error.store',
+        new Error('the keys cannot be read'),
+      ],
     ] as const) {
-      await walk({ given: { actor }, events: [...events, fails], ends }, async () => {
-        const subject = await subjectToken();
-        const verify = app.jwtUtils.verifyOwnAccessToken.bind(app.jwtUtils);
-        const spy = vi.spyOn(app.jwtUtils, 'verifyOwnAccessToken');
-        if (actor === 'good') spy.mockImplementationOnce(verify);
-        spy.mockRejectedValueOnce(error);
-        const answer = await exchange(subject, actor === 'good' ? await subjectToken() : undefined);
-        expect(spy).toHaveBeenCalledTimes(events.length);
-        spy.mockRestore();
-        return answer;
-      });
+      await walk(
+        { given: { actor }, events: [...events, fails], ends },
+        async () => {
+          const subject = await subjectToken();
+          const verify = app.jwtUtils.verifyOwnAccessToken.bind(app.jwtUtils);
+          const spy = vi.spyOn(app.jwtUtils, 'verifyOwnAccessToken');
+          if (actor === 'good') spy.mockImplementationOnce(verify);
+          spy.mockRejectedValueOnce(error);
+          const answer = await exchange(
+            subject,
+            actor === 'good' ? await subjectToken() : undefined
+          );
+          expect(spy).toHaveBeenCalledTimes(events.length);
+          spy.mockRestore();
+          return answer;
+        }
+      );
     }
   });
 
   it('fails while the denylist cannot be read', async () => {
     await walk(
-      { events: ['EXCHANGE_TOKEN', 'DONE', 'FAIL.server'], ends: 'server_error.denylist' },
+      {
+        events: ['EXCHANGE_TOKEN', 'DONE', 'FAIL.server'],
+        ends: 'server_error.denylist',
+      },
       async () => {
-        const fault = failOnce(app.redis, 'exists', { when: keyHolds('revoked') });
+        const fault = failOnce(app.redis, 'exists', {
+          when: keyHolds('revoked'),
+        });
         const answer = await exchange(await subjectToken());
         expect(fault.failed()).toBe(true);
         return answer;
@@ -268,24 +319,39 @@ describe(`${id}, what no request brings about`, () => {
   it('issues nothing while the signer fails', async () => {
     for (const [fails, ends, error] of [
       // What the SLH-DSA pool, the client of the signer service and a signer without a key throw.
-      ['FAIL.busy', 'temporarily_unavailable.signer_busy', new errors.PqcHbsSigningBusyError()],
+      [
+        'FAIL.busy',
+        'temporarily_unavailable.signer_busy',
+        new errors.PqcHbsSigningBusyError(),
+      ],
       [
         'FAIL.unreachable',
         'temporarily_unavailable.signer_unreachable',
-        new errors.TemporarilyUnavailableError(3, { reason: 'signer_unreachable' }),
+        new errors.TemporarilyUnavailableError(3, {
+          reason: 'signer_unreachable',
+        }),
       ],
-      ['FAIL.server', 'server_error.signing', new Error('the signer cannot sign')],
+      [
+        'FAIL.server',
+        'server_error.signing',
+        new Error('the signer cannot sign'),
+      ],
     ] as const) {
-      await walk({ events: ['EXCHANGE_TOKEN', 'DONE', 'DONE', fails], ends }, async () => {
-        const token = await subjectToken();
-        const sign = (['signAccessToken', 'signHybridAccessToken'] as const).map((method) =>
-          vi.spyOn(app.jwtUtils, method).mockRejectedValue(error)
-        );
-        const answer = await exchange(token);
-        expect(sign.flatMap(({ mock }) => mock.calls)).toHaveLength(1);
-        for (const spy of sign) spy.mockRestore();
-        return answer;
-      });
+      await walk(
+        { events: ['EXCHANGE_TOKEN', 'DONE', 'DONE', fails], ends },
+        async () => {
+          const token = await subjectToken();
+          const sign = (
+            ['signAccessToken', 'signHybridAccessToken'] as const
+          ).map((method) =>
+            vi.spyOn(app.jwtUtils, method).mockRejectedValue(error)
+          );
+          const answer = await exchange(token);
+          expect(sign.flatMap(({ mock }) => mock.calls)).toHaveLength(1);
+          for (const spy of sign) spy.mockRestore();
+          return answer;
+        }
+      );
     }
   });
 

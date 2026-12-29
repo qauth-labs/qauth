@@ -2,7 +2,10 @@ import type { ServiceRole } from '@qauth-labs/server-config';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 
-import { createReadinessRegistry, type ReadinessRegistry } from '../helpers/readiness';
+import {
+  createReadinessRegistry,
+  type ReadinessRegistry,
+} from '../helpers/readiness';
 import { holdsSigner } from '../service-roles';
 
 declare module 'fastify' {
@@ -21,7 +24,10 @@ export const READINESS_PLUGIN_NAME = '@qauth-labs/readiness';
 /** Decorate the instance with an empty readiness registry, logging to its logger. */
 export const readinessPlugin = fp(
   async (fastify: FastifyInstance) => {
-    fastify.decorate('readiness', createReadinessRegistry({ log: fastify.log }));
+    fastify.decorate(
+      'readiness',
+      createReadinessRegistry({ log: fastify.log })
+    );
   },
   { name: READINESS_PLUGIN_NAME }
 );
@@ -31,7 +37,11 @@ export const readinessPlugin = fp(
  * single-use stores the browser, API and admin routes use, so a process of
  * one of them cannot serve without it.
  */
-export const REDIS_READINESS_ROLES: readonly ServiceRole[] = ['web', 'api', 'admin'];
+export const REDIS_READINESS_ROLES: readonly ServiceRole[] = [
+  'web',
+  'api',
+  'admin',
+];
 
 /**
  * How long a KEK check's success stands: unwrapping a canary may be a call to
@@ -47,12 +57,17 @@ export const KEK_CHECK_REUSE_MS = 30_000;
 export const KEK_CHECK_FAILURE_REUSE_MS = 5_000;
 
 /** The parts of the app the role checks read. */
-export type RoleReadinessSource = Pick<FastifyInstance, 'readiness' | 'dbPool' | 'redis'> & {
+export type RoleReadinessSource = Pick<
+  FastifyInstance,
+  'readiness' | 'dbPool' | 'redis'
+> & {
   readonly checkKeyCustody?: () => Promise<void>;
   /** The node list (#499), on a process that boots with the database steps. */
   readonly deploymentNodes?: { assertListed(): Promise<void> } | null;
   readonly repositories: {
-    readonly eventDeliveries?: { deliveryLagSeconds(now: number): Promise<number> };
+    readonly eventDeliveries?: {
+      deliveryLagSeconds(now: number): Promise<number>;
+    };
   };
 };
 
@@ -81,15 +96,23 @@ export function registerRoleReadinessChecks(
   });
   const nodes = fastify.deploymentNodes;
   if (nodes !== undefined && nodes !== null) {
-    fastify.readiness.register({ name: 'config_digest', run: () => nodes.assertListed() });
+    fastify.readiness.register({
+      name: 'config_digest',
+      run: () => nodes.assertListed(),
+    });
   }
   if (roles.some((role) => REDIS_READINESS_ROLES.includes(role))) {
-    fastify.readiness.register({ name: 'redis', run: () => fastify.redis.ping() });
+    fastify.readiness.register({
+      name: 'redis',
+      run: () => fastify.redis.ping(),
+    });
   }
   if (holdsSigner(roles)) {
     const check = fastify.checkKeyCustody;
     if (check === undefined) {
-      throw new Error('The kek readiness check needs the signer plugin registered first');
+      throw new Error(
+        'The kek readiness check needs the signer plugin registered first'
+      );
     }
     fastify.readiness.register({
       name: 'kek',
@@ -101,7 +124,9 @@ export function registerRoleReadinessChecks(
   if (roles.includes('delivery')) {
     const outbox = fastify.repositories.eventDeliveries;
     if (outbox === undefined) {
-      throw new Error('The outbox readiness check needs the eventDeliveries repository');
+      throw new Error(
+        'The outbox readiness check needs the eventDeliveries repository'
+      );
     }
     fastify.readiness.register({
       name: 'outbox',

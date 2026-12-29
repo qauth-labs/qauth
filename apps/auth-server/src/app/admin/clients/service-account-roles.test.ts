@@ -56,7 +56,9 @@ function requestOn(options: {
     adminPipeline: { authority: { targetRealm: { id: REALM, name: 'acme' } } },
     server: {
       repositories: {
-        oauthClients: { findById: vi.fn().mockResolvedValue(clientRow(options.client)) },
+        oauthClients: {
+          findById: vi.fn().mockResolvedValue(clientRow(options.client)),
+        },
         roles: {
           findById: vi.fn().mockResolvedValue({
             id: ROLE,
@@ -72,7 +74,9 @@ function requestOn(options: {
         serviceAccounts: {
           findByClient: vi
             .fn()
-            .mockResolvedValue(options.serviceAccount === true ? { id: 'sa' } : undefined),
+            .mockResolvedValue(
+              options.serviceAccount === true ? { id: 'sa' } : undefined
+            ),
         },
       },
     },
@@ -97,8 +101,18 @@ describe('the service-account role operations (#1511)', () => {
     });
     expect(shape).toEqual([
       ['clients.serviceAccountRoles.list', 'read', [], ['roles.read']],
-      ['clients.serviceAccountRoles.assign', 'security', ['token-content'], ['roles.security']],
-      ['clients.serviceAccountRoles.remove', 'security', ['token-content'], ['roles.security']],
+      [
+        'clients.serviceAccountRoles.assign',
+        'security',
+        ['token-content'],
+        ['roles.security'],
+      ],
+      [
+        'clients.serviceAccountRoles.remove',
+        'security',
+        ['token-content'],
+        ['roles.security'],
+      ],
     ]);
   });
 
@@ -118,15 +132,27 @@ describe('the service-account role operations (#1511)', () => {
       },
       'metadata_document',
     ],
-    ['of a service account of the admin API', { serviceAccount: true }, 'admin_service_account'],
+    [
+      'of a service account of the admin API',
+      { serviceAccount: true },
+      'admin_service_account',
+    ],
   ] as const)(
     'gives no role to a client %s, and still takes one away',
     async (_, options, refusal) => {
-      const refused = load(CLIENT_ROLE_OPERATION_IDS.assign, requestOn(options));
-      await expect(refused).rejects.toBeInstanceOf(ServiceAccountRolesConflictError);
+      const refused = load(
+        CLIENT_ROLE_OPERATION_IDS.assign,
+        requestOn(options)
+      );
+      await expect(refused).rejects.toBeInstanceOf(
+        ServiceAccountRolesConflictError
+      );
       await expect(refused).rejects.toMatchObject({ refusal, statusCode: 409 });
       await expect(
-        load(CLIENT_ROLE_OPERATION_IDS.remove, requestOn({ ...options, held: true }))
+        load(
+          CLIENT_ROLE_OPERATION_IDS.remove,
+          requestOn({ ...options, held: true })
+        )
       ).resolves.toMatchObject({ held: true });
     }
   );
@@ -151,8 +177,11 @@ describe('the service-account role operations (#1511)', () => {
     );
     const version = clientRoleStateVersion(state);
     expect(clientRoleStateVersion({ ...state, held: true })).not.toBe(version);
-    expect(clientRoleStateVersion({ ...state, role: { ...state.role, name: 'admin' } })).not.toBe(
-      version
-    );
+    expect(
+      clientRoleStateVersion({
+        ...state,
+        role: { ...state.role, name: 'admin' },
+      })
+    ).not.toBe(version);
   });
 });

@@ -71,7 +71,10 @@ export type AcrValueStyle = 'eidas-uri' | 'loa-name';
  * against this list — `server-config` may not import this lib, and a duplicated
  * list drifts. Mirrors `VERIFIER_PROFILE_IDS` and the pin #299 established.
  */
-export const ACR_VALUE_STYLES: readonly AcrValueStyle[] = Object.freeze(['eidas-uri', 'loa-name']);
+export const ACR_VALUE_STYLES: readonly AcrValueStyle[] = Object.freeze([
+  'eidas-uri',
+  'loa-name',
+]);
 
 /**
  * Assurance levels that HAVE an `acr` value. `'low'` is excluded by
@@ -82,18 +85,20 @@ export type AcrBearingAssuranceLevel = Exclude<AssuranceLevel, 'low'>;
 /**
  * eIDAS SAML-era LoA URIs, verbatim. See the module JSDoc for why `http:`.
  */
-export const EIDAS_LOA_ACR_VALUES: Readonly<Record<AcrBearingAssuranceLevel, string>> =
-  Object.freeze({
-    substantial: 'http://eidas.europa.eu/LoA/substantial',
-    high: 'http://eidas.europa.eu/LoA/high',
-  });
+export const EIDAS_LOA_ACR_VALUES: Readonly<
+  Record<AcrBearingAssuranceLevel, string>
+> = Object.freeze({
+  substantial: 'http://eidas.europa.eu/LoA/substantial',
+  high: 'http://eidas.europa.eu/LoA/high',
+});
 
 /** Bare eIDAS LoA names, as used by several national eID→OIDC bridges. */
-export const LOA_NAME_ACR_VALUES: Readonly<Record<AcrBearingAssuranceLevel, string>> =
-  Object.freeze({
-    substantial: 'substantial',
-    high: 'high',
-  });
+export const LOA_NAME_ACR_VALUES: Readonly<
+  Record<AcrBearingAssuranceLevel, string>
+> = Object.freeze({
+  substantial: 'substantial',
+  high: 'high',
+});
 
 /**
  * The style a deployment gets when it expresses no preference.
@@ -150,7 +155,8 @@ export function resolveAcrValue(
   // Written as an ALLOWLIST of the two levels that bear a value, so a widened
   // `AssuranceLevel` union cannot start emitting a claim by default.
   if (level !== 'substantial' && level !== 'high') return undefined;
-  const table = ACR_VALUE_TABLES[parseAcrValueStyle(style) ?? DEFAULT_ACR_VALUE_STYLE];
+  const table =
+    ACR_VALUE_TABLES[parseAcrValueStyle(style) ?? DEFAULT_ACR_VALUE_STYLE];
   return table[level];
 }
 
@@ -166,6 +172,7 @@ export function resolveAcrValue(
  * {@link DEFAULT_ACR_VALUE_STYLE}.
  */
 export function supportedAcrValues(style?: AcrValueStyle): readonly string[] {
-  const table = ACR_VALUE_TABLES[parseAcrValueStyle(style) ?? DEFAULT_ACR_VALUE_STYLE];
+  const table =
+    ACR_VALUE_TABLES[parseAcrValueStyle(style) ?? DEFAULT_ACR_VALUE_STYLE];
   return Object.freeze([table.substantial, table.high]);
 }

@@ -130,7 +130,8 @@ import { WALLET_RETURN_CODE_TTL_MS } from './constants';
  */
 
 /** The realm's public origin. */
-const ISSUER = new URL(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER'] as string).origin;
+const ISSUER = new URL(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER'] as string)
+  .origin;
 
 /** The realm every deployment in this suite uses. `OID4VP_*` maps key on it. */
 const REALM = 'master';
@@ -144,7 +145,11 @@ const CLIENT_ID = 'e2e-wallet-client';
 const REDIRECT_URI = 'https://client.example.com/callback';
 const SCOPES = ['openid', 'email', 'profile'];
 /** The same client, as a wallet sign-in's authorization request names it. */
-const CLIENT = { clientId: CLIENT_ID, redirectUri: REDIRECT_URI, scopes: SCOPES };
+const CLIENT = {
+  clientId: CLIENT_ID,
+  redirectUri: REDIRECT_URI,
+  scopes: SCOPES,
+};
 
 /** The steps an interaction with a wallet stands at (#620). */
 const WALLET = stepUrn('wallet');
@@ -185,8 +190,11 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
   });
 
   /** Environment for a deployment that CAN serve wallet flows. */
-  function walletEnabledEnv(overrides: Record<string, string> = {}): Record<string, string> {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+  function walletEnabledEnv(
+    overrides: Record<string, string> = {}
+  ): Record<string, string> {
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     return {
       ...baseEnvironment(infra, jwt),
       WALLET_FEDERATION_ENABLED: 'true',
@@ -201,7 +209,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
   // ---------------------------------------------------------------- helpers
 
   /** Seed the realm and a public PKCE client, returning their ids. */
-  async function seedClient(app: FastifyInstance): Promise<{ realmId: string; clientId: string }> {
+  async function seedClient(
+    app: FastifyInstance
+  ): Promise<{ realmId: string; clientId: string }> {
     const realm =
       (await app.repositories.realms.findByName(REALM)) ??
       (await app.repositories.realms.create({ name: REALM, enabled: true }));
@@ -238,7 +248,8 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     const { userId } = await linkWalletToNewAccount(
       app,
       email,
-      async (invocationUri) => (await wallet.buildResponse(invocationUri)).formBody
+      async (invocationUri) =>
+        (await wallet.buildResponse(invocationUri)).formBody
     );
     return userId;
   }
@@ -250,7 +261,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
   async function sessionRowsOf(
     app: FastifyInstance,
     userId: string
-  ): Promise<{ id: string; realm_id: string; assurance_level: string | null }[]> {
+  ): Promise<
+    { id: string; realm_id: string; assurance_level: string | null }[]
+  > {
     const { rows } = await app.dbPool.query<{
       id: string;
       realm_id: string;
@@ -268,10 +281,11 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     realmId: string,
     email: string
   ): Promise<string[]> {
-    const rows = await app.repositories.userCredentials.findAllByRealmAndExternalSub(
-      realmId,
-      email
-    );
+    const rows =
+      await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+        realmId,
+        email
+      );
     return rows.map((row) => row.providerType).sort();
   }
 
@@ -306,7 +320,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       payload: new URLSearchParams(formBody).toString(),
     });
-    return { statusCode: response.statusCode, body: JSON.parse(response.body) as unknown };
+    return {
+      statusCode: response.statusCode,
+      body: JSON.parse(response.body) as unknown,
+    };
   }
 
   /**
@@ -326,7 +343,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
    * cookie is absent, but that the OAuth authorization endpoint will not mint
    * a code for whatever the browser is holding.
    */
-  async function canMintAuthorizationCode(app: FastifyInstance, jar: CookieJar): Promise<boolean> {
+  async function canMintAuthorizationCode(
+    app: FastifyInstance,
+    jar: CookieJar
+  ): Promise<boolean> {
     const pkce = pkcePair();
     const authorize = await app.inject({
       method: 'GET',
@@ -339,7 +359,11 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         code_challenge_method: 'S256',
         state: 'e2e-state',
       }).toString()}`,
-      headers: { ...(jar.header() === undefined ? {} : { cookie: jar.header() as string }) },
+      headers: {
+        ...(jar.header() === undefined
+          ? {}
+          : { cookie: jar.header() as string }),
+      },
     });
 
     const location = authorize.headers['location'];
@@ -384,7 +408,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     wallet: MockWallet,
     identifier: string
   ): Promise<{ flow: StartedFlow; redirectUri: string; responseCode: string }> {
-    const flow = await startWalletLogin(app, identifier, { client: CLIENT, device: 'this' });
+    const flow = await startWalletLogin(app, identifier, {
+      client: CLIENT,
+      device: 'this',
+    });
     const response = await wallet.buildResponse(flow.invocationUri);
     const posted = await postWalletResponse(app, response.formBody);
     expect(posted.statusCode).toBe(200);
@@ -394,9 +421,15 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     // refuses every shape but the two the spec allows.
     const ack = parseOid4vpResponseAck(posted.body);
     if (ack.redirectUri === undefined || ack.responseCode === undefined) {
-      throw new Error(`a same-device presentation was acknowledged without a redirect_uri`);
+      throw new Error(
+        `a same-device presentation was acknowledged without a redirect_uri`
+      );
     }
-    return { flow, redirectUri: ack.redirectUri, responseCode: ack.responseCode };
+    return {
+      flow,
+      redirectUri: ack.redirectUri,
+      responseCode: ack.responseCode,
+    };
   }
 
   /**
@@ -414,7 +447,12 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     ids: { realmId: string; clientId: string },
     userId: string
   ): Promise<Record<string, unknown>> {
-    await app.repositories.oauthConsents.upsertGrant(ids.realmId, userId, ids.clientId, SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      ids.realmId,
+      userId,
+      ids.clientId,
+      SCOPES
+    );
 
     const pkce = pkcePair();
     const authorize = await app.inject({
@@ -428,12 +466,17 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         code_challenge_method: 'S256',
         state: 'e2e-state',
       }).toString()}`,
-      headers: { ...(jar.header() === undefined ? {} : { cookie: jar.header() as string }) },
+      headers: {
+        ...(jar.header() === undefined
+          ? {}
+          : { cookie: jar.header() as string }),
+      },
     });
 
     expect(authorize.statusCode).toBe(302);
     const location = authorize.headers['location'];
-    if (typeof location !== 'string') throw new Error('authorize did not redirect');
+    if (typeof location !== 'string')
+      throw new Error('authorize did not redirect');
     const code = new URL(location).searchParams.get('code');
     if (code === null) {
       throw new Error(`authorize returned no code: ${location}`);
@@ -509,7 +552,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     issuer: MockCredentialIssuer,
     overrides: Parameters<MockCredentialIssuer['issue']>[0] = {}
   ): Promise<{ wallet: MockWallet; credential: HeldCredential }> {
-    const credential = await issuer.issue({ claims: { ...CREDENTIAL_CLAIMS }, ...overrides });
+    const credential = await issuer.issue({
+      claims: { ...CREDENTIAL_CLAIMS },
+      ...overrides,
+    });
     return { wallet: createMockWallet([credential]), credential };
   }
 
@@ -525,7 +571,11 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
       const { wallet: alice } = await walletHolding(issuer);
       const { wallet: mallory } = await walletHolding(issuer, {
-        claims: { given_name: 'Mallory', family_name: 'Vane', email: 'mallory@example.com' },
+        claims: {
+          given_name: 'Mallory',
+          family_name: 'Vane',
+          email: 'mallory@example.com',
+        },
       });
 
       await withDeployment(
@@ -550,7 +600,11 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           // interaction, which says the same, and sets the same cookies (by
           // name) — no session for either.
           const takenLeg = await presentOnThisDevice(app, mallory, taken);
-          const takenLanding = await followRedirect(app, takenLeg.flow.jar, takenLeg.redirectUri);
+          const takenLanding = await followRedirect(
+            app,
+            takenLeg.flow.jar,
+            takenLeg.redirectUri
+          );
           const unusedLeg = await presentOnThisDevice(app, mallory, unused);
           const unusedLanding = await followRedirect(
             app,
@@ -568,7 +622,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             );
           }
           const [takenEnd, unusedEnd] = await Promise.all(
-            [takenLeg, unusedLeg].map(({ flow }) => readInteractionStep(app, flow.interactionId))
+            [takenLeg, unusedLeg].map(({ flow }) =>
+              readInteractionStep(app, flow.interactionId)
+            )
           );
           expect(takenEnd?.step).toBe(WALLET_RESULT);
           expect(takenEnd?.params[WALLET_RESULT]).toEqual({
@@ -583,21 +639,30 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           expect(setCookieNames(unusedLanding.headers)).toEqual(
             setCookieNames(takenLanding.headers)
           );
-          expect(setCookieNames(unusedLanding.headers)).not.toContain(SESSION_COOKIE);
+          expect(setCookieNames(unusedLanding.headers)).not.toContain(
+            SESSION_COOKIE
+          );
           expect(unusedLeg.flow.jar.get(SESSION_COOKIE)).toBeUndefined();
 
           // Nothing exists on the unused identifier, and Alice's account is as
           // linking left it.
           expect(
-            await app.repositories.userCredentials.findAllByRealmAndExternalSub(ids.realmId, unused)
+            await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+              ids.realmId,
+              unused
+            )
           ).toEqual([]);
-          expect(await providerTypesOn(app, ids.realmId, taken)).toEqual(['password', 'wallet']);
+          expect(await providerTypesOn(app, ids.realmId, taken)).toEqual([
+            'password',
+            'wallet',
+          ]);
 
           // The owner's own credential on an identifier with no account is no
           // different: a wallet reaches an account only by being linked.
-          expect((await signInWithWallet(app, alice, 'alice.second@example.com')).status).toBe(
-            'rejected'
-          );
+          expect(
+            (await signInWithWallet(app, alice, 'alice.second@example.com'))
+              .status
+          ).toBe('rejected');
           expect(
             await app.repositories.userCredentials.findAllByRealmAndExternalSub(
               ids.realmId,
@@ -624,10 +689,11 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           // ADR-009 §1: `external_sub` is the account's normalized identifier —
           // the same column `PasswordProvider` fills. Never a wallet key, a JWK
           // thumbprint or a DID.
-          const rows = await app.repositories.userCredentials.findAllByRealmAndExternalSub(
-            ids.realmId,
-            email
-          );
+          const rows =
+            await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+              ids.realmId,
+              email
+            );
           const walletRow = rows.find((row) => row.providerType === 'wallet');
           expect(walletRow?.userId).toBe(userId);
           expect(walletRow?.externalSub).toBe(email);
@@ -639,14 +705,17 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
 
           // #235: the credential's claims land as `source='wallet'` attributes
           // when the wallet signs in.
-          expect((await signInWithWallet(app, wallet, email)).status).toBe('complete');
-          const emailRows = await app.repositories.userAttributes.findVerifiedByUserIdAndKey(
-            userId,
-            'email'
+          expect((await signInWithWallet(app, wallet, email)).status).toBe(
+            'complete'
           );
-          expect(emailRows.find((row) => row.source === 'wallet')?.attrValue).toBe(
-            CREDENTIAL_CLAIMS.email
-          );
+          const emailRows =
+            await app.repositories.userAttributes.findVerifiedByUserIdAndKey(
+              userId,
+              'email'
+            );
+          expect(
+            emailRows.find((row) => row.source === 'wallet')?.attrValue
+          ).toBe(CREDENTIAL_CLAIMS.email);
         }
       );
     }, 180_000);
@@ -664,12 +733,19 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           const asserted = 'returning@example.com';
           await linkedAccount(app, wallet, asserted);
 
-          expect((await signInWithWallet(app, wallet, asserted)).status).toBe('complete');
-          expect((await signInWithWallet(app, wallet, asserted)).status).toBe('complete');
+          expect((await signInWithWallet(app, wallet, asserted)).status).toBe(
+            'complete'
+          );
+          expect((await signInWithWallet(app, wallet, asserted)).status).toBe(
+            'complete'
+          );
 
           // The entitlement check (ADR-009 §1) matched the stored binding; the
           // sign-ins added nothing to what linking wrote.
-          expect(await providerTypesOn(app, ids.realmId, asserted)).toEqual(['password', 'wallet']);
+          expect(await providerTypesOn(app, ids.realmId, asserted)).toEqual([
+            'password',
+            'wallet',
+          ]);
         }
       );
     }, 180_000);
@@ -681,7 +757,11 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
       const { wallet: alice } = await walletHolding(issuer);
       const { wallet: mallory } = await walletHolding(issuer, {
-        claims: { given_name: 'Mallory', family_name: 'Vane', email: 'mallory@example.com' },
+        claims: {
+          given_name: 'Mallory',
+          family_name: 'Vane',
+          email: 'mallory@example.com',
+        },
       });
 
       await withDeployment(
@@ -692,11 +772,14 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         async ({ app, ids }) => {
           const victim = 'victim@example.com';
           await linkedAccount(app, alice, victim);
-          expect((await signInWithWallet(app, alice, victim)).status).toBe('complete');
-          const before = await app.repositories.userCredentials.findAllByRealmAndExternalSub(
-            ids.realmId,
-            victim
+          expect((await signInWithWallet(app, alice, victim)).status).toBe(
+            'complete'
           );
+          const before =
+            await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+              ids.realmId,
+              victim
+            );
 
           const attempt = await signInWithWallet(app, mallory, victim);
           expect(attempt.status).toBe('rejected');
@@ -704,7 +787,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
 
           // No row added, and nothing rebound: the refusal wrote nothing.
           expect(
-            await app.repositories.userCredentials.findAllByRealmAndExternalSub(ids.realmId, victim)
+            await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+              ids.realmId,
+              victim
+            )
           ).toEqual(before);
         }
       );
@@ -713,7 +799,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     it('refuses a genuine credential whose Disclosure was respelled into another claim', async () => {
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
       const portrait = Buffer.from(
-        Array.from({ length: 9000 }, (_, index) => (index * 7919 + (index >> 3) * 31) & 255)
+        Array.from(
+          { length: 9000 },
+          (_, index) => (index * 7919 + (index >> 3) * 31) & 255
+        )
       ).toString('base64');
       const alice = await issuer.issue({
         claims: {
@@ -737,13 +826,16 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         JSON.stringify(['', 'personal_administrative_number', 'VICTIM-4711'])
       ).toString('base64url');
       let next = 0;
-      const respelled = Array.from(mallory.disclosures[2] as string, (character) => {
-        if (next < target.length && character === target[next]) {
-          next += 1;
-          return character;
+      const respelled = Array.from(
+        mallory.disclosures[2] as string,
+        (character) => {
+          if (next < target.length && character === target[next]) {
+            next += 1;
+            return character;
+          }
+          return String.fromCharCode(character.charCodeAt(0) + 0x100);
         }
-        return String.fromCharCode(character.charCodeAt(0) + 0x100);
-      }).join('');
+      ).join('');
       expect(next).toBe(target.length);
 
       await withDeployment(
@@ -789,12 +881,16 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       await withDeployment(
         walletEnabledEnv({
           OID4VP_ISSUER_JWKS: issuerJwks,
-          OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER, UNTRUSTED_ISSUER] }),
+          OID4VP_TRUSTED_ISSUERS: JSON.stringify({
+            [REALM]: [TRUSTED_ISSUER, UNTRUSTED_ISSUER],
+          }),
         }),
         async ({ app }) => {
           await linkedAccount(app, wallet, email);
           // The control: while trusted, the credential signs in.
-          expect((await signInWithWallet(app, wallet, email)).status).toBe('complete');
+          expect((await signInWithWallet(app, wallet, email)).status).toBe(
+            'complete'
+          );
         }
       );
 
@@ -809,19 +905,27 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       try {
         const { app } = booted;
         const realm = await app.repositories.realms.findByName(REALM);
-        if (realm === undefined) throw new Error('the first deployment created no realm');
-        const before = await app.repositories.userCredentials.findAllByRealmAndExternalSub(
-          realm.id,
-          email
-        );
-        expect(before.map((row) => row.providerType).sort()).toEqual(['password', 'wallet']);
+        if (realm === undefined)
+          throw new Error('the first deployment created no realm');
+        const before =
+          await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+            realm.id,
+            email
+          );
+        expect(before.map((row) => row.providerType).sort()).toEqual([
+          'password',
+          'wallet',
+        ]);
 
         const outcome = await signInWithWallet(app, wallet, email);
 
         expect(outcome.status).toBe('rejected');
         expect(outcome.jar.get(SESSION_COOKIE)).toBeUndefined();
         expect(
-          await app.repositories.userCredentials.findAllByRealmAndExternalSub(realm.id, email)
+          await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+            realm.id,
+            email
+          )
         ).toEqual(before);
       } finally {
         await booted.close();
@@ -848,9 +952,21 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           // bootstrap case 2).
           await registerPasswordAccount(app, 'existing@example.com');
 
-          const untrusted = await signInWithWallet(app, rogueWallet, 'nobody@example.com');
-          const unknown = await signInWithWallet(app, trustedWallet, 'nobody@example.com');
-          const unbound = await signInWithWallet(app, trustedWallet, 'existing@example.com');
+          const untrusted = await signInWithWallet(
+            app,
+            rogueWallet,
+            'nobody@example.com'
+          );
+          const unknown = await signInWithWallet(
+            app,
+            trustedWallet,
+            'nobody@example.com'
+          );
+          const unbound = await signInWithWallet(
+            app,
+            trustedWallet,
+            'existing@example.com'
+          );
 
           expect(untrusted.status).toBe('rejected');
           expect(unknown.status).toBe(untrusted.status);
@@ -903,19 +1019,26 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           const posted = await postWalletResponse(app, walletResponse.formBody);
           expect(posted.statusCode).toBe(200);
           const { redirectUri } = parseOid4vpResponseAck(posted.body);
-          if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
+          if (redirectUri === undefined)
+            throw new Error('no redirect_uri for a link');
 
           const linked = await followAndLink(app, jar, redirectUri);
           expect(linked.statusCode).toBe(200);
           expect(linked.body).toContain('Wallet credential linked');
 
           // (3) The account now holds two credentials under one users.id.
-          const rows = await app.repositories.userCredentials.findAllByRealmAndExternalSub(
-            ids.realmId,
-            email
+          const rows =
+            await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+              ids.realmId,
+              email
+            );
+          expect(rows.map((row) => row.providerType).sort()).toEqual([
+            'password',
+            'wallet',
+          ]);
+          expect(new Set(rows.map((row) => row.userId))).toEqual(
+            new Set([userId])
           );
-          expect(rows.map((row) => row.providerType).sort()).toEqual(['password', 'wallet']);
-          expect(new Set(rows.map((row) => row.userId))).toEqual(new Set([userId]));
 
           // (4) #238 AC3, on real tokens: the password session and a fresh
           // WALLET sign-in produce ID tokens with the identical `sub`.
@@ -923,7 +1046,12 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
 
           const walletSession = await signInWithWallet(app, wallet, email);
           expect(walletSession.status).toBe('complete');
-          const walletClaims = await idTokenFor(app, walletSession.jar, ids, userId);
+          const walletClaims = await idTokenFor(
+            app,
+            walletSession.jar,
+            ids,
+            userId
+          );
 
           expect(walletClaims['sub']).toBe(passwordClaims['sub']);
           expect(walletClaims['sub']).toBe(userId);
@@ -975,13 +1103,24 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           const landed = await followRedirect(app, jar, ack.redirectUri);
           expect(landed.statusCode).toBe(200);
           expect(landed.body).toContain(WALLET_LINK_CONFIRM_TITLE);
-          for (const shown of [email, TRUSTED_ISSUER, ...Object.values(CREDENTIAL_CLAIMS)]) {
+          for (const shown of [
+            email,
+            TRUSTED_ISSUER,
+            ...Object.values(CREDENTIAL_CLAIMS),
+          ]) {
             expect(landed.body).toContain(String(shown));
           }
-          expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password']);
+          expect(await providerTypesOn(app, ids.realmId, email)).toEqual([
+            'password',
+          ]);
           expect(await advanceWallet(app, link)).toEqual({ status: 'pending' });
 
-          const confirmed = await answerLinkConfirmation(app, jar, landed, 'link');
+          const confirmed = await answerLinkConfirmation(
+            app,
+            jar,
+            landed,
+            'link'
+          );
           expect(confirmed.statusCode).toBe(200);
           expect(confirmed.body).toContain('Wallet credential linked');
           for (const page of [landed, confirmed]) {
@@ -994,7 +1133,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           // it leads to the page that says the person is done, and the
           // interaction is over.
           expect(await advanceWallet(app, link)).toEqual({ status: 'linked' });
-          const done = await answerInteractionStep(app, link, { type: WALLET_RESULT });
+          const done = await answerInteractionStep(app, link, {
+            type: WALLET_RESULT,
+          });
           expect(done.json()).toEqual({
             result: 'redirect',
             location: `${ISSUER}${ACCOUNT_STATUS_PATH}?result=closed`,
@@ -1002,12 +1143,18 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           expect(await advanceWallet(app, link)).toEqual({ status: 'gone' });
 
           // The account holds two credentials under one users.id.
-          const rows = await app.repositories.userCredentials.findAllByRealmAndExternalSub(
-            ids.realmId,
-            email
+          const rows =
+            await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+              ids.realmId,
+              email
+            );
+          expect(rows.map((row) => row.providerType).sort()).toEqual([
+            'password',
+            'wallet',
+          ]);
+          expect(new Set(rows.map((row) => row.userId))).toEqual(
+            new Set([userId])
           );
-          expect(rows.map((row) => row.providerType).sort()).toEqual(['password', 'wallet']);
-          expect(new Set(rows.map((row) => row.userId))).toEqual(new Set([userId]));
 
           // The spent code buys nothing a second time.
           const replay = await followRedirect(app, jar, ack.redirectUri);
@@ -1018,7 +1165,11 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     }, 180_000);
 
     describe('the page a link’s return leg shows (ADR-013 as amended 2026-12-26)', () => {
-      const MALLORY = { given_name: 'Mallory', family_name: 'Vane', email: 'mallory@example.com' };
+      const MALLORY = {
+        given_name: 'Mallory',
+        family_name: 'Vane',
+        email: 'mallory@example.com',
+      };
 
       /** Run `check` on a link another person's wallet answered, once the browser came back. */
       async function onForeignCredential(
@@ -1033,11 +1184,15 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         }) => Promise<void>
       ): Promise<void> {
         const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
-        const { wallet: foreign } = await walletHolding(issuer, { claims: MALLORY });
+        const { wallet: foreign } = await walletHolding(issuer, {
+          claims: MALLORY,
+        });
         await withDeployment(
           walletEnabledEnv({
             OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
-            OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
+            OID4VP_TRUSTED_ISSUERS: JSON.stringify({
+              [REALM]: [TRUSTED_ISSUER],
+            }),
           }),
           async ({ app, ids }) => {
             await registerPasswordAccount(app, email);
@@ -1048,14 +1203,16 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
               (await foreign.buildResponse(started.invocationUri)).formBody
             );
             const { redirectUri } = parseOid4vpResponseAck(posted.body);
-            if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
+            if (redirectUri === undefined)
+              throw new Error('no redirect_uri for a link');
             await check({
               app,
               jar,
               landed: await followRedirect(app, jar, redirectUri),
               started,
               linkedTypes: () => providerTypesOn(app, ids.realmId, email),
-              foreignSignIn: async () => (await signInWithWallet(app, foreign, email)).status,
+              foreignSignIn: async () =>
+                (await signInWithWallet(app, foreign, email)).status,
             });
           }
         );
@@ -1073,12 +1230,26 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
 
       it('drops the credential when the person declines, and says so on the interaction', async () => {
         await onForeignCredential('declined@example.com', async (link) => {
-          const answered = await answerLinkConfirmation(link.app, link.jar, link.landed, 'cancel');
+          const answered = await answerLinkConfirmation(
+            link.app,
+            link.jar,
+            link.landed,
+            'cancel'
+          );
           expect(answered.statusCode).toBe(303);
-          expect(String(answered.headers['location'])).toContain(CEREMONY_PAGE_PREFIX);
-          expect(await advanceWallet(link.app, link.started)).toEqual({ status: 'rejected' });
+          expect(String(answered.headers['location'])).toContain(
+            CEREMONY_PAGE_PREFIX
+          );
+          expect(await advanceWallet(link.app, link.started)).toEqual({
+            status: 'rejected',
+          });
           // The page's token is spent with the flow.
-          const again = await answerLinkConfirmation(link.app, link.jar, link.landed, 'link');
+          const again = await answerLinkConfirmation(
+            link.app,
+            link.jar,
+            link.landed,
+            'link'
+          );
           expect(again.body).toContain(RETURN_REFUSAL_TITLE);
           expect(await link.linkedTypes()).toEqual(['password']);
         });
@@ -1107,14 +1278,18 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     });
 
     describe('for the account console (qauth_action=link_wallet, #1507)', () => {
-      const SIGN_IN_AGAIN = 'Bearer error="insufficient_user_authentication", max_age="300"';
+      const SIGN_IN_AGAIN =
+        'Bearer error="insufficient_user_authentication", max_age="300"';
 
       /**
        * The seeded client as the account console's: it lists the account API's
        * audience, and an operator provisioned it, so an authorization error
        * goes back to it.
        */
-      async function asAccountClient(app: FastifyInstance, clientId: string): Promise<void> {
+      async function asAccountClient(
+        app: FastifyInstance,
+        clientId: string
+      ): Promise<void> {
         await app.dbPool.query(
           'UPDATE oauth_clients SET audience = $2::jsonb, provisioned_by_operator = true WHERE id = $1',
           [clientId, JSON.stringify([ACCOUNT_API_AUDIENCE])]
@@ -1129,7 +1304,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         secondsAgo = 5
       ): Promise<string> {
         const authTime = (Math.floor(Date.now() / 1000) - secondsAgo) * 1000;
-        const sid = await signedInSession(app, ids.realmId, userId, { authTime });
+        const sid = await signedInSession(app, ids.realmId, userId, {
+          authTime,
+        });
         return signTestAccessToken(
           app,
           { id: ids.realmId },
@@ -1159,8 +1336,14 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       }
 
       /** What the event store says of the account, for one kind. */
-      async function eventsOf(app: FastifyInstance, type: string, userId: string) {
-        const { rows } = await app.dbPool.query<{ data: Record<string, unknown> }>(
+      async function eventsOf(
+        app: FastifyInstance,
+        type: string,
+        userId: string
+      ) {
+        const { rows } = await app.dbPool.query<{
+          data: Record<string, unknown>;
+        }>(
           'SELECT data FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
           [`urn:qauth:event:${type}:v1-rc.0`, userId]
         );
@@ -1204,7 +1387,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         return withDeployment(
           walletEnabledEnv({
             OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
-            OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
+            OID4VP_TRUSTED_ISSUERS: JSON.stringify({
+              [REALM]: [TRUSTED_ISSUER],
+            }),
           }),
           async ({ app, ids }) => {
             await asAccountClient(app, ids.clientId);
@@ -1214,19 +1399,28 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       }
 
       /** Sign in at the request's interaction, up to the wallet link page. */
-      async function toLinkPage(app: FastifyInstance, jar: CookieJar, email: string) {
+      async function toLinkPage(
+        app: FastifyInstance,
+        jar: CookieJar,
+        email: string
+      ) {
         const started = await authorizeLink(app, jar);
         // The browser's session does not stand in for the sign-in.
-        const signingIn = { jar, interactionId: interactionAt(started.headers['location']) };
-        expect((await readInteractionStep(app, signingIn.interactionId)).step).toBe(
-          stepUrn('identifier')
-        );
+        const signingIn = {
+          jar,
+          interactionId: interactionAt(started.headers['location']),
+        };
+        expect(
+          (await readInteractionStep(app, signingIn.interactionId)).step
+        ).toBe(stepUrn('identifier'));
         const signedIn = await answerPasswordSignIn(app, signingIn, email);
         expect(signedIn.statusCode, signedIn.body).toBe(200);
         const next = signedIn.json<{ result: string; location: string }>();
         expect(next.result).toBe('redirect');
         const linking = { jar, interactionId: interactionAt(next.location) };
-        expect((await readInteractionStep(app, linking.interactionId)).step).toBe(WALLET_LINK);
+        expect(
+          (await readInteractionStep(app, linking.interactionId)).step
+        ).toBe(WALLET_LINK);
         return linking;
       }
 
@@ -1251,25 +1445,36 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             (await wallet.buildResponse(invocationUri)).formBody
           );
           const { redirectUri } = parseOid4vpResponseAck(posted.body);
-          if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
+          if (redirectUri === undefined)
+            throw new Error('no redirect_uri for a link');
           expect((await followAndLink(app, jar, redirectUri)).body).toContain(
             'Wallet credential linked'
           );
 
           // Going on from the result finishes the app's request: its code.
-          expect(await advanceWallet(app, linking)).toEqual({ status: 'linked' });
-          const done = await answerInteractionStep(app, linking, { type: WALLET_RESULT });
+          expect(await advanceWallet(app, linking)).toEqual({
+            status: 'linked',
+          });
+          const done = await answerInteractionStep(app, linking, {
+            type: WALLET_RESULT,
+          });
           const back = new URL(done.json<{ location: string }>().location);
           expect(`${back.origin}${back.pathname}`).toBe(REDIRECT_URI);
           expect(back.searchParams.get('state')).toBe('link-state');
           expect(back.searchParams.get('code')).toEqual(expect.any(String));
           expect(await eventsOf(app, 'wallet.linked', userId)).toHaveLength(1);
-          expect(SECURITY_LOG_KINDS.account_linked.sources.map((source) => source.event)).toContain(
-            'wallet.linked'
-          );
+          expect(
+            SECURITY_LOG_KINDS.account_linked.sources.map(
+              (source) => source.event
+            )
+          ).toContain('wallet.linked');
 
           // The account API lists it: its type and issuer, no claim of it.
-          const listed = await wallets(app, 'GET', await accountToken(app, ids, userId, 3600));
+          const listed = await wallets(
+            app,
+            'GET',
+            await accountToken(app, ids, userId, 3600)
+          );
           expect(listed.statusCode, listed.body).toBe(200);
           expect(listed.json()).toEqual({
             items: [
@@ -1282,11 +1487,14 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             ],
             nextCursor: null,
           });
-          const walletId = listed.json<{ items: { id: string }[] }>().items[0]?.id ?? '';
+          const walletId =
+            listed.json<{ items: { id: string }[] }>().items[0]?.id ?? '';
           const methods = await app.inject({
             method: 'GET',
             url: `${ACCOUNT_API_PREFIX}/sign-in-methods`,
-            headers: { authorization: `Bearer ${await accountToken(app, ids, userId)}` },
+            headers: {
+              authorization: `Bearer ${await accountToken(app, ids, userId)}`,
+            },
           });
           expect(methods.json()).toMatchObject({
             linkedAccounts: { count: 1 },
@@ -1309,12 +1517,16 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             `/${walletId}`
           );
           expect(removed.statusCode, removed.body).toBe(204);
-          expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password']);
+          expect(await providerTypesOn(app, ids.realmId, email)).toEqual([
+            'password',
+          ]);
           expect(await eventsOf(app, 'user.wallet_unlinked', userId)).toEqual([
             expect.objectContaining({ credentialId: walletId }),
           ]);
           expect(
-            SECURITY_LOG_KINDS.account_unlinked.sources.map((source) => source.event)
+            SECURITY_LOG_KINDS.account_unlinked.sources.map(
+              (source) => source.event
+            )
           ).toContain('user.wallet_unlinked');
           const again = await wallets(
             app,
@@ -1348,8 +1560,13 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
               )
             ).rowCount;
           expect(await liveTokens()).toBeGreaterThan(0);
-          const listed = await wallets(app, 'GET', await accountToken(app, ids, userId));
-          const walletId = listed.json<{ items: { id: string }[] }>().items[0]?.id ?? '';
+          const listed = await wallets(
+            app,
+            'GET',
+            await accountToken(app, ids, userId)
+          );
+          const walletId =
+            listed.json<{ items: { id: string }[] }>().items[0]?.id ?? '';
 
           const bearer = await accountToken(app, ids, userId);
           const removed = await wallets(app, 'DELETE', bearer, `/${walletId}`);
@@ -1370,9 +1587,17 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         await withLinking(issuer, async ({ app, ids }) => {
           const email = 'wallet-only@example.com';
           const userId = await linkedAccount(app, wallet, email);
-          const other = await registerPasswordAccount(app, 'another@example.com');
-          const listed = await wallets(app, 'GET', await accountToken(app, ids, userId));
-          const walletId = listed.json<{ items: { id: string }[] }>().items[0]?.id ?? '';
+          const other = await registerPasswordAccount(
+            app,
+            'another@example.com'
+          );
+          const listed = await wallets(
+            app,
+            'GET',
+            await accountToken(app, ids, userId)
+          );
+          const walletId =
+            listed.json<{ items: { id: string }[] }>().items[0]?.id ?? '';
 
           const foreign = await wallets(
             app,
@@ -1394,9 +1619,16 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             `/${walletId}`
           );
           expect(refused.statusCode, refused.body).toBe(409);
-          expect(refused.json()).toMatchObject({ code: 'last_credential', status: 409 });
-          expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['wallet']);
-          expect(await eventsOf(app, 'user.wallet_unlinked', userId)).toEqual([]);
+          expect(refused.json()).toMatchObject({
+            code: 'last_credential',
+            status: 409,
+          });
+          expect(await providerTypesOn(app, ids.realmId, email)).toEqual([
+            'wallet',
+          ]);
+          expect(await eventsOf(app, 'user.wallet_unlinked', userId)).toEqual(
+            []
+          );
         });
       }, 180_000);
 
@@ -1421,13 +1653,20 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             (await wallet.buildResponse(invocationUri)).formBody
           );
           const { redirectUri } = parseOid4vpResponseAck(posted.body);
-          if (redirectUri !== undefined) await followRedirect(app, jar, redirectUri);
-          expect(await advanceWallet(app, linking)).toEqual({ status: 'rejected' });
+          if (redirectUri !== undefined)
+            await followRedirect(app, jar, redirectUri);
+          expect(await advanceWallet(app, linking)).toEqual({
+            status: 'rejected',
+          });
 
           // Going on from the refusal starts the link again, in the same request.
-          const again = await answerInteractionStep(app, linking, { type: WALLET_RESULT });
+          const again = await answerInteractionStep(app, linking, {
+            type: WALLET_RESULT,
+          });
           expect(again.statusCode, again.body).toBe(200);
-          expect((await readInteractionStep(app, linking.interactionId)).step).toBe(WALLET_LINK);
+          expect(
+            (await readInteractionStep(app, linking.interactionId)).step
+          ).toBe(WALLET_LINK);
 
           const cancelled = await cancelInteractionStep(app, linking);
           expect(cancelled.statusCode, cancelled.body).toBe(200);
@@ -1436,20 +1675,26 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           expect(back.searchParams.get('error')).toBe('access_denied');
           expect(back.searchParams.get('state')).toBe('link-state');
           expect(back.searchParams.has('code')).toBe(false);
-          expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password']);
+          expect(await providerTypesOn(app, ids.realmId, email)).toEqual([
+            'password',
+          ]);
         });
       }, 180_000);
 
       it('is refused with invalid_request while wallet sign-in is off, before any sign-in', async () => {
-        if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
-        await withDeployment(baseEnvironment(infra, jwt), async ({ app, ids }) => {
-          await asAccountClient(app, ids.clientId);
-          const refused = await authorizeLink(app, new CookieJar());
-          const back = new URL(String(refused.headers['location']));
-          expect(`${back.origin}${back.pathname}`).toBe(REDIRECT_URI);
-          expect(back.searchParams.get('error')).toBe('invalid_request');
-          expect(back.searchParams.has('code')).toBe(false);
-        });
+        if (infra === undefined || jwt === undefined)
+          throw new Error('infrastructure not started');
+        await withDeployment(
+          baseEnvironment(infra, jwt),
+          async ({ app, ids }) => {
+            await asAccountClient(app, ids.clientId);
+            const refused = await authorizeLink(app, new CookieJar());
+            const back = new URL(String(refused.headers['location']));
+            expect(`${back.origin}${back.pathname}`).toBe(REDIRECT_URI);
+            expect(back.searchParams.get('error')).toBe('invalid_request');
+            expect(back.searchParams.has('code')).toBe(false);
+          }
+        );
       }, 120_000);
     });
 
@@ -1484,7 +1729,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             expect(refused.statusCode, refused.body).toBe(403);
             expect(refused.json()).toMatchObject({ code: 'forbidden' });
           }
-          const { rows } = await app.dbPool.query<{ requests: string; refusals: string }>(
+          const { rows } = await app.dbPool.query<{
+            requests: string;
+            refusals: string;
+          }>(
             `SELECT (SELECT count(*) FROM oid4vp_request_states) AS requests,
                     (SELECT count(*) FROM events
                       WHERE type = 'urn:qauth:event:request.csrf_rejected:v1-rc.0') AS refusals`
@@ -1498,11 +1746,15 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             (await wallet.buildResponse(invocationUri)).formBody
           );
           const { redirectUri } = parseOid4vpResponseAck(posted.body);
-          if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
+          if (redirectUri === undefined)
+            throw new Error('no redirect_uri for a link');
           expect((await followAndLink(app, jar, redirectUri)).body).toContain(
             'Wallet credential linked'
           );
-          expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password', 'wallet']);
+          expect(await providerTypesOn(app, ids.realmId, email)).toEqual([
+            'password',
+            'wallet',
+          ]);
         }
       );
     }, 180_000);
@@ -1541,7 +1793,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         await withDeployment(
           walletEnabledEnv({
             OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
-            OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
+            OID4VP_TRUSTED_ISSUERS: JSON.stringify({
+              [REALM]: [TRUSTED_ISSUER],
+            }),
             ...env,
           }),
           async ({ app, ids }) => {
@@ -1588,8 +1842,13 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
             );
             expect(answered.statusCode).toBe(200);
             const { redirectUri } = parseOid4vpResponseAck(answered.body);
-            if (redirectUri === undefined) throw new Error('no redirect_uri for a link');
-            const elsewhere = await followRedirect(app, new CookieJar(), redirectUri);
+            if (redirectUri === undefined)
+              throw new Error('no redirect_uri for a link');
+            const elsewhere = await followRedirect(
+              app,
+              new CookieJar(),
+              redirectUri
+            );
             expect(elsewhere.statusCode).toBe(200);
             expect(elsewhere.body).toContain(RETURN_REFUSAL_TITLE);
             expect((await advanceWallet(app, relayed)).status).toBe('rejected');
@@ -1612,13 +1871,17 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
 
             // Nothing was bound: the account holds its password and nothing
             // else, and no wallet row exists anywhere.
-            expect(await providerTypesOn(app, ids.realmId, email)).toEqual(['password']);
+            expect(await providerTypesOn(app, ids.realmId, email)).toEqual([
+              'password',
+            ]);
             expect(await walletRows()).toBe(0);
             const owned = await app.dbPool.query<{ provider_type: string }>(
               'SELECT provider_type FROM user_credentials WHERE user_id = $1',
               [userId]
             );
-            expect(owned.rows.map((row) => row.provider_type)).toEqual(['password']);
+            expect(owned.rows.map((row) => row.provider_type)).toEqual([
+              'password',
+            ]);
           }
         );
       },
@@ -1670,25 +1933,40 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           const holderSessions = (await sessionRowsOf(app, holderId)).length;
 
           // Someone else, with an ordinary account of their own.
-          const starterId = await registerPasswordAccount(app, 'starter@example.com');
+          const starterId = await registerPasswordAccount(
+            app,
+            'starter@example.com'
+          );
 
           // A sign-in started for the starter's account and answered by the
           // holder's wallet; then one for an identifier with no account.
-          const otherAccount = await signInWithWallet(app, holderWallet, 'starter@example.com');
-          const noAccount = await signInWithWallet(app, holderWallet, 'nobody@example.com');
+          const otherAccount = await signInWithWallet(
+            app,
+            holderWallet,
+            'starter@example.com'
+          );
+          const noAccount = await signInWithWallet(
+            app,
+            holderWallet,
+            'nobody@example.com'
+          );
 
           expect(otherAccount.status).toBe('rejected');
           expect(noAccount.status).toBe(otherAccount.status);
           expect(otherAccount.jar.get(SESSION_COOKIE)).toBeUndefined();
           // Nobody was signed in: no session for the holder's account beyond
           // the one linking used, and none for the starter's.
-          expect(await sessionRowsOf(app, holderId)).toHaveLength(holderSessions);
+          expect(await sessionRowsOf(app, holderId)).toHaveLength(
+            holderSessions
+          );
           expect(await sessionRowsOf(app, starterId)).toHaveLength(0);
 
           // The holder, naming their own account, still signs in.
           const own = await signInWithWallet(app, holderWallet, holderEmail);
           expect(own.status).toBe('complete');
-          expect(await sessionRowsOf(app, holderId)).toHaveLength(holderSessions + 1);
+          expect(await sessionRowsOf(app, holderId)).toHaveLength(
+            holderSessions + 1
+          );
         }
       );
     }, 180_000);
@@ -1700,7 +1978,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     const STEP_MS = 30_000;
 
     /** Require `mfa` of every sign-in of the realm. */
-    async function requireMfa(app: FastifyInstance, realmId: string): Promise<void> {
+    async function requireMfa(
+      app: FastifyInstance,
+      realmId: string
+    ): Promise<void> {
       const current = await app.policyStore.get(realmId);
       if (current === undefined) throw new Error('the realm has no policies');
       await app.policyStore.update(
@@ -1727,7 +2008,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       const bound = await app.repositories.userCredentials.upsertTotp({
         realmId,
         userId,
-        credentialData: { secret: sealed, last_step: Math.floor(Date.now() / STEP_MS) - 2 },
+        credentialData: {
+          secret: sealed,
+          last_step: Math.floor(Date.now() / STEP_MS) - 2,
+        },
         at: Date.now(),
       });
       expect(bound).toBeDefined();
@@ -1740,7 +2024,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / STEP_MS)));
       const mac = createHmac('sha1', secret).update(counter).digest();
       const at = mac.readUInt8(19) & 0x0f;
-      return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+      return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(
+        6,
+        '0'
+      );
     }
 
     /**
@@ -1768,7 +2055,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
         OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
         OID4VP_ISSUER_ASSURANCE: JSON.stringify({
-          [REALM]: { [TRUSTED_ISSUER]: { level: 'high', credentialTypes: [DEFAULT_VCT] } },
+          [REALM]: {
+            [TRUSTED_ISSUER]: { level: 'high', credentialTypes: [DEFAULT_VCT] },
+          },
         }),
       });
     }
@@ -1781,17 +2070,24 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         const userId = await linkedAccount(app, wallet, asserted);
         const secret = await bindTotp(app, ids.realmId, userId);
         // The realm asks for nothing more: the wallet alone signs in.
-        expect((await signInWithWallet(app, wallet, asserted)).status).toBe('complete');
+        expect((await signInWithWallet(app, wallet, asserted)).status).toBe(
+          'complete'
+        );
         await requireMfa(app, ids.realmId);
         const before = (await sessionRowsOf(app, userId)).length;
 
         const { status, flow } = await signInWithWallet(app, wallet, asserted);
         expect(status).toBe('further_step');
-        expect((await readInteractionStep(app, flow.interactionId)).step).toBe(TOTP);
+        expect((await readInteractionStep(app, flow.interactionId)).step).toBe(
+          TOTP
+        );
         expect(await sessionRowsOf(app, userId)).toHaveLength(before);
         expect(flow.jar.get(SESSION_COOKIE)).toBeUndefined();
 
-        const wrong = await answerInteractionStep(app, flow, { type: TOTP, otp: '000000' });
+        const wrong = await answerInteractionStep(app, flow, {
+          type: TOTP,
+          otp: '000000',
+        });
         expect(wrong.json()).toMatchObject({ result: 'step' });
         expect(await sessionRowsOf(app, userId)).toHaveLength(before);
 
@@ -1823,7 +2119,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
 
         const { status, flow } = await signInWithWallet(app, wallet, asserted);
         expect(status).toBe('further_step');
-        expect((await readInteractionStep(app, flow.interactionId)).step).toBe(stepUrn('password'));
+        expect((await readInteractionStep(app, flow.interactionId)).step).toBe(
+          stepUrn('password')
+        );
         const answered = await answerInteractionStep(app, flow, {
           type: stepUrn('password'),
           password: E2E_PASSWORD,
@@ -1846,7 +2144,11 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         await requireMfa(app, ids.realmId);
         const before = (await sessionRowsOf(app, userId)).length;
 
-        const { flow, redirectUri } = await presentOnThisDevice(app, wallet, asserted);
+        const { flow, redirectUri } = await presentOnThisDevice(
+          app,
+          wallet,
+          asserted
+        );
         const landed = await followRedirect(app, flow.jar, redirectUri);
         expect(landed.statusCode).toBe(200);
         const page = decodeHtmlEntities(landed.body);
@@ -1855,7 +2157,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         expect(flow.jar.get(SESSION_COOKIE)).toBeUndefined();
         expect(await sessionRowsOf(app, userId)).toHaveLength(before);
 
-        expect(await advanceWallet(app, flow)).toEqual({ status: 'further_step', step: TOTP });
+        expect(await advanceWallet(app, flow)).toEqual({
+          status: 'further_step',
+          step: TOTP,
+        });
         const right = await answerInteractionStep(app, flow, {
           type: TOTP,
           otp: totpCodeNow(secret),
@@ -1876,7 +2181,12 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
           OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
           OID4VP_ISSUER_ASSURANCE: JSON.stringify({
-            [REALM]: { [TRUSTED_ISSUER]: { level: 'high', credentialTypes: [DEFAULT_VCT] } },
+            [REALM]: {
+              [TRUSTED_ISSUER]: {
+                level: 'high',
+                credentialTypes: [DEFAULT_VCT],
+              },
+            },
           }),
         }),
         async ({ app, ids }) => {
@@ -1891,7 +2201,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           // established (#488).
           const after = await sessionRowsOf(app, userId);
           expect(after).toHaveLength(before.length + 1);
-          expect(after.at(-1)).toMatchObject({ realm_id: ids.realmId, assurance_level: 'high' });
+          expect(after.at(-1)).toMatchObject({
+            realm_id: ids.realmId,
+            assurance_level: 'high',
+          });
 
           const claims = await idTokenFor(app, outcome.jar, ids, userId);
           expect(claims['acr']).toBe('http://eidas.europa.eu/LoA/high');
@@ -1921,7 +2234,10 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           // One session, with no level: `'low'` is stored as NULL (#488).
           const after = await sessionRowsOf(app, userId);
           expect(after).toHaveLength(before.length + 1);
-          expect(after.at(-1)).toMatchObject({ realm_id: ids.realmId, assurance_level: null });
+          expect(after.at(-1)).toMatchObject({
+            realm_id: ids.realmId,
+            assurance_level: null,
+          });
 
           const claims = await idTokenFor(app, outcome.jar, ids, userId);
           expect('acr' in claims).toBe(false);
@@ -1963,7 +2279,8 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
     }, 120_000);
 
     it('still works with wallet federation OFF, and the wallet routes 404', async () => {
-      if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+      if (infra === undefined || jwt === undefined)
+        throw new Error('infrastructure not started');
 
       await withDeployment(
         {
@@ -1971,15 +2288,22 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           WALLET_FEDERATION_ENABLED: 'false',
         },
         async ({ app, ids }) => {
-          for (const url of [WALLET_LINK_START_PATH, `${WALLET_RETURN_PATH}?response_code=x`]) {
-            expect((await app.inject({ method: 'GET', url })).statusCode).toBe(404);
+          for (const url of [
+            WALLET_LINK_START_PATH,
+            `${WALLET_RETURN_PATH}?response_code=x`,
+          ]) {
+            expect((await app.inject({ method: 'GET', url })).statusCode).toBe(
+              404
+            );
           }
           expect(
             (
               await app.inject({
                 method: 'POST',
                 url: '/oid4vp/response',
-                headers: { 'content-type': 'application/x-www-form-urlencoded' },
+                headers: {
+                  'content-type': 'application/x-www-form-urlencoded',
+                },
                 payload: 'state=x',
               })
             ).statusCode
@@ -2017,15 +2341,16 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       // capable profile." QAuth goes further than refusing the flow — it refuses
       // to START, so a deployment cannot be running for weeks believing it
       // serves wallet logins under some default posture.
-      await expect(bootAuthServer({ ...environment, OID4VP_VERIFIER_PROFILE: '' })).rejects.toThrow(
-        /no VerifierProfile is selected/i
-      );
+      await expect(
+        bootAuthServer({ ...environment, OID4VP_VERIFIER_PROFILE: '' })
+      ).rejects.toThrow(/no VerifierProfile is selected/i);
     }, 120_000);
 
     it('serves no wallet surface at all when wallet federation is off', async () => {
       // The other half of fail-closed, and the default: the routes are not
       // REGISTERED, so the paths do not exist rather than existing and refusing.
-      if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+      if (infra === undefined || jwt === undefined)
+        throw new Error('infrastructure not started');
 
       await withDeployment(
         {
@@ -2034,7 +2359,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         },
         async ({ app }) => {
           for (const url of [WALLET_LINK_START_PATH, WALLET_RETURN_PATH]) {
-            expect((await app.inject({ method: 'GET', url })).statusCode).toBe(404);
+            expect((await app.inject({ method: 'GET', url })).statusCode).toBe(
+              404
+            );
           }
           // And no sign-in offers a wallet: the step is not there to answer.
           await expect(
@@ -2066,7 +2393,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           // The account the DCQL-keyed presentation signs in to at the end.
           await linkedAccount(app, wallet, 'dcql@example.com');
 
-          const flow = await startWalletLogin(app, 'dcql@example.com', { client: CLIENT });
+          const flow = await startWalletLogin(app, 'dcql@example.com', {
+            client: CLIENT,
+          });
           const request = parseOid4vpRequest(flow.invocationUri);
 
           // OID4VP 1.0 §5: the Response Type is `vp_token`, and the request is
@@ -2075,7 +2404,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           expect(request.responseMode).toBe('direct_post');
           expect(request.clientId.startsWith('redirect_uri:')).toBe(true);
 
-          const queryIds = request.dcqlQuery.credentials.map((query) => query.id);
+          const queryIds = request.dcqlQuery.credentials.map(
+            (query) => query.id
+          );
           expect(queryIds).toHaveLength(1);
 
           // A legacy Presentation Exchange submission — a `presentation_submission`
@@ -2086,7 +2417,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
               presentation_submission: {
                 id: 'x',
                 definition_id: 'y',
-                descriptor_map: [{ id: queryIds[0], format: 'dc+sd-jwt', path: '$' }],
+                descriptor_map: [
+                  { id: queryIds[0], format: 'dc+sd-jwt', path: '$' },
+                ],
               },
             }),
           });
@@ -2094,10 +2427,14 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
 
           // The `state` is single-use, so the legacy attempt consumed it. Start a
           // fresh flow to prove the DCQL-keyed shape IS accepted.
-          const second = await startWalletLogin(app, 'dcql@example.com', { client: CLIENT });
+          const second = await startWalletLogin(app, 'dcql@example.com', {
+            client: CLIENT,
+          });
           const response = await wallet.buildResponse(second.invocationUri);
           expect(Object.keys(response.vpToken)).toEqual(queryIds);
-          expect((await postWalletResponse(app, response.formBody)).statusCode).toBe(200);
+          expect(
+            (await postWalletResponse(app, response.formBody)).statusCode
+          ).toBe(200);
           expect((await advanceWallet(app, second)).status).toBe('complete');
         }
       );
@@ -2111,7 +2448,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
      * only the `device` the user chose at the wallet step, and therefore how the
      * flow is allowed to end.
      */
-    function sameDeviceEnv(issuer: MockCredentialIssuer): Record<string, string> {
+    function sameDeviceEnv(
+      issuer: MockCredentialIssuer
+    ): Record<string, string> {
       return walletEnabledEnv({
         OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
         OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [REALM]: [TRUSTED_ISSUER] }),
@@ -2125,11 +2464,19 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       await withDeployment(sameDeviceEnv(issuer), async ({ app, ids }) => {
         const asserted = 'same-device@example.com';
         const userId = await linkedAccount(app, wallet, asserted);
-        await app.repositories.oauthConsents.upsertGrant(ids.realmId, userId, ids.clientId, SCOPES);
+        await app.repositories.oauthConsents.upsertGrant(
+          ids.realmId,
+          userId,
+          ids.clientId,
+          SCOPES
+        );
 
         // Exactly one affordance: the deep link, and no QR code (the harness
         // refuses a step that has both).
-        const flow = await startWalletLogin(app, asserted, { client: CLIENT, device: 'this' });
+        const flow = await startWalletLogin(app, asserted, {
+          client: CLIENT,
+          device: 'this',
+        });
         expect(flow.invocationUri).toMatch(/^openid4vp:/);
 
         // The wallet answers, and is told where to bring the user agent
@@ -2139,7 +2486,8 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         const posted = await postWalletResponse(app, response.formBody);
         expect(posted.statusCode).toBe(200);
         const ack = parseOid4vpResponseAck(posted.body);
-        if (ack.redirectUri === undefined) throw new Error('no redirect_uri in the ack');
+        if (ack.redirectUri === undefined)
+          throw new Error('no redirect_uri in the ack');
         const target = new URL(ack.redirectUri);
         expect(target.origin).toBe(
           new URL(REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER'] as string).origin
@@ -2168,7 +2516,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
           : typeof setCookie === 'string'
             ? [setCookie]
             : [];
-        expect(cookiesSet.some((header) => header.startsWith(`${SESSION_COOKIE}=`))).toBe(true);
+        expect(
+          cookiesSet.some((header) => header.startsWith(`${SESSION_COOKIE}=`))
+        ).toBe(true);
         expect(flow.jar.get(SESSION_COOKIE)).toBeDefined();
 
         // The ORIGINAL tab, which holds the client's request, finds the
@@ -2176,7 +2526,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         // code for the linked account. Then the interaction is over.
         const done = await advanceWallet(app, flow);
         expect(done.status).toBe('complete');
-        expect((await redeemAtClient(app, flow, done.location))['sub']).toBe(userId);
+        expect((await redeemAtClient(app, flow, done.location))['sub']).toBe(
+          userId
+        );
         expect(await advanceWallet(app, flow)).toEqual({ status: 'gone' });
 
         // The session is real, in that jar, for the linked account — proven
@@ -2202,22 +2554,31 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
 
         // A well-formed code that was never minted, and one that is not a
         // code at all. Neither touches the flow: it is still pending after.
-        const other = Buffer.from(responseCode, 'base64url').map((byte) => byte ^ 0xff);
+        const other = Buffer.from(responseCode, 'base64url').map(
+          (byte) => byte ^ 0xff
+        );
         const tampered = await followRedirect(
           app,
           flow.jar,
-          redirectUri.replace(responseCode, Buffer.from(other).toString('base64url'))
+          redirectUri.replace(
+            responseCode,
+            Buffer.from(other).toString('base64url')
+          )
         );
         expect(tampered.statusCode).toBe(200);
         expect(tampered.body).toContain(RETURN_REFUSAL_TITLE);
-        expect(decodeHtmlEntities(tampered.body)).not.toContain("You're signed in");
+        expect(decodeHtmlEntities(tampered.body)).not.toContain(
+          "You're signed in"
+        );
 
         const malformed = await followRedirect(
           app,
           flow.jar,
           `${new URL(redirectUri).origin}${returnPath}?response_code=not-a-code`
         );
-        expect(withoutNonces(malformed.body)).toBe(withoutNonces(tampered.body));
+        expect(withoutNonces(malformed.body)).toBe(
+          withoutNonces(tampered.body)
+        );
         expect((await advanceWallet(app, flow)).status).toBe('pending');
         expect(flow.jar.get(SESSION_COOKIE)).toBeUndefined();
 
@@ -2237,10 +2598,15 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         expect(await canMintAuthorizationCode(app, stranger)).toBe(false);
 
         const replayedAtHome = await followRedirect(app, flow.jar, redirectUri);
-        expect(withoutNonces(replayedAtHome.body)).toBe(withoutNonces(tampered.body));
+        expect(withoutNonces(replayedAtHome.body)).toBe(
+          withoutNonces(tampered.body)
+        );
 
         // Still the one account linking created, and nothing more.
-        expect(await providerTypesOn(app, ids.realmId, asserted)).toEqual(['password', 'wallet']);
+        expect(await providerTypesOn(app, ids.realmId, asserted)).toEqual([
+          'password',
+          'wallet',
+        ]);
       });
     }, 120_000);
 
@@ -2253,8 +2619,17 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         // An account this presentation WOULD sign in to, with consent granted,
         // so "nobody can mint a code" below is about the return leg alone.
         const userId = await linkedAccount(app, wallet, asserted);
-        await app.repositories.oauthConsents.upsertGrant(ids.realmId, userId, ids.clientId, SCOPES);
-        const { flow, redirectUri } = await presentOnThisDevice(app, wallet, asserted);
+        await app.repositories.oauthConsents.upsertGrant(
+          ids.realmId,
+          userId,
+          ids.clientId,
+          SCOPES
+        );
+        const { flow, redirectUri } = await presentOnThisDevice(
+          app,
+          wallet,
+          asserted
+        );
 
         // The wallet opens a DIFFERENT browser: an in-app webview, a private
         // window, a non-default browser — or an attacker who read the URL. A
@@ -2285,7 +2660,9 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         // The original tab still says how it ended, and starts again from there.
         expect((await advanceWallet(app, flow)).status).toBe('rejected');
         await answerInteractionStep(app, flow, { type: WALLET_RESULT });
-        expect((await readInteractionStep(app, flow.interactionId)).step).toBe(WALLET);
+        expect((await readInteractionStep(app, flow.interactionId)).step).toBe(
+          WALLET
+        );
       });
     }, 120_000);
 
@@ -2298,8 +2675,17 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         // An account this presentation WOULD sign in to, with consent granted,
         // so "no code" below is about the deadline alone.
         const userId = await linkedAccount(app, wallet, asserted);
-        await app.repositories.oauthConsents.upsertGrant(ids.realmId, userId, ids.clientId, SCOPES);
-        const { flow, redirectUri } = await presentOnThisDevice(app, wallet, asserted);
+        await app.repositories.oauthConsents.upsertGrant(
+          ids.realmId,
+          userId,
+          ids.clientId,
+          SCOPES
+        );
+        const { flow, redirectUri } = await presentOnThisDevice(
+          app,
+          wallet,
+          asserted
+        );
 
         // The wallet posted and stopped. However often the original tab asks,
         // the presentation is parked, not accepted: pending, no session.
@@ -2312,7 +2698,11 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         // store, so the decision below is the server's — and the next poll
         // rejects it ACTIVELY: the user is not left watching a spinner until
         // the flow expires.
-        await backdateWalletPresentationSignal(app, flow.handle, WALLET_RETURN_CODE_TTL_MS + 1);
+        await backdateWalletPresentationSignal(
+          app,
+          flow.handle,
+          WALLET_RETURN_CODE_TTL_MS + 1
+        );
         expect((await advanceWallet(app, flow)).status).toBe('rejected');
         expect(await canMintAuthorizationCode(app, flow.jar)).toBe(false);
 
@@ -2333,10 +2723,18 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
       await withDeployment(sameDeviceEnv(issuer), async ({ app, ids }) => {
         const asserted = 'cross-device@example.com';
         const userId = await linkedAccount(app, wallet, asserted);
-        await app.repositories.oauthConsents.upsertGrant(ids.realmId, userId, ids.clientId, SCOPES);
+        await app.repositories.oauthConsents.upsertGrant(
+          ids.realmId,
+          userId,
+          ids.clientId,
+          SCOPES
+        );
 
         // The QR code, and no link (the harness refuses a step that has both).
-        const flow = await startWalletLogin(app, asserted, { client: CLIENT, device: 'other' });
+        const flow = await startWalletLogin(app, asserted, {
+          client: CLIENT,
+          device: 'other',
+        });
         expect(flow.sameDevice).toBe(false);
         expect(await advanceWallet(app, flow)).toEqual({ status: 'pending' });
 
@@ -2351,10 +2749,14 @@ describe('wallet federation E2E (oid4vp-1.0-base, real containers)', () => {
         const done = await advanceWallet(app, flow);
         expect(done.status).toBe('complete');
         expect(flow.jar.get(SESSION_COOKIE)).toBeDefined();
-        expect((await redeemAtClient(app, flow, done.location))['sub']).toBe(userId);
+        expect((await redeemAtClient(app, flow, done.location))['sub']).toBe(
+          userId
+        );
         expect(await advanceWallet(app, flow)).toEqual({ status: 'gone' });
 
-        expect((await idTokenFor(app, flow.jar, ids, userId))['sub']).toBe(userId);
+        expect((await idTokenFor(app, flow.jar, ids, userId))['sub']).toBe(
+          userId
+        );
       });
     }, 120_000);
   });

@@ -71,15 +71,18 @@ export const KIND_REASONS = Object.freeze({
   'drop-table': 'drops a table and every row in it',
   'drop-column': 'drops a column and its data',
   'drop-constraint': 'drops a constraint the old release relies on',
-  'alter-column-type': 'changes a column type: it can narrow it or rewrite the table',
+  'alter-column-type':
+    'changes a column type: it can narrow it or rewrite the table',
   rename: 'renames what the old release still uses by its old name',
   truncate: 'deletes every row of a table',
   'delete-from': 'deletes rows',
-  'set-not-null': 'fails on existing NULLs and refuses the writes of the old release',
+  'set-not-null':
+    'fails on existing NULLs and refuses the writes of the old release',
   'add-column-not-null':
     'fails on a table that has rows, and refuses the inserts of the old release',
   'raise-exception': 'can stop the upgrade until someone acts by hand',
-  'drop-cascade': 'also drops every object that depends on it, the columns of a type included',
+  'drop-cascade':
+    'also drops every object that depends on it, the columns of a type included',
   'dynamic-sql': 'runs SQL the check cannot read',
 });
 
@@ -112,7 +115,9 @@ export class PolicyInputError extends Error {
 export function selectBaselineTag(tags) {
   const releases = tags.map(parseReleaseTag).filter(Boolean);
   if (releases.length === 0) return null;
-  return releases.reduce((latest, r) => (compareReleases(r, latest) > 0 ? r : latest)).tag;
+  return releases.reduce((latest, r) =>
+    compareReleases(r, latest) > 0 ? r : latest
+  ).tag;
 }
 
 // ---------------------------------------------------------------------------
@@ -217,7 +222,9 @@ export function splitStatements(sql, firstLine = 1) {
     }
     begin(i);
     if (c === "'") {
-      const escapes = /[Ee]/.test(sql[i - 1] ?? '') && !IDENTIFIER_CHAR.test(sql[i - 2] ?? '');
+      const escapes =
+        /[Ee]/.test(sql[i - 1] ?? '') &&
+        !IDENTIFIER_CHAR.test(sql[i - 2] ?? '');
       let j = i + 1;
       while (j < sql.length) {
         if (escapes && sql[j] === '\\') j += 2;
@@ -227,7 +234,9 @@ export function splitStatements(sql, firstLine = 1) {
       }
       const raw = sql.slice(i + 1, Math.min(j, sql.length));
       strings.push({
-        text: escapes ? raw.replace(/\\(.)/g, '$1').replace(/''/g, "'") : raw.replace(/''/g, "'"),
+        text: escapes
+          ? raw.replace(/\\(.)/g, '$1').replace(/''/g, "'")
+          : raw.replace(/''/g, "'"),
         line: lineAt(sql, i) + firstLine - 1,
       });
       code += "''";
@@ -292,7 +301,8 @@ const SAFE_COLUMN_ACTION = new RegExp(
 );
 const SAFE_TABLE_ACTION =
   /^(?:ADD (?:CONSTRAINT|PRIMARY KEY|UNIQUE|CHECK|FOREIGN KEY|EXCLUDE)\b|VALIDATE CONSTRAINT\b|ALTER CONSTRAINT\b|(?:ENABLE|DISABLE|FORCE|NO FORCE) ROW LEVEL SECURITY$|(?:ENABLE|DISABLE)(?: ALWAYS| REPLICA)? TRIGGER\b|OWNER TO\b|REPLICA IDENTITY\b|SET \()/;
-const TABLE_CONSTRAINT = /^ADD (?:CONSTRAINT|PRIMARY KEY|UNIQUE|CHECK|FOREIGN KEY|EXCLUDE)\b/;
+const TABLE_CONSTRAINT =
+  /^ADD (?:CONSTRAINT|PRIMARY KEY|UNIQUE|CHECK|FOREIGN KEY|EXCLUDE)\b/;
 /** PostgreSQL 18 spells SET NOT NULL as a constraint too. */
 const NOT_NULL_CONSTRAINT = /^ADD (?:CONSTRAINT \S+ )?NOT NULL\b/;
 
@@ -308,14 +318,18 @@ function classifyTableAction(action) {
   if (/^DROP\b/.test(action)) return ['drop-column'];
   if (new RegExp(`^ALTER ${COLUMN} (?:SET DATA )?TYPE\\b`).test(action))
     return ['alter-column-type'];
-  if (new RegExp(`^ALTER ${COLUMN} SET NOT NULL$`).test(action)) return ['set-not-null'];
+  if (new RegExp(`^ALTER ${COLUMN} SET NOT NULL$`).test(action))
+    return ['set-not-null'];
   if (NOT_NULL_CONSTRAINT.test(action)) return ['set-not-null'];
-  if (SAFE_COLUMN_ACTION.test(action) || SAFE_TABLE_ACTION.test(action)) return [];
+  if (SAFE_COLUMN_ACTION.test(action) || SAFE_TABLE_ACTION.test(action))
+    return [];
   if (/^ADD\b/.test(action) && !TABLE_CONSTRAINT.test(action)) {
     // `IS NOT NULL` inside a CHECK is a condition, not the column's constraint.
     const requiresValue = /(?<!\bIS )\bNOT NULL\b|\bPRIMARY KEY\b/.test(action);
     // `ON DELETE SET DEFAULT` and `DEFAULT NULL` give a new column no value.
-    const fills = /(?<!\bSET )\bDEFAULT\b(?! NULL\b)|\bGENERATED\b/.test(action);
+    const fills = /(?<!\bSET )\bDEFAULT\b(?! NULL\b)|\bGENERATED\b/.test(
+      action
+    );
     return requiresValue && !fills ? ['add-column-not-null'] : [];
   }
   return null;
@@ -339,7 +353,8 @@ const NAME_PART = '(?:"(?:[^"]|"")+"|[^\\s(),;."]+)';
 const QUALIFIED_NAME = `${NAME_PART}(?:\\s*\\.\\s*${NAME_PART})?`;
 
 /** A name as Postgres would match it here: quotes gone, lower case. */
-const normalizeName = (name) => name.replace(/\s+/g, '').replace(/"/g, '').toLowerCase();
+const normalizeName = (name) =>
+  name.replace(/\s+/g, '').replace(/"/g, '').toLowerCase();
 
 /** The schema-qualified or bare name a CREATE FUNCTION or PROCEDURE defines. */
 function routineName(text) {
@@ -352,9 +367,10 @@ function routineName(text) {
 
 /** The names a DROP TABLE drops, wherever it stands in the statement. */
 function droppedTables(text) {
-  const match = /\bDROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(.*?)(?:\s+(?:CASCADE|RESTRICT))?\s*$/i.exec(
-    text
-  );
+  const match =
+    /\bDROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(.*?)(?:\s+(?:CASCADE|RESTRICT))?\s*$/i.exec(
+      text
+    );
   return match ? match[1].split(',').map(normalizeName) : [];
 }
 
@@ -390,7 +406,11 @@ function onlyTemporaryTargets(code) {
  * @returns {{findings: {kind: string, line: number, statement: string}[], reviews: {line: number, statement: string, note: string}[]}}
  */
 export function classifyStatement(statement, context = {}) {
-  const { inDoBlock = false, runsNow = () => false, temporaryTables = new Set() } = context;
+  const {
+    inDoBlock = false,
+    runsNow = () => false,
+    temporaryTables = new Set(),
+  } = context;
   const findings = [];
   const reviews = [];
   const { code, line, text } = statement;
@@ -407,11 +427,14 @@ export function classifyStatement(statement, context = {}) {
     const tables = dropsTable ? droppedTables(text) : [];
     const temporary = dropsTable
       ? tables.length > 0 &&
-        tables.every((name) => name.startsWith('pg_temp.') || temporaryTables.has(name))
+        tables.every(
+          (name) => name.startsWith('pg_temp.') || temporaryTables.has(name)
+        )
       : onlyTemporaryTargets(code);
     if (dropsTable && !temporary) kinds.add('drop-table');
     if (/\bDROP SCHEMA\b/.test(code)) kinds.add('drop-table');
-    if (/\bTRUNCATE\b(?! *(?:ON\b|OR\b|,|\)))/.test(code)) kinds.add('truncate');
+    if (/\bTRUNCATE\b(?! *(?:ON\b|OR\b|,|\)))/.test(code))
+      kinds.add('truncate');
     if (/\bDELETE FROM\b/.test(code) || /\bMERGE\b.*\bTHEN DELETE\b/.test(code))
       kinds.add('delete-from');
     if (/\bALTER\b.*\bRENAME\b/.test(code)) kinds.add('rename');
@@ -421,21 +444,29 @@ export function classifyStatement(statement, context = {}) {
     if (otherDrop && !temporary) {
       if (/\bCASCADE\b/.test(code)) kinds.add('drop-cascade');
       else
-        review(`DROP ${otherDrop[1]}: not refused, but what the old release still uses must stay`);
+        review(
+          `DROP ${otherDrop[1]}: not refused, but what the old release still uses must stay`
+        );
     }
   }
 
   if (inDoBlock) {
     if (/\bRAISE\b(?! *(?:DEBUG|LOG|INFO|NOTICE|WARNING)\b)/.test(code))
       kinds.add('raise-exception');
-    if (new RegExp(`${COMMAND_START}ASSERT\\b`).test(code)) kinds.add('raise-exception');
-    if (/\bEXECUTE\b(?! (?:FUNCTION|PROCEDURE)\b)/.test(code)) kinds.add('dynamic-sql');
+    if (new RegExp(`${COMMAND_START}ASSERT\\b`).test(code))
+      kinds.add('raise-exception');
+    if (/\bEXECUTE\b(?! (?:FUNCTION|PROCEDURE)\b)/.test(code))
+      kinds.add('dynamic-sql');
   }
 
   const alterTable = ALTER_TABLE.exec(code);
   if (alterTable && !/^RENAME\b/.test(alterTable[1])) {
     const rest = alterTable[1];
-    if (/^(?:SET SCHEMA|ATTACH PARTITION|DETACH PARTITION|SET TABLESPACE)\b/.test(rest)) {
+    if (
+      /^(?:SET SCHEMA|ATTACH PARTITION|DETACH PARTITION|SET TABLESPACE)\b/.test(
+        rest
+      )
+    ) {
       review('an ALTER TABLE form the check does not know');
     } else {
       for (const action of splitActions(rest)) {
@@ -467,7 +498,10 @@ export function classifyStatement(statement, context = {}) {
     const bodies = [...statement.bodies, ...(statement.strings ?? [])];
     for (const body of bodies) {
       for (const inner of splitStatements(body.text, body.line)) {
-        const nested = classifyStatement(inner, { ...context, inDoBlock: true });
+        const nested = classifyStatement(inner, {
+          ...context,
+          inDoBlock: true,
+        });
         findings.push(...nested.findings);
         reviews.push(...nested.reviews);
       }
@@ -506,7 +540,9 @@ export function scanMigration(file, sql) {
   }
   const defined = new Set(routines.keys());
   const callsIn = (list) =>
-    list.filter((s) => !NOT_A_CALL.test(s.code)).map((s) => s.text.replace(/"/g, '').toLowerCase());
+    list
+      .filter((s) => !NOT_A_CALL.test(s.code))
+      .map((s) => s.text.replace(/"/g, '').toLowerCase());
   const calls = callsIn(statements);
   const bare = (name) => name.slice(name.lastIndexOf('.') + 1);
   const called = (name) => {
@@ -519,11 +555,15 @@ export function scanMigration(file, sql) {
   for (let grew = true; grew;) {
     grew = false;
     for (const [name, definitions] of routines) {
-      if (running.has(name) || !(name.startsWith('pg_temp.') || called(name))) continue;
+      if (running.has(name) || !(name.startsWith('pg_temp.') || called(name)))
+        continue;
       running.add(name);
       grew = true;
       for (const definition of definitions) {
-        for (const body of [...definition.bodies, ...(definition.strings ?? [])]) {
+        for (const body of [
+          ...definition.bodies,
+          ...(definition.strings ?? []),
+        ]) {
           calls.push(...callsIn(splitStatements(body.text, body.line)));
         }
       }
@@ -548,8 +588,13 @@ export function scanMigration(file, sql) {
     const result = classifyStatement(statement, { runsNow, temporaryTables });
     findings.push(...result.findings.map((f) => ({ file, ...f })));
     reviews.push(...result.reviews.map((r) => ({ file, ...r })));
-    const call = new RegExp(`^CALL\\s+(${QUALIFIED_NAME})\\s*\\(`, 'i').exec(statement.text);
-    if (call && ![...defined].some((name) => bare(name) === bare(normalizeName(call[1])))) {
+    const call = new RegExp(`^CALL\\s+(${QUALIFIED_NAME})\\s*\\(`, 'i').exec(
+      statement.text
+    );
+    if (
+      call &&
+      ![...defined].some((name) => bare(name) === bare(normalizeName(call[1])))
+    ) {
       reviews.push({
         file,
         line: statement.line,
@@ -586,12 +631,16 @@ export function parseExceptions(text, what = EXCEPTIONS_PATH) {
   }
   const errors = [];
   if (data === null || typeof data !== 'object' || Array.isArray(data)) {
-    throw new PolicyInputError(`${what} must hold an object with "frozen" and "exceptions"`);
+    throw new PolicyInputError(
+      `${what} must hold an object with "frozen" and "exceptions"`
+    );
   }
   for (const key of Object.keys(data)) {
-    if (key !== 'frozen' && key !== 'exceptions') errors.push(`${what}: unknown field "${key}"`);
+    if (key !== 'frozen' && key !== 'exceptions')
+      errors.push(`${what}: unknown field "${key}"`);
   }
-  if (typeof data.frozen !== 'boolean') errors.push(`${what}: "frozen" must be true or false`);
+  if (typeof data.frozen !== 'boolean')
+    errors.push(`${what}: "frozen" must be true or false`);
   if (!Array.isArray(data.exceptions)) {
     errors.push(`${what}: "exceptions" must be an array`);
     return { frozen: data.frozen === true, exceptions: [], errors };
@@ -611,8 +660,13 @@ export function parseExceptions(text, what = EXCEPTIONS_PATH) {
         problems.push(`unknown field "${key}"`);
       }
     }
-    if (typeof entry.migration !== 'string' || !MIGRATION_FILE.test(entry.migration)) {
-      problems.push('"migration" must be a migration file name such as "0075_example.sql"');
+    if (
+      typeof entry.migration !== 'string' ||
+      !MIGRATION_FILE.test(entry.migration)
+    ) {
+      problems.push(
+        '"migration" must be a migration file name such as "0075_example.sql"'
+      );
     }
     if (!STATEMENT_KINDS.includes(entry.statement)) {
       problems.push(`"statement" must be one of ${STATEMENT_KINDS.join(', ')}`);
@@ -629,7 +683,9 @@ export function parseExceptions(text, what = EXCEPTIONS_PATH) {
     }
     const key = exceptionKey(entry);
     if (seen.has(key)) {
-      errors.push(`${at}: ${entry.statement} in ${entry.migration} is listed twice`);
+      errors.push(
+        `${at}: ${entry.statement} in ${entry.migration} is listed twice`
+      );
       return;
     }
     seen.add(key);
@@ -685,7 +741,12 @@ export function checkFreeze(current, reference, referenceName) {
  * @param {string} referenceName the ref, for the message
  * @returns {string[]} errors
  */
-export function checkFrozenMigrations(current, referenceFiles, currentFiles, referenceName) {
+export function checkFrozenMigrations(
+  current,
+  referenceFiles,
+  currentFiles,
+  referenceName
+) {
   if (!current.frozen) return [];
   const errors = [];
   for (const name of new Set(current.exceptions.map((e) => e.migration))) {
@@ -715,7 +776,10 @@ export function applyExceptions(findings, exceptions, { checked, present }) {
   const refused = [];
   const excused = [];
   for (const finding of findings) {
-    const key = exceptionKey({ migration: finding.file, statement: finding.kind });
+    const key = exceptionKey({
+      migration: finding.file,
+      statement: finding.kind,
+    });
     const entry = listed.get(key);
     if (entry) {
       used.add(key);
@@ -728,7 +792,10 @@ export function applyExceptions(findings, exceptions, { checked, present }) {
   for (const entry of exceptions) {
     if (!presentSet.has(entry.migration)) {
       errors.push(`exception for ${entry.migration} names no migration file`);
-    } else if (checkedSet.has(entry.migration) && !used.has(exceptionKey(entry))) {
+    } else if (
+      checkedSet.has(entry.migration) &&
+      !used.has(exceptionKey(entry))
+    ) {
       errors.push(
         `exception for ${entry.statement} in ${entry.migration} matches no statement: remove it`
       );
@@ -754,13 +821,18 @@ export function parseJournal(text, what) {
   } catch (error) {
     throw new PolicyInputError(`${what} is not valid JSON: ${error.message}`);
   }
-  if (data === null || typeof data !== 'object' || !Array.isArray(data.entries)) {
+  if (
+    data === null ||
+    typeof data !== 'object' ||
+    !Array.isArray(data.entries)
+  ) {
     throw new PolicyInputError(`${what} has no "entries" array`);
   }
   return data;
 }
 
-const stable = (value) => JSON.stringify(value, Object.keys(value ?? {}).sort());
+const stable = (value) =>
+  JSON.stringify(value, Object.keys(value ?? {}).sort());
 
 /**
  * The journal only grows. Every entry of the baseline stays as it is, in its
@@ -794,14 +866,22 @@ export function checkJournal(baseline, current, baselineName) {
   const tags = new Set();
   entries.forEach((entry, index) => {
     if (typeof entry?.tag === 'string') {
-      if (tags.has(entry.tag)) errors.push(`journal entry ${entry.tag} appears twice`);
+      if (tags.has(entry.tag))
+        errors.push(`journal entry ${entry.tag} appears twice`);
       tags.add(entry.tag);
     }
     if (index < baseEntries.length) return;
-    const name = typeof entry?.tag === 'string' ? entry.tag : `at index ${index}`;
-    if (entry?.idx !== index) errors.push(`new journal entry ${name} must have idx ${index}`);
-    if (typeof entry?.tag !== 'string' || !MIGRATION_FILE.test(`${entry.tag}.sql`)) {
-      errors.push(`new journal entry ${name} has no migration tag such as "0075_example"`);
+    const name =
+      typeof entry?.tag === 'string' ? entry.tag : `at index ${index}`;
+    if (entry?.idx !== index)
+      errors.push(`new journal entry ${name} must have idx ${index}`);
+    if (
+      typeof entry?.tag !== 'string' ||
+      !MIGRATION_FILE.test(`${entry.tag}.sql`)
+    ) {
+      errors.push(
+        `new journal entry ${name} has no migration tag such as "0075_example"`
+      );
     } else if (Number(entry.tag.slice(0, 4)) !== index) {
       errors.push(
         `new journal entry ${entry.tag} must be numbered ${String(index).padStart(4, '0')}`
@@ -810,7 +890,11 @@ export function checkJournal(baseline, current, baselineName) {
     const previous = entries[index - 1];
     if (!Number.isSafeInteger(entry?.when)) {
       errors.push(`new journal entry ${name} has no "when" timestamp`);
-    } else if (previous && Number.isSafeInteger(previous.when) && entry.when <= previous.when) {
+    } else if (
+      previous &&
+      Number.isSafeInteger(previous.when) &&
+      entry.when <= previous.when
+    ) {
       errors.push(
         `new journal entry ${name} is dated no later than ${previous.tag}: the migrator would skip it on every upgraded database (regenerate it with drizzle-kit)`
       );
@@ -829,7 +913,12 @@ export function checkJournal(baseline, current, baselineName) {
  * @param {string} baselineName
  * @returns {string[]} errors
  */
-export function checkBaselineFiles(baselineFiles, currentFiles, journalTags, baselineName) {
+export function checkBaselineFiles(
+  baselineFiles,
+  currentFiles,
+  journalTags,
+  baselineName
+) {
   const errors = [];
   const byBlob = new Map([...currentFiles].map(([name, blob]) => [blob, name]));
   for (const [name, blob] of baselineFiles) {
@@ -854,7 +943,8 @@ export function checkBaselineFiles(baselineFiles, currentFiles, journalTags, bas
     }
   }
   for (const tag of tags) {
-    if (!currentFiles.has(`${tag}.sql`)) errors.push(`journal entry ${tag} has no ${tag}.sql`);
+    if (!currentFiles.has(`${tag}.sql`))
+      errors.push(`journal entry ${tag} has no ${tag}.sql`);
   }
   return errors;
 }
@@ -865,8 +955,12 @@ export function checkBaselineFiles(baselineFiles, currentFiles, journalTags, bas
 
 /** One table cell: a backslash, then a pipe, escaped, so neither ends the cell early. */
 const cell = (text) =>
-  String(text).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
-const shorten = (text, max = 160) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+  String(text)
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/\s+/g, ' ');
+const shorten = (text, max = 160) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
 /**
  * The Markdown report: the job summary and the console output.
@@ -911,7 +1005,10 @@ export function renderSummary(report) {
   }
   if (report.reviews.length > 0) {
     lines.push('### For review (not refused)', '');
-    lines.push('| Migration | Line | Note | Statement |', '| --- | --- | --- | --- |');
+    lines.push(
+      '| Migration | Line | Note | Statement |',
+      '| --- | --- | --- | --- |'
+    );
     for (const r of report.reviews) {
       lines.push(
         `| ${cell(r.file)} | ${r.line} | ${cell(r.note)} | \`${cell(shorten(r.statement))}\` |`
@@ -921,12 +1018,17 @@ export function renderSummary(report) {
   }
 
   const { frozen, exceptions } = report.exceptions;
-  lines.push(`### Exceptions (${exceptions.length}, ${frozen ? 'frozen' : 'open'})`, '');
+  lines.push(
+    `### Exceptions (${exceptions.length}, ${frozen ? 'frozen' : 'open'})`,
+    ''
+  );
   if (exceptions.length === 0) {
     lines.push('None.');
   } else {
     const applied = new Set(
-      report.excused.map((f) => exceptionKey({ migration: f.file, statement: f.kind }))
+      report.excused.map((f) =>
+        exceptionKey({ migration: f.file, statement: f.kind })
+      )
     );
     lines.push(
       '| Migration | Statement kind | Issue | Reason | Used now |',
@@ -939,7 +1041,10 @@ export function renderSummary(report) {
     }
   }
   if (frozen)
-    lines.push('', `Frozen: no exception may be added (compared with \`${report.freezeRef}\`).`);
+    lines.push(
+      '',
+      `Frozen: no exception may be added (compared with \`${report.freezeRef}\`).`
+    );
   lines.push('');
   return lines.join('\n');
 }

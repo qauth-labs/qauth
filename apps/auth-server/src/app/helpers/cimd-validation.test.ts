@@ -24,7 +24,10 @@ import { blockedEgress, failedEgress } from '../../testing/egress';
 import { testPolicyStore } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import type { CimdPolicy } from './cimd-policy';
-import { CIMD_VALIDATION_EGRESS_PURPOSE, validateCimdUrl } from './cimd-validation';
+import {
+  CIMD_VALIDATION_EGRESS_PURPOSE,
+  validateCimdUrl,
+} from './cimd-validation';
 import { type ClientResolution, resolveClient } from './client-resolution';
 
 const URL_ = 'https://app.example.com/oauth/client.json';
@@ -61,9 +64,14 @@ function doc(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 }
 
 /** What the URL answers: a document, another answer, or an error of the egress client. */
-type Answer = { readonly status: number; readonly body: string } | { readonly error: Error };
+type Answer =
+  | { readonly status: number; readonly body: string }
+  | { readonly error: Error };
 
-const json = (body: unknown): Answer => ({ status: 200, body: JSON.stringify(body) });
+const json = (body: unknown): Answer => ({
+  status: 200,
+  body: JSON.stringify(body),
+});
 
 /**
  * The fixtures: one document or answer for each rule, breaking it or meeting
@@ -80,17 +88,32 @@ const FIXTURES: readonly {
   { name: 'a valid document', answer: json(doc()) },
   { name: 'a URL with a fragment', url: `${URL_}#x` },
   { name: 'an http URL', url: 'http://app.example.com/c.json' },
-  { name: 'a URL a parser would rewrite', url: 'https://APP.example.com/c.json' },
+  {
+    name: 'a URL a parser would rewrite',
+    url: 'https://APP.example.com/c.json',
+  },
   { name: 'a URL with no path', url: 'https://app.example.com/' },
   { name: 'a URL with userinfo', url: 'https://me@app.example.com/c.json' },
-  { name: 'a realm that switched CIMD off', answer: json(doc()), policy: { enabled: false } },
-  { name: "the realm's issuer", url: `${ISSUER}/client.json`, answer: json(doc()) },
+  {
+    name: 'a realm that switched CIMD off',
+    answer: json(doc()),
+    policy: { enabled: false },
+  },
+  {
+    name: "the realm's issuer",
+    url: `${ISSUER}/client.json`,
+    answer: json(doc()),
+  },
   {
     name: 'a registered protected resource',
     answer: json(doc()),
     resources: [URL_],
   },
-  { name: 'a denied host', answer: json(doc()), policy: { deniedDomains: ['*.example.com'] } },
+  {
+    name: 'a denied host',
+    answer: json(doc()),
+    policy: { deniedDomains: ['*.example.com'] },
+  },
   {
     name: 'a host off the allow list',
     answer: json(doc()),
@@ -102,8 +125,14 @@ const FIXTURES: readonly {
     policy: { trustPolicy: 'allowlist', trustedDomains: ['*.example.com'] },
   },
   { name: 'a private address', answer: { error: blockedEgress('private') } },
-  { name: 'a redirect', answer: { error: blockedEgress('redirect', 'redirect') } },
-  { name: 'a document too large', answer: { error: blockedEgress('size', 'size') } },
+  {
+    name: 'a redirect',
+    answer: { error: blockedEgress('redirect', 'redirect') },
+  },
+  {
+    name: 'a document too large',
+    answer: { error: blockedEgress('size', 'size') },
+  },
   { name: 'a timeout', answer: { error: failedEgress('slow') } },
   {
     name: 'a name that did not resolve',
@@ -121,22 +150,35 @@ const FIXTURES: readonly {
   { name: 'a 404', answer: { status: 404, body: '{}' } },
   { name: 'a 503', answer: { status: 503, body: '' } },
   { name: 'a 429', answer: { status: 429, body: '' } },
-  { name: 'an answer that is not JSON', answer: { status: 200, body: '<html>' } },
+  {
+    name: 'an answer that is not JSON',
+    answer: { status: 200, body: '<html>' },
+  },
   { name: 'JSON that is not an object', answer: json(['a']) },
-  { name: 'a missing client_name', answer: json(doc({ client_name: undefined })) },
+  {
+    name: 'a missing client_name',
+    answer: json(doc({ client_name: undefined })),
+  },
   { name: 'an empty redirect_uris', answer: json(doc({ redirect_uris: [] })) },
-  { name: 'a client_uri too long', answer: json(doc({ client_uri: 'x'.repeat(2049) })) },
+  {
+    name: 'a client_uri too long',
+    answer: json(doc({ client_uri: 'x'.repeat(2049) })),
+  },
   {
     name: 'another client_id',
     answer: json(doc({ client_id: 'https://other.example.com/c.json' })),
   },
   {
     name: 'another client_id in a malformed document',
-    answer: json(doc({ client_id: 'https://other.example.com/c.json', client_name: '' })),
+    answer: json(
+      doc({ client_id: 'https://other.example.com/c.json', client_name: '' })
+    ),
   },
   {
     name: 'a private key in jwks',
-    answer: json(doc({ ...KEYED, jwks: { keys: [{ ...PUBLIC_KEY, d: 'secret' }] } })),
+    answer: json(
+      doc({ ...KEYED, jwks: { keys: [{ ...PUBLIC_KEY, d: 'secret' }] } })
+    ),
   },
   {
     name: 'a redirect URI with a fragment',
@@ -150,40 +192,68 @@ const FIXTURES: readonly {
     name: 'a loopback redirect URI',
     answer: json(doc({ redirect_uris: ['http://127.0.0.1:8080/cb'] })),
   },
-  { name: 'an unlisted bare scheme', answer: json(doc({ redirect_uris: ['otherapp:/cb'] })) },
-  { name: 'a listed bare scheme', answer: json(doc({ redirect_uris: ['myapp:/cb'] })) },
-  { name: 'a private-use scheme', answer: json(doc({ redirect_uris: ['com.example.app:/cb'] })) },
+  {
+    name: 'an unlisted bare scheme',
+    answer: json(doc({ redirect_uris: ['otherapp:/cb'] })),
+  },
+  {
+    name: 'a listed bare scheme',
+    answer: json(doc({ redirect_uris: ['myapp:/cb'] })),
+  },
+  {
+    name: 'a private-use scheme',
+    answer: json(doc({ redirect_uris: ['com.example.app:/cb'] })),
+  },
   {
     name: 'a redirect URI carrying state',
-    answer: json(doc({ redirect_uris: ['https://app.example.com/cb?state=x'] })),
+    answer: json(
+      doc({ redirect_uris: ['https://app.example.com/cb?state=x'] })
+    ),
   },
   {
     name: 'a redirect URI with a line break',
     answer: json(doc({ redirect_uris: ['https://a.example.com/c\nb'] })),
   },
-  { name: 'a relative redirect URI', answer: json(doc({ redirect_uris: ['/cb'] })) },
+  {
+    name: 'a relative redirect URI',
+    answer: json(doc({ redirect_uris: ['/cb'] })),
+  },
   {
     name: 'a refused post-logout redirect URI',
-    answer: json(doc({ post_logout_redirect_uris: ['http://app.example.com/bye'] })),
+    answer: json(
+      doc({ post_logout_redirect_uris: ['http://app.example.com/bye'] })
+    ),
   },
   {
     name: 'a back-channel logout URI of a refused form',
-    answer: json(doc({ backchannel_logout_uri: 'http://app.example.com/logout' })),
+    answer: json(
+      doc({ backchannel_logout_uri: 'http://app.example.com/logout' })
+    ),
   },
   {
     name: 'a back-channel logout URI on a private address',
-    answer: json(doc({ backchannel_logout_uri: 'https://internal.example.com/logout' })),
+    answer: json(
+      doc({ backchannel_logout_uri: 'https://internal.example.com/logout' })
+    ),
     destination: 'blocked',
   },
-  { name: 'only grant types QAuth lacks', answer: json(doc({ grant_types: ['implicit'] })) },
+  {
+    name: 'only grant types QAuth lacks',
+    answer: json(doc({ grant_types: ['implicit'] })),
+  },
   {
     name: 'a grant type QAuth lacks beside one it has',
     answer: json(doc({ grant_types: ['implicit', 'authorization_code'] })),
   },
-  { name: 'only response types QAuth lacks', answer: json(doc({ response_types: ['token'] })) },
+  {
+    name: 'only response types QAuth lacks',
+    answer: json(doc({ response_types: ['token'] })),
+  },
   {
     name: 'both jwks and jwks_uri',
-    answer: json(doc({ ...KEYED, jwks_uri: 'https://app.example.com/jwks.json' })),
+    answer: json(
+      doc({ ...KEYED, jwks_uri: 'https://app.example.com/jwks.json' })
+    ),
   },
   {
     name: 'a method outside the listed ones',
@@ -196,7 +266,9 @@ const FIXTURES: readonly {
   },
   {
     name: 'private_key_jwt without keys',
-    answer: json(doc({ token_endpoint_auth_methods_supported: ['private_key_jwt'] })),
+    answer: json(
+      doc({ token_endpoint_auth_methods_supported: ['private_key_jwt'] })
+    ),
   },
   {
     name: 'private_key_jwt with an http jwks_uri',
@@ -210,9 +282,14 @@ const FIXTURES: readonly {
   { name: 'private_key_jwt with keys', answer: json(doc(KEYED)) },
   {
     name: 'only methods QAuth lacks',
-    answer: json(doc({ token_endpoint_auth_methods_supported: ['client_secret_basic'] })),
+    answer: json(
+      doc({ token_endpoint_auth_methods_supported: ['client_secret_basic'] })
+    ),
   },
-  { name: 'keys without private_key_jwt', answer: json(doc({ jwks: { keys: [PUBLIC_KEY] } })) },
+  {
+    name: 'keys without private_key_jwt',
+    answer: json(doc({ jwks: { keys: [PUBLIC_KEY] } })),
+  },
   {
     name: 'token exchange on a public client',
     answer: json(doc({ grant_types: ['authorization_code', TOKEN_EXCHANGE] })),
@@ -241,7 +318,9 @@ function fastifyStub(fixture: (typeof FIXTURES)[number]) {
         store.set(k, v);
         return 'OK';
       }),
-      del: vi.fn(async (...keys: string[]) => keys.filter((k) => store.delete(k)).length),
+      del: vi.fn(
+        async (...keys: string[]) => keys.filter((k) => store.delete(k)).length
+      ),
     },
     store,
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -254,7 +333,9 @@ function fastifyStub(fixture: (typeof FIXTURES)[number]) {
       refreshTokens: { revokeAllForClient: vi.fn(async () => 0) },
       protectedResources: {
         findByResource: vi.fn(async (_realmId: string, resource: string) =>
-          (fixture.resources ?? []).includes(resource) ? { resource, scopes: [] } : undefined
+          (fixture.resources ?? []).includes(resource)
+            ? { resource, scopes: [] }
+            : undefined
         ),
       },
       oauthClients: {
@@ -278,7 +359,11 @@ function answer(fixture: (typeof FIXTURES)[number]) {
   egressGet.mockReset();
   const reply = fixture.answer ?? json(doc());
   if ('error' in reply) egressGet.mockRejectedValue(reply.error);
-  else egressGet.mockResolvedValue({ ...reply, headers: { 'cache-control': 'max-age=60' } });
+  else
+    egressGet.mockResolvedValue({
+      ...reply,
+      headers: { 'cache-control': 'max-age=60' },
+    });
 }
 
 /** The verdict of what authorization resolved. */
@@ -306,10 +391,16 @@ describe('validateCimdUrl gives the verdict of the authorization path', () => {
         await resolveClient(fastifyStub(fixture), REALM, url)
       );
       answer(fixture);
-      const validation = await validateCimdUrl(fastifyStub(fixture), REALM, url);
+      const validation = await validateCimdUrl(
+        fastifyStub(fixture),
+        REALM,
+        url
+      );
 
       expect(validation.verdict).toBe(authorization);
-      const errors = validation.findings.filter((finding) => finding.severity === 'error');
+      const errors = validation.findings.filter(
+        (finding) => finding.severity === 'error'
+      );
       expect(errors.length > 0).toBe(authorization !== 'accepted');
     }
   );
@@ -319,15 +410,30 @@ describe('validateCimdUrl gives the verdict of the authorization path', () => {
     for (const fixture of FIXTURES) {
       Object.assign(
         CIMD,
-        { enabled: true, trustPolicy: 'accept-any-https', trustedDomains: [], deniedDomains: [] },
+        {
+          enabled: true,
+          trustPolicy: 'accept-any-https',
+          trustedDomains: [],
+          deniedDomains: [],
+        },
         fixture.policy ?? {}
       );
       answer(fixture);
       verdicts.add(
-        (await validateCimdUrl(fastifyStub(fixture), REALM, fixture.url ?? URL_)).verdict
+        (
+          await validateCimdUrl(
+            fastifyStub(fixture),
+            REALM,
+            fixture.url ?? URL_
+          )
+        ).verdict
       );
     }
-    expect([...verdicts].sort()).toEqual(['accepted', 'refused', 'unavailable']);
+    expect([...verdicts].sort()).toEqual([
+      'accepted',
+      'refused',
+      'unavailable',
+    ]);
   });
 });
 
@@ -348,7 +454,10 @@ describe('validateCimdUrl', () => {
   });
 
   it.each<[string, Omit<(typeof FIXTURES)[number], 'name'>]>([
-    ['a URL that is no CIMD client_id', { url: 'http://app.example.com/c.json' }],
+    [
+      'a URL that is no CIMD client_id',
+      { url: 'http://app.example.com/c.json' },
+    ],
     ['a realm that switched CIMD off', { policy: { enabled: false } }],
     ['a denied host', { policy: { deniedDomains: ['app.example.com'] } }],
     ['a reserved client_id', { resources: [URL_] }],
@@ -378,10 +487,17 @@ describe('validateCimdUrl', () => {
   });
 
   it('says why a private address cannot be fetched', async () => {
-    const fixture = { name: 'private', answer: { error: blockedEgress('10.0.0.1') } };
+    const fixture = {
+      name: 'private',
+      answer: { error: blockedEgress('10.0.0.1') },
+    };
     answer(fixture);
 
-    const { verdict, findings } = await validateCimdUrl(fastifyStub(fixture), REALM, URL_);
+    const { verdict, findings } = await validateCimdUrl(
+      fastifyStub(fixture),
+      REALM,
+      URL_
+    );
 
     expect(verdict).toBe('unavailable');
     expect(findings).toEqual([
@@ -413,7 +529,13 @@ describe('validateCimdUrl', () => {
     expect(Object.keys(validation).sort()).toEqual(['findings', 'verdict']);
     expect(validation.findings.length).toBeGreaterThan(0);
     for (const finding of validation.findings) {
-      expect(Object.keys(finding).sort()).toEqual(['code', 'field', 'hint', 'message', 'severity']);
+      expect(Object.keys(finding).sort()).toEqual([
+        'code',
+        'field',
+        'hint',
+        'message',
+        'severity',
+      ]);
     }
     const text = JSON.stringify(validation);
     expect(text).not.toContain(secret);
@@ -423,12 +545,18 @@ describe('validateCimdUrl', () => {
   it('warns of a back-channel logout URI on a private address, as authorization drops it', async () => {
     const fixture = {
       name: 'backchannel',
-      answer: json(doc({ backchannel_logout_uri: 'https://internal.example.com/logout' })),
+      answer: json(
+        doc({ backchannel_logout_uri: 'https://internal.example.com/logout' })
+      ),
       destination: 'blocked' as const,
     };
     answer(fixture);
 
-    const { verdict, findings } = await validateCimdUrl(fastifyStub(fixture), REALM, URL_);
+    const { verdict, findings } = await validateCimdUrl(
+      fastifyStub(fixture),
+      REALM,
+      URL_
+    );
 
     expect(verdict).toBe('accepted');
     expect(findings).toEqual([

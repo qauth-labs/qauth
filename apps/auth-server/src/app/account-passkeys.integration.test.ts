@@ -16,7 +16,16 @@ import {
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -82,23 +91,29 @@ import { type SoftPasskey, softPasskey } from '../testing/soft-passkey';
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const ACCOUNT_AUDIENCE = contract.ACCOUNT_API_AUDIENCE;
 const PASSKEYS = `${contract.ACCOUNT_API_PREFIX}/passkeys`;
@@ -124,7 +139,8 @@ const STEP_MS = 30_000;
 const NEW_PASSWORD = 'Another-Correct-Horse-Battery-77!';
 /** A public address the fixture DNS hands out; a local server stands for it. */
 const SSF_RECEIVER_ADDRESS = '151.101.1.140';
-const CREDENTIAL_CHANGE = 'https://schemas.openid.net/secevent/caep/event-type/credential-change';
+const CREDENTIAL_CHANGE =
+  'https://schemas.openid.net/secevent/caep/event-type/credential-change';
 const PUSH_DELIVERY = 'urn:ietf:rfc:8935';
 /** Every step a passkey binding may ask: none is a mailed code or a phone number. */
 const BINDING_STEPS = [
@@ -202,7 +218,10 @@ function codeAt(secret: Buffer, at: number): string {
   counter.writeBigUInt64BE(BigInt(Math.floor(at / STEP_MS)));
   const mac = createHmac('sha1', secret).update(counter).digest();
   const offset = mac.readUInt8(19) & 0x0f;
-  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0'
+  );
 }
 
 describe('the account API’s passkeys and the passkey set-up (#1108, real containers)', () => {
@@ -213,7 +232,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
   let dockerUp = false;
   let realmId = '';
   let accounts = 0;
-  let signCookie: ((session: { sid: string; realmId: string }) => Promise<string>) | undefined;
+  let signCookie:
+    | ((session: { sid: string; realmId: string }) => Promise<string>)
+    | undefined;
   /** The engine mails' templates, by address, in order. */
   const mails = new Map<string, string[]>();
 
@@ -239,13 +260,19 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     // The notices go out queued: each one is noted as it is handed to the mail service.
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       mails.set(to, [...(mails.get(to) ?? []), mail.template]);
       return original(realm, to, mail, context);
     };
     // Imported after the boot, as the harness imports the app: the module
     // reads the environment the boot sets.
-    const { signSessionCookie, SESSION_COOKIE_NAME } = await import('./helpers/session-cookie');
+    const { signSessionCookie, SESSION_COOKIE_NAME } =
+      await import('./helpers/session-cookie');
     const app = booted.app;
     signCookie = async (session) =>
       `${SESSION_COOKIE_NAME}=${await signSessionCookie(app, session)}`;
@@ -266,7 +293,8 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     net.dns.set('ssf.egress.test', [SSF_RECEIVER_ADDRESS]);
     ssfReceiver.requests.length = 0;
     await resetE2eState(booted.app);
-    const realm = await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     realmId = realm.id;
   }, 120_000);
@@ -287,7 +315,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     return (await app().dbPool.query<Row>(sql, params)).rows;
   }
 
-  async function eventsOf(type: string, userId: string): Promise<Record<string, unknown>[]> {
+  async function eventsOf(
+    type: string,
+    userId: string
+  ): Promise<Record<string, unknown>[]> {
     const rows = await query<{ data: Record<string, unknown> }>(
       'SELECT data FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
       [`urn:qauth:event:${type}:v1-rc.0`, userId]
@@ -304,7 +335,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
   }
 
   /** An account whose only credential is a passkey; its id and the passkey's. */
-  async function passkeyOnlyAccount(): Promise<{ userId: string; passkeyId: string }> {
+  async function passkeyOnlyAccount(): Promise<{
+    userId: string;
+    passkeyId: string;
+  }> {
     const created = await app().repositories.users.create(
       { realmId },
       {
@@ -335,7 +369,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     return row.id;
   }
 
-  async function passkeyRows(userId: string): Promise<{ id: string; external_sub: string }[]> {
+  async function passkeyRows(
+    userId: string
+  ): Promise<{ id: string; external_sub: string }[]> {
     return query(
       "SELECT id::text AS id, external_sub FROM user_credentials WHERE user_id = $1 AND provider_type = 'webauthn' ORDER BY id",
       [userId]
@@ -364,7 +400,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       act?: { sub: string };
     } = {}
   ): Promise<string> {
-    const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
+    const named =
+      sid === undefined
+        ? await signedInSession(app(), realmId, userId, claims)
+        : sid;
     return signTestAccessToken(
       app(),
       { id: realmId },
@@ -380,7 +419,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
   }
 
   /** A token of a sign-in with a passkey five seconds ago. */
-  function freshPasskeyToken(userId: string, act?: { sub: string }): Promise<string> {
+  function freshPasskeyToken(
+    userId: string,
+    act?: { sub: string }
+  ): Promise<string> {
     return token(userId, {
       authTime: signedInAgo(5),
       amr: ['pop', 'mfa'],
@@ -392,7 +434,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     method: 'GET' | 'PATCH' | 'DELETE',
     path: string,
     bearer: string,
-    options: { readonly headers?: Record<string, string>; readonly body?: unknown } = {}
+    options: {
+      readonly headers?: Record<string, string>;
+      readonly body?: unknown;
+    } = {}
   ): Promise<LightMyRequestResponse> {
     return app().inject({
       method,
@@ -402,7 +447,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         ...(options.body === undefined ? {} : { 'content-type': MERGE_PATCH }),
         ...options.headers,
       },
-      ...(options.body === undefined ? {} : { payload: JSON.stringify(options.body) }),
+      ...(options.body === undefined
+        ? {}
+        : { payload: JSON.stringify(options.body) }),
     });
   }
 
@@ -425,10 +472,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       provisionedByOperator: true,
     });
     if (account) {
-      await query('UPDATE oauth_clients SET audience = $2::jsonb WHERE id = $1', [
-        created.id,
-        JSON.stringify([ACCOUNT_AUDIENCE]),
-      ]);
+      await query(
+        'UPDATE oauth_clients SET audience = $2::jsonb WHERE id = $1',
+        [created.id, JSON.stringify([ACCOUNT_AUDIENCE])]
+      );
     }
   }
 
@@ -480,7 +527,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
   function locationOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    return location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
   }
 
   async function read(id: string): Promise<StepView> {
@@ -521,10 +570,19 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     jar: CookieJar,
     verifier: string,
     decline = false
-  ): Promise<{ steps: string[]; created?: SoftPasskey; callback: URL; flow: Flow }> {
+  ): Promise<{
+    steps: string[];
+    created?: SoftPasskey;
+    callback: URL;
+    flow: Flow;
+  }> {
     const path = locationOf(started);
     expect(path.startsWith(CEREMONY_PAGE_PREFIX), path).toBe(true);
-    const flow: Flow = { jar, id: path.slice(CEREMONY_PAGE_PREFIX.length), verifier };
+    const flow: Flow = {
+      jar,
+      id: path.slice(CEREMONY_PAGE_PREFIX.length),
+      verifier,
+    };
     const steps: string[] = [];
     let created: SoftPasskey | undefined;
     for (let round = 0; round < 12; round += 1) {
@@ -551,7 +609,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         response = await answer(flow, RECOVERY_CODES, { acknowledged: 'true' });
       } else if (view.step === CONSENT) {
         // Remembered, so a later request of a signed-in browser needs no page.
-        response = await answer(flow, CONSENT, { decision: 'allow', remember: 'true' });
+        response = await answer(flow, CONSENT, {
+          decision: 'allow',
+          remember: 'true',
+        });
       } else {
         throw new Error(`no answer for the step ${view.step}`);
       }
@@ -571,7 +632,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     throw new Error('the interaction never reached the redirect URI');
   }
 
-  async function exchange(code: string, verifier: string): Promise<LightMyRequestResponse> {
+  async function exchange(
+    code: string,
+    verifier: string
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -599,7 +663,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         lastUsedAt: used,
         backedUp: false,
       });
-      const phone = await bindPasskey(userId, { nickname: null, createdAt: older + 60_000 });
+      const phone = await bindPasskey(userId, {
+        nickname: null,
+        createdAt: older + 60_000,
+      });
 
       const listed = await call('GET', PASSKEYS, await token(userId));
       expect(listed.statusCode, listed.body).toBe(200);
@@ -626,9 +693,16 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       });
 
       // A page of one, then the rest from its cursor.
-      const first = await call('GET', `${PASSKEYS}?limit=1`, await token(userId));
+      const first = await call(
+        'GET',
+        `${PASSKEYS}?limit=1`,
+        await token(userId)
+      );
       expect(first.statusCode, first.body).toBe(200);
-      const page = first.json<{ items: { id: string }[]; nextCursor: string | null }>();
+      const page = first.json<{
+        items: { id: string }[];
+        nextCursor: string | null;
+      }>();
       expect(page.items.map((item) => item.id)).toEqual([phone]);
       expect(page.nextCursor).toEqual(expect.any(String));
       const rest = await call(
@@ -636,9 +710,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         `${PASSKEYS}?limit=1&cursor=${encodeURIComponent(page.nextCursor as string)}`,
         await token(userId)
       );
-      expect(rest.json<{ items: { id: string }[] }>().items.map((item) => item.id)).toEqual([
-        laptop,
-      ]);
+      expect(
+        rest.json<{ items: { id: string }[] }>().items.map((item) => item.id)
+      ).toEqual([laptop]);
 
       // A read takes a delegated token (ADR-019 Decision 7).
       const delegated = await call(
@@ -650,12 +724,20 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       expect(delegated.json()).toEqual(listed.json());
 
       // One passkey, with its entity tag; another account's is not found.
-      const one = await call('GET', `${PASSKEYS}/${laptop}`, await token(userId));
+      const one = await call(
+        'GET',
+        `${PASSKEYS}/${laptop}`,
+        await token(userId)
+      );
       expect(one.statusCode, one.body).toBe(200);
       expect(one.headers['etag']).toMatch(/^"[^"]+"$/);
       expect(one.json()).toMatchObject({ id: laptop, nickname: 'Work laptop' });
       const other = await passwordAccount();
-      const foreign = await call('GET', `${PASSKEYS}/${laptop}`, await token(other.userId));
+      const foreign = await call(
+        'GET',
+        `${PASSKEYS}/${laptop}`,
+        await token(other.userId)
+      );
       expect(foreign.statusCode, foreign.body).toBe(404);
       expect(foreign.json()).toMatchObject({ code: 'not_found' });
     });
@@ -666,13 +748,21 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       const { userId } = await passwordAccount();
       const passkeyId = await bindPasskey(userId, { nickname: 'Phone' });
       // A sign-in an hour old: a name is no credential.
-      const bearer = await token(userId, { authTime: signedInAgo(3_600), amr: ['pwd'] });
+      const bearer = await token(userId, {
+        authTime: signedInAgo(3_600),
+        amr: ['pwd'],
+      });
       const read = await call('GET', `${PASSKEYS}/${passkeyId}`, bearer);
       const etag = String(read.headers['etag']);
 
-      const unconditional = await call('PATCH', `${PASSKEYS}/${passkeyId}`, bearer, {
-        body: { nickname: 'Pixel' },
-      });
+      const unconditional = await call(
+        'PATCH',
+        `${PASSKEYS}/${passkeyId}`,
+        bearer,
+        {
+          body: { nickname: 'Pixel' },
+        }
+      );
       expect(unconditional.statusCode, unconditional.body).toBe(428);
 
       const renamed = await call('PATCH', `${PASSKEYS}/${passkeyId}`, bearer, {
@@ -680,7 +770,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         body: { nickname: 'Pixel' },
       });
       expect(renamed.statusCode, renamed.body).toBe(200);
-      expect(renamed.json()).toMatchObject({ id: passkeyId, nickname: 'Pixel' });
+      expect(renamed.json()).toMatchObject({
+        id: passkeyId,
+        nickname: 'Pixel',
+      });
       expect(renamed.headers['etag']).not.toBe(etag);
 
       // The old tag no longer matches.
@@ -690,8 +783,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       });
       expect(stale.statusCode, stale.body).toBe(412);
       expect(
-        (await call('GET', `${PASSKEYS}/${passkeyId}`, bearer)).json<{ nickname: string }>()
-          .nickname
+        (await call('GET', `${PASSKEYS}/${passkeyId}`, bearer)).json<{
+          nickname: string;
+        }>().nickname
       ).toBe('Pixel');
 
       expect(await eventsOf('user.passkey_renamed', userId)).toHaveLength(1);
@@ -701,7 +795,8 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       const { userId } = await passwordAccount();
       const passkeyId = await bindPasskey(userId, { nickname: 'Phone' });
       const etag = String(
-        (await call('GET', `${PASSKEYS}/${passkeyId}`, await token(userId))).headers['etag']
+        (await call('GET', `${PASSKEYS}/${passkeyId}`, await token(userId)))
+          .headers['etag']
       );
 
       const delegated = await call(
@@ -711,9 +806,13 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         { headers: { 'if-match': etag }, body: { nickname: 'Taken over' } }
       );
       expect(delegated.statusCode, delegated.body).toBe(403);
-      expect(delegated.json()).toMatchObject({ code: 'delegated_token_refused' });
+      expect(delegated.json()).toMatchObject({
+        code: 'delegated_token_refused',
+      });
       expect(
-        (await call('GET', `${PASSKEYS}/${passkeyId}`, await token(userId))).json<{
+        (
+          await call('GET', `${PASSKEYS}/${passkeyId}`, await token(userId))
+        ).json<{
           nickname: string;
         }>().nickname
       ).toBe('Phone');
@@ -736,7 +835,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         expect.objectContaining({ type: 'passkey', credentialId: passkeyId }),
       ]);
       // The owner is told, at the account's address (ACC-13).
-      await expect.poll(() => mails.get(email) ?? []).toContain('passkey_removed');
+      await expect
+        .poll(() => mails.get(email) ?? [])
+        .toContain('passkey_removed');
 
       // The account holds only its password now, so a fresh password sign-in
       // reaches the handler, which finds no such passkey.
@@ -758,7 +859,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       );
       expect(refused.statusCode, refused.body).toBe(409);
       expect(refused.json()).toMatchObject({ code: 'last_credential' });
-      expect((await passkeyRows(userId)).map((row) => row.id)).toEqual([passkeyId]);
+      expect((await passkeyRows(userId)).map((row) => row.id)).toEqual([
+        passkeyId,
+      ]);
     });
 
     it('answers a stale sign-in with the insufficient_user_authentication challenge', async () => {
@@ -768,13 +871,18 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       const stale = await call(
         'DELETE',
         `${PASSKEYS}/${passkeyId}`,
-        await token(userId, { authTime: signedInAgo(3_600), amr: ['pop', 'mfa'] })
+        await token(userId, {
+          authTime: signedInAgo(3_600),
+          amr: ['pop', 'mfa'],
+        })
       );
       expect(stale.statusCode, stale.body).toBe(401);
       expect(stale.headers['www-authenticate']).toBe(
         'Bearer error="insufficient_user_authentication", max_age="300"'
       );
-      expect(stale.json()).toMatchObject({ code: 'insufficient_user_authentication' });
+      expect(stale.json()).toMatchObject({
+        code: 'insufficient_user_authentication',
+      });
 
       // A fresh sign-in with the password alone is not the strongest factor.
       const weaker = await call(
@@ -799,17 +907,19 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         await freshPasskeyToken(userId, { sub: 'support-agent' })
       );
       expect(delegated.statusCode, delegated.body).toBe(403);
-      expect(delegated.json()).toMatchObject({ code: 'delegated_token_refused' });
+      expect(delegated.json()).toMatchObject({
+        code: 'delegated_token_refused',
+      });
       expect(await passkeyRows(userId)).toHaveLength(1);
     });
 
     it('removes a passkey still new with a fresh sign-in by password alone (#1064)', async () => {
       const { userId } = await passwordAccount();
       const passkeyId = await bindPasskey(userId);
-      await query('UPDATE user_credentials SET new_until = $2 WHERE id = $1::uuid', [
-        passkeyId,
-        Date.now() + DAY_MS,
-      ]);
+      await query(
+        'UPDATE user_credentials SET new_until = $2 WHERE id = $1::uuid',
+        [passkeyId, Date.now() + DAY_MS]
+      );
 
       const removed = await call(
         'DELETE',
@@ -823,10 +933,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     it('needs a sign-in with a passkey whose new-factor window passed (#1064)', async () => {
       const { userId } = await passwordAccount();
       const passkeyId = await bindPasskey(userId);
-      await query('UPDATE user_credentials SET new_until = $2 WHERE id = $1::uuid', [
-        passkeyId,
-        Date.now() - 1,
-      ]);
+      await query(
+        'UPDATE user_credentials SET new_until = $2 WHERE id = $1::uuid',
+        [passkeyId, Date.now() - 1]
+      );
 
       const refused = await call(
         'DELETE',
@@ -834,9 +944,16 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         await token(userId, { authTime: signedInAgo(5), amr: ['pwd'] })
       );
       expect(refused.statusCode, refused.body).toBe(401);
-      expect(refused.json()).toMatchObject({ code: 'insufficient_user_authentication' });
-      expect(await eventsOf('request.account_operation_refused', userId)).toEqual([
-        expect.objectContaining({ reason: 'strongest_factor_missing', requiredFactor: 'pop' }),
+      expect(refused.json()).toMatchObject({
+        code: 'insufficient_user_authentication',
+      });
+      expect(
+        await eventsOf('request.account_operation_refused', userId)
+      ).toEqual([
+        expect.objectContaining({
+          reason: 'strongest_factor_missing',
+          requiredFactor: 'pop',
+        }),
       ]);
       const removed = await call(
         'DELETE',
@@ -860,10 +977,17 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
 
       const { response, verifier } = await authorize(jar, CONSOLE_ID);
       // The session the browser has does not stand in for the sign-in.
-      const { steps, created, callback } = await setUp(email, response, jar, verifier);
+      const { steps, created, callback } = await setUp(
+        email,
+        response,
+        jar,
+        verifier
+      );
       expect(steps).toContain(PASSWORD);
       expect(steps).toContain(WEBAUTHN_CREATE);
-      expect(steps.indexOf(PASSWORD)).toBeLessThan(steps.indexOf(WEBAUTHN_CREATE));
+      expect(steps.indexOf(PASSWORD)).toBeLessThan(
+        steps.indexOf(WEBAUTHN_CREATE)
+      );
       expect(await eventsOf('user.signed_in', userId)).toEqual([
         expect.objectContaining({ method: 'password' }),
       ]);
@@ -871,13 +995,17 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       // The passkey is bound to the account.
       if (created === undefined) throw new Error('no passkey was created');
       const rows = await passkeyRows(userId);
-      expect(rows.map((row) => row.external_sub)).toEqual([created.credentialId]);
+      expect(rows.map((row) => row.external_sub)).toEqual([
+        created.credentialId,
+      ]);
       expect(await eventsOf('user.credential_added', userId)).toEqual([
         expect.objectContaining({ type: 'passkey', credentialId: rows[0]?.id }),
       ]);
       // The account's first factor beyond its password: the set-up showed
       // its first recovery codes, after the passkey, and kept them.
-      expect(steps.indexOf(RECOVERY_CODES)).toBeGreaterThan(steps.indexOf(WEBAUTHN_CREATE));
+      expect(steps.indexOf(RECOVERY_CODES)).toBeGreaterThan(
+        steps.indexOf(WEBAUTHN_CREATE)
+      );
       expect(
         await query<{ n: number }>(
           'SELECT count(*)::int AS n FROM user_recovery_codes WHERE user_id = $1',
@@ -885,7 +1013,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         )
       ).toEqual([{ n: 10 }]);
       // The owner is told, at the account's address (ACC-13).
-      await expect.poll(() => mails.get(email) ?? []).toContain('passkey_added');
+      await expect
+        .poll(() => mails.get(email) ?? [])
+        .toContain('passkey_added');
 
       // The code at the client's redirect URI, with its state; it exchanges.
       expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
@@ -897,9 +1027,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
 
       // The console's backend sees it in the account API's list.
       const listed = await call('GET', PASSKEYS, await token(userId));
-      expect(listed.json<{ items: { id: string }[] }>().items.map((item) => item.id)).toEqual([
-        rows[0]?.id,
-      ]);
+      expect(
+        listed.json<{ items: { id: string }[] }>().items.map((item) => item.id)
+      ).toEqual([rows[0]?.id]);
     });
 
     it('returns a code with no passkey when the person declines it', async () => {
@@ -908,7 +1038,13 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       const jar = new CookieJar();
 
       const { response, verifier } = await authorize(jar, CONSOLE_ID);
-      const { steps, callback } = await setUp(email, response, jar, verifier, true);
+      const { steps, callback } = await setUp(
+        email,
+        response,
+        jar,
+        verifier,
+        true
+      );
       expect(steps).toContain(WEBAUTHN_CREATE);
       expect(callback.searchParams.get('code')).toEqual(expect.any(String));
       expect(await passkeyRows(userId)).toEqual([]);
@@ -949,7 +1085,8 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     /** The realm's `passkeys.offerAfterSignIn`, as an operator sets it. */
     async function realmOffersPasskey(offered: boolean): Promise<void> {
       const current = await app().policyStore.get(realmId);
-      if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+      if (current === undefined)
+        throw new Error(`no policies for realm ${realmId}`);
       await app().policyStore.update(
         realmId,
         { passkeys: { offerAfterSignIn: offered } },
@@ -975,7 +1112,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       const intruder = new CookieJar();
       const bound = await signIn(email, intruder);
       expect(bound.steps).toContain(WEBAUTHN_CREATE);
-      expect(bound.steps.filter((step) => !BINDING_STEPS.includes(step))).toEqual([]);
+      expect(
+        bound.steps.filter((step) => !BINDING_STEPS.includes(step))
+      ).toEqual([]);
       const [passkey] = await passkeyRows(userId);
       if (passkey === undefined) throw new Error('the passkey is not bound');
       // New for the realm's window, seven days by default; the session the
@@ -984,8 +1123,12 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         'SELECT new_until::text AS new_until FROM user_credentials WHERE id = $1::uuid',
         [passkey.id]
       );
-      expect(Number(row?.new_until)).toBeGreaterThan(Date.now() + 7 * DAY_MS - 5 * 60_000);
-      expect(Number(row?.new_until)).toBeLessThanOrEqual(Date.now() + 7 * DAY_MS);
+      expect(Number(row?.new_until)).toBeGreaterThan(
+        Date.now() + 7 * DAY_MS - 5 * 60_000
+      );
+      expect(Number(row?.new_until)).toBeLessThanOrEqual(
+        Date.now() + 7 * DAY_MS
+      );
       const sessions = await query<{
         id: string;
         auth_time: string;
@@ -996,7 +1139,8 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       );
       expect(sessions).toHaveLength(1);
       const [opened] = sessions;
-      if (opened === undefined) throw new Error('the sign-in opened no session');
+      if (opened === undefined)
+        throw new Error('the sign-in opened no session');
       expect(opened.new_credential_ids).toEqual([passkey.id]);
 
       // What that sign-in minted: the unredeemed code it returned, and a
@@ -1031,7 +1175,11 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         expiresAt: Date.now() + 3_600_000,
         newCredentialIds: [passkey.id],
       });
-      await app().repositories.sessions.revoke(realmId, signedOut.id, 'sign_out');
+      await app().repositories.sessions.revoke(
+        realmId,
+        signedOut.id,
+        'sign_out'
+      );
       const outlived = await familyOf(signedOutAt, ['pop']);
       // The binding showed its taker the account's first recovery codes.
       const codesHeld = () =>
@@ -1057,20 +1205,30 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       expect(removed.statusCode, removed.body).toBe(204);
       expect(await passkeyRows(userId)).toEqual([]);
       expect(await eventsOf('user.credential_removed', userId)).toEqual([
-        { type: 'passkey', credentialId: passkey.id, authenticator: 'platform', whileNew: true },
+        {
+          type: 'passkey',
+          credentialId: passkey.id,
+          authenticator: 'platform',
+          whileNew: true,
+        },
       ]);
 
       // The intruder's session ended, with its code and its family, and the
       // family of the sign-in whose session had ended goes too.
       expect(
-        await query('SELECT revoked_reason FROM sessions WHERE id = $1::uuid', [opened.id])
+        await query('SELECT revoked_reason FROM sessions WHERE id = $1::uuid', [
+          opened.id,
+        ])
       ).toEqual([{ revoked_reason: 'reset' }]);
       for (const { id } of [family, outlived]) {
         expect(
-          await query('SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1::uuid', [
-            id,
-          ])
-        ).toEqual([{ revoked: true, revoked_reason: 'new_credential_removed' }]);
+          await query(
+            'SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1::uuid',
+            [id]
+          )
+        ).toEqual([
+          { revoked: true, revoked_reason: 'new_credential_removed' },
+        ]);
       }
       const spent = await exchange(
         bound.callback.searchParams.get('code') as string,
@@ -1080,7 +1238,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       expect(spent.json()).toMatchObject({ error: 'invalid_grant' });
       // The recovery codes shown with the passkey no longer work.
       expect(await codesHeld()).toEqual([{ n: 0 }]);
-      expect([IDENTIFIER, WEBAUTHN_GET]).toContain(await stepAtReturn(intruder));
+      expect([IDENTIFIER, WEBAUTHN_GET]).toContain(
+        await stepAtReturn(intruder)
+      );
       // The owner's session stays: the next request returns a code at once.
       const { response } = await authorize(owner, CONSOLE_ID, null);
       const callback = new URL(String(response.headers['location']));
@@ -1091,7 +1251,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
     it('sends each binding to a subscribed receiver as a CAEP credential-change, with no mail transport (#1064)', async () => {
       await client(CONSOLE_ID, true);
       const { userId, email } = await passwordAccount();
-      await query('UPDATE realms SET ssf_transmitter_enabled = true WHERE id = $1', [realmId]);
+      await query(
+        'UPDATE realms SET ssf_transmitter_enabled = true WHERE id = $1',
+        [realmId]
+      );
       app().realmHostCache.clear();
 
       // A receiver with a stream, and the user added to it.
@@ -1105,7 +1268,11 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         name: 'SSF receiver',
         redirectUris: ['https://receiver.example.com/callback'],
         scopes: ['openid', 'ssf:stream'],
-        grantTypes: ['authorization_code', 'refresh_token', 'client_credentials'],
+        grantTypes: [
+          'authorization_code',
+          'refresh_token',
+          'client_credentials',
+        ],
         audience: [ORIGIN],
         enabled: true,
         requirePkce: true,
@@ -1131,17 +1298,28 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         headers: bearer,
         payload: {
           events_requested: [CREDENTIAL_CHANGE],
-          delivery: { method: PUSH_DELIVERY, endpoint_url: 'https://ssf.egress.test/events' },
+          delivery: {
+            method: PUSH_DELIVERY,
+            endpoint_url: 'https://ssf.egress.test/events',
+          },
         },
       });
       expect(stream.statusCode, stream.body).toBe(201);
-      await app().repositories.oauthConsents.upsertGrant(realmId, userId, receiver.id, ['openid']);
+      await app().repositories.oauthConsents.upsertGrant(
+        realmId,
+        userId,
+        receiver.id,
+        ['openid']
+      );
       const subject = { format: 'iss_sub', iss: ORIGIN, sub: userId };
       const added = await app().inject({
         method: 'POST',
         url: '/ssf/subjects/add',
         headers: bearer,
-        payload: { stream_id: stream.json<{ stream_id: string }>().stream_id, subject },
+        payload: {
+          stream_id: stream.json<{ stream_id: string }>().stream_id,
+          subject,
+        },
       });
       expect(added.statusCode, added.body).toBe(200);
       // The first fan-out that sees a stream in a realm starts at the
@@ -1160,7 +1338,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       // No mail transport: the realm can send nothing, and every send fails.
       const { emailService } = app();
       vi.spyOn(emailService, 'canSend').mockResolvedValue(false);
-      vi.spyOn(emailService, 'sendEngineMail').mockRejectedValue(new Error('no mail transport'));
+      vi.spyOn(emailService, 'sendEngineMail').mockRejectedValue(
+        new Error('no mail transport')
+      );
 
       // A passkey at a sign-in, then an authenticator app through the account API.
       const { steps } = await signIn(email, new CookieJar());
@@ -1188,7 +1368,10 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         url: `${contract.ACCOUNT_API_PREFIX}/totp/enrollment/confirm`,
         headers: account,
         payload: {
-          code: codeAt(base32Decode(enrolment.json<{ secret: string }>().secret), Date.now()),
+          code: codeAt(
+            base32Decode(enrolment.json<{ secret: string }>().secret),
+            Date.now()
+          ),
         },
       });
       expect(confirmed.statusCode, confirmed.body).toBe(200);
@@ -1198,24 +1381,37 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         method: 'GET',
         url: '/.well-known/ssf-configuration',
       });
-      const jwksPath = new URL(metadata.json<{ jwks_uri: string }>().jwks_uri).pathname;
+      const jwksPath = new URL(metadata.json<{ jwks_uri: string }>().jwks_uri)
+        .pathname;
       const keys = createLocalJWKSet(
-        (await app().inject({ method: 'GET', url: jwksPath })).json<JSONWebKeySet>()
+        (
+          await app().inject({ method: 'GET', url: jwksPath })
+        ).json<JSONWebKeySet>()
       );
       let changes: Record<string, unknown>[] = [];
       await vi.waitFor(
         async () => {
           changes = [];
           for (const request of ssfReceiver.requests) {
-            expect(request.headers['content-type']).toBe('application/secevent+jwt');
-            const { payload } = await jwtVerify(request.body.toString('utf8'), keys, {
-              issuer: ORIGIN,
-              audience: clientId,
-              typ: 'secevent+jwt',
-            });
+            expect(request.headers['content-type']).toBe(
+              'application/secevent+jwt'
+            );
+            const { payload } = await jwtVerify(
+              request.body.toString('utf8'),
+              keys,
+              {
+                issuer: ORIGIN,
+                audience: clientId,
+                typ: 'secevent+jwt',
+              }
+            );
             expect(payload['sub_id']).toEqual(subject);
-            const events = payload['events'] as Record<string, Record<string, unknown>>;
-            if (events[CREDENTIAL_CHANGE] !== undefined) changes.push(events[CREDENTIAL_CHANGE]);
+            const events = payload['events'] as Record<
+              string,
+              Record<string, unknown>
+            >;
+            if (events[CREDENTIAL_CHANGE] !== undefined)
+              changes.push(events[CREDENTIAL_CHANGE]);
           }
           expect(changes).toHaveLength(2);
         },
@@ -1223,8 +1419,14 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       );
       expect(changes).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ change_type: 'create', credential_type: 'fido2-platform' }),
-          expect.objectContaining({ change_type: 'create', credential_type: 'app' }),
+          expect.objectContaining({
+            change_type: 'create',
+            credential_type: 'fido2-platform',
+          }),
+          expect.objectContaining({
+            change_type: 'create',
+            credential_type: 'app',
+          }),
         ])
       );
     });
@@ -1233,14 +1435,18 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       await client(CONSOLE_ID, true);
       // On, the default: the sign-in offers one.
       const offered = await passwordAccount();
-      expect((await signIn(offered.email, new CookieJar(), true)).steps).toContain(WEBAUTHN_CREATE);
+      expect(
+        (await signIn(offered.email, new CookieJar(), true)).steps
+      ).toContain(WEBAUTHN_CREATE);
 
       await realmOffersPasskey(false);
       const { userId, email } = await passwordAccount();
       const plain = await signIn(email, new CookieJar());
       expect(plain.steps).toContain(PASSWORD);
       expect(plain.steps).not.toContain(WEBAUTHN_CREATE);
-      expect(plain.callback.searchParams.get('code')).toEqual(expect.any(String));
+      expect(plain.callback.searchParams.get('code')).toEqual(
+        expect.any(String)
+      );
       expect(await passkeyRows(userId)).toEqual([]);
 
       const jar = new CookieJar();
@@ -1248,9 +1454,9 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
       const { steps, created } = await setUp(email, response, jar, verifier);
       expect(steps).toContain(WEBAUTHN_CREATE);
       if (created === undefined) throw new Error('no passkey was created');
-      expect((await passkeyRows(userId)).map((row) => row.external_sub)).toEqual([
-        created.credentialId,
-      ]);
+      expect(
+        (await passkeyRows(userId)).map((row) => row.external_sub)
+      ).toEqual([created.credentialId]);
     });
 
     it('signs nobody in once the password it followed was changed', async () => {

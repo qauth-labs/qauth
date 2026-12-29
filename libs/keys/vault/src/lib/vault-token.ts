@@ -2,7 +2,11 @@ import type { KekWarning } from '@qauth-labs/server-keys/custody';
 
 import { VaultAnswerError, VaultHttpError } from './errors';
 import { readSecretFile } from './secret-file';
-import { SYSTEM_CLOCK, type VaultClient, type VaultClock } from './vault-client';
+import {
+  SYSTEM_CLOCK,
+  type VaultClient,
+  type VaultClock,
+} from './vault-client';
 
 /**
  * The Vault token the provider calls Transit with (ADR-019 Decision 9, #578):
@@ -88,7 +92,9 @@ export interface TokenSession {
 
 /** Seconds as Vault reports a TTL: a non-negative integer. */
 function ttlSeconds(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : undefined;
 }
 
 /** The policy names in `value`, as Vault lists them. */
@@ -102,7 +108,12 @@ function policiesOf(value: unknown): readonly string[] {
 function leaseOf(
   operation: 'approle-login' | 'token-renew-self',
   body: unknown
-): { token: unknown; ttlMs: number; renewable: boolean; policies: readonly string[] } {
+): {
+  token: unknown;
+  ttlMs: number;
+  renewable: boolean;
+  policies: readonly string[];
+} {
   const auth = (body as { auth?: unknown } | undefined)?.auth;
   if (typeof auth !== 'object' || auth === null) {
     throw new VaultAnswerError(operation, 'has no auth block');
@@ -115,9 +126,17 @@ function leaseOf(
   } = auth as Record<string, unknown>;
   const seconds = ttlSeconds(lease);
   if (seconds === undefined || typeof renewable !== 'boolean') {
-    throw new VaultAnswerError(operation, 'has no lease duration or renewable flag');
+    throw new VaultAnswerError(
+      operation,
+      'has no lease duration or renewable flag'
+    );
   }
-  return { token, ttlMs: seconds * 1000, renewable, policies: policiesOf(policies) };
+  return {
+    token,
+    ttlMs: seconds * 1000,
+    renewable,
+    policies: policiesOf(policies),
+  };
 }
 
 /** A Vault token as it may appear in a header. */
@@ -126,7 +145,10 @@ function isToken(value: unknown): value is string {
 }
 
 /** Log in with the Vault token in `path`, which `variable` names. */
-export function tokenFileCredentials(path: string, variable: string): VaultCredentials {
+export function tokenFileCredentials(
+  path: string,
+  variable: string
+): VaultCredentials {
   return Object.freeze({
     method: 'token' as const,
     variable,
@@ -137,16 +159,22 @@ export function tokenFileCredentials(path: string, variable: string): VaultCrede
         path: 'auth/token/lookup-self',
         token,
       });
-      const data = (answer.body as { data?: Record<string, unknown> } | undefined)?.data;
+      const data = (
+        answer.body as { data?: Record<string, unknown> } | undefined
+      )?.data;
       const seconds = ttlSeconds(data?.['ttl']);
       if (seconds === undefined || typeof data?.['renewable'] !== 'boolean') {
-        throw new VaultAnswerError('token-lookup-self', 'has no ttl or renewable flag');
+        throw new VaultAnswerError(
+          'token-lookup-self',
+          'has no ttl or renewable flag'
+        );
       }
       // Vault reports the TTL in whole seconds, so a token in its last second
       // reads `ttl: 0`, as one that never expires does. Only the latter has no
       // expiry time; the former is held as expiring now.
       const expireTime = data['expire_time'];
-      const neverExpires = seconds === 0 && (expireTime === null || expireTime === undefined);
+      const neverExpires =
+        seconds === 0 && (expireTime === null || expireTime === undefined);
       return {
         token,
         ttlMs: neverExpires ? 0 : Math.max(seconds * 1000, 1),
@@ -167,19 +195,25 @@ export interface AppRoleCredentialsOptions {
 }
 
 /** Log in with an AppRole role ID and the secret ID in a file. */
-export function appRoleCredentials(options: AppRoleCredentialsOptions): VaultCredentials {
+export function appRoleCredentials(
+  options: AppRoleCredentialsOptions
+): VaultCredentials {
   return Object.freeze({
     method: 'approle' as const,
     variable: options.secretIdVariable,
     async login(client: VaultClient): Promise<VaultLogin> {
-      const secretId = readSecretFile(options.secretIdFile, options.secretIdVariable);
+      const secretId = readSecretFile(
+        options.secretIdFile,
+        options.secretIdVariable
+      );
       const answer = await client.send('approle-login', {
         method: 'POST',
         path: `auth/${options.mount}/login`,
         body: { role_id: options.roleId, secret_id: secretId },
       });
       const lease = leaseOf('approle-login', answer.body);
-      if (!isToken(lease.token)) throw new VaultAnswerError('approle-login', 'has no client token');
+      if (!isToken(lease.token))
+        throw new VaultAnswerError('approle-login', 'has no client token');
       return {
         token: lease.token,
         ttlMs: lease.ttlMs,
@@ -264,7 +298,9 @@ export function createTokenSession(options: TokenSessionOptions): TokenSession {
       clearTimer();
       return;
     }
-    schedule((token.expiresAt - clock.now()) * RENEW_AT_FRACTION, () => refresh(token));
+    schedule((token.expiresAt - clock.now()) * RENEW_AT_FRACTION, () =>
+      refresh(token)
+    );
   }
 
   /** Try `token`'s renewal again later, while it lasts. */
@@ -308,7 +344,9 @@ export function createTokenSession(options: TokenSessionOptions): TokenSession {
   }
 
   /** Ask Vault about `token` itself: `refused` for a 403, `unknown` when that is not known. */
-  async function lookupSelf(token: string): Promise<'works' | 'refused' | 'unknown'> {
+  async function lookupSelf(
+    token: string
+  ): Promise<'works' | 'refused' | 'unknown'> {
     try {
       await client.send('token-lookup-self', {
         method: 'GET',
@@ -317,7 +355,9 @@ export function createTokenSession(options: TokenSessionOptions): TokenSession {
       });
       return 'works';
     } catch (error) {
-      return error instanceof VaultHttpError && error.status === 403 ? 'refused' : 'unknown';
+      return error instanceof VaultHttpError && error.status === 403
+        ? 'refused'
+        : 'unknown';
     }
   }
 
@@ -380,14 +420,21 @@ export function createTokenSession(options: TokenSessionOptions): TokenSession {
           token.expiresAt !== null &&
           expiresAt > token.expiresAt + EXPIRY_MARGIN_MS
         ) {
-          held = Object.freeze({ token: token.token, expiresAt, renewable: lease.renewable });
+          held = Object.freeze({
+            token: token.token,
+            expiresAt,
+            renewable: lease.renewable,
+          });
           scheduleRenewal(held);
           return;
         }
         // The renewal did not extend the token: it is at its maximum TTL.
       } catch (error) {
         if (held !== token) return;
-        if (!(error instanceof VaultHttpError) || (error.status !== 400 && error.status !== 403)) {
+        if (
+          !(error instanceof VaultHttpError) ||
+          (error.status !== 400 && error.status !== 403)
+        ) {
           retryLater(token);
           return;
         }
@@ -401,7 +448,10 @@ export function createTokenSession(options: TokenSessionOptions): TokenSession {
       if (held !== token) return;
       // A refused login leaves the token in place until Vault refuses it too;
       // a login Vault could not answer is tried again while the token lasts.
-      if (!(error instanceof VaultHttpError) || (error.status !== 400 && error.status !== 403)) {
+      if (
+        !(error instanceof VaultHttpError) ||
+        (error.status !== 400 && error.status !== 403)
+      ) {
         retryLater(token);
       }
     }
@@ -413,7 +463,8 @@ export function createTokenSession(options: TokenSessionOptions): TokenSession {
       const current = held;
       if (
         current !== undefined &&
-        (current.expiresAt === null || clock.now() < current.expiresAt - EXPIRY_MARGIN_MS)
+        (current.expiresAt === null ||
+          clock.now() < current.expiresAt - EXPIRY_MARGIN_MS)
       ) {
         return current.token;
       }
@@ -436,7 +487,8 @@ export function createTokenSession(options: TokenSessionOptions): TokenSession {
       // itself, so the next use logs in, and fails if it is denied.
       if (credentials.method === 'approle') {
         const fresh = await login();
-        if ((await lookupSelf(fresh.token)) === 'refused') lookupSelfDenied = true;
+        if ((await lookupSelf(fresh.token)) === 'refused')
+          lookupSelfDenied = true;
       }
       return true;
     },

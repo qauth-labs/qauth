@@ -106,7 +106,11 @@ export interface Session {
    * such as one {@link SessionManager.exchangeToken} returned, which is bound
    * to the same DPoP key.
    */
-  fetch(input: string | URL, init?: RequestInit, options?: SessionFetchOptions): Promise<Response>;
+  fetch(
+    input: string | URL,
+    init?: RequestInit,
+    options?: SessionFetchOptions
+  ): Promise<Response>;
 }
 
 /** Options of {@link Session.fetch}. */
@@ -160,7 +164,10 @@ export interface SessionManager {
    * after its tokens were issued starts none (`SessionError`
    * `session_ended`): sign the user in again.
    */
-  create(login: LoginCallbackResult, request?: Request): Promise<SessionStartResult>;
+  create(
+    login: LoginCallbackResult,
+    request?: Request
+  ): Promise<SessionStartResult>;
   /** The live session the request's cookie names, or `undefined`. */
   get(request: Request): Promise<Session | undefined>;
   /** The live session of `id`, or `undefined`. */
@@ -178,7 +185,10 @@ export interface SessionManager {
    * none), authenticated as the client, build the RP-initiated logout URL,
    * and drop the session.
    */
-  logout(session: Session | string, options?: LogoutOptions): Promise<LogoutResult>;
+  logout(
+    session: Session | string,
+    options?: LogoutOptions
+  ): Promise<LogoutResult>;
   /** Verify a back-channel logout token: the client's `verifyLogoutToken`. */
   verifyLogoutToken(token: string): Promise<LogoutTokenClaims>;
   /**
@@ -248,7 +258,8 @@ function bounded(
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Whether a request body can be sent a second time. */
 function isReplayable(body: RequestInit['body']): boolean {
@@ -267,11 +278,17 @@ function isReplayable(body: RequestInit['body']): boolean {
 /** A plain response with `Cache-Control: no-store`, and `{ "error": error }` when given. */
 function plainResponse(status: number, error?: string): Response {
   if (error === undefined) {
-    return new Response(null, { status, headers: { 'cache-control': 'no-store' } });
+    return new Response(null, {
+      status,
+      headers: { 'cache-control': 'no-store' },
+    });
   }
   return new Response(JSON.stringify({ error }), {
     status,
-    headers: { 'cache-control': 'no-store', 'content-type': 'application/json' },
+    headers: {
+      'cache-control': 'no-store',
+      'content-type': 'application/json',
+    },
   });
 }
 
@@ -281,14 +298,18 @@ function tokensOf(tokens: TokenSet): SessionTokens {
     accessToken: tokens.accessToken,
     tokenType: tokens.tokenType,
     ...(tokens.expiresAt === undefined ? {} : { expiresAt: tokens.expiresAt }),
-    ...(tokens.refreshToken === undefined ? {} : { refreshToken: tokens.refreshToken }),
+    ...(tokens.refreshToken === undefined
+      ? {}
+      : { refreshToken: tokens.refreshToken }),
     ...(tokens.idToken === undefined ? {} : { idToken: tokens.idToken }),
     ...(tokens.scope === undefined ? {} : { scope: tokens.scope }),
   };
 }
 
 /** Create the session layer of `options.client`. Throws a {@link ConfigurationError} for a configuration that cannot work. */
-export function createSessionManager(options: SessionManagerOptions): SessionManager {
+export function createSessionManager(
+  options: SessionManagerOptions
+): SessionManager {
   if (
     typeof options !== 'object' ||
     options === null ||
@@ -297,7 +318,10 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     !Number.isFinite(options.client.httpTimeoutMs) ||
     options.client.httpTimeoutMs <= 0
   ) {
-    throw new ConfigurationError('invalid_config', 'createSessionManager needs a client');
+    throw new ConfigurationError(
+      'invalid_config',
+      'createSessionManager needs a client'
+    );
   }
   const { client, logger } = options;
   const given = options.store ?? createMemorySessionStore();
@@ -324,24 +348,36 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     set: guarded('set', (id: string, record: SessionRecord, seconds: number) =>
       given.set(id, record, seconds)
     ),
-    replace: guarded('replace', (id: string, record: SessionRecord, seconds: number) =>
-      given.replace(id, record, seconds)
+    replace: guarded(
+      'replace',
+      (id: string, record: SessionRecord, seconds: number) =>
+        given.replace(id, record, seconds)
     ),
     delete: guarded('delete', (id: string) => given.delete(id)),
     findBySid: guarded('findBySid', (sid: string) => given.findBySid(sid)),
     lock: guarded('lock', (id: string, ms: number) => given.lock(id, ms)),
-    unlock: guarded('unlock', (id: string, token: string) => given.unlock(id, token)),
+    unlock: guarded('unlock', (id: string, token: string) =>
+      given.unlock(id, token)
+    ),
     ...(given.markEnded === undefined || given.endedAt === undefined
       ? {}
       : {
-          markEnded: guarded('markEnded', (key: string, at: number, seconds: number) =>
-            given.markEnded?.(key, at, seconds)
+          markEnded: guarded(
+            'markEnded',
+            (key: string, at: number, seconds: number) =>
+              given.markEnded?.(key, at, seconds)
           ),
           endedAt: guarded('endedAt', (key: string) => given.endedAt?.(key)),
         }),
   };
   const ttl = bounded(options.ttlSeconds, 'ttlSeconds', 300, 2_592_000, 86_400);
-  const skew = bounded(options.refreshSkewSeconds, 'refreshSkewSeconds', 0, 600, 60);
+  const skew = bounded(
+    options.refreshSkewSeconds,
+    'refreshSkewSeconds',
+    0,
+    600,
+    60
+  );
   // The lock outlasts the longest refresh: one that lapsed while the token
   // request was still out would let another instance send the same refresh
   // token, a replay that revokes the whole family.
@@ -363,18 +399,29 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
   const lockMs = lockSeconds * 1000;
 
   const secure = options.cookie?.secure ?? true;
-  const cookieName = options.cookie?.name ?? (secure ? '__Host-qauth-session' : 'qauth-session');
+  const cookieName =
+    options.cookie?.name ?? (secure ? '__Host-qauth-session' : 'qauth-session');
   if (!isCookieName(cookieName)) {
-    throw new ConfigurationError('invalid_config', 'cookie.name must be a cookie token');
+    throw new ConfigurationError(
+      'invalid_config',
+      'cookie.name must be a cookie token'
+    );
   }
   if (cookieName.startsWith('__Host-') && !secure) {
-    throw new ConfigurationError('invalid_config', 'a __Host- cookie must be secure');
+    throw new ConfigurationError(
+      'invalid_config',
+      'a __Host- cookie must be secure'
+    );
   }
   if (cookieName === client.login.cookieName) {
-    throw new ConfigurationError('invalid_config', 'the session and login cookies need two names');
+    throw new ConfigurationError(
+      'invalid_config',
+      'the session and login cookies need two names'
+    );
   }
   const cookie: LoginCookie = { name: cookieName, secure };
-  const fetchImpl: FetchLike = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const fetchImpl: FetchLike =
+    options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const nonces = new DpopNonces();
   /** The refresh each session has under way in this process. */
   const inFlight = new Map<string, Promise<SessionRecord>>();
@@ -411,20 +458,29 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
   }
 
   /** The seconds the record has left: the store keeps it no longer. */
-  const remaining = (record: SessionRecord) => Math.max(1, record.expiresAt - nowSeconds());
+  const remaining = (record: SessionRecord) =>
+    Math.max(1, record.expiresAt - nowSeconds());
 
   /** Whether the record's access token is good for longer than the skew; one with no known expiry is. */
   const isFresh = (record: SessionRecord) =>
-    record.tokens.expiresAt === undefined || record.tokens.expiresAt - skew > nowSeconds();
+    record.tokens.expiresAt === undefined ||
+    record.tokens.expiresAt - skew > nowSeconds();
 
-  const endedBy = async (id: string, reason: string, cause?: TokenError): Promise<never> => {
+  const endedBy = async (
+    id: string,
+    reason: string,
+    cause?: TokenError
+  ): Promise<never> => {
     await store.delete(id);
     logger?.warn('qauth session ended', { reason });
     throw new SessionError('session_ended', cause);
   };
 
   /** Redeem the record's refresh token and store what comes back, holding the lock. */
-  async function refreshRecord(id: string, record: SessionRecord): Promise<SessionRecord> {
+  async function refreshRecord(
+    id: string,
+    record: SessionRecord
+  ): Promise<SessionRecord> {
     const refreshToken = record.tokens.refreshToken;
     if (refreshToken === undefined) return endedBy(id, 'no_refresh_token');
     let tokens: TokenSet;
@@ -439,7 +495,8 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
       if (error instanceof TokenError && error.code === 'invalid_grant') {
         return endedBy(id, 'invalid_grant', error);
       }
-      if (error instanceof TokenError) throw new SessionError('refresh_failed', error);
+      if (error instanceof TokenError)
+        throw new SessionError('refresh_failed', error);
       throw error;
     }
     const scope = tokens.scope ?? record.tokens.scope;
@@ -448,10 +505,14 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
       tokens: {
         accessToken: tokens.accessToken,
         tokenType: tokens.tokenType,
-        ...(tokens.expiresAt === undefined ? {} : { expiresAt: tokens.expiresAt }),
+        ...(tokens.expiresAt === undefined
+          ? {}
+          : { expiresAt: tokens.expiresAt }),
         // rfc6749@rfc6749 §6: a rotated refresh token replaces the old one.
         refreshToken: tokens.refreshToken ?? refreshToken,
-        ...(record.tokens.idToken === undefined ? {} : { idToken: record.tokens.idToken }),
+        ...(record.tokens.idToken === undefined
+          ? {}
+          : { idToken: record.tokens.idToken }),
         ...(scope === undefined ? {} : { scope }),
       },
     };
@@ -478,7 +539,8 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
           // rotated. Sending the old one would be a replay, which revokes
           // the whole family.
           const current = await read(id);
-          if (current === undefined) throw new SessionError('session_not_found');
+          if (current === undefined)
+            throw new SessionError('session_not_found');
           if (isFresh(current)) return current;
           return await refreshRecord(id, current);
         } finally {
@@ -515,7 +577,9 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
   ): Promise<Response> {
     const url = new URL(input instanceof URL ? input.href : String(input));
     if (url.protocol !== 'https:' && !isPlainLoopback(url)) {
-      throw new TypeError('session.fetch sends the access token over https only');
+      throw new TypeError(
+        'session.fetch sends the access token over https only'
+      );
     }
     const given = fetchOptions.accessToken;
     if (
@@ -526,7 +590,8 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     }
     // A token of the session's own: its record is read (and refreshed) only
     // for the session's token, but always for its DPoP key.
-    const record = given === undefined ? await currentRecord(id) : await read(id);
+    const record =
+      given === undefined ? await currentRecord(id) : await read(id);
     if (record === undefined) throw new SessionError('session_not_found');
     const accessToken = given ?? record.tokens.accessToken;
     const method = (init.method ?? 'GET').toUpperCase();
@@ -548,7 +613,12 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
       }
       // A redirect is not followed unless the caller asks: the token goes to
       // the URL given and nowhere else.
-      return fetchImpl(url.href, { redirect: 'manual', ...init, method, headers });
+      return fetchImpl(url.href, {
+        redirect: 'manual',
+        ...init,
+        method,
+        headers,
+      });
     };
     if (record.dpop === undefined) return send(undefined);
     let response = await send(nonces.get(url.href));
@@ -572,12 +642,15 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
       ...(record.sub === undefined ? {} : { sub: record.sub }),
       ...(record.sid === undefined ? {} : { sid: record.sid }),
       ...(record.claims === undefined ? {} : { claims: record.claims }),
-      ...(record.tokens.scope === undefined ? {} : { scope: record.tokens.scope }),
+      ...(record.tokens.scope === undefined
+        ? {}
+        : { scope: record.tokens.scope }),
       createdAt: record.createdAt,
       expiresAt: record.expiresAt,
       dpopBound: record.dpop !== undefined,
       getAccessToken: () => getAccessToken(id),
-      fetch: (input, init, fetchOptions) => sessionFetch(id, input, init, fetchOptions),
+      fetch: (input, init, fetchOptions) =>
+        sessionFetch(id, input, init, fetchOptions),
     };
   }
 
@@ -614,16 +687,23 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
       createdAt: now,
       expiresAt: now + ttl,
     });
-    if (record === undefined) throw new TypeError('the sign-in result cannot start a session');
+    if (record === undefined)
+      throw new TypeError('the sign-in result cannot start a session');
     await store.set(id, record, ttl);
     // Read after the write, as a logout marks the sid before it looks for
     // sessions: whichever comes first, one of the two sees the other.
-    if (record.sid !== undefined && (await endedSince(record.sid, login.claims?.iat))) {
+    if (
+      record.sid !== undefined &&
+      (await endedSince(record.sid, login.claims?.iat))
+    ) {
       await store.delete(id);
       logger?.warn('qauth session ended', { reason: 'sid_ended' });
       throw new SessionError('session_ended');
     }
-    return { session: sessionOf(id, record), cookie: serializeLoginCookie(cookie, id, ttl) };
+    return {
+      session: sessionOf(id, record),
+      cookie: serializeLoginCookie(cookie, id, ttl),
+    };
   }
 
   async function load(id: string): Promise<Session | undefined> {
@@ -648,15 +728,21 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     // here, before anything is revoked or dropped.
     try {
       url = await client.endSessionUrl({
-        ...(record?.tokens.idToken === undefined ? {} : { idTokenHint: record.tokens.idToken }),
+        ...(record?.tokens.idToken === undefined
+          ? {}
+          : { idTokenHint: record.tokens.idToken }),
         ...(logoutOptions.postLogoutRedirectUri === undefined
           ? {}
           : { postLogoutRedirectUri: logoutOptions.postLogoutRedirectUri }),
-        ...(logoutOptions.state === undefined ? {} : { state: logoutOptions.state }),
+        ...(logoutOptions.state === undefined
+          ? {}
+          : { state: logoutOptions.state }),
       });
     } catch (error) {
       if (!(error instanceof LoginError)) throw error;
-      logger?.warn('qauth end-session endpoint unavailable at logout', { code: error.code });
+      logger?.warn('qauth end-session endpoint unavailable at logout', {
+        code: error.code,
+      });
     }
     try {
       if (record !== undefined) {
@@ -664,12 +750,15 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
         try {
           // Revoking the refresh token revokes its whole family at QAuth.
           await client.revoke(refreshToken ?? accessToken, {
-            tokenTypeHint: refreshToken === undefined ? 'access_token' : 'refresh_token',
+            tokenTypeHint:
+              refreshToken === undefined ? 'access_token' : 'refresh_token',
           });
           revoked = true;
         } catch (error) {
           if (!(error instanceof TokenError)) throw error;
-          logger?.warn('qauth revocation failed at logout', { code: error.code });
+          logger?.warn('qauth revocation failed at logout', {
+            code: error.code,
+          });
         }
       }
     } finally {
@@ -687,22 +776,32 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
       redirect: () =>
         new Response(null, {
           status: 302,
-          headers: { location, 'set-cookie': clearCookie, 'cache-control': 'no-store' },
+          headers: {
+            location,
+            'set-cookie': clearCookie,
+            'cache-control': 'no-store',
+          },
         }),
     };
   }
 
   /** The store's key of what it remembers of `sid`: a sid is unique per issuer only. */
   const endedKeyOf = async (sid: string): Promise<string> =>
-    base64urlEncode(await sha256(JSON.stringify([client.issuer, client.clientId, sid])));
+    base64urlEncode(
+      await sha256(JSON.stringify([client.issuer, client.clientId, sid]))
+    );
 
   /**
    * Whether `sid` ended at or after `issuedAt`, the `iat` of a sign-in's ID
    * token. A later sign-in under the same sid is a new one: the server may
    * end only this client's part of a session.
    */
-  async function endedSince(sid: string, issuedAt: number | undefined): Promise<boolean> {
-    if (store.markEnded === undefined || store.endedAt === undefined) return false;
+  async function endedSince(
+    sid: string,
+    issuedAt: number | undefined
+  ): Promise<boolean> {
+    if (store.markEnded === undefined || store.endedAt === undefined)
+      return false;
     const at = await store.endedAt(await endedKeyOf(sid));
     return at !== undefined && (issuedAt === undefined || issuedAt <= at);
   }
@@ -710,7 +809,8 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
   /** End the sessions of `sid`, which ended at `at` in Unix seconds, and those still being started. */
   async function endSid(sid: string, at: number): Promise<number> {
     // No record holds a longer sid (asSessionRecord), so none is skipped.
-    if (typeof sid !== 'string' || sid === '' || sid.length > MAX_SID_LENGTH) return 0;
+    if (typeof sid !== 'string' || sid === '' || sid.length > MAX_SID_LENGTH)
+      return 0;
     let markFailure: unknown;
     if (store.markEnded !== undefined && store.endedAt !== undefined) {
       try {
@@ -738,7 +838,8 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     const type = request.headers.get('content-type') ?? '';
     if (
       request.method !== 'POST' ||
-      type.split(';')[0]?.trim().toLowerCase() !== 'application/x-www-form-urlencoded'
+      type.split(';')[0]?.trim().toLowerCase() !==
+        'application/x-www-form-urlencoded'
     ) {
       return plainResponse(400, 'invalid_request');
     }
@@ -765,7 +866,10 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     // end every session of the user (§2.4), is refused: register the client
     // with backchannel_logout_session_required.
     if (claims.sid === undefined) {
-      logger?.warn('qauth logout token refused', { code: 'logout_token_invalid', reason: 'sid' });
+      logger?.warn('qauth logout token refused', {
+        code: 'logout_token_invalid',
+        reason: 'sid',
+      });
       return plainResponse(400, 'invalid_request');
     }
     try {
@@ -785,7 +889,10 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
   ): Promise<TokenExchangeResult> {
     const record = await currentRecord(idOf(session));
     return client.exchangeToken(
-      { ...request, subjectToken: request.subjectToken ?? record.tokens.accessToken },
+      {
+        ...request,
+        subjectToken: request.subjectToken ?? record.tokens.accessToken,
+      },
       record.dpop === undefined ? {} : { dpopKey: record.dpop }
     );
   }

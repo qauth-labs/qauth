@@ -387,7 +387,16 @@ effects:
   moveOn:
     {
       havoc:
-        [resetAllows, sendCaps, holder, endOutcome, otherFactor, newPassword, samePassword, race],
+        [
+          resetAllows,
+          sendCaps,
+          holder,
+          endOutcome,
+          otherFactor,
+          newPassword,
+          samePassword,
+          race,
+        ],
     }
   # the reset reads the user again in its transaction: an operator may have disabled it since the round's check
   readHolderAgain: { havoc: [holder] }
@@ -401,7 +410,14 @@ failures:
   verifyingFactor: { from: factorStep, store: [unavailable] }
   checkingNewBreachList:
     from: breachList
-    lookup: [not_configured, list_not_loaded, lookup_blocked, lookup_failed, bad_response]
+    lookup:
+      [
+        not_configured,
+        list_not_loaded,
+        lookup_blocked,
+        lookup_failed,
+        bad_response,
+      ]
   endingUnclaimed: { from: unclaimedAccounts, store: [unavailable] }
   droppingEndedRecords: { from: sessionService, store: [unavailable] }
   creatingAccount: { from: accountRegistrations, store: [unavailable] }
@@ -942,7 +958,8 @@ states:
       DONE:
         - guard: lookupFailed
           target: recovered
-          effect: [endSessions, queueNotice, audit, recordBreachFailure, waitFloor]
+          effect:
+            [endSessions, queueNotice, audit, recordBreachFailure, waitFloor]
           say: 'as below; then the breach-list lookup that failed is recorded'
           source: libs/server/sign-in-engine/src/lib/engine.ts:2821
         - target: recovered

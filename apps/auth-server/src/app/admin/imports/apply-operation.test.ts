@@ -5,10 +5,20 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it } from 'vitest';
 
-import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
+import {
+  classifyRequest,
+  OPERATION_REGISTRY,
+} from '../../helpers/admin-operations';
 import { importApprovalFields } from './approval-fields';
-import { UNWRITABLE_CLIENT_MEMBERS, unwritableMemberProblems } from './client-checks';
-import { classifyImportApply, IMPORT_OPERATION_IDS, renderImportApply } from './operations';
+import {
+  UNWRITABLE_CLIENT_MEMBERS,
+  unwritableMemberProblems,
+} from './client-checks';
+import {
+  classifyImportApply,
+  IMPORT_OPERATION_IDS,
+  renderImportApply,
+} from './operations';
 import { type ImportPlan, planImport } from './plan';
 import { auditedImport } from './routes';
 import type { ImportState } from './section';
@@ -31,12 +41,17 @@ const APP = {
   scopes: ['openid', 'profile'],
 };
 
-function stateOf(clients: readonly Record<string, unknown>[] = [APP]): ImportState {
+function stateOf(
+  clients: readonly Record<string, unknown>[] = [APP]
+): ImportState {
   return {
     realmId: REALM,
     realmName: 'acme',
     policiesVersion: 4,
-    policies: structuredClone(defaultsFromEnv({})) as unknown as Record<string, unknown>,
+    policies: structuredClone(defaultsFromEnv({})) as unknown as Record<
+      string,
+      unknown
+    >,
     setSecrets: [],
     clients: clients.map((entry) => realmFileClientSchema.parse(entry)),
     unmanagedClients: new Map(),
@@ -54,7 +69,9 @@ function stateOf(clients: readonly Record<string, unknown>[] = [APP]): ImportSta
 }
 
 const planOf = (file: Record<string, unknown>, state = stateOf()): ImportPlan =>
-  planImport(state, parseRealmFile({ realm: 'acme', ...file }), { prune: false });
+  planImport(state, parseRealmFile({ realm: 'acme', ...file }), {
+    prune: false,
+  });
 
 /** The request of an apply of `plan`. */
 const requestOf = (plan: ImportPlan) => ({
@@ -97,7 +114,9 @@ describe('realms.imports.apply (#531)', () => {
         'upstreamProviders.mappers.security',
       ],
     });
-    expect(operation?.effects).toEqual(expect.arrayContaining(['import', 'credential-path']));
+    expect(operation?.effects).toEqual(
+      expect.arrayContaining(['import', 'credential-path'])
+    );
     const plan = planOf({ clients: [APP] });
     expect(operation?.stateVersion?.(plan)).toBe(plan.digest);
   });
@@ -107,7 +126,12 @@ describe('realms.imports.apply (#531)', () => {
     const write = planOf({ clients: [{ ...APP, name: 'Renamed' }] });
     const security = planOf({
       policies: { password: { minLength: 8 } },
-      clients: [{ ...APP, redirect_uris: [...APP.redirect_uris, 'https://app.example.com/b'] }],
+      clients: [
+        {
+          ...APP,
+          redirect_uris: [...APP.redirect_uris, 'https://app.example.com/b'],
+        },
+      ],
     });
     const classify = (plan: ImportPlan) => {
       const classified = classifyRequest(
@@ -181,12 +205,18 @@ describe('realms.imports.apply (#531)', () => {
   it('fails closed on a request that names another plan than its state', () => {
     const plan = planOf({ clients: [{ ...APP, name: 'Renamed' }] });
     expect(() =>
-      classifyImportApply({ ...requestOf(plan), body: { planDigest: 'other' } }, plan)
+      classifyImportApply(
+        { ...requestOf(plan), body: { planDigest: 'other' } },
+        plan
+      )
     ).toThrow('another plan');
     const classified = classifyRequest(
       OPERATION_REGISTRY,
       defined(operation),
-      { ...requestOf(plan), body: { mode: 'apply', file: {}, planDigest: 'x'.repeat(43) } },
+      {
+        ...requestOf(plan),
+        body: { mode: 'apply', file: {}, planDigest: 'x'.repeat(43) },
+      },
       plan,
       plan.digest
     );
@@ -200,18 +230,25 @@ describe('what an import through the admin API refuses (#531)', () => {
     const request = {
       adminPipeline: {
         authority: {
-          permissions: new Set(['realms.read', 'clients.write', 'clients.security']),
+          permissions: new Set([
+            'realms.read',
+            'clients.write',
+            'clients.security',
+          ]),
           targetRealm: { id: REALM, name: 'acme' },
         },
       },
       // Reading the realm would go through here: it must not be reached.
-      server: new Proxy({}, { get: () => expect.unreachable('the realm was read') }),
+      server: new Proxy(
+        {},
+        { get: () => expect.unreachable('the realm was read') }
+      ),
     } as unknown as FastifyRequest;
     const plan = planOf({ clients: [{ ...APP, name: 'Renamed' }] });
 
-    await expect(operation?.loadState?.(request, requestOf(plan))).rejects.toBeInstanceOf(
-      ForbiddenError
-    );
+    await expect(
+      operation?.loadState?.(request, requestOf(plan))
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it('refuses a change of a member no admin operation writes, and a created client holding one', () => {
@@ -223,41 +260,74 @@ describe('what an import through the admin API refuses (#531)', () => {
       'registration_challenge',
       'management_api_access',
     ]);
-    const billing = { client_id: 'billing', name: 'Billing', grant_types: ['client_credentials'] };
+    const billing = {
+      client_id: 'billing',
+      name: 'Billing',
+      grant_types: ['client_credentials'],
+    };
     const file = {
       clients: [
         { ...APP, audience: ['https://api.example.com'] },
-        { ...billing, webauthn_allowed_origins: ['https://billing.example.com'] },
+        {
+          ...billing,
+          webauthn_allowed_origins: ['https://billing.example.com'],
+        },
       ],
     };
     const plan = planOf(file);
-    expect(unwritableMemberProblems(parseRealmFile({ realm: 'acme', ...file }), plan)).toEqual([
-      { pointer: '/file/clients/0/audience', message: expect.stringContaining('seed manifest') },
+    expect(
+      unwritableMemberProblems(parseRealmFile({ realm: 'acme', ...file }), plan)
+    ).toEqual([
+      {
+        pointer: '/file/clients/0/audience',
+        message: expect.stringContaining('seed manifest'),
+      },
       {
         pointer: '/file/clients/1/webauthn_allowed_origins',
-        message: expect.stringContaining('no admin operation sets webauthn_allowed_origins'),
+        message: expect.stringContaining(
+          'no admin operation sets webauthn_allowed_origins'
+        ),
       },
     ]);
 
     // A created client at the defaults, a rename and a deletion are the single operations'.
     const plain = { clients: [{ ...APP, name: 'Renamed' }, billing] };
     expect(
-      unwritableMemberProblems(parseRealmFile({ realm: 'acme', ...plain }), planOf(plain))
+      unwritableMemberProblems(
+        parseRealmFile({ realm: 'acme', ...plain }),
+        planOf(plain)
+      )
     ).toEqual([]);
-    const state = stateOf([APP, { ...billing, audience: ['https://api.example.com'] }]);
-    const pruned = planImport(state, parseRealmFile({ realm: 'acme', clients: [APP] }), {
-      prune: true,
-    });
-    expect(pruned.changes.map(({ key, op }) => [key, op])).toEqual([['billing', 'delete']]);
+    const state = stateOf([
+      APP,
+      { ...billing, audience: ['https://api.example.com'] },
+    ]);
+    const pruned = planImport(
+      state,
+      parseRealmFile({ realm: 'acme', clients: [APP] }),
+      {
+        prune: true,
+      }
+    );
+    expect(pruned.changes.map(({ key, op }) => [key, op])).toEqual([
+      ['billing', 'delete'],
+    ]);
     expect(
-      unwritableMemberProblems(parseRealmFile({ realm: 'acme', clients: [APP] }), pruned)
+      unwritableMemberProblems(
+        parseRealmFile({ realm: 'acme', clients: [APP] }),
+        pruned
+      )
     ).toEqual([]);
   });
 });
 
 describe("an import's approval display (#531)", () => {
   it('shows every line of the plan, a created client packed into whole lines', () => {
-    const created = { client_id: 'billing', name: 'Billing', grant_types: ['client_credentials'] };
+    const created = {
+      client_id: 'billing',
+      name: 'Billing',
+      grant_types: ['client_credentials'],
+    };
     const plan = planOf({ clients: [APP, created] });
     const rendered = renderImportApply({
       operationId: IMPORT_OPERATION_IDS.apply,
@@ -265,9 +335,19 @@ describe("an import's approval display (#531)", () => {
       state: plan,
     });
 
-    expect(rendered.title).toBe(`Apply a realm-file import to realm ${REALM}: 1 change`);
+    expect(rendered.title).toBe(
+      `Apply a realm-file import to realm ${REALM}: 1 change`
+    );
     const labels = rendered.fields?.map(({ label }) => label);
-    expect(labels).toEqual(['plan', 'plan', 'plan', 'plan', 'plan', 'clients', 'fields']);
+    expect(labels).toEqual([
+      'plan',
+      'plan',
+      'plan',
+      'plan',
+      'plan',
+      'clients',
+      'fields',
+    ]);
     const values = rendered.fields?.map(({ value }) => value) ?? [];
     expect(values).toContain(`Digest: ${plan.digest}`);
     expect(values[5]).toContain('billing');
@@ -282,7 +362,8 @@ describe("an import's approval display (#531)", () => {
           ...APP,
           redirect_uris: Array.from(
             { length: 40 },
-            (_, index) => `https://app.example.com/callback/${index}/${'x'.repeat(20)}`
+            (_, index) =>
+              `https://app.example.com/callback/${index}/${'x'.repeat(20)}`
           ),
         },
       ],
@@ -290,7 +371,9 @@ describe("an import's approval display (#531)", () => {
     expect(importApprovalFields(long).problems).toEqual([
       {
         pointer: '/file',
-        message: expect.stringContaining('the change of app holds a value too long'),
+        message: expect.stringContaining(
+          'the change of app holds a value too long'
+        ),
       },
     ]);
 
@@ -319,19 +402,29 @@ describe("an import's audit row (#531)", () => {
       policies: { password: { minLength: 8 } },
       clients: [
         APP,
-        { client_id: 'billing', name: 'Billing', grant_types: ['client_credentials'] },
+        {
+          client_id: 'billing',
+          name: 'Billing',
+          grant_types: ['client_credentials'],
+        },
       ],
     });
     const secret = 'f'.repeat(64);
     const audited = auditedImport(plan, {
-      createdClientSecrets: [{ id: REALM, clientId: 'billing', clientSecret: secret }],
+      createdClientSecrets: [
+        { id: REALM, clientId: 'billing', clientSecret: secret },
+      ],
     });
 
     expect(JSON.stringify(audited)).not.toContain(secret);
     expect(audited.change.before).toEqual({ policiesVersion: 4 });
     const after = audited.change.after as {
       policiesVersion: number;
-      import: { digest: string; changes: unknown[]; clientsGivenASecret: string[] };
+      import: {
+        digest: string;
+        changes: unknown[];
+        clientsGivenASecret: string[];
+      };
     };
     expect(after.policiesVersion).toBe(5);
     expect(after.import.digest).toBe(plan.digest);

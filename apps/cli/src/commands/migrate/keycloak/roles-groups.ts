@@ -10,7 +10,11 @@ import {
 } from '@qauth-labs/shared-validation';
 
 import { CliError } from '../../../errors';
-import type { KeycloakGroup, KeycloakRealm, KeycloakUser } from './export-model';
+import type {
+  KeycloakGroup,
+  KeycloakRealm,
+  KeycloakUser,
+} from './export-model';
 import type { ClientLines } from './realm-elements';
 import { elementOf, type Finding } from './report';
 import {
@@ -22,7 +26,13 @@ import {
   shownRole,
 } from './role-graph';
 import { isOff, type Ledger, OFF, UNKNOWN_MEMBER } from './rules';
-import { cut, filled, fitsApprovalLine, HOLDS_SECRET, holdsSecret } from './values';
+import {
+  cut,
+  filled,
+  fitsApprovalLine,
+  HOLDS_SECRET,
+  holdsSecret,
+} from './values';
 
 /**
  * A realm's roles and groups (#1338) as the realm file's `roles` and
@@ -93,7 +103,8 @@ const TOO_MANY_ROLES = `With each composite taken apart it carries more than ${G
 
 /** The values of a group, beside its description, that an import may be refused for, and what to do about each. */
 const TOO_LONG_TO_APPROVE = Object.freeze({
-  attributes: 'Shorten its attributes in realm.json, or leave out the ones no app needs.',
+  attributes:
+    'Shorten its attributes in realm.json, or leave out the ones no app needs.',
   roles:
     'Leave out some of its roles in realm.json, and give the group those in QAuth’s admin console after the import.',
 });
@@ -106,12 +117,27 @@ const SECRET_NAME =
 const KNOWN = Object.freeze({
   roles: ['realm', 'client'],
   role: [
-    ...['id', 'name', 'description', 'scopeParamRequired', 'composite', 'composites'],
+    ...[
+      'id',
+      'name',
+      'description',
+      'scopeParamRequired',
+      'composite',
+      'composites',
+    ],
     ...['clientRole', 'containerId', 'attributes'],
   ],
   composites: ['realm', 'client'],
   group: [
-    ...['id', 'name', 'description', 'path', 'parentId', 'subGroupCount', 'subGroups'],
+    ...[
+      'id',
+      'name',
+      'description',
+      'path',
+      'parentId',
+      'subGroupCount',
+      'subGroups',
+    ],
     ...['attributes', 'realmRoles', 'clientRoles', 'access'],
   ],
 } as const);
@@ -120,9 +146,14 @@ const KNOWN = Object.freeze({
 type AddLine = (finding: Finding, suffix?: string) => void;
 
 /** A line for each member of `object` that Keycloak 24 to 26 does not write, unless it is not set. */
-function unknownMembers(object: object, known: readonly string[], add: AddLine): void {
+function unknownMembers(
+  object: object,
+  known: readonly string[],
+  add: AddLine
+): void {
   for (const [member, value] of Object.entries(object)) {
-    if (!known.includes(member) && !isOff(value)) add(UNKNOWN_MEMBER, `.${member}`);
+    if (!known.includes(member) && !isOff(value))
+      add(UNKNOWN_MEMBER, `.${member}`);
   }
 }
 
@@ -134,17 +165,28 @@ function descriptionOf(
 ): { description?: string } {
   const given = filled(text);
   if (given === undefined) return {};
-  const description = cut(given.trim().replace(/\s+/g, ' '), ROLE_DESCRIPTION_MAX_LENGTH).trimEnd();
+  const description = cut(
+    given.trim().replace(/\s+/g, ' '),
+    ROLE_DESCRIPTION_MAX_LENGTH
+  ).trimEnd();
   // As one line it may hold a secret that a line break parts in the export.
   if ([given, description].some((written) => holdsSecret(written, secrets))) {
     add({ status: 'dropped', detail: HOLDS_SECRET }, '.description');
     return {};
   }
   if (!roleDescriptionSchema.safeParse(description).success) {
-    add({ status: 'dropped', detail: 'It holds characters that show as nothing.' }, '.description');
+    add(
+      {
+        status: 'dropped',
+        detail: 'It holds characters that show as nothing.',
+      },
+      '.description'
+    );
     return {};
   }
-  const refused = !fitsApprovalLine(`description: ${JSON.stringify(description)}`);
+  const refused = !fitsApprovalLine(
+    `description: ${JSON.stringify(description)}`
+  );
   if (refused || description !== given) {
     add(
       {
@@ -157,7 +199,9 @@ function descriptionOf(
             : []),
           ...(description === given
             ? []
-            : [`Written as one line of at most ${ROLE_DESCRIPTION_MAX_LENGTH} characters.`]),
+            : [
+                `Written as one line of at most ${ROLE_DESCRIPTION_MAX_LENGTH} characters.`,
+              ]),
         ].join(' '),
       },
       '.description'
@@ -180,7 +224,9 @@ function missingRoles({ admin, left }: RoleExpansion): Finding | undefined {
           ]
         : []),
       ...(left.length > 0
-        ? ['The line of each other role says why, unless the export does not hold it.']
+        ? [
+            'The line of each other role says why, unless the export does not hold it.',
+          ]
         : []),
     ].join(' '),
   };
@@ -190,7 +236,9 @@ const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The roles a group carries, as the realm file names them. */
 const carriedRoles = ({ carried }: RoleExpansion): RoleReference[] =>
-  carried.map((reference) => ({ ...reference })).sort((a, b) => byName(shownRole(a), shownRole(b)));
+  carried
+    .map((reference) => ({ ...reference }))
+    .sort((a, b) => byName(shownRole(a), shownRole(b)));
 
 /**
  * Why the server refuses an import with `entry` in it, if it does. A change of
@@ -221,11 +269,15 @@ interface Context {
 }
 
 /** What became of the role `reference`. */
-function roleFinding({ graph, clients, converted }: Context, reference: RoleReference): Finding {
+function roleFinding(
+  { graph, clients, converted }: Context,
+  reference: RoleReference
+): Finding {
   const { role, client_id } = reference;
   switch (graph.fateOf(reference)) {
     case 'own':
-      if (client_id !== undefined) return { status: 'dropped', detail: 'Keycloak’s own.' };
+      if (client_id !== undefined)
+        return { status: 'dropped', detail: 'Keycloak’s own.' };
       if (role === graph.defaultRole) {
         return {
           status: 'dropped',
@@ -253,8 +305,11 @@ function roleFinding({ graph, clients, converted }: Context, reference: RoleRefe
       };
     case 'carried': {
       const inner = referencesOf(graph.find(reference)?.composites ?? {});
-      if (inner.length === 0) return { status: 'mapped', target: 'roles', detail: SAME };
-      const reached = carriedRoles(graph.expand(inner)).map(shownRole).join(', ');
+      if (inner.length === 0)
+        return { status: 'mapped', target: 'roles', detail: SAME };
+      const reached = carriedRoles(graph.expand(inner))
+        .map(shownRole)
+        .join(', ');
       return {
         status: 'changed',
         target: 'roles',
@@ -267,14 +322,24 @@ function roleFinding({ graph, clients, converted }: Context, reference: RoleRefe
 }
 
 /** The entry of a role in `roles`, with its lines; `undefined` when it is not carried over. */
-function roleEntry(context: Context, reference: RoleReference): RealmFileRole | undefined {
+function roleEntry(
+  context: Context,
+  reference: RoleReference
+): RealmFileRole | undefined {
   const { ledger, clients, graph, secrets } = context;
   const { role: name, client_id } = reference;
   const add: AddLine = (finding, suffix = '') => {
     if (client_id === undefined) {
-      ledger.add('roles', finding, `${elementOf('roles.realm', name)}${suffix}`);
+      ledger.add(
+        'roles',
+        finding,
+        `${elementOf('roles.realm', name)}${suffix}`
+      );
     } else if (
-      !clients.add(client_id, { element: elementOf('roles', name) + suffix, ...finding })
+      !clients.add(client_id, {
+        element: elementOf('roles', name) + suffix,
+        ...finding,
+      })
     ) {
       const element = elementOf(elementOf('roles.client', client_id), name);
       ledger.add('roles', finding, `${element}${suffix}`);
@@ -282,16 +347,22 @@ function roleEntry(context: Context, reference: RoleReference): RealmFileRole | 
   };
   add(roleFinding(context, reference));
   const role = graph.find(reference);
-  if (role === undefined || graph.fateOf(reference) !== 'carried') return undefined;
+  if (role === undefined || graph.fateOf(reference) !== 'carried')
+    return undefined;
   const inner = referencesOf(role.composites ?? {});
   const missing = missingRoles(graph.expand(inner));
   if (missing !== undefined) add(missing, '.composites');
   if (!isOff(role.attributes)) {
-    add({ status: 'dropped', detail: 'QAuth’s roles have no attributes.' }, '.attributes');
+    add(
+      { status: 'dropped', detail: 'QAuth’s roles have no attributes.' },
+      '.attributes'
+    );
   }
   unknownMembers(role, KNOWN.role, add);
-  unknownMembers(role.composites ?? {}, KNOWN.composites, (finding, suffix = '') =>
-    add(finding, `.composites${suffix}`)
+  unknownMembers(
+    role.composites ?? {},
+    KNOWN.composites,
+    (finding, suffix = '') => add(finding, `.composites${suffix}`)
   );
   return { ...reference, ...descriptionOf(role.description, secrets, add) };
 }
@@ -318,7 +389,11 @@ function convertRoles(context: Context): RealmFileRole[] | undefined {
 }
 
 /** The default role as the default group {@link DEFAULT_ROLES_GROUP}; `undefined` when there is none to make. */
-function defaultRolesGroup({ realm, ledger, graph }: Context): RealmFileGroup | undefined {
+function defaultRolesGroup({
+  realm,
+  ledger,
+  graph,
+}: Context): RealmFileGroup | undefined {
   const role = graph.find({ role: graph.defaultRole });
   if (role === undefined) {
     if (realm.defaultRole !== undefined) {
@@ -339,7 +414,10 @@ function defaultRolesGroup({ realm, ledger, graph }: Context): RealmFileGroup | 
   const roles = carriedRoles(expansion);
   const missing = missingRoles(expansion);
   if (roles.length > GROUP_ROLES_MAX) {
-    ledger.add('defaultRole', { status: 'needs-operator', detail: TOO_MANY_ROLES });
+    ledger.add('defaultRole', {
+      status: 'needs-operator',
+      detail: TOO_MANY_ROLES,
+    });
     return undefined;
   }
   const entry: RealmFileGroup = {
@@ -359,7 +437,8 @@ function defaultRolesGroup({ realm, ledger, graph }: Context): RealmFileGroup | 
       JOINED_BY_ALL,
     ].join(' '),
   });
-  if (missing !== undefined) ledger.add('defaultRole', missing, 'defaultRole.composites');
+  if (missing !== undefined)
+    ledger.add('defaultRole', missing, 'defaultRole.composites');
   return entry;
 }
 
@@ -375,7 +454,10 @@ interface GroupNode {
 }
 
 /** Every group of a tree, each before the ones in it. */
-function nodesOf(groups: readonly KeycloakGroup[], above: readonly GroupNode[]): GroupNode[] {
+function nodesOf(
+  groups: readonly KeycloakGroup[],
+  above: readonly GroupNode[]
+): GroupNode[] {
   if (new Set(groups.map((group) => group.name)).size < groups.length) {
     throw new CliError(
       'The export lists a group twice, which Keycloak never writes: export the realm again.'
@@ -383,7 +465,12 @@ function nodesOf(groups: readonly KeycloakGroup[], above: readonly GroupNode[]):
   }
   return groups.flatMap((group) => {
     const names = [...above.map((node) => node.group.name), group.name];
-    const node = { group, path: `/${names.join('/')}`, name: names.join(PATH_SEPARATOR), above };
+    const node = {
+      group,
+      path: `/${names.join('/')}`,
+      name: names.join(PATH_SEPARATOR),
+      above,
+    };
     return [node, ...nodesOf(group.subGroups ?? [], [...above, node])];
   });
 }
@@ -408,15 +495,22 @@ function attributesOf(
   add: AddLine
 ): { attributes?: Record<string, string> } {
   const kept: [name: string, value: string][] = [];
-  const problemOf = (name: string, values: readonly string[]): Finding | undefined => {
-    const ask = (detail: string): Finding => ({ status: 'needs-operator', detail });
+  const problemOf = (
+    name: string,
+    values: readonly string[]
+  ): Finding | undefined => {
+    const ask = (detail: string): Finding => ({
+      status: 'needs-operator',
+      detail,
+    });
     if (values.length === 0) return OFF;
     if (SECRET_NAME.test(name)) {
       return ask(
         'Its name says that it is a secret, so it stays in the export. An attribute is no place for one: everyone who reads the group sees it, and a mapper can put it in a token.'
       );
     }
-    if (values.some((value) => holdsSecret(value, secrets))) return ask(HOLDS_SECRET);
+    if (values.some((value) => holdsSecret(value, secrets)))
+      return ask(HOLDS_SECRET);
     if (values.length > 1) {
       return ask(
         'It has several values, and QAuth keeps one for each name. Write the one your apps need in the group’s `attributes` in realm.json.'
@@ -429,7 +523,9 @@ function attributesOf(
     }
     return kept.length < GROUP_ATTRIBUTES_MAX
       ? undefined
-      : ask(`A QAuth group has at most ${GROUP_ATTRIBUTES_MAX} attributes, and it has them.`);
+      : ask(
+          `A QAuth group has at most ${GROUP_ATTRIBUTES_MAX} attributes, and it has them.`
+        );
   };
   for (const [name, list] of Object.entries(attributes ?? {})) {
     const values = (list ?? []).filter((value) => value !== null);
@@ -459,7 +555,8 @@ class Groups {
 
   constructor(realm: KeycloakRealm) {
     this.nodes = nodesOf(realm.groups ?? [], []);
-    for (const { name } of this.nodes) this.#named.set(name, (this.#named.get(name) ?? 0) + 1);
+    for (const { name } of this.nodes)
+      this.#named.set(name, (this.#named.get(name) ?? 0) + 1);
     for (const node of this.nodes) {
       const path = node.group.path ?? node.path;
       this.#byPath.set(path, this.#byPath.has(path) ? null : node);
@@ -490,9 +587,14 @@ class Groups {
 }
 
 /** The paths of the groups above `node` that are not in `carried`, for a line's value; `undefined` for none. */
-function lostAbove(node: GroupNode, carried: ReadonlySet<GroupNode>): string | undefined {
+function lostAbove(
+  node: GroupNode,
+  carried: ReadonlySet<GroupNode>
+): string | undefined {
   const lost = node.above.filter((other) => !carried.has(other));
-  return lost.length === 0 ? undefined : lost.map(({ path }) => path).join(', ');
+  return lost.length === 0
+    ? undefined
+    : lost.map(({ path }) => path).join(', ');
 }
 
 /**
@@ -523,7 +625,8 @@ function groupEntry(
 
   // The lines of its members, which follow its own.
   const lines: [finding: Finding, suffix: string][] = [];
-  const addLater: AddLine = (finding, suffix = '') => void lines.push([finding, suffix]);
+  const addLater: AddLine = (finding, suffix = '') =>
+    void lines.push([finding, suffix]);
   const entry: RealmFileGroup = {
     group: name,
     ...descriptionOf(group.description, secrets, addLater),
@@ -553,10 +656,14 @@ function groupEntry(
           ]
         : []),
       ...(above.length > 0 && lost === undefined
-        ? ['Whoever is in it is in each group above it too, so they keep the roles they have.']
+        ? [
+            'Whoever is in it is in each group above it too, so they keep the roles they have.',
+          ]
         : []),
       ...(hasBelow
-        ? ['Whoever is in a group below it is in it too, so they keep the roles they have.']
+        ? [
+            'Whoever is in a group below it is in it too, so they keep the roles they have.',
+          ]
         : []),
       'Keycloak puts the path of a group in tokens unless its mapper says otherwise: an app that checks it must learn the name in QAuth.',
     ].join(' '),
@@ -576,7 +683,8 @@ function defaultGroupFinding(
   if (node === undefined) {
     return {
       status: 'needs-operator',
-      detail: 'The export does not say which group this is, so no new account joins it.',
+      detail:
+        'The export does not say which group this is, so no new account joins it.',
     };
   }
   if (!carried.has(node)) {
@@ -609,7 +717,10 @@ function defaultGroupFinding(
       };
 }
 
-function convertGroups(context: Context, groups: Groups): RealmFileGroup[] | undefined {
+function convertGroups(
+  context: Context,
+  groups: Groups
+): RealmFileGroup[] | undefined {
   const { realm, ledger } = context;
   const { defaultGroups } = realm;
   if (realm.groups !== undefined) {
@@ -625,7 +736,8 @@ function convertGroups(context: Context, groups: Groups): RealmFileGroup[] | und
     entries.push(entry);
   }
 
-  if (defaultGroups !== undefined && isOff(defaultGroups)) ledger.add('defaultGroups', OFF);
+  if (defaultGroups !== undefined && isOff(defaultGroups))
+    ledger.add('defaultGroups', OFF);
   for (const path of defaultGroups ?? []) {
     ledger.add(
       'defaultGroups',
@@ -652,7 +764,14 @@ export function convertRolesAndGroups(
 ): ConvertedAccess {
   const graph = new RoleGraph(realm, roleClients);
   const { converted } = roleClients;
-  const context: Context = { realm, ledger, clients, graph, converted, secrets };
+  const context: Context = {
+    realm,
+    ledger,
+    clients,
+    graph,
+    converted,
+    secrets,
+  };
   const tree = new Groups(realm);
   const roles = convertRoles(context);
   const groups = convertGroups(context, tree);
@@ -663,15 +782,22 @@ export function convertRolesAndGroups(
     groups,
     assignmentsOf(user, { federated = false } = {}) {
       const held = referencesOf({
-        realm: [...(user.realmRoles ?? []), ...(federated ? [graph.defaultRole] : [])],
+        realm: [
+          ...(user.realmRoles ?? []),
+          ...(federated ? [graph.defaultRole] : []),
+        ],
         client: user.clientRoles,
       });
       const isDefaultRole = ({ role, client_id }: RoleReference): boolean =>
         client_id === undefined && role === graph.defaultRole;
-      const inDefaults = names.has(DEFAULT_ROLES_GROUP) && held.some(isDefaultRole);
+      const inDefaults =
+        names.has(DEFAULT_ROLES_GROUP) && held.some(isDefaultRole);
       const joined = [
         ...(inDefaults ? [DEFAULT_ROLES_GROUP] : []),
-        ...[...(user.groups ?? []), ...(federated ? (realm.defaultGroups ?? []) : [])]
+        ...[
+          ...(user.groups ?? []),
+          ...(federated ? (realm.defaultGroups ?? []) : []),
+        ]
           .flatMap((path) => tree.on(path))
           .filter((node) => tree.isNamedAlone(node) && names.has(node.name))
           .map((node) => node.name),
@@ -679,7 +805,9 @@ export function convertRolesAndGroups(
       return {
         groups: [...new Set(joined)].sort(byName),
         roles: carriedRoles(
-          graph.expand(inDefaults ? held.filter((role) => !isDefaultRole(role)) : held)
+          graph.expand(
+            inDefaults ? held.filter((role) => !isDefaultRole(role)) : held
+          )
         ),
       };
     },

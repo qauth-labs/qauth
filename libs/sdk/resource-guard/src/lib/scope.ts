@@ -9,7 +9,9 @@
  * form, an already-split array, or `undefined`/empty (→ no scopes). Splits on
  * any run of ASCII whitespace and discards empty segments.
  */
-export function parseScopes(scope: string | string[] | undefined | null): string[] {
+export function parseScopes(
+  scope: string | string[] | undefined | null
+): string[] {
   if (scope == null) {
     return [];
   }
@@ -47,7 +49,10 @@ export function missingScopes(granted: string[], required: string[]): string[] {
 }
 
 /** True when every required scope is present in the granted set. */
-export function hasRequiredScopes(granted: string[], required: string[]): boolean {
+export function hasRequiredScopes(
+  granted: string[],
+  required: string[]
+): boolean {
   return missingScopes(granted, required).length === 0;
 }
 

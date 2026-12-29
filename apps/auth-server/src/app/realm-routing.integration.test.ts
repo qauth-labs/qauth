@@ -1,7 +1,16 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -27,7 +36,10 @@ import {
   startE2eInfrastructure,
   withoutProfileFields,
 } from '../testing/e2e-harness';
-import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
+import {
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_SCOPES,
+} from './api-conventions/families';
 import type { RealmRow } from './helpers/request-realm';
 
 /**
@@ -79,9 +91,14 @@ describe('handlers take the realm of the request host (#487)', () => {
   });
 
   /** Boot the server on an empty state, with the default realm on HOST_A and `beta` on HOST_B. */
-  async function boot(environment: Record<string, string> = {}): Promise<TwoRealms> {
+  async function boot(
+    environment: Record<string, string> = {}
+  ): Promise<TwoRealms> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
-    const server = await bootAuthServer({ ...baseEnvironment(infra, jwt), ...environment });
+    const server = await bootAuthServer({
+      ...baseEnvironment(infra, jwt),
+      ...environment,
+    });
     booted.push(server);
     const { app } = server;
     await resetE2eState(app);
@@ -89,10 +106,11 @@ describe('handlers take the realm of the request host (#487)', () => {
 
     const realmA = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realmA) throw new Error('the default realm boot step left no realm');
-    const { realm: realmB } = await app.repositories.realms.createWithPrimaryHost(
-      { name: 'beta', issuer: `https://${HOST_B}`, enabled: true },
-      HOST_B
-    );
+    const { realm: realmB } =
+      await app.repositories.realms.createWithPrimaryHost(
+        { name: 'beta', issuer: `https://${HOST_B}`, enabled: true },
+        HOST_B
+      );
     // Its own keys: the realm's tokens are signed with them (#491).
     await provisionRealmKeys(app, 'beta');
     await withoutProfileFields(app, 'beta');
@@ -164,13 +182,26 @@ describe('handlers take the realm of the request host (#487)', () => {
     const send = browserAt(app, host);
     const jar = new CookieJar();
     const opened = await send(jar, { method: 'GET', url: '/device' });
-    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
-    const response = await answerPasswordSignIn(app, browser, email, password, send);
+    const browser = {
+      jar,
+      interactionId: interactionIdOf(opened, 'the device page'),
+    };
+    const response = await answerPasswordSignIn(
+      app,
+      browser,
+      email,
+      password,
+      send
+    );
     expect(response.statusCode, response.body).toBe(200);
     return response.json();
   }
 
-  async function listClients(app: FastifyInstance, host: string, token: string) {
+  async function listClients(
+    app: FastifyInstance,
+    host: string,
+    token: string
+  ) {
     return app.inject({
       method: 'GET',
       url: '/api/clients',
@@ -178,8 +209,16 @@ describe('handlers take the realm of the request host (#487)', () => {
     });
   }
 
-  async function passwordCredential(app: FastifyInstance, realm: RealmRow, email: string) {
-    return app.repositories.userCredentials.findByRealmProviderSub(realm.id, 'password', email);
+  async function passwordCredential(
+    app: FastifyInstance,
+    realm: RealmRow,
+    email: string
+  ) {
+    return app.repositories.userCredentials.findByRealmProviderSub(
+      realm.id,
+      'password',
+      email
+    );
   }
 
   describe('/oauth/token', () => {
@@ -215,12 +254,16 @@ describe('handlers take the realm of the request host (#487)', () => {
       );
 
       expect(onB.statusCode, onB.body).toBe(200);
-      expect(decodeJwtClaims(onB.json<{ access_token: string }>().access_token)).toMatchObject({
+      expect(
+        decodeJwtClaims(onB.json<{ access_token: string }>().access_token)
+      ).toMatchObject({
         sub: 'shared-client',
         aud: 'https://api.realm-b.example.com',
       });
       expect(onA.statusCode, onA.body).toBe(200);
-      expect(decodeJwtClaims(onA.json<{ access_token: string }>().access_token)).toMatchObject({
+      expect(
+        decodeJwtClaims(onA.json<{ access_token: string }>().access_token)
+      ).toMatchObject({
         sub: 'shared-client',
         aud: 'https://api.realm-a.example.com',
       });
@@ -255,7 +298,10 @@ describe('handlers take the realm of the request host (#487)', () => {
       const current = await app.policyStore.get(realmB.id);
       await app.policyStore.update(
         realmB.id,
-        { accounts: { allowSignUp: true }, botChallenge: { requiredAtSignUp: false } },
+        {
+          accounts: { allowSignUp: true },
+          botChallenge: { requiredAtSignUp: false },
+        },
         { expectedVersion: current?.version ?? 0 }
       );
       app.realmHostCache.clear();
@@ -299,22 +345,38 @@ describe('handlers take the realm of the request host (#487)', () => {
           prompt: 'create',
         }).toString()}`,
       });
-      const browser = { jar, interactionId: interactionIdOf(opened, 'the registration') };
-      const answer = (type: 'identifier' | 'email_code' | 'new_password', value: object) =>
-        answerInteractionStep(app, browser, { type: stepUrn(type), ...value }, send);
+      const browser = {
+        jar,
+        interactionId: interactionIdOf(opened, 'the registration'),
+      };
+      const answer = (
+        type: 'identifier' | 'email_code' | 'new_password',
+        value: object
+      ) =>
+        answerInteractionStep(
+          app,
+          browser,
+          { type: stepUrn(type), ...value },
+          send
+        );
       const identified = await answer('identifier', { login_hint: email });
       expect(identified.statusCode, identified.body).toBe(200);
       await vi.waitFor(() => expect(codes).toHaveLength(1), { timeout: 5_000 });
       const coded = await answer('email_code', { otp: codes[0] });
       expect(coded.statusCode, coded.body).toBe(200);
-      const registered = await answer('new_password', { new_password: E2E_PASSWORD });
+      const registered = await answer('new_password', {
+        new_password: E2E_PASSWORD,
+      });
       expect(registered.statusCode, registered.body).toBe(200);
       expect(registered.json()).toMatchObject({ result: 'redirect' });
 
       const credential = await passwordCredential(app, realmB, email);
       expect(credential).toBeDefined();
       expect(
-        await app.repositories.users.findById(realmB.id, credential?.userId ?? '')
+        await app.repositories.users.findById(
+          realmB.id,
+          credential?.userId ?? ''
+        )
       ).toMatchObject({
         realmId: realmB.id,
       });
@@ -326,9 +388,14 @@ describe('handlers take the realm of the request host (#487)', () => {
     it('refuses a management token from realm A at realm B, and the other way round', async () => {
       const { app } = await boot();
       const devA = await registerPasswordAccount(app, 'dev-a@example.com');
-      const devB = await registerPasswordAccount(app, 'dev-b@example.com', E2E_PASSWORD, {
-        host: HOST_B,
-      });
+      const devB = await registerPasswordAccount(
+        app,
+        'dev-b@example.com',
+        E2E_PASSWORD,
+        {
+          host: HOST_B,
+        }
+      );
       const tokenA = await developerPortalToken(app, devA);
       const tokenB = await developerPortalToken(app, devB, { host: HOST_B });
 
@@ -372,27 +439,43 @@ describe('handlers take the realm of the request host (#487)', () => {
       const { app, realmA, realmB } = await boot();
       // The same address has an account in each realm.
       await registerPasswordAccount(app, 'shared@example.com');
-      await registerPasswordAccount(app, 'shared@example.com', E2E_PASSWORD, { host: HOST_B });
+      await registerPasswordAccount(app, 'shared@example.com', E2E_PASSWORD, {
+        host: HOST_B,
+      });
 
       expect(
-        await hostedSignIn(app, HOST_A, 'shared@example.com', 'Wrong-Password-42!')
-      ).toMatchObject({ result: 'step', interaction: { error: 'invalid_credentials' } });
+        await hostedSignIn(
+          app,
+          HOST_A,
+          'shared@example.com',
+          'Wrong-Password-42!'
+        )
+      ).toMatchObject({
+        result: 'step',
+        interaction: { error: 'invalid_credentials' },
+      });
 
       // Realm A counted the failure under its own id, and realm B nothing.
       const counters = await app.redis.keys('sign-in-ladder:*:password');
       expect(counters).toEqual([expect.stringContaining(`{${realmA.id}:`)]);
       expect(await app.redis.hget(counters[0] as string, 'n')).toBe('1');
-      expect(await app.redis.keys(`sign-in-ladder:{${realmB.id}:*:password`)).toEqual([]);
+      expect(
+        await app.redis.keys(`sign-in-ladder:{${realmB.id}:*:password`)
+      ).toEqual([]);
 
       // Realm B's account of the same address signs in, and clears nothing of realm A's.
-      expect(await hostedSignIn(app, HOST_B, 'shared@example.com', E2E_PASSWORD)).toMatchObject({
+      expect(
+        await hostedSignIn(app, HOST_B, 'shared@example.com', E2E_PASSWORD)
+      ).toMatchObject({
         result: 'redirect',
       });
       expect(await app.redis.hget(counters[0] as string, 'n')).toBe('1');
     });
 
     it('gives the same source address a rate-limit bucket in each realm', async () => {
-      const { app, realmA, realmB } = await boot({ INTROSPECT_RATE_LIMIT: '2' });
+      const { app, realmA, realmB } = await boot({
+        INTROSPECT_RATE_LIMIT: '2',
+      });
       const introspect = async (host: string) =>
         app.inject({
           method: 'POST',
@@ -413,8 +496,12 @@ describe('handlers take the realm of the request host (#487)', () => {
       const keys = await app.redis.keys('*introspect:refusals:*');
       expect(keys.sort()).toEqual(
         [
-          expect.stringContaining(`introspect:refusals:${realmA.id}:203.0.113.7`),
-          expect.stringContaining(`introspect:refusals:${realmB.id}:203.0.113.7`),
+          expect.stringContaining(
+            `introspect:refusals:${realmA.id}:203.0.113.7`
+          ),
+          expect.stringContaining(
+            `introspect:refusals:${realmB.id}:203.0.113.7`
+          ),
         ].sort()
       );
     });

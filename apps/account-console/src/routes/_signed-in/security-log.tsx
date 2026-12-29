@@ -7,7 +7,10 @@ import {
   SectionPending,
   STATE_PREVIEW,
 } from '../../components/section-route';
-import { type ReportOutcome, SecurityLogPage } from '../../components/security-log';
+import {
+  type ReportOutcome,
+  SecurityLogPage,
+} from '../../components/security-log';
 import {
   CURSOR,
   isSecurityLogKind,
@@ -32,13 +35,19 @@ type ReportPreview = 'reported' | 'already-reported' | 'entry-gone';
  * (`reported`), reported already (`already-reported`), and gone from the
  * log (`entry-gone`).
  */
-type SecurityLogState = 'loading' | 'error' | ReportPreview | SecurityLogPreview;
+type SecurityLogState =
+  | 'loading'
+  | 'error'
+  | ReportPreview
+  | SecurityLogPreview;
 
 const isSecurityLogPreview = (value: unknown): value is SecurityLogPreview =>
   typeof value === 'string' && Object.hasOwn(SECURITY_LOG_PREVIEWS, value);
 
 const isReportPreview = (value: unknown): value is ReportPreview =>
-  value === 'reported' || value === 'already-reported' || value === 'entry-gone';
+  value === 'reported' ||
+  value === 'already-reported' ||
+  value === 'entry-gone';
 
 /** The section's search: the kind and the cursor of the page shown, and `state` in the checks' build alone. */
 function securityLogSearch(search: Record<string, unknown>): {
@@ -73,11 +82,21 @@ const REPORT_PREVIEWS: Readonly<Record<ReportPreview, ReportOutcome>> = {
   },
   'already-reported': {
     entryId: PREVIEW_REPORTED.id,
-    result: { kind: 'refused', status: 409, code: 'conflict', name: SECURITY_LOG_REPORT_ACTION },
+    result: {
+      kind: 'refused',
+      status: 409,
+      code: 'conflict',
+      name: SECURITY_LOG_REPORT_ACTION,
+    },
   },
   'entry-gone': {
     entryId: PREVIEW_REPORTED.id,
-    result: { kind: 'refused', status: 404, code: 'not_found', name: SECURITY_LOG_REPORT_ACTION },
+    result: {
+      kind: 'refused',
+      status: 404,
+      code: 'not_found',
+      name: SECURITY_LOG_REPORT_ACTION,
+    },
   },
 };
 
@@ -89,10 +108,11 @@ interface SecurityLogDeps {
 }
 
 /** The section's data, on the server alone: the account API's answer, or a state the checks show. */
-const securityLog = createServerOnlyFn((deps: SecurityLogDeps): Promise<SecurityLogView> =>
-  STATE_PREVIEW && deps.preview !== undefined
-    ? Promise.resolve(SECURITY_LOG_PREVIEWS[deps.preview])
-    : loadSecurityLog(deps.kind, deps.cursor)
+const securityLog = createServerOnlyFn(
+  (deps: SecurityLogDeps): Promise<SecurityLogView> =>
+    STATE_PREVIEW && deps.preview !== undefined
+      ? Promise.resolve(SECURITY_LOG_PREVIEWS[deps.preview])
+      : loadSecurityLog(deps.kind, deps.cursor)
 );
 
 /**
@@ -111,7 +131,9 @@ export const Route = createFileRoute('/_signed-in/security-log')({
   loaderDeps: ({ search }): SecurityLogDeps => ({
     kind: isSecurityLogKind(search.kind) ? search.kind : undefined,
     cursor:
-      typeof search.cursor === 'string' && CURSOR.test(search.cursor) ? search.cursor : undefined,
+      typeof search.cursor === 'string' && CURSOR.test(search.cursor)
+        ? search.cursor
+        : undefined,
     preview: isReportPreview(search.state)
       ? 'few'
       : isSecurityLogPreview(search.state)
@@ -130,10 +152,19 @@ function SecurityLogRoute() {
   const view = Route.useLoaderData();
   const { state } = Route.useSearch();
   const { csrf } = useConsoleView();
-  if (STATE_PREVIEW && state === 'loading') return <SectionPending section="security-log" />;
-  if (STATE_PREVIEW && state === 'error') return <SectionFailed section="security-log" />;
-  const preview = STATE_PREVIEW && isReportPreview(state) ? REPORT_PREVIEWS[state] : undefined;
+  if (STATE_PREVIEW && state === 'loading')
+    return <SectionPending section="security-log" />;
+  if (STATE_PREVIEW && state === 'error')
+    return <SectionFailed section="security-log" />;
+  const preview =
+    STATE_PREVIEW && isReportPreview(state)
+      ? REPORT_PREVIEWS[state]
+      : undefined;
   return (
-    <SecurityLogPage view={view} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
+    <SecurityLogPage
+      view={view}
+      csrf={csrf}
+      {...(preview === undefined ? {} : { preview })}
+    />
   );
 }

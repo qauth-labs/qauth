@@ -56,10 +56,11 @@ export interface CredentialStatusProvisioning {
  * Nothing provisioned — the default a caller that forgets to thread the real
  * answer through gets, so it fails closed rather than sails past.
  */
-export const NO_CREDENTIAL_STATUS_PROVISIONING: CredentialStatusProvisioning = Object.freeze({
-  trustAnchors: false,
-  uriAllowlist: false,
-});
+export const NO_CREDENTIAL_STATUS_PROVISIONING: CredentialStatusProvisioning =
+  Object.freeze({
+    trustAnchors: false,
+    uriAllowlist: false,
+  });
 
 /**
  * Refuse, at BOOT, a profile that mandates credential status this deployment

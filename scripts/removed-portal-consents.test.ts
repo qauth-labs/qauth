@@ -67,11 +67,15 @@ const NAMES_THEM_AS_GONE = [
 
 /** `git grep` for `pattern`, as `file:line:text`. 0 is found and 1 is none; anything else did not search. */
 function found(cwd: string, pattern: string, ...args: string[]): string[] {
-  const { status, stdout, stderr } = spawnSync('git', ['grep', '-nIiP', '-e', pattern, ...args], {
-    cwd,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const { status, stdout, stderr } = spawnSync(
+    'git',
+    ['grep', '-nIiP', '-e', pattern, ...args],
+    {
+      cwd,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    }
+  );
   expect([0, 1], stderr).toContain(status);
   return stdout.split('\n').filter((line) => line !== '');
 }
@@ -81,10 +85,16 @@ describe('the removed consents page of the developer portal (#1512)', () => {
     expect(found(ROOT, PAGE, '--', PORTAL)).toEqual([]);
   });
 
-  it('leaves no use of the retired consents of the developer API', { timeout: 60_000 }, () => {
-    const exclude = NAMES_THEM_AS_GONE.map((path) => `:!${path}`);
-    expect(found(ROOT, DEVELOPER_CONSENTS, '--', ...SEARCHED, ...exclude)).toEqual([]);
-  });
+  it(
+    'leaves no use of the retired consents of the developer API',
+    { timeout: 60_000 },
+    () => {
+      const exclude = NAMES_THEM_AS_GONE.map((path) => `:!${path}`);
+      expect(
+        found(ROOT, DEVELOPER_CONSENTS, '--', ...SEARCHED, ...exclude)
+      ).toEqual([]);
+    }
+  );
 
   it('would be found by a link, an import, a call or a comment', () => {
     const dir = mkdtempSync(join(tmpdir(), 'removed-portal-consents-'));
@@ -94,14 +104,18 @@ describe('the removed consents page of the developer portal (#1512)', () => {
         "<Link to=\"/consents\">Authorized apps</Link>;\nimport { x } from '../components/consent-client';\nawait revokeConsentFn({ data: { id } });\n// (e.g. the consents page)\nconst hint = 'approve the consent screen';\n"
       );
       expect(
-        found(dir, PAGE, '--no-index', '--', 'a.tsx').map((line) => line.split(':')[1])
+        found(dir, PAGE, '--no-index', '--', 'a.tsx').map(
+          (line) => line.split(':')[1]
+        )
       ).toEqual(['1', '2', '3', '4']);
       writeFileSync(
         join(dir, 'b.ts'),
         "fetch('/developer/v1-rc.1/consents');\nconst id = 'developer.consents.list';\nconst kept = '/account/v1-rc.1/consents';\n"
       );
       expect(
-        found(dir, DEVELOPER_CONSENTS, '--no-index', '--', 'b.ts').map((line) => line.split(':')[1])
+        found(dir, DEVELOPER_CONSENTS, '--no-index', '--', 'b.ts').map(
+          (line) => line.split(':')[1]
+        )
       ).toEqual(['1', '2']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -111,6 +125,8 @@ describe('the removed consents page of the developer portal (#1512)', () => {
 
 describe('the pages of the developer portal (#1512)', () => {
   it('call no feature "coming soon"', { timeout: 60_000 }, () => {
-    expect(found(ROOT, String.raw`coming\s+soon`, '--', `${PORTAL}/src`)).toEqual([]);
+    expect(
+      found(ROOT, String.raw`coming\s+soon`, '--', `${PORTAL}/src`)
+    ).toEqual([]);
   });
 });

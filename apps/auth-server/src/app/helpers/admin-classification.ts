@@ -1,4 +1,8 @@
-import type { Classification, ClassifyInput, OperationClass } from './admin-operations';
+import type {
+  Classification,
+  ClassifyInput,
+  OperationClass,
+} from './admin-operations';
 import { PERMISSION_CLASSES } from './admin-scopes';
 
 /**
@@ -18,10 +22,15 @@ export const classRank = (operationClass: OperationClass): number =>
   PERMISSION_CLASSES.indexOf(operationClass);
 
 /** The strictest of `classes`, or `undefined` for none. */
-export function strictestClass(classes: Iterable<OperationClass>): OperationClass | undefined {
+export function strictestClass(
+  classes: Iterable<OperationClass>
+): OperationClass | undefined {
   let strictest: OperationClass | undefined;
   for (const candidate of classes) {
-    if (strictest === undefined || classRank(candidate) > classRank(strictest)) {
+    if (
+      strictest === undefined ||
+      classRank(candidate) > classRank(strictest)
+    ) {
       strictest = candidate;
     }
   }
@@ -65,7 +74,9 @@ export function isUnknownFieldError(error: unknown): boolean {
  * class, and every effect and permission of any change. Pure;
  * {@link classifyRequest} checks the result.
  */
-export function mergeClassifications(parts: readonly Classification[]): Classification {
+export function mergeClassifications(
+  parts: readonly Classification[]
+): Classification {
   return {
     class: strictestClass(parts.map((part) => part.class)) ?? 'read',
     effects: [...new Set(parts.flatMap((part) => part.effects))],
@@ -74,10 +85,12 @@ export function mergeClassifications(parts: readonly Classification[]): Classifi
 }
 
 /** A JSON Pointer token (RFC 6901): `~` and `/` escaped. */
-const pointerToken = (key: string): string => key.replace(/~/g, '~0').replace(/\//g, '~1');
+const pointerToken = (key: string): string =>
+  key.replace(/~/g, '~0').replace(/\//g, '~1');
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 };
@@ -147,9 +160,13 @@ export function classifyByField<State>(
   return (request, currentState) => {
     const parts: Classification[] = [];
     for (const field of spec.changedFields(request, currentState)) {
-      const rule = Object.hasOwn(spec.fields, field) ? spec.fields[field] : undefined;
+      const rule = Object.hasOwn(spec.fields, field)
+        ? spec.fields[field]
+        : undefined;
       if (rule === undefined) throw new UnknownFieldError(field);
-      parts.push(typeof rule === 'function' ? rule(request, currentState) : rule);
+      parts.push(
+        typeof rule === 'function' ? rule(request, currentState) : rule
+      );
     }
     return parts.length === 0 ? spec.unchanged : mergeClassifications(parts);
   };

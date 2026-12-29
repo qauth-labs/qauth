@@ -121,39 +121,66 @@ nodes:
     component: Heading
     role: heading
     text: { key: Logout.signedOut.title }
-    in: [signed_out.error_page, nothing_to_end.error_page, status.error_page_signed_out]
+    in:
+      [
+        signed_out.error_page,
+        nothing_to_end.error_page,
+        status.error_page_signed_out,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   signedOutDescription:
     type: text
     component: Text
     text: { key: Logout.signedOut.description }
-    in: [signed_out.error_page, nothing_to_end.error_page, status.error_page_signed_out]
+    in:
+      [
+        signed_out.error_page,
+        nothing_to_end.error_page,
+        status.error_page_signed_out,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   # With the host of an app the operator did not set up, as text, when the query names one.
   signedOutAction:
     type: text
     component: Text
     text: { oneOf: [Logout.signedOut.action, Logout.signedOut.actionHost] }
-    in: [signed_out.error_page, nothing_to_end.error_page, status.error_page_signed_out]
+    in:
+      [
+        signed_out.error_page,
+        nothing_to_end.error_page,
+        status.error_page_signed_out,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   signedOutAllHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Logout.signedOutAll.title }
-    in: [signed_out.confirmed_all_error_page, nothing_to_end.finish_all_error_page]
+    in:
+      [
+        signed_out.confirmed_all_error_page,
+        nothing_to_end.finish_all_error_page,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   signedOutAllDescription:
     type: text
     component: Text
     text: { key: Logout.signedOutAll.description }
-    in: [signed_out.confirmed_all_error_page, nothing_to_end.finish_all_error_page]
+    in:
+      [
+        signed_out.confirmed_all_error_page,
+        nothing_to_end.finish_all_error_page,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   signedOutAllAction:
     type: text
     component: Text
     text: { key: Logout.signedOutAll.action }
-    in: [signed_out.confirmed_all_error_page, nothing_to_end.finish_all_error_page]
+    in:
+      [
+        signed_out.confirmed_all_error_page,
+        nothing_to_end.finish_all_error_page,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   signedOutOneHeading:
     type: text

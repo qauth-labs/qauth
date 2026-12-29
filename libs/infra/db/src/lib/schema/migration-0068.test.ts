@@ -45,9 +45,13 @@ describe('migration 0068 (primary credential)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0067', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0067_session_recovery_code');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0067_session_recovery_code'
+    );
   });
 
   it('adds the column with a constant default and one primary per user', () => {
@@ -59,26 +63,36 @@ describe('migration 0068 (primary credential)', () => {
 
   it('backfills before the triggers that refuse a moved mark exist', () => {
     const backfill = statements.findIndex((statement) =>
-      statement.startsWith('UPDATE "user_credentials" AS c SET "is_primary" = true')
+      statement.startsWith(
+        'UPDATE "user_credentials" AS c SET "is_primary" = true'
+      )
     );
     const trigger = statements.findIndex((statement) =>
       statement.startsWith('CREATE TRIGGER "user_credentials_primary_update"')
     );
     expect(backfill).toBeGreaterThan(1);
     expect(trigger).toBeGreaterThan(backfill);
-    expect(statements[backfill]).toContain(`WHERE uc."provider_type" <> 'totp'`);
-    expect(statements[backfill]).toContain('AND u."created_at" = uc."created_at"');
+    expect(statements[backfill]).toContain(
+      `WHERE uc."provider_type" <> 'totp'`
+    );
+    expect(statements[backfill]).toContain(
+      'AND u."created_at" = uc."created_at"'
+    );
     expect(statements[backfill]).toContain('ORDER BY uc."user_id", uc."id"');
   });
 
   it('pins the search path of its function', () => {
-    const fn = statements.find((statement) => statement.startsWith('CREATE FUNCTION'));
+    const fn = statements.find((statement) =>
+      statement.startsWith('CREATE FUNCTION')
+    );
     expect(fn).toContain('SET search_path = pg_catalog, pg_temp');
     expect(fn).toContain('public."user_credentials"');
     expect(fn).toContain('public."users"');
   });
 
   it('rewrites no credential data', () => {
-    expect(statements.some((statement) => statement.includes('"credential_data" ='))).toBe(false);
+    expect(
+      statements.some((statement) => statement.includes('"credential_data" ='))
+    ).toBe(false);
   });
 });

@@ -60,7 +60,10 @@ export const walletLink = defineStep({
   params: EMPTY_OBJECT,
   personal: EMPTY_OBJECT,
   answer: object({
-    device: constant('this', 'The wallet is on this device: the only value.').optional(),
+    device: constant(
+      'this',
+      'The wallet is on this device: the only value.'
+    ).optional(),
   }),
   errors: [],
   amr: [],
@@ -80,8 +83,14 @@ export const walletPresentation = defineStep({
       description:
         'Whether the page can show the request: `false` for a request too long for a QR code, or a link a page must not open. The page then says so and offers to start again.',
     }),
-    poll_interval: integer(1, 60, 'How many seconds to wait between two reads of the status.'),
-    expires_at: dateTime('When the presentation request ends. An answer after it is too late.'),
+    poll_interval: integer(
+      1,
+      60,
+      'How many seconds to wait between two reads of the status.'
+    ),
+    expires_at: dateTime(
+      'When the presentation request ends. An answer after it is too late.'
+    ),
   }),
   personal: object({
     invocation_uri: absoluteUriWithoutFragment(
@@ -101,7 +110,15 @@ export const walletResult = defineStep({
   params: object({
     purpose: walletPurpose,
     outcome: closedEnum(
-      ['signed_in', 'linked', 'rebound', 'conflict', 'rejected', 'expired', 'unavailable'],
+      [
+        'signed_in',
+        'linked',
+        'rebound',
+        'conflict',
+        'rejected',
+        'expired',
+        'unavailable',
+      ],
       'How it ended: `signed_in`; `linked`, a credential added; `rebound`, the account’s own credential replaced; `conflict`, the credential is linked to another account; `rejected`; `expired`, the request ended first; `unavailable`, the realm takes no wallet credentials now.'
     ),
   }),

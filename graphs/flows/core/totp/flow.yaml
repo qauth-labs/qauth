@@ -266,7 +266,15 @@ effects:
   proveAddress: { set: { addressProved: true } }
   # the binding's first code is the bound TOTP's proof: totp joins the verified steps, and the amr carries otp and mfa
   bindSecret:
-    { set: { secretBound: true, bindingNoticed: true, signalled: true, totpProved: true } }
+    {
+      set:
+        {
+          secretBound: true,
+          bindingNoticed: true,
+          signalled: true,
+          totpProved: true,
+        },
+    }
   markNew: { set: { storedNew: true } }
   audit: { set: { audited: true } }
   waitFloor: { set: { floorWaited: true } }
@@ -659,7 +667,8 @@ states:
     response:
       kind: step
       body:
-        current: { step: totp, params: { digits: 6 }, error: invalid_credentials }
+        current:
+          { step: totp, params: { digits: 6 }, error: invalid_credentials }
         alternatives: 'recovery_code, on the hosted pages'
         personal: "the transaction's identifier, and nothing after a sign-in at an identity provider, which gives none"
     on:
@@ -692,7 +701,11 @@ states:
     response:
       kind: step
       body:
-        current: { step: totp_setup, params: { algorithm: SHA1, digits: 6, period: 30 } }
+        current:
+          {
+            step: totp_setup,
+            params: { algorithm: SHA1, digits: 6, period: 30 },
+          }
         alternatives: []
         personal:
           identifier: "the transaction's identifier"

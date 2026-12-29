@@ -40,15 +40,23 @@ await localList?.reload(); // at boot; a failure leaves no list, and `local` che
 // When the file changes, load it again (the auth server polls it with `watchFile`);
 // a failed reload keeps the list in use.
 if (env.BREACHED_PASSWORD_LIST_PATH) {
-  watchFile(env.BREACHED_PASSWORD_LIST_PATH, { persistent: false }, () => void localList?.reload());
+  watchFile(
+    env.BREACHED_PASSWORD_LIST_PATH,
+    { persistent: false },
+    () => void localList?.reload()
+  );
 }
 
 const checker = createBreachedPasswordChecker({
   localList,
   rangeLookup: env.BREACHED_PASSWORD_RANGE_URL
-    ? createBreachRangeLookup({ egress: fastify.egress, url: env.BREACHED_PASSWORD_RANGE_URL })
+    ? createBreachRangeLookup({
+        egress: fastify.egress,
+        url: env.BREACHED_PASSWORD_RANGE_URL,
+      })
     : undefined,
-  onResult: (result) => breachChecks.inc({ kind: result.kind, source: result.source }),
+  onResult: (result) =>
+    breachChecks.inc({ kind: result.kind, source: result.source }),
 });
 
 const result = await checker.check({

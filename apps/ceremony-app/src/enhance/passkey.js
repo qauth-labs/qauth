@@ -5,15 +5,19 @@
   const PKC = window.PublicKeyCredential;
   // No WebAuthn: the controls stay hidden and the notes that say so stay shown.
   if (!forms.length || !PKC || !cred) return;
-  for (const el of document.querySelectorAll('[data-passkey-unsupported]')) el.hidden = true;
-  for (const el of document.querySelectorAll('[data-passkey-control]')) el.hidden = false;
+  for (const el of document.querySelectorAll('[data-passkey-unsupported]'))
+    el.hidden = true;
+  for (const el of document.querySelectorAll('[data-passkey-control]'))
+    el.hidden = false;
   const b64 = (buffer) =>
     btoa(String.fromCharCode(...new Uint8Array(buffer)))
       .replace(/\+/g, '-')
       .replace(/\//g, '_')
       .replace(/=+$/, '');
   const bytes = (text) =>
-    Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) =>
+      c.charCodeAt(0)
+    );
   // PublicKeyCredential.toJSON(), which not every browser has.
   const json = (c) => {
     const r = c.response;
@@ -36,7 +40,9 @@
   // A name the contract takes: no <, >, control, format or filler character, trimmed, 64 units.
   const clean = (name) => {
     let kept = '';
-    for (const ch of name.replace(/[<>\p{C}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]/gu, '').trim()) {
+    for (const ch of name
+      .replace(/[<>\p{C}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]/gu, '')
+      .trim()) {
       if (kept.length + ch.length > 64) break;
       kept += ch;
     }
@@ -45,7 +51,9 @@
   // The user entity and the passkeys to exclude: the personal data sign-in.js reads.
   let personal;
   let conditional;
-  const creates = document.querySelectorAll('form[data-passkey=create] [data-passkey-start]');
+  const creates = document.querySelectorAll(
+    'form[data-passkey=create] [data-passkey-start]'
+  );
   for (const button of creates) button.disabled = true;
   const ready = Promise.resolve(window.qauthPersonal).then((own) => {
     personal = own;
@@ -53,7 +61,8 @@
   });
   const optionsOf = (form) => {
     const o = JSON.parse(form.dataset.options);
-    if (form.dataset.passkey == 'get') return { ...o, challenge: bytes(o.challenge) };
+    if (form.dataset.passkey == 'get')
+      return { ...o, challenge: bytes(o.challenge) };
     return {
       ...o,
       challenge: bytes(o.challenge),
@@ -65,7 +74,9 @@
     };
   };
   const send = (form, credential) => {
-    form.elements.namedItem('webauthn_response').value = JSON.stringify(json(credential));
+    form.elements.namedItem('webauthn_response').value = JSON.stringify(
+      json(credential)
+    );
     const name = form.elements.namedItem('nickname');
     if (name) {
       name.value = clean(name.value);
@@ -77,7 +88,8 @@
   const get = document.querySelector('form[data-passkey=get]');
   // A passkey offered in the identifier field's autofill (conditional mediation), where it has one.
   const offer = async () => {
-    if (!get || !document.querySelector('input[autocomplete~=webauthn]')) return;
+    if (!get || !document.querySelector('input[autocomplete~=webauthn]'))
+      return;
     if (!(await PKC.isConditionalMediationAvailable?.())) return;
     conditional = new AbortController();
     try {
@@ -99,7 +111,8 @@
       }
     };
     // No personal data, no passkey to create: say so, and leave the page's other way.
-    if (form.dataset.passkey == 'create') void ready.then(() => personal?.user || show('failed'));
+    if (form.dataset.passkey == 'create')
+      void ready.then(() => personal?.user || show('failed'));
     // Enter in the name field submits a form with no response yet: it presses the button instead.
     form.addEventListener(
       'submit',

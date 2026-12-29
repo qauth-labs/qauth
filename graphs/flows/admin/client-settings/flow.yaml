@@ -190,7 +190,8 @@ effects:
   chooseReview: { set: { saidUnchanged: false } }
   fixEntry: { set: { entry: valid, lifetime: within, policy: within } }
   markMoved: { set: { moved: true } }
-  readAgain: { set: { moved: false, changedSince: false, saidUnchanged: false } }
+  readAgain:
+    { set: { moved: false, changedSince: false, saidUnchanged: false } }
   sayUnchanged: { set: { saidUnchanged: true } }
 
 failures:
@@ -212,7 +213,8 @@ failures:
     unanswered: [network, timeout]
   saving:
     from: stepUpFunction
-    refused: [forbidden, not_found, bad_request, conflict, server_error, bad_response]
+    refused:
+      [forbidden, not_found, bad_request, conflict, server_error, bad_response]
     unanswered: [network, timeout]
     moved: [precondition_failed]
   steppingUp:
@@ -523,7 +525,10 @@ states:
     description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:219
     response:
-      body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
+      body:
+        {
+          outcome: 'not previewed: the browser goes to the sign-in, and nothing changed',
+        }
 
   clientNotFound:
     type: final

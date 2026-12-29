@@ -1,8 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it } from 'vitest';
 
-import { adminHandlerRepositories, runInAdminHandler } from '../admin/handler-scope';
-import { type AdminAccountRepositories, createAdminAccount } from './admin-administration';
+import {
+  adminHandlerRepositories,
+  runInAdminHandler,
+} from '../admin/handler-scope';
+import {
+  type AdminAccountRepositories,
+  createAdminAccount,
+} from './admin-administration';
 
 /**
  * The admin creation `admins.create` and the host's `enrol-admin` share
@@ -67,7 +73,12 @@ describe('createAdminAccount (#1320)', () => {
         tx,
       },
       {
-        create: { userId: ACCOUNT, role: input.role, targetRealmId: REALM, createdBy: null },
+        create: {
+          userId: ACCOUNT,
+          role: input.role,
+          targetRealmId: REALM,
+          createdBy: null,
+        },
         tx,
       },
     ]);

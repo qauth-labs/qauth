@@ -22,11 +22,19 @@ import { resolveWorkspaceRoot } from './workspace-root';
  * deleted, that regression is silent again.
  */
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'status-claims');
+const FIXTURES = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '__fixtures__',
+  'status-claims'
+);
 const REPO_ROOT = resolveWorkspaceRoot();
 
 function loadFixturePage(name: string, unbuiltClaims?: boolean): ScannablePage {
-  return { id: name, content: readFileSync(join(FIXTURES, name), 'utf8'), unbuiltClaims };
+  return {
+    id: name,
+    content: readFileSync(join(FIXTURES, name), 'utf8'),
+    unbuiltClaims,
+  };
 }
 
 describe('FEATURE_EVIDENCE table', () => {
@@ -59,7 +67,10 @@ describe('findStaleStatusClaims — fixtures', () => {
       REPO_ROOT
     );
     expect(violations).toEqual([
-      expect.objectContaining({ file: 'broken-deferred.md', feature: 'PQC / hybrid signing' }),
+      expect.objectContaining({
+        file: 'broken-deferred.md',
+        feature: 'PQC / hybrid signing',
+      }),
     ]);
   });
 
@@ -175,7 +186,11 @@ describe('findStaleStatusClaims — fixtures', () => {
 
   it('does not trust evidence that does not exist on disk', () => {
     const fakeEvidence: EvidenceEntry[] = [
-      { feature: 'Ghost Feature', aliases: ['ghost feature'], evidencePaths: ['does/not/exist'] },
+      {
+        feature: 'Ghost Feature',
+        aliases: ['ghost feature'],
+        evidencePaths: ['does/not/exist'],
+      },
     ];
     const violations = findStaleStatusClaims(
       [loadFixturePage('fake-evidence.md')],
@@ -190,7 +205,9 @@ describe('findStaleStatusClaims — fixtures', () => {
       id: 'no-frontmatter.md',
       content: 'plain text, no unbuiltClaims field',
     };
-    expect(() => findStaleStatusClaims([page], FEATURE_EVIDENCE, REPO_ROOT)).not.toThrow();
+    expect(() =>
+      findStaleStatusClaims([page], FEATURE_EVIDENCE, REPO_ROOT)
+    ).not.toThrow();
   });
 });
 
@@ -206,12 +223,21 @@ describe('findStaleStatusClaims — fixtures', () => {
  * one rather than leaving them unexplained.
  */
 function buildRealScanSet(): ScannablePage[] {
-  const contentDir = join(REPO_ROOT, 'apps', 'docs-site', 'src', 'content', 'docs');
-  const sitePages: ScannablePage[] = loadContentTree(contentDir).map((page) => ({
-    id: page.slug,
-    content: page.body,
-    unbuiltClaims: page.frontmatter['unbuiltClaims'] === true,
-  }));
+  const contentDir = join(
+    REPO_ROOT,
+    'apps',
+    'docs-site',
+    'src',
+    'content',
+    'docs'
+  );
+  const sitePages: ScannablePage[] = loadContentTree(contentDir).map(
+    (page) => ({
+      id: page.slug,
+      content: page.body,
+      unbuiltClaims: page.frontmatter['unbuiltClaims'] === true,
+    })
+  );
 
   // No frontmatter on either file, so `unbuiltClaims` is left `undefined` —
   // never exempt. That absence must not throw (asserted above).
@@ -252,7 +278,11 @@ describe('findStaleStatusClaims — real tree', () => {
     expect(scannedIds).toContain('docs/README.md');
     expect(scanSet.length).toBeGreaterThanOrEqual(7); // 5+ content pages today, plus the two READMEs
 
-    const violations = findStaleStatusClaims(scanSet, FEATURE_EVIDENCE, REPO_ROOT);
+    const violations = findStaleStatusClaims(
+      scanSet,
+      FEATURE_EVIDENCE,
+      REPO_ROOT
+    );
     expect(violations).toEqual([]);
   });
 });

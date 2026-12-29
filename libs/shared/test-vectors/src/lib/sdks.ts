@@ -9,7 +9,11 @@ import {
   sdkRunFailures,
 } from './claims';
 import type { VectorAdapters } from './run';
-import { findRepositoryRoot, listVectorFiles, vectorIdForPath } from './validate';
+import {
+  findRepositoryRoot,
+  listVectorFiles,
+  vectorIdForPath,
+} from './validate';
 
 /**
  * The SDKs of this repository and the TypeScript runner's way of running
@@ -41,7 +45,9 @@ export interface SdkProject {
 }
 
 /** Every SDK project under `libs/sdk/`, sorted by directory. */
-export function findSdkProjects(root: string = findRepositoryRoot()): SdkProject[] {
+export function findSdkProjects(
+  root: string = findRepositoryRoot()
+): SdkProject[] {
   const base = join(root, SDK_DIR);
   if (!existsSync(base)) return [];
   const projects: SdkProject[] = [];
@@ -65,7 +71,9 @@ export function findSdkProjects(root: string = findRepositoryRoot()): SdkProject
 }
 
 /** The id of every vector file in the tree. */
-export function vectorFamilyIds(root: string = findRepositoryRoot()): Set<string> {
+export function vectorFamilyIds(
+  root: string = findRepositoryRoot()
+): Set<string> {
   return new Set(listVectorFiles(root).map(vectorIdForPath));
 }
 
@@ -81,8 +89,14 @@ export async function importTypeScriptAdapters(
   const path = resolve(dirname(claimsPath), claims.adapter);
   const module = (await import(path)) as { adapters?: unknown };
   const { adapters } = module;
-  if (typeof adapters !== 'object' || adapters === null || Array.isArray(adapters)) {
-    throw new Error(`${path} does not export \`adapters\`, an object of one function per family`);
+  if (
+    typeof adapters !== 'object' ||
+    adapters === null ||
+    Array.isArray(adapters)
+  ) {
+    throw new Error(
+      `${path} does not export \`adapters\`, an object of one function per family`
+    );
   }
   return adapters as VectorAdapters;
 }
@@ -137,7 +151,9 @@ export async function checkSdk(
     return {
       project,
       claims,
-      failures: [`${project.name}'s adapter did not load: ${(error as Error).message}`],
+      failures: [
+        `${project.name}'s adapter did not load: ${(error as Error).message}`,
+      ],
     };
   }
   const report = await runSdkVectors(claims, adapters, {

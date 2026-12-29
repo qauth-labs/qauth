@@ -16,7 +16,10 @@ import {
   WALLET_ADD_ACTION,
   WALLET_REMOVE_ACTION,
 } from '../components/linked-sign-ins-data';
-import { type SignInMethods, signInMethodsOf } from '../components/sign-in-methods-data';
+import {
+  type SignInMethods,
+  signInMethodsOf,
+} from '../components/sign-in-methods-data';
 import { type AccountAction, ActionRefused } from './account-actions';
 import { type AccountApi, AccountApiError, accountApiOf } from './account-api';
 import { SIGNED_OUT_PATH } from './console-auth';
@@ -53,9 +56,13 @@ export {
 
 /** The account's sign-in methods, read. */
 async function readMethods(api: AccountApi): Promise<SignInMethods> {
-  const methods = signInMethodsOf((await api.call('GET', '/sign-in-methods')).data);
+  const methods = signInMethodsOf(
+    (await api.call('GET', '/sign-in-methods')).data
+  );
   if (methods === undefined) {
-    throw new Error('the account API answered sign-in methods the console cannot read');
+    throw new Error(
+      'the account API answered sign-in methods the console cannot read'
+    );
   }
   return methods;
 }
@@ -66,9 +73,14 @@ async function readLinks<T>(
   path: '/linked-accounts' | '/wallets',
   read: (item: unknown) => T | undefined
 ): Promise<readonly T[]> {
-  const list = linksOf((await api.call('GET', `${path}?limit=${LINKED_SHOWN}`)).data, read);
+  const list = linksOf(
+    (await api.call('GET', `${path}?limit=${LINKED_SHOWN}`)).data,
+    read
+  );
   if (list === undefined) {
-    throw new Error('the account API answered linked sign-ins the console cannot read');
+    throw new Error(
+      'the account API answered linked sign-ins the console cannot read'
+    );
   }
   return list.items;
 }
@@ -91,11 +103,15 @@ export async function loadLinkedSignIns(): Promise<LinkedSignIns> {
     const methods = await readMethods(api);
     const [accounts, wallets] = await Promise.all([
       api.call('GET', `/linked-accounts?limit=${LINKED_SHOWN}`),
-      methods.wallets.available ? api.call('GET', `/wallets?limit=${LINKED_SHOWN}`) : undefined,
+      methods.wallets.available
+        ? api.call('GET', `/wallets?limit=${LINKED_SHOWN}`)
+        : undefined,
     ]);
     const links = linkedSignInsOf(accounts.data, methods, wallets?.data);
     if (links === undefined) {
-      throw new Error('the account API answered linked sign-ins the console cannot read');
+      throw new Error(
+        'the account API answered linked sign-ins the console cannot read'
+      );
     }
     return links;
   } catch (error) {
@@ -119,8 +135,11 @@ export const LINKED_ACCOUNT_ADD: AccountAction = {
   async run(api, input): Promise<LinkStart> {
     const { provider } = input as { readonly provider: string };
     const { linkedAccounts } = await readMethods(api);
-    const offered = linkedAccounts.providers.find((candidate) => candidate.provider === provider);
-    if (offered === undefined) throw new ActionRefused(409, 'provider_unavailable');
+    const offered = linkedAccounts.providers.find(
+      (candidate) => candidate.provider === provider
+    );
+    if (offered === undefined)
+      throw new ActionRefused(409, 'provider_unavailable');
     const accounts = await readLinks(api, '/linked-accounts', linkedAccountOf);
     if (accounts.some((account) => account.provider === provider)) {
       throw new ActionRefused(409, 'provider_linked');
@@ -151,7 +170,10 @@ export const WALLET_ADD: AccountAction = {
     if (!wallets.available) throw new ActionRefused(409, 'wallets_unavailable');
     if (!password.set) throw new ActionRefused(409, 'password_required');
     const linked = await readLinks(api, '/wallets', linkedWalletOf);
-    return { kind: 'wallet', known: linked.map(({ id, linkedAt }) => ({ id, linkedAt })) };
+    return {
+      kind: 'wallet',
+      known: linked.map(({ id, linkedAt }) => ({ id, linkedAt })),
+    };
   },
   setUp: () => ({ kind: 'wallet' }),
 };

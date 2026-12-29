@@ -1,6 +1,15 @@
-import { type ClaimPath, isClaimName, isClaimPath, isJsonObject } from './claim-path';
+import {
+  type ClaimPath,
+  isClaimName,
+  isClaimPath,
+  isJsonObject,
+} from './claim-path';
 import { isReservedClaim } from './reserved-claims';
-import { CLAIM_TRANSFORMS, type ClaimTransform, isClaimTransform } from './transforms';
+import {
+  CLAIM_TRANSFORMS,
+  type ClaimTransform,
+  isClaimTransform,
+} from './transforms';
 
 /**
  * THE TOKEN MAPPERS (ADR-020 fork E, issue #703): what turns an account's data
@@ -38,7 +47,11 @@ export const TOKEN_MAPPER_TYPES = Object.freeze([
 export type TokenMapperType = (typeof TOKEN_MAPPER_TYPES)[number];
 
 /** Where a claim mapper writes: the access token, the ID token or the userinfo response. */
-export const TOKEN_TARGETS = Object.freeze(['access_token', 'id_token', 'userinfo'] as const);
+export const TOKEN_TARGETS = Object.freeze([
+  'access_token',
+  'id_token',
+  'userinfo',
+] as const);
 
 /** One of {@link TOKEN_TARGETS}. */
 export type TokenTarget = (typeof TOKEN_TARGETS)[number];
@@ -156,21 +169,30 @@ const MESSAGES: Readonly<Record<TokenMapperProblemCode, string>> = {
   missing: 'is required',
   invalid_claim:
     'is a claim path: a list of 1 to 4 names, each 1 to 128 printable ASCII characters with no space, quote, angle bracket, backslash or backquote',
-  reserved_claim: 'names a claim the server sets itself, which no mapper writes',
+  reserved_claim:
+    'names a claim the server sets itself, which no mapper writes',
   invalid_tokens: `is a list of distinct tokens, each one of ${TOKEN_TARGETS.join(', ')}`,
-  invalid_attribute: 'is an attribute name: lower camelCase, a letter first, at most 64 characters',
-  reserved_attribute: 'names an attribute the server reads itself, which no mapper copies',
+  invalid_attribute:
+    'is an attribute name: lower camelCase, a letter first, at most 64 characters',
+  reserved_attribute:
+    'names an attribute the server reads itself, which no mapper copies',
   invalid_transform: `is one of ${CLAIM_TRANSFORMS.join(', ')}`,
   invalid_client: `is a client_id: 1 to ${MAX_IDENTIFIER_LENGTH} printable ASCII characters with no space`,
   invalid_value: `is a JSON value other than null, at most ${MAX_CONSTANT_VALUE_LENGTH} characters as JSON, nesting at most ${MAX_CONSTANT_VALUE_DEPTH} lists or objects, each object member named as a claim is`,
   invalid_resource: `is a resource indicator: an absolute URI with no fragment, at most ${MAX_IDENTIFIER_LENGTH} characters`,
   reserved_audience: 'names an audience of a QAuth API, which no mapper adds',
-  unregistered_resource: 'names a resource the realm has not registered and approved',
+  unregistered_resource:
+    'names a resource the realm has not registered and approved',
 };
 
 /** The members each type takes, its required ones first. */
-const MEMBERS: Readonly<Record<TokenMapperType, { required: string[]; optional: string[] }>> = {
-  attribute: { required: ['type', 'claim', 'tokens', 'attribute'], optional: ['transform'] },
+const MEMBERS: Readonly<
+  Record<TokenMapperType, { required: string[]; optional: string[] }>
+> = {
+  attribute: {
+    required: ['type', 'claim', 'tokens', 'attribute'],
+    optional: ['transform'],
+  },
   role: { required: ['type', 'claim', 'tokens'], optional: ['client'] },
   group: { required: ['type', 'claim', 'tokens'], optional: [] },
   constant: { required: ['type', 'claim', 'tokens', 'value'], optional: [] },
@@ -211,7 +233,8 @@ export function isQauthAudience(value: string): boolean {
 
 /** Whether `value` is a resource indicator (RFC 8707 §2): an absolute URI with no fragment. */
 export function isResourceIndicator(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length > MAX_IDENTIFIER_LENGTH) return false;
+  if (typeof value !== 'string' || value.length > MAX_IDENTIFIER_LENGTH)
+    return false;
   if (!PRINTABLE.test(value) || value.includes('#')) return false;
   if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(value)) return false;
   try {
@@ -228,8 +251,12 @@ function isConstantValue(value: unknown): value is ConstantValue {
     if (typeof item === 'string' || typeof item === 'boolean') return true;
     if (typeof item === 'number') return Number.isFinite(item);
     if (depth >= MAX_CONSTANT_VALUE_DEPTH) return false;
-    if (Array.isArray(item)) return item.every((entry) => within(entry, depth + 1));
-    if (isJsonObject(item) && Object.getPrototypeOf(item) === Object.prototype) {
+    if (Array.isArray(item))
+      return item.every((entry) => within(entry, depth + 1));
+    if (
+      isJsonObject(item) &&
+      Object.getPrototypeOf(item) === Object.prototype
+    ) {
       return Object.entries(item).every(
         ([name, entry]) => isClaimName(name) && within(entry, depth + 1)
       );
@@ -253,10 +280,15 @@ export function copyConstantValue(value: ConstantValue): ConstantValue {
  * The save path calls it before it writes a mapper, and the claim step again
  * before it applies one, each with the realm's registry as it is then.
  */
-export function checkTokenMapper(input: unknown, context: TokenMapperContext): TokenMapperCheck {
+export function checkTokenMapper(
+  input: unknown,
+  context: TokenMapperContext
+): TokenMapperCheck {
   const problems: TokenMapperProblem[] = [];
-  const problem = (path: readonly (string | number)[], code: TokenMapperProblemCode) =>
-    problems.push({ path, code, message: MESSAGES[code] });
+  const problem = (
+    path: readonly (string | number)[],
+    code: TokenMapperProblemCode
+  ) => problems.push({ path, code, message: MESSAGES[code] });
 
   if (!isJsonObject(input)) {
     problem([], 'not_a_mapper');
@@ -281,8 +313,10 @@ export function checkTokenMapper(input: unknown, context: TokenMapperContext): T
   if (type === 'audience') {
     const resource = input['resource'];
     if (resource !== undefined) {
-      if (!isResourceIndicator(resource)) problem(['resource'], 'invalid_resource');
-      else if (isQauthAudience(resource)) problem(['resource'], 'reserved_audience');
+      if (!isResourceIndicator(resource))
+        problem(['resource'], 'invalid_resource');
+      else if (isQauthAudience(resource))
+        problem(['resource'], 'reserved_audience');
       else if (!context.registeredResources.has(resource)) {
         problem(['resource'], 'unregistered_resource');
       }
@@ -294,7 +328,8 @@ export function checkTokenMapper(input: unknown, context: TokenMapperContext): T
   const claim = input['claim'];
   if (claim !== undefined) {
     if (!isClaimPath(claim)) problem(['claim'], 'invalid_claim');
-    else if (isReservedClaim(claim[0] as string)) problem(['claim', 0], 'reserved_claim');
+    else if (isReservedClaim(claim[0] as string))
+      problem(['claim', 0], 'reserved_claim');
   }
   const tokens = input['tokens'];
   if (tokens !== undefined) {
@@ -310,14 +345,19 @@ export function checkTokenMapper(input: unknown, context: TokenMapperContext): T
 
   const base = () => ({
     claim: [...(claim as ClaimPath)],
-    tokens: TOKEN_TARGETS.filter((target) => (tokens as unknown[]).includes(target)),
+    tokens: TOKEN_TARGETS.filter((target) =>
+      (tokens as unknown[]).includes(target)
+    ),
   });
 
   switch (type) {
     case 'attribute': {
       const attribute = input['attribute'];
       if (attribute !== undefined) {
-        if (typeof attribute !== 'string' || !ATTRIBUTE_NAME_PATTERN.test(attribute)) {
+        if (
+          typeof attribute !== 'string' ||
+          !ATTRIBUTE_NAME_PATTERN.test(attribute)
+        ) {
           problem(['attribute'], 'invalid_attribute');
         } else if (isReservedClaim(attribute)) {
           problem(['attribute'], 'reserved_attribute');
@@ -334,7 +374,9 @@ export function checkTokenMapper(input: unknown, context: TokenMapperContext): T
           type,
           ...base(),
           attribute: attribute as string,
-          ...(transform === undefined ? {} : { transform: transform as ClaimTransform }),
+          ...(transform === undefined
+            ? {}
+            : { transform: transform as ClaimTransform }),
         },
       };
     }
@@ -351,7 +393,11 @@ export function checkTokenMapper(input: unknown, context: TokenMapperContext): T
       if (problems.length > 0) return { ok: false, problems };
       return {
         ok: true,
-        mapper: { type, ...base(), ...(client === undefined ? {} : { client: client as string }) },
+        mapper: {
+          type,
+          ...base(),
+          ...(client === undefined ? {} : { client: client as string }),
+        },
       };
     }
     case 'group':
@@ -359,11 +405,16 @@ export function checkTokenMapper(input: unknown, context: TokenMapperContext): T
       return { ok: true, mapper: { type, ...base() } };
     case 'constant': {
       const value = input['value'];
-      if (value !== undefined && !isConstantValue(value)) problem(['value'], 'invalid_value');
+      if (value !== undefined && !isConstantValue(value))
+        problem(['value'], 'invalid_value');
       if (problems.length > 0) return { ok: false, problems };
       return {
         ok: true,
-        mapper: { type, ...base(), value: copyConstantValue(value as ConstantValue) },
+        mapper: {
+          type,
+          ...base(),
+          value: copyConstantValue(value as ConstantValue),
+        },
       };
     }
   }

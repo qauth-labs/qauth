@@ -23,7 +23,9 @@ function fastifyWith(rows: {
   return {
     repositories: {
       userCredentials: {
-        findAllByRealmAndExternalSub: vi.fn().mockResolvedValue(rows.byExternalSub ?? []),
+        findAllByRealmAndExternalSub: vi
+          .fn()
+          .mockResolvedValue(rows.byExternalSub ?? []),
         findByRealmProviderSub: vi.fn().mockResolvedValue(rows.byProviderSub),
       },
     },
@@ -47,9 +49,9 @@ describe('byAssertedIdentifier — every provider type, not just wallet (#238)',
       })
     );
 
-    await expect(lookup.byAssertedIdentifier('realm-1', 'a@example.com')).resolves.toEqual([
-      { userId: 'user-1', walletBinding: null },
-    ]);
+    await expect(
+      lookup.byAssertedIdentifier('realm-1', 'a@example.com')
+    ).resolves.toEqual([{ userId: 'user-1', walletBinding: null }]);
   });
 
   it('returns both rows of a linked account, so a matching presentation authenticates', async () => {
@@ -60,13 +62,19 @@ describe('byAssertedIdentifier — every provider type, not just wallet (#238)',
           {
             userId: 'user-1',
             providerType: 'wallet',
-            credentialData: { wallet_binding: BINDING, issuer: 'https://i', vct: 'v' },
+            credentialData: {
+              wallet_binding: BINDING,
+              issuer: 'https://i',
+              vct: 'v',
+            },
           },
         ],
       })
     );
 
-    await expect(lookup.byAssertedIdentifier('realm-1', 'a@example.com')).resolves.toEqual([
+    await expect(
+      lookup.byAssertedIdentifier('realm-1', 'a@example.com')
+    ).resolves.toEqual([
       { userId: 'user-1', walletBinding: null },
       { userId: 'user-1', walletBinding: BINDING },
     ]);
@@ -81,27 +89,33 @@ describe('byAssertedIdentifier — every provider type, not just wallet (#238)',
           {
             userId: 'user-1',
             providerType: 'password',
-            credentialData: { wallet_binding: BINDING, issuer: 'https://i', vct: 'v' },
+            credentialData: {
+              wallet_binding: BINDING,
+              issuer: 'https://i',
+              vct: 'v',
+            },
           },
         ],
       })
     );
 
-    await expect(lookup.byAssertedIdentifier('realm-1', 'a@example.com')).resolves.toEqual([
-      { userId: 'user-1', walletBinding: null },
-    ]);
+    await expect(
+      lookup.byAssertedIdentifier('realm-1', 'a@example.com')
+    ).resolves.toEqual([{ userId: 'user-1', walletBinding: null }]);
   });
 
   it('degrades an unparseable wallet credential_data to null, never to a value', async () => {
     const lookup = createWalletAccountLookup(
       fastifyWith({
-        byExternalSub: [{ userId: 'user-1', providerType: 'wallet', credentialData: {} }],
+        byExternalSub: [
+          { userId: 'user-1', providerType: 'wallet', credentialData: {} },
+        ],
       })
     );
 
-    await expect(lookup.byAssertedIdentifier('realm-1', 'a@example.com')).resolves.toEqual([
-      { userId: 'user-1', walletBinding: null },
-    ]);
+    await expect(
+      lookup.byAssertedIdentifier('realm-1', 'a@example.com')
+    ).resolves.toEqual([{ userId: 'user-1', walletBinding: null }]);
   });
 
   it('reports "nothing found" as an empty array, never null', async () => {
@@ -110,7 +124,9 @@ describe('byAssertedIdentifier — every provider type, not just wallet (#238)',
     // "no account" — correct, but it would hide the real answer.
     const lookup = createWalletAccountLookup(fastifyWith({}));
 
-    await expect(lookup.byAssertedIdentifier('realm-1', 'a@example.com')).resolves.toEqual([]);
+    await expect(
+      lookup.byAssertedIdentifier('realm-1', 'a@example.com')
+    ).resolves.toEqual([]);
   });
 
   it('lets a database failure propagate to the strategy’s containment', async () => {
@@ -127,7 +143,10 @@ describe('byAssertedIdentifier — every provider type, not just wallet (#238)',
     } as unknown as FastifyInstance;
 
     await expect(
-      createWalletAccountLookup(fastify).byAssertedIdentifier('realm-1', 'a@example.com')
+      createWalletAccountLookup(fastify).byAssertedIdentifier(
+        'realm-1',
+        'a@example.com'
+      )
     ).rejects.toBe(boom);
   });
 });
@@ -139,32 +158,50 @@ describe('byWalletSubject — wallet rows only (#238)', () => {
         byProviderSub: {
           userId: 'user-2',
           providerType: 'wallet',
-          credentialData: { wallet_binding: BINDING, issuer: 'https://i', vct: 'v' },
+          credentialData: {
+            wallet_binding: BINDING,
+            issuer: 'https://i',
+            vct: 'v',
+          },
         },
       })
     );
 
-    await expect(lookup.byWalletSubject('realm-1', 'isc1:abc')).resolves.toEqual([
-      { userId: 'user-2', walletBinding: BINDING },
-    ]);
+    await expect(
+      lookup.byWalletSubject('realm-1', 'isc1:abc')
+    ).resolves.toEqual([{ userId: 'user-2', walletBinding: BINDING }]);
   });
 
   it('asks the repository for the WALLET provider type only', async () => {
     const findByRealmProviderSub = vi.fn().mockResolvedValue(undefined);
     const fastify = {
       repositories: {
-        userCredentials: { findAllByRealmAndExternalSub: vi.fn(), findByRealmProviderSub },
+        userCredentials: {
+          findAllByRealmAndExternalSub: vi.fn(),
+          findByRealmProviderSub,
+        },
       },
     } as unknown as FastifyInstance;
 
-    await createWalletAccountLookup(fastify).byWalletSubject('realm-1', 'isc1:abc');
+    await createWalletAccountLookup(fastify).byWalletSubject(
+      'realm-1',
+      'isc1:abc'
+    );
 
-    expect(findByRealmProviderSub).toHaveBeenCalledWith('realm-1', 'wallet', 'isc1:abc');
+    expect(findByRealmProviderSub).toHaveBeenCalledWith(
+      'realm-1',
+      'wallet',
+      'isc1:abc'
+    );
   });
 
   it('returns an empty array when nothing holds that subject', async () => {
-    const lookup = createWalletAccountLookup(fastifyWith({ byProviderSub: undefined }));
+    const lookup = createWalletAccountLookup(
+      fastifyWith({ byProviderSub: undefined })
+    );
 
-    await expect(lookup.byWalletSubject('realm-1', 'isc1:abc')).resolves.toEqual([]);
+    await expect(
+      lookup.byWalletSubject('realm-1', 'isc1:abc')
+    ).resolves.toEqual([]);
   });
 });

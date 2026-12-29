@@ -21,7 +21,8 @@ const { values } = parseArgs({
     data: { type: 'string' },
   },
 });
-if (values.domain === undefined) throw new Error('--domain <folder> is missing');
+if (values.domain === undefined)
+  throw new Error('--domain <folder> is missing');
 
 const domains = values.domain.map(readDomain);
 const stub = await startEffectStub({
@@ -30,8 +31,12 @@ const stub = await startEffectStub({
   upstream: values.upstream,
 });
 if (values.data !== undefined) writeExamples(stub, values.data);
-const actions = domains.flatMap((domain) => domain.operations.map(({ id }) => id));
-console.log(`effect stub: ${stub.origin} answers ${actions.join(', ') || 'no action'}`);
+const actions = domains.flatMap((domain) =>
+  domain.operations.map(({ id }) => id)
+);
+console.log(
+  `effect stub: ${stub.origin} answers ${actions.join(', ') || 'no action'}`
+);
 
 const stop = () => void stub.close();
 process.once('SIGTERM', stop);

@@ -8,6 +8,9 @@
     "occurred_at": { "type": "string" }
   },
   "$defs": {
-    "Subject": { "type": "object", "properties": { "id": { "type": "string" } } }
+    "Subject": {
+      "type": "object",
+      "properties": { "id": { "type": "string" } }
+    }
   }
 }

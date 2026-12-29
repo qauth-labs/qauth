@@ -81,7 +81,13 @@ nodes:
     role: searchbox
     text: { key: Search.field }
     value: { literal: '' }
-    in: [search_page.empty, search_page.token, search_page.refused, search_page.failed]
+    in:
+      [
+        search_page.empty,
+        search_page.token,
+        search_page.refused,
+        search_page.failed,
+      ]
     source: apps/admin-console/src/routes/_signed-in/search.tsx:63
   queryKept:
     type: field
@@ -175,7 +181,8 @@ nodes:
   usersRowDescription:
     type: text
     component: Text
-    text: { key: Search.rowDescription, params: { description: row.description } }
+    text:
+      { key: Search.rowDescription, params: { description: row.description } }
     repeat: search.users
     in: [search_page.results]
     source: apps/admin-console/src/routes/_signed-in/search.tsx:117
@@ -199,7 +206,8 @@ nodes:
   clientsRowDescription:
     type: text
     component: Text
-    text: { key: Search.rowDescription, params: { description: row.description } }
+    text:
+      { key: Search.rowDescription, params: { description: row.description } }
     repeat: search.clients
     in: [search_page.results]
     source: apps/admin-console/src/routes/_signed-in/search.tsx:117
@@ -223,7 +231,8 @@ nodes:
   sessionsRowDescription:
     type: text
     component: Text
-    text: { key: Search.rowDescription, params: { description: row.description } }
+    text:
+      { key: Search.rowDescription, params: { description: row.description } }
     repeat: search.sessions
     in: [search_page.results]
     source: apps/admin-console/src/routes/_signed-in/search.tsx:117
@@ -247,7 +256,8 @@ nodes:
   tokensRowDescription:
     type: text
     component: Text
-    text: { key: Search.rowDescription, params: { description: row.description } }
+    text:
+      { key: Search.rowDescription, params: { description: row.description } }
     repeat: search.tokens
     in: [search_page.results]
     source: apps/admin-console/src/routes/_signed-in/search.tsx:117

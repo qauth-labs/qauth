@@ -54,7 +54,9 @@ export function deviceDetailsPath(interactionId: string): string {
 
 /** The English name of an ISO 3166-1 alpha-2 `country`; the code itself for one with no name. */
 function countryName(country: string): string {
-  return new Intl.DisplayNames(['en'], { type: 'region' }).of(country) ?? country;
+  return (
+    new Intl.DisplayNames(['en'], { type: 'region' }).of(country) ?? country
+  );
 }
 
 /** `parts` that are known, joined; `unknown` when none is. */
@@ -65,7 +67,8 @@ function known(...parts: readonly (string | undefined)[]): string {
 /** `details` as the text of the read. */
 export function deviceDetailsFile(details: DeviceDetails): string {
   const { location, network, user_agent: userAgent } = details;
-  const country = location?.country === undefined ? undefined : countryName(location.country);
+  const country =
+    location?.country === undefined ? undefined : countryName(location.country);
   const asn = network?.asn === undefined ? undefined : `AS${network.asn}`;
   return (
     `${LOCATION_LABEL}${known(location?.region, country)}\n` +

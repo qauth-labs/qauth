@@ -545,7 +545,8 @@ states:
       body:
         current: { step: recovery_codes, params: { count: 10 } }
         alternatives: []
-        personal: { codes: 'the 10 codes, in four groups of four base32 characters' }
+        personal:
+          { codes: 'the 10 codes, in four groups of four base32 characters' }
     on:
       SHOW:
         - guard: shownBefore
@@ -611,7 +612,9 @@ states:
     response:
       kind: step
       body:
-        { current: "the set-up's step: totp_setup, or webauthn_create after an upstream sign-in" }
+        {
+          current: "the set-up's step: totp_setup, or webauthn_create after an upstream sign-in",
+        }
 
   redirected:
     type: final
@@ -633,7 +636,10 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:5356
     response:
       kind: step
-      body: { current: "the factor's first step, or a redirect with step_not_available" }
+      body:
+        {
+          current: "the factor's first step, or a redirect with step_not_available",
+        }
 
   factorAnswered:
     type: final

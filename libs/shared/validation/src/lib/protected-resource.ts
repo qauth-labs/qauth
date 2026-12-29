@@ -44,7 +44,8 @@ export const ANY_CLIENT = 'any_client';
  * `>`: the consent step's scope alphabet, spelled out character by character.
  * The scope catalog (#702) takes its names from the same alphabet.
  */
-export const SCOPE_VALUE_PATTERN = /^[!#$%&'()*+,\-./0-9:;=?@A-Z[\]^_`a-z{|}~]+$/;
+export const SCOPE_VALUE_PATTERN =
+  /^[!#$%&'()*+,\-./0-9:;=?@A-Z[\]^_`a-z{|}~]+$/;
 
 /** A BCP 47 language tag, as the Interaction API's `uiLocales` carries one. */
 export const LOCALE_TAG_PATTERN = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
@@ -83,7 +84,9 @@ const QAUTH_STANDARD_SCOPES: ReadonlySet<string> = new Set([
 export function isQauthOwnScope(scope: string): boolean {
   const folded = scope.toLowerCase();
   return (
-    QAUTH_STANDARD_SCOPES.has(folded) || folded.startsWith('agent:') || isReservedQauthScope(scope)
+    QAUTH_STANDARD_SCOPES.has(folded) ||
+    folded.startsWith('agent:') ||
+    isReservedQauthScope(scope)
   );
 }
 
@@ -99,12 +102,15 @@ const URI_CHARACTERS = /^[\x21-\x7E]+$/;
  * exactly against the authorization request's `resource`, so it is stored as
  * written.
  */
-export function protectedResourceIndicatorProblem(value: string): string | undefined {
+export function protectedResourceIndicatorProblem(
+  value: string
+): string | undefined {
   if (value.length === 0) return 'is empty';
   if (value.length > PROTECTED_RESOURCE_LIMITS.resourceMaxLength) {
     return `is longer than ${PROTECTED_RESOURCE_LIMITS.resourceMaxLength} characters`;
   }
-  if (!URI_CHARACTERS.test(value)) return 'holds a character a URI does not, such as a space';
+  if (!URI_CHARACTERS.test(value))
+    return 'holds a character a URI does not, such as a space';
   if (value.includes('#'))
     return 'has a fragment, which a resource indicator never has (RFC 8707 §2)';
   try {
@@ -119,10 +125,13 @@ export function protectedResourceIndicatorProblem(value: string): string | undef
 }
 
 /** A protected resource's indicator ({@link protectedResourceIndicatorProblem}). */
-export const protectedResourceIndicatorSchema = z.string().superRefine((value, ctx) => {
-  const problem = protectedResourceIndicatorProblem(value);
-  if (problem !== undefined) ctx.addIssue({ code: 'custom', message: `resource ${problem}` });
-});
+export const protectedResourceIndicatorSchema = z
+  .string()
+  .superRefine((value, ctx) => {
+    const problem = protectedResourceIndicatorProblem(value);
+    if (problem !== undefined)
+      ctx.addIssue({ code: 'custom', message: `resource ${problem}` });
+  });
 
 /** One scope's consent text by locale: at least English, each one a display value. */
 export const protectedResourceScopeTextSchema = z
@@ -130,7 +139,10 @@ export const protectedResourceScopeTextSchema = z
     z
       .string()
       .max(LOCALE_TAG_MAX_LENGTH)
-      .regex(LOCALE_TAG_PATTERN, 'a locale is a BCP 47 language tag, such as en or pt-BR'),
+      .regex(
+        LOCALE_TAG_PATTERN,
+        'a locale is a BCP 47 language tag, such as en or pt-BR'
+      ),
     z
       .string()
       .min(1)
@@ -143,9 +155,12 @@ export const protectedResourceScopeTextSchema = z
   .refine((text) => Object.hasOwn(text, PROTECTED_RESOURCE_FALLBACK_LOCALE), {
     message: `a scope's consent text is given in English (${PROTECTED_RESOURCE_FALLBACK_LOCALE}) at least: it is shown when no other locale matches`,
   })
-  .refine((text) => Object.keys(text).length <= PROTECTED_RESOURCE_LIMITS.locales, {
-    message: `a scope's consent text is given in at most ${PROTECTED_RESOURCE_LIMITS.locales} locales`,
-  });
+  .refine(
+    (text) => Object.keys(text).length <= PROTECTED_RESOURCE_LIMITS.locales,
+    {
+      message: `a scope's consent text is given in at most ${PROTECTED_RESOURCE_LIMITS.locales} locales`,
+    }
+  );
 
 /** One scope a protected resource defines. */
 export const protectedResourceScopeSchema = z.strictObject({
@@ -197,7 +212,9 @@ export const protectedResourceClientsSchema = z.union([
       message: `list one client at least, or "${ANY_CLIENT}": a resource open to no client grants nothing`,
     })
     .max(PROTECTED_RESOURCE_LIMITS.clients)
-    .refine((ids) => new Set(ids).size === ids.length, { message: 'a client is listed twice' }),
+    .refine((ids) => new Set(ids).size === ids.length, {
+      message: 'a client is listed twice',
+    }),
 ]);
 
 /**
@@ -220,7 +237,9 @@ export const protectedResourceAccessTokenAlgSchema = z.enum([
 ]);
 
 /** An algorithm {@link protectedResourceAccessTokenAlgSchema} takes. */
-export type ProtectedResourceAccessTokenAlg = z.infer<typeof protectedResourceAccessTokenAlgSchema>;
+export type ProtectedResourceAccessTokenAlg = z.infer<
+  typeof protectedResourceAccessTokenAlgSchema
+>;
 
 /** The algorithms {@link protectedResourceAccessTokenAlgSchema} takes, in its order. */
 export const PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS: readonly ProtectedResourceAccessTokenAlg[] =
@@ -244,10 +263,13 @@ export const PROTECTED_RESOURCE_STATUSES = Object.freeze([
 ] as const);
 
 /** A status of {@link PROTECTED_RESOURCE_STATUSES}. */
-export type ProtectedResourceStatus = (typeof PROTECTED_RESOURCE_STATUSES)[number];
+export type ProtectedResourceStatus =
+  (typeof PROTECTED_RESOURCE_STATUSES)[number];
 
 /** A status of {@link PROTECTED_RESOURCE_STATUSES}. */
-export const protectedResourceStatusSchema = z.enum(PROTECTED_RESOURCE_STATUSES);
+export const protectedResourceStatusSchema = z.enum(
+  PROTECTED_RESOURCE_STATUSES
+);
 
 /** The longest name of a resource server, as the column holds it (#605). */
 export const PROTECTED_RESOURCE_NAME_MAX_LENGTH = 200;
@@ -298,10 +320,14 @@ export function developerResourceIndicatorProblem(
 }
 
 /** A scope a protected resource defines, as the schemas above take it. */
-export type ProtectedResourceScopeInput = z.infer<typeof protectedResourceScopeSchema>;
+export type ProtectedResourceScopeInput = z.infer<
+  typeof protectedResourceScopeSchema
+>;
 
 /** Who may ask for the scopes, as {@link protectedResourceClientsSchema} takes it. */
-export type ProtectedResourceClients = z.infer<typeof protectedResourceClientsSchema>;
+export type ProtectedResourceClients = z.infer<
+  typeof protectedResourceClientsSchema
+>;
 
 /**
  * The text of a scope for the first of `locales` (in order) it holds, by its
@@ -313,7 +339,8 @@ export function consentTextFor(
   locales: readonly string[]
 ): string | undefined {
   const byTag = new Map<string, string>();
-  for (const [tag, value] of Object.entries(text)) byTag.set(tag.toLowerCase(), value);
+  for (const [tag, value] of Object.entries(text))
+    byTag.set(tag.toLowerCase(), value);
   for (const locale of locales) {
     const tag = locale.toLowerCase();
     const exact = byTag.get(tag);

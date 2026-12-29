@@ -12,6 +12,7 @@ export async function newFactorWindowIn(
   realmId: string
 ): Promise<number> {
   const realm = await fastify.repositories.realms.findById(realmId);
-  if (realm === undefined) throw new Error('a factor bound in a realm that does not exist');
+  if (realm === undefined)
+    throw new Error('a factor bound in a realm that does not exist');
   return newFactorWindowOf(fastify, realm);
 }

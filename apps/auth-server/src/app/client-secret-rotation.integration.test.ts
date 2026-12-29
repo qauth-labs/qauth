@@ -5,7 +5,15 @@ import { pathToFileURL } from 'node:url';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -54,7 +62,8 @@ async function freePort(): Promise<number> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  if (address === null || typeof address === 'string') throw new Error('no port');
+  if (address === null || typeof address === 'string')
+    throw new Error('no port');
   return address.port;
 }
 
@@ -158,7 +167,9 @@ describe('client secret rotation with two active secrets (#606, real containers)
       developerId: owner.userId,
       enabled: true,
       requirePkce: false,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
     return { id: row.id, clientId, secret };
   }
 
@@ -166,7 +177,11 @@ describe('client secret rotation with two active secrets (#606, real containers)
   async function otherRealm(): Promise<string> {
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
     const { realm } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
+      {
+        name: `other-${randomUUID()}`,
+        issuer: `https://${host}`,
+        enabled: true,
+      },
       host
     );
     return realm.id;
@@ -186,7 +201,8 @@ describe('client secret rotation with two active secrets (#606, real containers)
     });
   }
 
-  const secretsPath = (client: Machine) => `${DEVELOPER}/clients/${client.id}/secrets`;
+  const secretsPath = (client: Machine) =>
+    `${DEVELOPER}/clients/${client.id}/secrets`;
 
   /** Add a secret through the developer API; its one-time value and its id. */
   async function addSecret(
@@ -207,7 +223,10 @@ describe('client secret rotation with two active secrets (#606, real containers)
   }
 
   /** A client_credentials token request with HTTP Basic client authentication. */
-  function tokenWith(client: Machine, secret: string): Promise<LightMyRequestResponse> {
+  function tokenWith(
+    client: Machine,
+    secret: string
+  ): Promise<LightMyRequestResponse> {
     const basic = Buffer.from(
       `${encodeURIComponent(client.clientId)}:${encodeURIComponent(secret)}`
     ).toString('base64');
@@ -215,17 +234,28 @@ describe('client secret rotation with two active secrets (#606, real containers)
       method: 'POST',
       url: '/oauth/token',
       headers: { ...FORM, authorization: `Basic ${basic}` },
-      payload: new URLSearchParams({ grant_type: 'client_credentials', scope: 'read' }).toString(),
+      payload: new URLSearchParams({
+        grant_type: 'client_credentials',
+        scope: 'read',
+      }).toString(),
     });
   }
 
-  async function expectAccepted(client: Machine, secret: string): Promise<void> {
+  async function expectAccepted(
+    client: Machine,
+    secret: string
+  ): Promise<void> {
     const response = await tokenWith(client, secret);
     expect(response.statusCode, response.body).toBe(200);
-    expect(response.json<{ access_token: string }>().access_token).toEqual(expect.any(String));
+    expect(response.json<{ access_token: string }>().access_token).toEqual(
+      expect.any(String)
+    );
   }
 
-  async function expectInvalidClient(client: Machine, secret: string): Promise<void> {
+  async function expectInvalidClient(
+    client: Machine,
+    secret: string
+  ): Promise<void> {
     const response = await tokenWith(client, secret);
     expect(response.statusCode, response.body).toBe(401);
     expect(response.json()).toMatchObject({ error: 'invalid_client' });
@@ -278,20 +308,32 @@ describe('client secret rotation with two active secrets (#606, real containers)
     const second = await addSecret(owner, client);
     const first = await firstSecretId(client);
 
-    const retired = await call('DELETE', `${secretsPath(client)}/${first}`, owner.token);
+    const retired = await call(
+      'DELETE',
+      `${secretsPath(client)}/${first}`,
+      owner.token
+    );
     expect(retired.statusCode, retired.body).toBe(204);
 
     await expectInvalidClient(client, client.secret);
     await expectAccepted(client, second.value);
 
     // The secret left is the client's only one: it cannot be retired.
-    const last = await call('DELETE', `${secretsPath(client)}/${second.id}`, owner.token);
+    const last = await call(
+      'DELETE',
+      `${secretsPath(client)}/${second.id}`,
+      owner.token
+    );
     expect(last.statusCode, last.body).toBe(409);
     expect(last.json()).toMatchObject({ code: 'conflict' });
     await expectAccepted(client, second.value);
 
     // A secret retired already is not found.
-    const again = await call('DELETE', `${secretsPath(client)}/${first}`, owner.token);
+    const again = await call(
+      'DELETE',
+      `${secretsPath(client)}/${first}`,
+      owner.token
+    );
     expect(again.statusCode, again.body).toBe(404);
   });
 
@@ -302,7 +344,9 @@ describe('client secret rotation with two active secrets (#606, real containers)
 
     await expectAccepted(client, second.value);
 
-    const byId = new Map((await storedSecrets(client)).map((row) => [row.id, row]));
+    const byId = new Map(
+      (await storedSecrets(client)).map((row) => [row.id, row])
+    );
     expect(byId.get(second.id)?.last_used_at).not.toBeNull();
     expect(byId.get(await firstSecretId(client))?.last_used_at).toBeNull();
 
@@ -313,7 +357,9 @@ describe('client secret rotation with two active secrets (#606, real containers)
       nextCursor: string | null;
     }>();
     expect(items.nextCursor).toBeNull();
-    expect(items.items.map((item) => [item.id, item.lastUsedAt !== null])).toEqual([
+    expect(
+      items.items.map((item) => [item.id, item.lastUsedAt !== null])
+    ).toEqual([
       [second.id, true],
       [await firstSecretId(client), false],
     ]);
@@ -333,7 +379,11 @@ describe('client secret rotation with two active secrets (#606, real containers)
     const answers = [
       await call('GET', secretsPath(aliceClient), bob.token),
       await call('POST', secretsPath(aliceClient), bob.token, {}),
-      await call('DELETE', `${secretsPath(aliceClient)}/${secretId}`, bob.token),
+      await call(
+        'DELETE',
+        `${secretsPath(aliceClient)}/${secretId}`,
+        bob.token
+      ),
     ];
 
     // Alice's own client of another realm is not hers on this realm's host.
@@ -350,7 +400,13 @@ describe('client secret rotation with two active secrets (#606, real containers)
 
     // A secret of one of Alice's clients, named under another of hers.
     const aliceOther = await machine(alice);
-    answers.push(await call('DELETE', `${secretsPath(aliceOther)}/${secretId}`, alice.token));
+    answers.push(
+      await call(
+        'DELETE',
+        `${secretsPath(aliceOther)}/${secretId}`,
+        alice.token
+      )
+    );
 
     for (const answer of answers) {
       expect(answer.statusCode, answer.body).toBe(404);
@@ -380,14 +436,23 @@ describe('client secret rotation with two active secrets (#606, real containers)
     // The add answers its own value once, and nothing else secret.
     expect(second.response.body).not.toContain(client.secret);
 
-    const { rows: events } = await app().dbPool.query<{ type: string; data: unknown }>(
+    const { rows: events } = await app().dbPool.query<{
+      type: string;
+      data: unknown;
+    }>(
       `SELECT type, data FROM events WHERE realm_id = $1 AND subject_id = $2 ORDER BY seq`,
       [await realmId(), client.clientId]
     );
     expect(events).toEqual(
       expect.arrayContaining([
-        { type: 'urn:qauth:event:client.secret_added:v1-rc.0', data: { secretId: second.id } },
-        { type: 'urn:qauth:event:client.secret_retired:v1-rc.0', data: { secretId: first } },
+        {
+          type: 'urn:qauth:event:client.secret_added:v1-rc.0',
+          data: { secretId: second.id },
+        },
+        {
+          type: 'urn:qauth:event:client.secret_retired:v1-rc.0',
+          data: { secretId: first },
+        },
       ])
     );
     const { rows: everything } = await app().dbPool.query<{ text: string }>(
@@ -417,7 +482,9 @@ describe('client secret rotation with two active secrets (#606, real containers)
     const client = await machine(owner);
     const regenerate = `${DEVELOPER}/clients/${client.id}/regenerate-secret`;
 
-    const kept = await call('POST', regenerate, owner.token, { retireOlder: false });
+    const kept = await call('POST', regenerate, owner.token, {
+      retireOlder: false,
+    });
     expect(kept.statusCode, kept.body).toBe(200);
     expect(kept.headers['deprecation']).toBe('@1797206400');
     const keptValue = kept.json<{ client_secret: string }>().client_secret;
@@ -426,7 +493,8 @@ describe('client secret rotation with two active secrets (#606, real containers)
 
     const replaced = await call('POST', regenerate, owner.token);
     expect(replaced.statusCode, replaced.body).toBe(200);
-    const replacedValue = replaced.json<{ client_secret: string }>().client_secret;
+    const replacedValue = replaced.json<{ client_secret: string }>()
+      .client_secret;
     await expectInvalidClient(client, client.secret);
     await expectInvalidClient(client, keptValue);
     await expectAccepted(client, replacedValue);
@@ -472,7 +540,9 @@ describe('client secret rotation with two active secrets (#606, real containers)
         'server',
         'auth-server-client.ts'
       );
-      const module = (await import(/* @vite-ignore */ pathToFileURL(path).href)) as {
+      const module = (await import(
+        /* @vite-ignore */ pathToFileURL(path).href
+      )) as {
         authServerClient: PortalClient;
       };
       return module.authServerClient;
@@ -500,14 +570,23 @@ describe('client secret rotation with two active secrets (#606, real containers)
       await expectAccepted(client, next.clientSecret);
       await expectAccepted(client, client.secret);
 
-      const listed = (await portal['listClientSecrets'](token, client.id)) as PortalResult<{
-        secrets: Array<{ id: string; label: string; lastUsedAt: number | null }>;
+      const listed = (await portal['listClientSecrets'](
+        token,
+        client.id
+      )) as PortalResult<{
+        secrets: Array<{
+          id: string;
+          label: string;
+          lastUsedAt: number | null;
+        }>;
       }>;
       expect(listed.data?.secrets.map((secret) => secret.id)).toEqual([
         next.id,
         await firstSecretId(client),
       ]);
-      expect(listed.data?.secrets.every((secret) => secret.lastUsedAt !== null)).toBe(true);
+      expect(
+        listed.data?.secrets.every((secret) => secret.lastUsedAt !== null)
+      ).toBe(true);
       expect(JSON.stringify(listed.data)).not.toContain(next.clientSecret);
 
       const retired = (await portal['retireClientSecret'](
@@ -519,13 +598,20 @@ describe('client secret rotation with two active secrets (#606, real containers)
 
       await expectInvalidClient(client, client.secret);
       await expectAccepted(client, next.clientSecret);
-      const after = (await portal['listClientSecrets'](token, client.id)) as PortalResult<{
+      const after = (await portal['listClientSecrets'](
+        token,
+        client.id
+      )) as PortalResult<{
         secrets: Array<{ id: string }>;
       }>;
       expect(after.data?.secrets.map((secret) => secret.id)).toEqual([next.id]);
 
       // The only secret left stays: the portal is told why.
-      const refused = await portal['retireClientSecret'](token, client.id, next.id);
+      const refused = await portal['retireClientSecret'](
+        token,
+        client.id,
+        next.id
+      );
       expect(refused.error).toMatchObject({ code: 'CONFLICT', status: 409 });
     });
   });

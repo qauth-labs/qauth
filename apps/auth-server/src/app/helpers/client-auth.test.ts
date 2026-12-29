@@ -38,7 +38,10 @@ import {
   unlistedReservedAudiences,
   validateScopes,
 } from './client-auth';
-import { authenticateClient, authenticateClientRequest } from './client-authentication';
+import {
+  authenticateClient,
+  authenticateClientRequest,
+} from './client-authentication';
 
 function requestWith(authHeader: string | undefined): FastifyRequest {
   return {
@@ -48,7 +51,11 @@ function requestWith(authHeader: string | undefined): FastifyRequest {
 
 describe('extractClientCredentials', () => {
   it('extracts client_secret_post credentials from the body', () => {
-    const creds = extractClientCredentials(requestWith(undefined), 'cid', 'csecret');
+    const creds = extractClientCredentials(
+      requestWith(undefined),
+      'cid',
+      'csecret'
+    );
     expect(creds).toEqual({
       clientId: 'cid',
       clientSecret: 'csecret',
@@ -58,7 +65,11 @@ describe('extractClientCredentials', () => {
 
   it('decodes client_secret_basic credentials from the Authorization header', () => {
     const basic = Buffer.from('cid:csecret', 'utf8').toString('base64');
-    const creds = extractClientCredentials(requestWith(`Basic ${basic}`), undefined, undefined);
+    const creds = extractClientCredentials(
+      requestWith(`Basic ${basic}`),
+      undefined,
+      undefined
+    );
     expect(creds).toEqual({
       clientId: 'cid',
       clientSecret: 'csecret',
@@ -70,61 +81,93 @@ describe('extractClientCredentials', () => {
     // `+` represents a space in application/x-www-form-urlencoded.
     const raw = 'user+name:p%40ss%3Aword';
     const basic = Buffer.from(raw, 'utf8').toString('base64');
-    const creds = extractClientCredentials(requestWith(`Basic ${basic}`), undefined, undefined);
+    const creds = extractClientCredentials(
+      requestWith(`Basic ${basic}`),
+      undefined,
+      undefined
+    );
     expect(creds.clientId).toBe('user name');
     expect(creds.clientSecret).toBe('p@ss:word');
   });
 
   it('throws InvalidClientError for malformed base64 in Basic header', () => {
     expect(() =>
-      extractClientCredentials(requestWith('Basic !!!not-base64!!!'), undefined, undefined)
+      extractClientCredentials(
+        requestWith('Basic !!!not-base64!!!'),
+        undefined,
+        undefined
+      )
     ).toThrow(InvalidClientError);
   });
 
   it('throws InvalidClientError when Basic payload has no colon separator', () => {
     const basic = Buffer.from('no-colon', 'utf8').toString('base64');
     expect(() =>
-      extractClientCredentials(requestWith(`Basic ${basic}`), undefined, undefined)
+      extractClientCredentials(
+        requestWith(`Basic ${basic}`),
+        undefined,
+        undefined
+      )
     ).toThrow(InvalidClientError);
   });
 
   it('throws InvalidClientError when Basic credentials have empty clientId or secret', () => {
     const emptyId = Buffer.from(':secret', 'utf8').toString('base64');
     expect(() =>
-      extractClientCredentials(requestWith(`Basic ${emptyId}`), undefined, undefined)
+      extractClientCredentials(
+        requestWith(`Basic ${emptyId}`),
+        undefined,
+        undefined
+      )
     ).toThrow(InvalidClientError);
 
     const emptySecret = Buffer.from('cid:', 'utf8').toString('base64');
     expect(() =>
-      extractClientCredentials(requestWith(`Basic ${emptySecret}`), undefined, undefined)
+      extractClientCredentials(
+        requestWith(`Basic ${emptySecret}`),
+        undefined,
+        undefined
+      )
     ).toThrow(InvalidClientError);
   });
 
   it('rejects requests that mix Basic and body client_secret (RFC 6749 §2.3)', () => {
     const basic = Buffer.from('cid:csecret', 'utf8').toString('base64');
     expect(() =>
-      extractClientCredentials(requestWith(`Basic ${basic}`), undefined, 'body-secret')
+      extractClientCredentials(
+        requestWith(`Basic ${basic}`),
+        undefined,
+        'body-secret'
+      )
     ).toThrow(InvalidClientError);
   });
 
   it('rejects requests where Basic clientId disagrees with body client_id', () => {
     const basic = Buffer.from('cid-a:csecret', 'utf8').toString('base64');
     expect(() =>
-      extractClientCredentials(requestWith(`Basic ${basic}`), 'cid-b', undefined)
+      extractClientCredentials(
+        requestWith(`Basic ${basic}`),
+        'cid-b',
+        undefined
+      )
     ).toThrow(InvalidClientError);
   });
 
   it('accepts Basic when body client_id matches and no body secret is present', () => {
     const basic = Buffer.from('cid-a:csecret', 'utf8').toString('base64');
-    const creds = extractClientCredentials(requestWith(`Basic ${basic}`), 'cid-a', undefined);
+    const creds = extractClientCredentials(
+      requestWith(`Basic ${basic}`),
+      'cid-a',
+      undefined
+    );
     expect(creds.method).toBe('client_secret_basic');
     expect(creds.clientId).toBe('cid-a');
   });
 
   it('throws InvalidClientError when no credentials are supplied', () => {
-    expect(() => extractClientCredentials(requestWith(undefined), undefined, undefined)).toThrow(
-      InvalidClientError
-    );
+    expect(() =>
+      extractClientCredentials(requestWith(undefined), undefined, undefined)
+    ).toThrow(InvalidClientError);
   });
 
   it('does not throw URIError on malformed percent-encoding (I-e regression)', () => {
@@ -133,7 +176,11 @@ describe('extractClientCredentials', () => {
     const raw = 'foo%ZZ:bar';
     const basic = Buffer.from(raw, 'utf8').toString('base64');
     expect(() =>
-      extractClientCredentials(requestWith(`Basic ${basic}`), undefined, undefined)
+      extractClientCredentials(
+        requestWith(`Basic ${basic}`),
+        undefined,
+        undefined
+      )
     ).toThrow(InvalidClientError);
   });
 });
@@ -190,7 +237,10 @@ describe('authenticateClient', () => {
   // ANT-2026-DR5XI3LV: an operator's suspension refuses a client exactly as a
   // disable does, whatever the owner's `enabled` says.
   it('throws InvalidClientError for an operator-suspended client, before the secret check', async () => {
-    const fastify = makeFastifyStub({ ...baseClient, enabled: true, suspended: true }, true);
+    const fastify = makeFastifyStub(
+      { ...baseClient, enabled: true, suspended: true },
+      true
+    );
     await expect(
       authenticateClient(fastify, 'realm', {
         clientId: 'cid',
@@ -223,9 +273,13 @@ describe('authenticateClient', () => {
         method: 'client_secret_post',
       })
     ).rejects.toThrow(InvalidClientError);
-    expect(fastify.passwordHasher.verifyPassword).toHaveBeenCalledWith('hash', 'wrong', {
-      queue: 'client_secret',
-    });
+    expect(fastify.passwordHasher.verifyPassword).toHaveBeenCalledWith(
+      'hash',
+      'wrong',
+      {
+        queue: 'client_secret',
+      }
+    );
   });
 
   describe('with the Argon2 queue full (#751)', () => {
@@ -240,7 +294,9 @@ describe('authenticateClient', () => {
           oauthClients: { findByClientId: vi.fn().mockResolvedValue(client) },
         },
         passwordHasher: {
-          verifyPassword: vi.fn().mockRejectedValue(new Argon2QueueFullError(32, 32)),
+          verifyPassword: vi
+            .fn()
+            .mockRejectedValue(new Argon2QueueFullError(32, 32)),
         },
         metrics: { clientSecretChecksShed: { inc: shed } },
       } as unknown as FastifyInstance;
@@ -282,9 +338,9 @@ describe('authenticateClient', () => {
         { ...baseClient, tokenEndpointAuthMethod: 'private_key_jwt' },
       ]) {
         const { fastify, shed } = makeShedStub(client);
-        await expect(authenticateClient(fastify, 'realm', creds)).rejects.toThrow(
-          InvalidClientError
-        );
+        await expect(
+          authenticateClient(fastify, 'realm', creds)
+        ).rejects.toThrow(InvalidClientError);
         expect(shed).not.toHaveBeenCalled();
       }
     });
@@ -292,15 +348,22 @@ describe('authenticateClient', () => {
     it('lets any other hasher failure through unchanged', async () => {
       const { fastify, shed } = makeShedStub(baseClient);
       const failure = new Error('hasher exploded');
-      vi.mocked(fastify.passwordHasher.verifyPassword).mockRejectedValueOnce(failure);
+      vi.mocked(fastify.passwordHasher.verifyPassword).mockRejectedValueOnce(
+        failure
+      );
 
-      await expect(authenticateClient(fastify, 'realm', creds)).rejects.toBe(failure);
+      await expect(authenticateClient(fastify, 'realm', creds)).rejects.toBe(
+        failure
+      );
       expect(shed).not.toHaveBeenCalled();
     });
   });
 
   it('accepts a client whose auth method is unset (confidential by default)', async () => {
-    const fastify = makeFastifyStub({ ...baseClient, tokenEndpointAuthMethod: undefined }, true);
+    const fastify = makeFastifyStub(
+      { ...baseClient, tokenEndpointAuthMethod: undefined },
+      true
+    );
     await expect(
       authenticateClient(fastify, 'realm', {
         clientId: 'cid',
@@ -313,7 +376,10 @@ describe('authenticateClient', () => {
   it.each(['client_secret_basic', 'client_secret_post'])(
     'accepts a %s client presenting a secret',
     async (method) => {
-      const fastify = makeFastifyStub({ ...baseClient, tokenEndpointAuthMethod: method }, true);
+      const fastify = makeFastifyStub(
+        { ...baseClient, tokenEndpointAuthMethod: method },
+        true
+      );
       await expect(
         authenticateClient(fastify, 'realm', {
           clientId: 'cid',
@@ -344,7 +410,10 @@ describe('authenticateClient', () => {
   });
 
   it('rejects a public client presenting a secret', async () => {
-    const fastify = makeFastifyStub({ ...baseClient, tokenEndpointAuthMethod: 'none' }, true);
+    const fastify = makeFastifyStub(
+      { ...baseClient, tokenEndpointAuthMethod: 'none' },
+      true
+    );
     await expect(
       authenticateClient(fastify, 'realm', {
         clientId: 'cid',
@@ -382,7 +451,9 @@ describe('classifyClientAuthentication (RFC 6749 §2.3 — one mechanism only)',
   });
 
   it('classifies a bare client_id as no credential', () => {
-    expect(classifyClientAuthentication(requestWith(undefined), { client_id: 'cid' })).toBe('none');
+    expect(
+      classifyClientAuthentication(requestWith(undefined), { client_id: 'cid' })
+    ).toBe('none');
   });
 
   it('rejects an assertion presented together with a body client_secret', () => {
@@ -407,7 +478,9 @@ describe('classifyClientAuthentication (RFC 6749 §2.3 — one mechanism only)',
 
   it('rejects a client_assertion with no client_assertion_type', () => {
     expect(() =>
-      classifyClientAuthentication(requestWith(undefined), { client_assertion: 'a.b.c' })
+      classifyClientAuthentication(requestWith(undefined), {
+        client_assertion: 'a.b.c',
+      })
     ).toThrow(InvalidClientError);
   });
 
@@ -422,7 +495,10 @@ describe('classifyClientAuthentication (RFC 6749 §2.3 — one mechanism only)',
 
 describe('authenticateClientRequest', () => {
   /** The realm the token request was resolved to (#490). */
-  const REQUEST_REALM = testRealm({ id: 'realm', issuer: 'https://auth.example.com' });
+  const REQUEST_REALM = testRealm({
+    id: 'realm',
+    issuer: 'https://auth.example.com',
+  });
 
   function stub(client: OAuthClientLike | null, passwordValid = true) {
     return {
@@ -430,7 +506,9 @@ describe('authenticateClientRequest', () => {
         oauthClientSecrets: clientSecretsStub(),
         oauthClients: { findByClientId: vi.fn().mockResolvedValue(client) },
       },
-      passwordHasher: { verifyPassword: vi.fn().mockResolvedValue(passwordValid) },
+      passwordHasher: {
+        verifyPassword: vi.fn().mockResolvedValue(passwordValid),
+      },
       redis: { get: vi.fn(), set: vi.fn() },
     } as unknown as FastifyInstance;
   }
@@ -496,7 +574,9 @@ describe('authenticateClientRequest', () => {
         { allowPublic: false }
       )
     ).rejects.toThrow(InvalidClientError);
-    expect(fastify.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.oauthClients.findByClientId
+    ).not.toHaveBeenCalled();
   });
 
   it('routes an assertion to the private_key_jwt path and rejects a secret-registered client', async () => {
@@ -533,7 +613,9 @@ describe('authenticateClientRequest', () => {
         { allowPublic: false }
       )
     ).rejects.toThrow(InvalidClientError);
-    expect(fastify.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.oauthClients.findByClientId
+    ).not.toHaveBeenCalled();
   });
 });
 
@@ -545,11 +627,16 @@ describe('validateScopes', () => {
   });
 
   it('returns the requested scopes when all are in the allowlist', () => {
-    expect(validateScopes('read write', ['read', 'write', 'delete'])).toEqual(['read', 'write']);
+    expect(validateScopes('read write', ['read', 'write', 'delete'])).toEqual([
+      'read',
+      'write',
+    ]);
   });
 
   it('throws InvalidScopeError when any requested scope is outside the allowlist', () => {
-    expect(() => validateScopes('read admin', ['read'])).toThrow(InvalidScopeError);
+    expect(() => validateScopes('read admin', ['read'])).toThrow(
+      InvalidScopeError
+    );
   });
 
   it('denies every requested scope when the allowlist is empty', () => {
@@ -557,13 +644,19 @@ describe('validateScopes', () => {
   });
 
   it('collapses runs of whitespace between scopes', () => {
-    expect(validateScopes('read    write', ['read', 'write'])).toEqual(['read', 'write']);
+    expect(validateScopes('read    write', ['read', 'write'])).toEqual([
+      'read',
+      'write',
+    ]);
   });
 
   it('grants a repeated scope once', () => {
     // A repeated scope used to be granted as many times as it was sent and
     // checked against the allowlist once per repeat (an n × m scan).
-    expect(validateScopes('read read write read', ['read', 'write'])).toEqual(['read', 'write']);
+    expect(validateScopes('read read write read', ['read', 'write'])).toEqual([
+      'read',
+      'write',
+    ]);
     expect(validateScopes('read read', ['read', 'read'])).toEqual(['read']);
   });
 
@@ -576,7 +669,9 @@ describe('validateScopes', () => {
     }
     expect(refusal).toBeInstanceOf(InvalidScopeError);
     // Which scope, and how often: not the words around it.
-    expect((refusal as InvalidScopeError).errorDescription?.match(/\badmin\b/g)).toHaveLength(1);
+    expect(
+      (refusal as InvalidScopeError).errorDescription?.match(/\badmin\b/g)
+    ).toHaveLength(1);
   });
 
   // ADR-007 §2 (#184): the optional agent context enforces the scope-mode cap
@@ -593,7 +688,10 @@ describe('validateScopes', () => {
 
     it('rejects an agent-mode scope above the cap even if allowlisted', () => {
       expect(() =>
-        validateScopes('agent:exec', ['agent:exec'], { isAgent: true, maxAgentMode: 'admin' })
+        validateScopes('agent:exec', ['agent:exec'], {
+          isAgent: true,
+          maxAgentMode: 'admin',
+        })
       ).toThrow(InvalidScopeError);
     });
 
@@ -608,13 +706,19 @@ describe('validateScopes', () => {
 
     it('rejects any agent-mode scope when the cap is null (default-deny)', () => {
       expect(() =>
-        validateScopes('agent:readonly', ['agent:readonly'], { isAgent: true, maxAgentMode: null })
+        validateScopes('agent:readonly', ['agent:readonly'], {
+          isAgent: true,
+          maxAgentMode: null,
+        })
       ).toThrow(InvalidScopeError);
     });
 
     it('leaves ordinary scopes unaffected when an agent context is supplied', () => {
       expect(
-        validateScopes('read write', ['read', 'write'], { isAgent: true, maxAgentMode: 'exec' })
+        validateScopes('read write', ['read', 'write'], {
+          isAgent: true,
+          maxAgentMode: 'exec',
+        })
       ).toEqual(['read', 'write']);
     });
   });
@@ -622,7 +726,9 @@ describe('validateScopes', () => {
 
 describe('toAgentScopeContext — fail-closed derivation', () => {
   it('reflects a verified agent with a parsed cap', () => {
-    expect(toAgentScopeContext({ isAgent: true, maxAgentMode: 'admin' })).toEqual({
+    expect(
+      toAgentScopeContext({ isAgent: true, maxAgentMode: 'admin' })
+    ).toEqual({
       isAgent: true,
       maxAgentMode: 'admin',
     });
@@ -633,13 +739,24 @@ describe('toAgentScopeContext — fail-closed derivation', () => {
       isAgent: true,
       maxAgentMode: null,
     });
-    expect(toAgentScopeContext({ isAgent: true })).toEqual({ isAgent: true, maxAgentMode: null });
+    expect(toAgentScopeContext({ isAgent: true })).toEqual({
+      isAgent: true,
+      maxAgentMode: null,
+    });
   });
 
   it('fails closed for omitted is_agent and unknown cap values', () => {
-    expect(toAgentScopeContext({})).toEqual({ isAgent: false, maxAgentMode: null });
-    expect(toAgentScopeContext(null)).toEqual({ isAgent: false, maxAgentMode: null });
-    expect(toAgentScopeContext({ isAgent: true, maxAgentMode: 'superuser' })).toEqual({
+    expect(toAgentScopeContext({})).toEqual({
+      isAgent: false,
+      maxAgentMode: null,
+    });
+    expect(toAgentScopeContext(null)).toEqual({
+      isAgent: false,
+      maxAgentMode: null,
+    });
+    expect(
+      toAgentScopeContext({ isAgent: true, maxAgentMode: 'superuser' })
+    ).toEqual({
       isAgent: true,
       maxAgentMode: null,
     });
@@ -649,13 +766,19 @@ describe('toAgentScopeContext — fail-closed derivation', () => {
 describe('enforceAgentScopeCap', () => {
   it('does not throw when every agent-mode scope is within policy', () => {
     expect(() =>
-      enforceAgentScopeCap(['agent:readonly', 'read:foo'], { isAgent: true, maxAgentMode: 'admin' })
+      enforceAgentScopeCap(['agent:readonly', 'read:foo'], {
+        isAgent: true,
+        maxAgentMode: 'admin',
+      })
     ).not.toThrow();
   });
 
   it('throws InvalidScopeError listing scopes that exceed the cap', () => {
     expect(() =>
-      enforceAgentScopeCap(['agent:exec'], { isAgent: true, maxAgentMode: 'readonly' })
+      enforceAgentScopeCap(['agent:exec'], {
+        isAgent: true,
+        maxAgentMode: 'readonly',
+      })
     ).toThrow(InvalidScopeError);
   });
 
@@ -688,14 +811,17 @@ describe('resolveAudience', () => {
   });
 
   it('collapses a single-item array to a bare string', () => {
-    expect(resolveAudience({ ...base, audience: ['https://api.example.com'] })).toBe(
-      'https://api.example.com'
-    );
+    expect(
+      resolveAudience({ ...base, audience: ['https://api.example.com'] })
+    ).toBe('https://api.example.com');
   });
 
   it('returns the array when multiple audiences are configured', () => {
     expect(
-      resolveAudience({ ...base, audience: ['https://a.example', 'https://b.example'] })
+      resolveAudience({
+        ...base,
+        audience: ['https://a.example', 'https://b.example'],
+      })
     ).toEqual(['https://a.example', 'https://b.example']);
   });
 
@@ -731,9 +857,13 @@ describe('resolveUserGrantAudience (#509)', () => {
   it('issues a family audience only when a resource names it', () => {
     const client = { ...base, audience: [ACCOUNT, 'https://api.example.com'] };
     expect(resolveUserGrantAudience(client, [ACCOUNT])).toBe(ACCOUNT);
-    expect(resolveUserGrantAudience(client, [])).toBe('https://api.example.com');
+    expect(resolveUserGrantAudience(client, [])).toBe(
+      'https://api.example.com'
+    );
     expect(resolveUserGrantAudience(client)).toBe('https://api.example.com');
-    expect(resolveUserGrantAudience({ ...base, audience: [ACCOUNT] })).toBe('app');
+    expect(resolveUserGrantAudience({ ...base, audience: [ACCOUNT] })).toBe(
+      'app'
+    );
   });
 
   it("keeps the system client's default, which the portal's sign-in gets", () => {
@@ -742,7 +872,12 @@ describe('resolveUserGrantAudience (#509)', () => {
   });
 
   it('falls back as resolveAudience does for a malformed stored audience', () => {
-    expect(resolveUserGrantAudience({ ...base, audience: 'x' as unknown as string[] })).toBe('app');
+    expect(
+      resolveUserGrantAudience({
+        ...base,
+        audience: 'x' as unknown as string[],
+      })
+    ).toBe('app');
   });
 });
 
@@ -753,12 +888,19 @@ describe('unlistedReservedAudiences (#509)', () => {
   const KEYED = { tokenEndpointAuthMethod: 'private_key_jwt' } as const;
 
   it('returns the reserved audiences the client does not list', () => {
-    expect(unlistedReservedAudiences({ audience: null, ...KEYED }, ADMIN)).toEqual([ADMIN]);
-    expect(unlistedReservedAudiences({ audience: [ADMIN], ...KEYED }, [ADMIN, ACCOUNT])).toEqual([
-      ACCOUNT,
-    ]);
     expect(
-      unlistedReservedAudiences({ audience: [ADMIN], ...KEYED }, ['URN:QAUTH:AUD:admin:v1-rc.0'])
+      unlistedReservedAudiences({ audience: null, ...KEYED }, ADMIN)
+    ).toEqual([ADMIN]);
+    expect(
+      unlistedReservedAudiences({ audience: [ADMIN], ...KEYED }, [
+        ADMIN,
+        ACCOUNT,
+      ])
+    ).toEqual([ACCOUNT]);
+    expect(
+      unlistedReservedAudiences({ audience: [ADMIN], ...KEYED }, [
+        'URN:QAUTH:AUD:admin:v1-rc.0',
+      ])
     ).toEqual(['URN:QAUTH:AUD:admin:v1-rc.0']);
   });
 
@@ -770,7 +912,9 @@ describe('unlistedReservedAudiences (#509)', () => {
         audience: [ADMIN, ACCOUNT],
         ...(method === undefined ? {} : { tokenEndpointAuthMethod: method }),
       };
-      expect(unlistedReservedAudiences(client, [ADMIN, ACCOUNT])).toEqual([ADMIN]);
+      expect(unlistedReservedAudiences(client, [ADMIN, ACCOUNT])).toEqual([
+        ADMIN,
+      ]);
       expect(unlistedReservedAudiences(client, ACCOUNT)).toEqual([]);
       expect(listsAdminAudienceWithoutPrivateKey(client)).toBe(true);
       expect(mayHoldAdminAudience(client)).toBe(false);
@@ -778,8 +922,12 @@ describe('unlistedReservedAudiences (#509)', () => {
   );
 
   it('says a client lists the admin audience without a private key only when it lists it', () => {
-    expect(listsAdminAudienceWithoutPrivateKey({ audience: [ACCOUNT] })).toBe(false);
-    expect(listsAdminAudienceWithoutPrivateKey({ audience: [ADMIN], ...KEYED })).toBe(false);
+    expect(listsAdminAudienceWithoutPrivateKey({ audience: [ACCOUNT] })).toBe(
+      false
+    );
+    expect(
+      listsAdminAudienceWithoutPrivateKey({ audience: [ADMIN], ...KEYED })
+    ).toBe(false);
     expect(mayHoldAdminAudience(KEYED)).toBe(true);
     // A self-registered client lists nothing anyway: the reserved audience
     // refusal names it.
@@ -794,25 +942,39 @@ describe('unlistedReservedAudiences (#509)', () => {
 
   it('returns nothing for listed or ordinary audiences', () => {
     expect(
-      unlistedReservedAudiences({ audience: [ADMIN, ACCOUNT], ...KEYED }, [ADMIN, ACCOUNT])
+      unlistedReservedAudiences({ audience: [ADMIN, ACCOUNT], ...KEYED }, [
+        ADMIN,
+        ACCOUNT,
+      ])
     ).toEqual([]);
     expect(
-      unlistedReservedAudiences({ audience: null }, ['https://api.example.com', 'client-1'])
+      unlistedReservedAudiences({ audience: null }, [
+        'https://api.example.com',
+        'client-1',
+      ])
     ).toEqual([]);
   });
 
   it('lists nothing from a malformed stored audience', () => {
-    expect(unlistedReservedAudiences({ audience: ADMIN as unknown as string[] }, [ADMIN])).toEqual([
-      ADMIN,
-    ]);
+    expect(
+      unlistedReservedAudiences({ audience: ADMIN as unknown as string[] }, [
+        ADMIN,
+      ])
+    ).toEqual([ADMIN]);
   });
 
   // Neither self-registration stores an `audience`: a row that holds a
   // reserved one was written another way, and fails closed.
   it.each([
     ['a CIMD client', { metadata: { registrationType: 'cimd' } }],
-    ['a dynamically registered client', { metadata: { registrationType: 'dynamic' } }],
-    ['a client with a dynamic registration time', { dynamicRegisteredAt: 1_700_000_000_000 }],
+    [
+      'a dynamically registered client',
+      { metadata: { registrationType: 'dynamic' } },
+    ],
+    [
+      'a client with a dynamic registration time',
+      { dynamicRegisteredAt: 1_700_000_000_000 },
+    ],
   ])('treats %s as listing no reserved audience', (_label, origin) => {
     expect(
       unlistedReservedAudiences(
@@ -823,10 +985,17 @@ describe('unlistedReservedAudiences (#509)', () => {
   });
 
   it('reads the listing of an operator-set client, metadata or not', () => {
-    for (const origin of [{}, { metadata: null, dynamicRegisteredAt: null }, { metadata: {} }]) {
-      expect(unlistedReservedAudiences({ audience: [ADMIN], ...KEYED, ...origin }, ADMIN)).toEqual(
-        []
-      );
+    for (const origin of [
+      {},
+      { metadata: null, dynamicRegisteredAt: null },
+      { metadata: {} },
+    ]) {
+      expect(
+        unlistedReservedAudiences(
+          { audience: [ADMIN], ...KEYED, ...origin },
+          ADMIN
+        )
+      ).toEqual([]);
     }
   });
 });

@@ -327,7 +327,10 @@ states:
     title: Say the role was granted
     source: apps/admin-console/src/routes/_signed-in/admins.tsx:389
     response:
-      body: { outcome: "granted: the account's card shows the role, and from when it may approve" }
+      body:
+        {
+          outcome: "granted: the account's card shows the role, and from when it may approve",
+        }
 
   removed:
     type: final

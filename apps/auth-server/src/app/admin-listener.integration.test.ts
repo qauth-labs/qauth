@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, {
   type FastifyInstance,
@@ -11,7 +14,16 @@ import Fastify, {
   type LightMyRequestResponse,
 } from 'fastify';
 import { exportJWK, importPKCS8, importSPKI, SignJWT } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { z } from 'zod';
 
 import { signTestAccessToken } from '../testing/access-tokens';
@@ -122,38 +134,54 @@ async function fixtureAdminApi() {
     class: 'write',
     effects: [],
     permissions: ['realms.policies.write'],
-    description: 'Create an account once the test lets the request go (fixture).',
+    description:
+      'Create an account once the test lets the request go (fixture).',
   });
   const unwrapped = operations.defineOperation({
     id: 'fixtureUnwrapped.create',
     class: 'write',
     effects: [],
     permissions: ['realms.policies.write'],
-    description: 'Create an account, from a handler a later onRoute hook put back (fixture).',
+    description:
+      'Create an account, from a handler a later onRoute hook put back (fixture).',
   });
   const early = operations.defineOperation({
     id: 'fixtureEarly.create',
     class: 'write',
     effects: [],
     permissions: ['realms.policies.write'],
-    description: 'A route whose own preHandler sends the reply itself (fixture).',
+    description:
+      'A route whose own preHandler sends the reply itself (fixture).',
   });
   const misanswer = operations.defineOperation({
     id: 'fixtureMisanswers.create',
     class: 'write',
     effects: [],
     permissions: ['realms.policies.write'],
-    description: 'Create an account, then return a body its response schema refuses (fixture).',
+    description:
+      'Create an account, then return a body its response schema refuses (fixture).',
   });
   const stray = operations.defineOperation({
     id: 'fixtureStrays.create',
     class: 'write',
     effects: [],
     permissions: ['realms.policies.write'],
-    description: 'Create an account, then read it outside the admin transaction (fixture).',
+    description:
+      'Create an account, then read it outside the admin transaction (fixture).',
   });
   const registry = operations.createAdminOperationRegistry(
-    [read, create, fail, rotate, send, held, unwrapped, early, misanswer, stray],
+    [
+      read,
+      create,
+      fail,
+      rotate,
+      send,
+      held,
+      unwrapped,
+      early,
+      misanswer,
+      stray,
+    ],
     { reserved: [] }
   );
 
@@ -197,7 +225,10 @@ async function fixtureAdminApi() {
             tx
           );
           recordAdminChange(request, {
-            change: { before: null, after: { id: account.id, recoveryCode: 'never-stored' } },
+            change: {
+              before: null,
+              after: { id: account.id, recoveryCode: 'never-stored' },
+            },
             annotations: { recoveryCode: 'secret' },
           });
           return { id: account.id };
@@ -396,7 +427,11 @@ function bootWithAdminListener(
   return bootAuthServer(
     // The listener is off by default until #517 ships; where it runs, DPoP is
     // on and ADMIN_API_BASE_URL names it (#520).
-    { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT, ...environment },
+    {
+      ...baseEnvironment(infra, jwt),
+      ...ADMIN_LISTENER_ENVIRONMENT,
+      ...environment,
+    },
     {
       ...(logLines === undefined
         ? {}
@@ -467,7 +502,10 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
   ): Promise<{ userId: string; token: string }> {
     const operator = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -494,7 +532,9 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
     return admin().inject({
       method,
       url,
-      ...(token === undefined ? {} : { headers: await adminCallHeaders(token, method, url) }),
+      ...(token === undefined
+        ? {}
+        : { headers: await adminCallHeaders(token, method, url) }),
       ...extra,
     });
   }
@@ -532,7 +572,11 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
 
       const onAdmin = await call('GET', realmPath(realmId), token);
       expect(onAdmin.statusCode).toBe(200);
-      expect(onAdmin.json()).toEqual({ realm: realmId, operator: true, requestRealm: realmId });
+      expect(onAdmin.json()).toEqual({
+        realm: realmId,
+        operator: true,
+        requestRealm: realmId,
+      });
       // The public listener ran nothing and wrote nothing.
       expect(runs).toEqual(['fixtureRealms.get']);
       expect(await auditRows(realmId)).toHaveLength(1);
@@ -561,7 +605,9 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       };
 
       const underAdmin = comparable(await preflight(realmPath(realmId)));
-      const elsewhere = comparable(await preflight(`/elsewhere/v1-rc.0/realms/${realmId}`));
+      const elsewhere = comparable(
+        await preflight(`/elsewhere/v1-rc.0/realms/${realmId}`)
+      );
       expect(underAdmin).toEqual(elsewhere);
       expect(JSON.stringify(underAdmin)).not.toMatch(/admin/i);
       expect(runs).toEqual([]);
@@ -569,9 +615,15 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
     });
 
     it('serves the admin OpenAPI document on the admin listener only', async () => {
-      const onAdmin = await admin().inject({ method: 'GET', url: '/admin/v1-rc.0/openapi.json' });
+      const onAdmin = await admin().inject({
+        method: 'GET',
+        url: '/admin/v1-rc.0/openapi.json',
+      });
       expect(onAdmin.statusCode).toBe(200);
-      const document = onAdmin.json<{ info: { title: string }; paths: Record<string, unknown> }>();
+      const document = onAdmin.json<{
+        info: { title: string };
+        paths: Record<string, unknown>;
+      }>();
       expect(document.info.title).toBe('QAuth Admin API');
       expect(Object.keys(document.paths).sort()).toEqual([
         '/admin/v1-rc.0/realms/{realmId}',
@@ -588,34 +640,61 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         '/admin/v1-rc.0/realms/{realmId}/security-operations',
       ]);
 
-      const onPublic = await app().inject({ method: 'GET', url: '/admin/v1-rc.0/openapi.json' });
+      const onPublic = await app().inject({
+        method: 'GET',
+        url: '/admin/v1-rc.0/openapi.json',
+      });
       expect(onPublic.statusCode).toBe(404);
       // The public documents, as published: the harness serves no /docs.
-      for (const file of ['stable-surface/openapi.json', 'apps/docs-site/public/openapi.json']) {
-        const document = JSON.parse(readFileSync(join(__dirname, '../../../..', file), 'utf8')) as {
+      for (const file of [
+        'stable-surface/openapi.json',
+        'apps/docs-site/public/openapi.json',
+      ]) {
+        const document = JSON.parse(
+          readFileSync(join(__dirname, '../../../..', file), 'utf8')
+        ) as {
           paths: Record<string, unknown>;
         };
         const paths = Object.keys(document.paths);
         expect(paths.length).toBeGreaterThan(0);
-        expect(paths.filter((path) => /^\/admin(?:\/|$)/.test(path))).toEqual([]);
+        expect(paths.filter((path) => /^\/admin(?:\/|$)/.test(path))).toEqual(
+          []
+        );
       }
     });
 
     it('answers what no route serves with problem documents, before any stage', async () => {
-      const unknown = await admin().inject({ method: 'POST', url: '/nowhere', payload: '{' });
+      const unknown = await admin().inject({
+        method: 'POST',
+        url: '/nowhere',
+        payload: '{',
+      });
       expect(unknown.statusCode).toBe(404);
-      expect(unknown.headers['content-type']).toContain('application/problem+json');
-      expect(unknown.json()).toMatchObject({ code: 'not_found', instance: '/nowhere' });
-      expect(unknown.headers['x-request-id']).toBe(unknown.json<{ trace_id: string }>().trace_id);
+      expect(unknown.headers['content-type']).toContain(
+        'application/problem+json'
+      );
+      expect(unknown.json()).toMatchObject({
+        code: 'not_found',
+        instance: '/nowhere',
+      });
+      expect(unknown.headers['x-request-id']).toBe(
+        unknown.json<{ trace_id: string }>().trace_id
+      );
 
       // The router's own refusal: a path that is not valid percent-encoding.
-      const malformed = await admin().inject({ method: 'GET', url: '/admin/v1-rc.0/realms/%zz' });
+      const malformed = await admin().inject({
+        method: 'GET',
+        url: '/admin/v1-rc.0/realms/%zz',
+      });
       expect(malformed.statusCode).toBe(400);
       expect(malformed.json()).toMatchObject({ code: 'bad_request' });
 
       // No HEAD route stands beside a GET route.
       const realmId = await tenant('alpha');
-      const head = await admin().inject({ method: 'HEAD', url: realmPath(realmId) });
+      const head = await admin().inject({
+        method: 'HEAD',
+        url: realmPath(realmId),
+      });
       expect(head.statusCode).toBe(404);
       expect(runs).toEqual([]);
     });
@@ -638,14 +717,20 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         expect(id).toMatch(/^[0-9a-f-]{36}$/);
         ids.push(String(id));
       }
-      expect((await auditRows(realmId)).map((row) => row.trace_id)).toEqual(ids);
+      expect((await auditRows(realmId)).map((row) => row.trace_id)).toEqual(
+        ids
+      );
     });
 
     it('passes the API conventions check against the registry it was built with', async () => {
-      const { checkApiConventions } = await import('./api-conventions/openapi-conventions');
+      const { checkApiConventions } =
+        await import('./api-conventions/openapi-conventions');
       const { registry } = await fixtureAdminApi();
       const document = (
-        await admin().inject({ method: 'GET', url: '/admin/v1-rc.0/openapi.json' })
+        await admin().inject({
+          method: 'GET',
+          url: '/admin/v1-rc.0/openapi.json',
+        })
       ).json();
       const report = checkApiConventions(document, { operations: registry });
       expect(report.checkedOperations).toBe(13);
@@ -676,8 +761,12 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       expect(grantReads).not.toHaveBeenCalled();
       expect(existing.json()).toMatchObject({ code: 'unauthorized' });
       // The listener takes DPoP-bound tokens only: its challenge is a DPoP one.
-      expect(existing.headers['www-authenticate']).toMatch(/^DPoP algs="[A-Za-z0-9 ]+"$/);
-      expect(comparable(existing)).toEqual(comparable(await call('GET', realmPath(missing))));
+      expect(existing.headers['www-authenticate']).toMatch(
+        /^DPoP algs="[A-Za-z0-9 ]+"$/
+      );
+      expect(comparable(existing)).toEqual(
+        comparable(await call('GET', realmPath(missing)))
+      );
       expect(JSON.stringify(existing.json())).not.toContain('alpha');
       expect(runs).toEqual([]);
       expect(await auditRows(realmId)).toEqual([]);
@@ -686,7 +775,9 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
     it('refuses a call from loopback without a token: the network position grants nothing', async () => {
       const realmId = await tenant('alpha');
       for (const remoteAddress of ['127.0.0.1', '::1']) {
-        const response = await call('GET', realmPath(realmId), undefined, { remoteAddress });
+        const response = await call('GET', realmPath(realmId), undefined, {
+          remoteAddress,
+        });
         expect(response.statusCode).toBe(401);
       }
 
@@ -757,7 +848,9 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         { authorization: `Bearer ${token}` },
         { authorization: `Bearer ${token}`, dpop },
       ]) {
-        expectTokenRefusal(await admin().inject({ method: 'GET', url, headers }));
+        expectTokenRefusal(
+          await admin().inject({ method: 'GET', url, headers })
+        );
       }
       expect(realmReads).not.toHaveBeenCalled();
       expect(runs).toEqual([]);
@@ -776,7 +869,9 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const otherKey = await admin().inject({
         method: 'POST',
         url,
-        headers: await adminCallHeaders(token, 'POST', url, { key: await dpopTestKey() }),
+        headers: await adminCallHeaders(token, 'POST', url, {
+          key: await dpopTestKey(),
+        }),
       });
       expectTokenRefusal(otherKey);
 
@@ -809,9 +904,13 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
 
       for (const headers of [
         { authorization: `Bearer ${unbound}` },
-        await adminCallHeaders(unbound, 'GET', url, { key: await dpopTestKey() }),
+        await adminCallHeaders(unbound, 'GET', url, {
+          key: await dpopTestKey(),
+        }),
       ]) {
-        expectTokenRefusal(await admin().inject({ method: 'GET', url, headers }));
+        expectTokenRefusal(
+          await admin().inject({ method: 'GET', url, headers })
+        );
       }
       expect(runs).toEqual([]);
     });
@@ -822,11 +921,15 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const url = realmPath(realmId);
       const headers = await adminCallHeaders(token, 'GET', url);
 
-      expect((await admin().inject({ method: 'GET', url, headers })).statusCode).toBe(200);
+      expect(
+        (await admin().inject({ method: 'GET', url, headers })).statusCode
+      ).toBe(200);
       const replayed = await admin().inject({ method: 'GET', url, headers });
       expect(replayed.statusCode).toBe(401);
       expect(replayed.json()).toMatchObject({ code: 'invalid_dpop_proof' });
-      expect(replayed.headers['www-authenticate']).toMatch(/^DPoP error="invalid_dpop_proof"/);
+      expect(replayed.headers['www-authenticate']).toMatch(
+        /^DPoP error="invalid_dpop_proof"/
+      );
       expect(runs).toEqual(['fixtureRealms.get']);
       expect(await auditRows(realmId)).toHaveLength(1);
     });
@@ -838,7 +941,11 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const operator = await defaultRealm();
       expect(TEST_ADMIN_API_BASE_URL).not.toBe(operator.issuer);
 
-      for (const baseUrl of [operator.issuer, 'http://localhost:80', 'http://localhost']) {
+      for (const baseUrl of [
+        operator.issuer,
+        'http://localhost:80',
+        'http://localhost',
+      ]) {
         const response = await admin().inject({
           method: 'GET',
           url,
@@ -848,7 +955,10 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         expect(response.json()).toMatchObject({ code: 'invalid_dpop_proof' });
       }
       // A proof for another method, or one issued too long ago.
-      for (const claims of [{ htm: 'POST' }, { iat: Math.floor(Date.now() / 1000) - 120 }]) {
+      for (const claims of [
+        { htm: 'POST' },
+        { iat: Math.floor(Date.now() / 1000) - 120 },
+      ]) {
         const response = await admin().inject({
           method: 'GET',
           url,
@@ -863,7 +973,9 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
 
   describe('tokens of other realms', () => {
     /** A realm with its own issuer and keys, and an enabled account in it. */
-    async function signingTenant(name: string): Promise<{ id: string; issuer: string }> {
+    async function signingTenant(
+      name: string
+    ): Promise<{ id: string; issuer: string }> {
       const id = await tenant(name);
       await provisionRealmKeys(app(), name);
       return { id, issuer: `https://${name}.example.com` };
@@ -875,15 +987,21 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
      * the suite's JWT_PRIVATE_KEY, under that key's `kid`, and bound to a
      * DPoP key of its own. The signer itself refuses claims that set `iss`.
      */
-    async function signedWithOperatorKey(issuer: string, sub: string): Promise<string> {
+    async function signedWithOperatorKey(
+      issuer: string,
+      sub: string
+    ): Promise<string> {
       if (!jwt) throw new Error('no key pair');
       const operator = await defaultRealm();
-      const publicJwk = await exportJWK(await importSPKI(jwt.publicKey, 'EdDSA'));
+      const publicJwk = await exportJWK(
+        await importSPKI(jwt.publicKey, 'EdDSA')
+      );
       const { keys } = (await app().jwtUtils.getJwks(operator)) as {
         keys: { kid?: string; x?: string }[];
       };
       const kid = keys.find((key) => key.x === publicJwk.x)?.kid;
-      if (kid === undefined) throw new Error('the imported key is not in the realm JWKS');
+      if (kid === undefined)
+        throw new Error('the imported key is not in the realm JWKS');
       const now = Math.floor(Date.now() / 1000);
       const key = await dpopTestKey();
       const token = await new SignJWT({
@@ -907,7 +1025,10 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const alpha = await signingTenant('alpha');
       const operator = await defaultRealm();
       const userId = (
-        await app().repositories.users.create({ realmId: alpha.id }, testPrimaryCredential())
+        await app().repositories.users.create(
+          { realmId: alpha.id },
+          testPrimaryCredential()
+        )
       ).id;
       await app().repositories.adminGrants.create({
         userId,
@@ -918,16 +1039,27 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const token = await signBoundAccessToken(
         app(),
         { id: alpha.id },
-        { sub: userId, clientId: 'admin-console', aud: ADMIN, scope: ALL_ADMIN_SCOPES }
+        {
+          sub: userId,
+          clientId: 'admin-console',
+          aud: ADMIN,
+          scope: ALL_ADMIN_SCOPES,
+        }
       );
 
       const own = await call('GET', realmPath(alpha.id), token);
       expect(own.statusCode).toBe(200);
-      expect(own.json()).toEqual({ realm: alpha.id, operator: false, requestRealm: alpha.id });
+      expect(own.json()).toEqual({
+        realm: alpha.id,
+        operator: false,
+        requestRealm: alpha.id,
+      });
       expect(await auditRows(alpha.id)).toMatchObject([
         { actor_id: userId, actor_realm_id: alpha.id, outcome: 'succeeded' },
       ]);
-      expect((await call('GET', realmPath(operator.id), token)).statusCode).toBe(404);
+      expect(
+        (await call('GET', realmPath(operator.id), token)).statusCode
+      ).toBe(404);
       expect(await auditRows(operator.id)).toEqual([]);
     });
 
@@ -935,7 +1067,10 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const alpha = await signingTenant('alpha');
       const operator = await defaultRealm();
       const ofAlpha = (
-        await app().repositories.users.create({ realmId: alpha.id }, testPrimaryCredential())
+        await app().repositories.users.create(
+          { realmId: alpha.id },
+          testPrimaryCredential()
+        )
       ).id;
       await app().repositories.adminGrants.create({
         userId: ofAlpha,
@@ -972,7 +1107,9 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       // The same key and claims naming the operator realm's own issuer pass:
       // only the realm the issuer names decided which keys verify.
       const genuine = await signedWithOperatorKey(operator.issuer, ofOperator);
-      expect((await call('GET', realmPath(alpha.id), genuine)).statusCode).toBe(200);
+      expect((await call('GET', realmPath(alpha.id), genuine)).statusCode).toBe(
+        200
+      );
       expect(runs).toEqual(['fixtureRealms.get']);
     });
   });
@@ -990,8 +1127,13 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       expect(runs).toEqual([]);
       const logged = logLines
         .map((line) => JSON.parse(line) as Record<string, unknown>)
-        .find((line) => String(line['msg']).startsWith('An admin call named a realm outside'));
-      expect(logged).toMatchObject({ realmId: stranger, adminCaller: { subject: userId } });
+        .find((line) =>
+          String(line['msg']).startsWith('An admin call named a realm outside')
+        );
+      expect(logged).toMatchObject({
+        realmId: stranger,
+        adminCaller: { subject: userId },
+      });
     });
   });
 
@@ -1000,7 +1142,10 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const { userId, token } = await adminWith(realmId, 'viewer');
       const operator = await defaultRealm();
-      const append = vi.spyOn(app().repositories.adminAuditLog, 'appendAdminAudit');
+      const append = vi.spyOn(
+        app().repositories.adminAuditLog,
+        'appendAdminAudit'
+      );
 
       const response = await admin().inject({
         method: 'GET',
@@ -1030,7 +1175,11 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const { token } = await adminWith(realmId, 'editor');
 
-      const response = await call('POST', realmPath(realmId, '/fixture-accounts'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-accounts'),
+        token
+      );
       expect(response.statusCode).toBe(200);
       const { id } = response.json<{ id: string }>();
 
@@ -1041,8 +1190,13 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         operation_class: 'write',
         outcome: 'succeeded',
       });
-      expect(JSON.stringify(defined(rows[0]).masked_diff)).not.toContain('never-stored');
-      expect(rows[0]?.masked_diff).toMatchObject({ before: null, after: { id } });
+      expect(JSON.stringify(defined(rows[0]).masked_diff)).not.toContain(
+        'never-stored'
+      );
+      expect(rows[0]?.masked_diff).toMatchObject({
+        before: null,
+        after: { id },
+      });
       // One transaction wrote both rows: they carry the same xmin.
       const { rows: account } = await app().dbPool.query<{ xmin: string }>(
         'SELECT xmin::text AS xmin FROM users WHERE id = $1',
@@ -1054,11 +1208,16 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
     it('rolls back with the change when it cannot be written, and the call fails', async () => {
       const realmId = await tenant('alpha');
       const { token } = await adminWith(realmId, 'editor');
-      vi.spyOn(app().repositories.adminAuditLog, 'appendAdminAudit').mockRejectedValue(
-        new Error('the audit log is down')
-      );
+      vi.spyOn(
+        app().repositories.adminAuditLog,
+        'appendAdminAudit'
+      ).mockRejectedValue(new Error('the audit log is down'));
 
-      const response = await call('POST', realmPath(realmId, '/fixture-accounts'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-accounts'),
+        token
+      );
       expect(response.statusCode).toBe(500);
       expect(await accountsIn(realmId)).toBe(0);
     });
@@ -1089,11 +1248,17 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       // A viewer's role holds no write permission, whatever its token's scopes.
       const { userId, token } = await adminWith(realmId, 'viewer');
 
-      const response = await call('POST', realmPath(realmId, '/fixture-accounts'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-accounts'),
+        token
+      );
       expect(response.statusCode).toBe(403);
       expect(response.json()).toMatchObject({ code: 'forbidden' });
       // No scope would lift it: the challenge names none.
-      expect(response.headers['www-authenticate']).not.toContain('insufficient_scope');
+      expect(response.headers['www-authenticate']).not.toContain(
+        'insufficient_scope'
+      );
       expect(runs).toEqual([]);
       expect(await accountsIn(realmId)).toBe(0);
       const rows = await auditRows(realmId);
@@ -1111,11 +1276,21 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const { token } = await adminWith(realmId, 'editor', 'qauth:admin:read');
 
-      const response = await call('POST', realmPath(realmId, '/fixture-accounts'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-accounts'),
+        token
+      );
       expect(response.statusCode).toBe(403);
-      expect(response.headers['www-authenticate']).toContain('error="insufficient_scope"');
-      expect(response.headers['www-authenticate']).toContain('scope="qauth:admin:write"');
-      expect((await auditRows(realmId)).map((row) => row.outcome)).toEqual(['denied']);
+      expect(response.headers['www-authenticate']).toContain(
+        'error="insufficient_scope"'
+      );
+      expect(response.headers['www-authenticate']).toContain(
+        'scope="qauth:admin:write"'
+      );
+      expect((await auditRows(realmId)).map((row) => row.outcome)).toEqual([
+        'denied',
+      ]);
     });
 
     it('names no scope when the role lacks the permission, whatever the token lacks too', async () => {
@@ -1123,10 +1298,16 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       // A viewer's token without the write scope: a wider token would not pass.
       const { token } = await adminWith(realmId, 'viewer', 'qauth:admin:read');
 
-      const response = await call('POST', realmPath(realmId, '/fixture-accounts'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-accounts'),
+        token
+      );
       expect(response.statusCode).toBe(403);
       expect(response.json()).toMatchObject({ code: 'forbidden' });
-      expect(response.headers['www-authenticate']).not.toContain('insufficient_scope');
+      expect(response.headers['www-authenticate']).not.toContain(
+        'insufficient_scope'
+      );
     });
 
     it('answers approval_required for a security operation and never runs it', async () => {
@@ -1135,9 +1316,15 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       // missing approval stops it.
       const { token } = await adminWith(realmId, 'security-admin');
 
-      const response = await call('POST', realmPath(realmId, '/fixture-keys/rotate'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-keys/rotate'),
+        token
+      );
       expect(response.statusCode).toBe(403);
-      expect(response.headers['content-type']).toContain('application/problem+json');
+      expect(response.headers['content-type']).toContain(
+        'application/problem+json'
+      );
       expect(response.json()).toMatchObject({
         code: 'approval_required',
         type: 'https://docs.qauth.dev/reference/problem-types/#approval-required',
@@ -1158,7 +1345,11 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const { token } = await adminWith(realmId, 'editor');
 
-      const response = await call('POST', realmPath(realmId, '/fixture-failures'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-failures'),
+        token
+      );
       expect(response.statusCode).toBe(500);
       expect(response.json()).toMatchObject({ code: 'internal_error' });
       expect(runs).toEqual(['fixtureAccounts.fail']);
@@ -1178,14 +1369,22 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const { token } = await adminWith(realmId, 'editor');
 
-      const response = await call('POST', realmPath(realmId, '/fixture-strays'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-strays'),
+        token
+      );
       expect(response.statusCode).toBe(500);
       expect(response.json()).toMatchObject({ code: 'internal_error' });
       expect(runs).toEqual(['fixtureStrays.create']);
       // The account the handler created in its transaction rolled back.
       expect(await accountsIn(realmId)).toBe(0);
       expect(await auditRows(realmId)).toMatchObject([
-        { operation_id: 'fixtureStrays.create', outcome: 'failed', masked_diff: null },
+        {
+          operation_id: 'fixtureStrays.create',
+          outcome: 'failed',
+          masked_diff: null,
+        },
       ]);
     });
 
@@ -1193,13 +1392,21 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const { token } = await adminWith(realmId, 'editor');
 
-      const response = await call('POST', realmPath(realmId, '/fixture-sends'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-sends'),
+        token
+      );
       expect(response.statusCode).toBe(500);
       expect(response.json()).toMatchObject({ code: 'internal_error' });
       expect(runs).toEqual(['fixtureAccounts.send']);
       expect(await accountsIn(realmId)).toBe(0);
       expect(await auditRows(realmId)).toMatchObject([
-        { operation_id: 'fixtureAccounts.send', outcome: 'failed', masked_diff: null },
+        {
+          operation_id: 'fixtureAccounts.send',
+          outcome: 'failed',
+          masked_diff: null,
+        },
       ]);
     });
 
@@ -1207,7 +1414,11 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const { token } = await adminWith(realmId, 'editor');
 
-      const response = await call('POST', realmPath(realmId, '/fixture-unwrapped'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-unwrapped'),
+        token
+      );
       expect(response.statusCode).toBe(200);
       expect(runs).toEqual(['fixtureUnwrapped.create']);
       expect(handlerTransactions).toHaveLength(1);
@@ -1221,12 +1432,20 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const { token } = await adminWith(realmId, 'editor');
 
-      const response = await call('POST', realmPath(realmId, '/fixture-early-answers'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-early-answers'),
+        token
+      );
       expect(response.statusCode).toBe(500);
       expect(response.json()).toMatchObject({ code: 'internal_error' });
       expect(runs).toEqual(['fixtureEarly.create:preHandler']);
       expect(await auditRows(realmId)).toMatchObject([
-        { operation_id: 'fixtureEarly.create', outcome: 'failed', masked_diff: null },
+        {
+          operation_id: 'fixtureEarly.create',
+          outcome: 'failed',
+          masked_diff: null,
+        },
       ]);
     });
 
@@ -1234,12 +1453,20 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const { token } = await adminWith(realmId, 'editor');
 
-      const response = await call('POST', realmPath(realmId, '/fixture-misanswers'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-misanswers'),
+        token
+      );
       expect(response.statusCode).toBe(500);
       expect(runs).toEqual(['fixtureMisanswers.create']);
       expect(await accountsIn(realmId)).toBe(0);
       expect(await auditRows(realmId)).toMatchObject([
-        { operation_id: 'fixtureMisanswers.create', outcome: 'failed', masked_diff: null },
+        {
+          operation_id: 'fixtureMisanswers.create',
+          outcome: 'failed',
+          masked_diff: null,
+        },
       ]);
     });
 
@@ -1254,20 +1481,31 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const open = db.transaction.bind(db);
       let refused = 0;
       vi.spyOn(db, 'transaction').mockImplementation((...args) => {
-        if (refused === 0 && new Error().stack?.includes(ADMIN_TRANSACTION_STAGE)) {
+        if (
+          refused === 0 &&
+          new Error().stack?.includes(ADMIN_TRANSACTION_STAGE)
+        ) {
           refused += 1;
           return Promise.reject(new Error('the pool is exhausted'));
         }
         return open(...args);
       });
 
-      const response = await call('POST', realmPath(realmId, '/fixture-accounts'), token);
+      const response = await call(
+        'POST',
+        realmPath(realmId, '/fixture-accounts'),
+        token
+      );
       expect(refused).toBe(1);
       expect(response.statusCode).toBe(500);
       expect(runs).toEqual([]);
       expect(await accountsIn(realmId)).toBe(0);
       expect(await auditRows(realmId)).toMatchObject([
-        { operation_id: 'fixtureAccounts.create', outcome: 'failed', masked_diff: null },
+        {
+          operation_id: 'fixtureAccounts.create',
+          outcome: 'failed',
+          masked_diff: null,
+        },
       ]);
     });
 
@@ -1281,7 +1519,11 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         method: 'POST',
         url: realmPath(realmId, '/fixture-accounts'),
         headers: {
-          ...(await adminCallHeaders(token, 'POST', realmPath(realmId, '/fixture-accounts'))),
+          ...(await adminCallHeaders(
+            token,
+            'POST',
+            realmPath(realmId, '/fixture-accounts')
+          )),
           'content-type': 'application/json',
         },
         payload: '{',
@@ -1289,14 +1531,17 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       expect(response.statusCode).toBe(400);
       expect(runs).toEqual([]);
       expect(await accountsIn(realmId)).toBe(0);
-      expect((await auditRows(realmId)).map((row) => row.outcome)).toEqual(['denied']);
+      expect((await auditRows(realmId)).map((row) => row.outcome)).toEqual([
+        'denied',
+      ]);
     });
   });
 });
 
 /** The admin listener's own ceiling: each of its counts allows this many calls a minute. */
 async function adminLimit(): Promise<number> {
-  const { DEFAULT_ADMIN_RATE_LIMIT } = await import('./plugins/admin-operations');
+  const { DEFAULT_ADMIN_RATE_LIMIT } =
+    await import('./plugins/admin-operations');
   return DEFAULT_ADMIN_RATE_LIMIT.max;
 }
 
@@ -1312,7 +1557,10 @@ async function viewerOn(
     `${name}.example.com`
   );
   const userId = (
-    await app.repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+    await app.repositories.users.create(
+      { realmId: operator.id },
+      testPrimaryCredential()
+    )
   ).id;
   await app.repositories.adminGrants.create({
     userId,
@@ -1323,7 +1571,12 @@ async function viewerOn(
   const token = await signBoundAccessToken(
     app,
     { id: operator.id },
-    { sub: userId, clientId: 'admin-console', aud: ADMIN, scope: ALL_ADMIN_SCOPES }
+    {
+      sub: userId,
+      clientId: 'admin-console',
+      aud: ADMIN,
+      scope: ALL_ADMIN_SCOPES,
+    }
   );
   return { realmId: realm.id, token };
 }
@@ -1346,13 +1599,17 @@ async function statusesOf(
 ): Promise<number[]> {
   const statuses: number[] = [];
   for (let attempt = 0; attempt < count; attempt += 1) {
-    statuses.push((await admin.inject({ method: 'GET', ...(await request(attempt)) })).statusCode);
+    statuses.push(
+      (await admin.inject({ method: 'GET', ...(await request(attempt)) }))
+        .statusCode
+    );
   }
   return statuses;
 }
 
 /** A new address per attempt, from 198.18.0.0/15. */
-const addressOf = (attempt: number) => `198.18.${Math.floor(attempt / 250)}.${(attempt % 250) + 1}`;
+const addressOf = (attempt: number) =>
+  `198.18.${Math.floor(attempt / 250)}.${(attempt % 250) + 1}`;
 
 describe('the request ceilings of the admin listener (#511, real containers)', () => {
   let booted: BootedAuthServer | undefined;
@@ -1429,13 +1686,18 @@ describe('the request ceilings of the admin listener (#511, real containers)', (
         headers,
       });
     expect((await call()).statusCode).toBe(429);
-    expect((await call(await adminCallHeaders(token, 'GET', realmPath(realmId)))).statusCode).toBe(
-      200
-    );
+    expect(
+      (await call(await adminCallHeaders(token, 'GET', realmPath(realmId))))
+        .statusCode
+    ).toBe(200);
     // A token the guard refuses goes on to the guard, and is answered 429.
-    expect((await call({ authorization: 'DPoP not-a-token' })).statusCode).toBe(429);
+    expect((await call({ authorization: 'DPoP not-a-token' })).statusCode).toBe(
+      429
+    );
     // A token under the Bearer scheme is no DPoP token: refused before the guard.
-    expect((await call({ authorization: `Bearer ${token}` })).statusCode).toBe(429);
+    expect((await call({ authorization: `Bearer ${token}` })).statusCode).toBe(
+      429
+    );
     expect(runs).toEqual(['fixtureRealms.get']);
   });
 
@@ -1447,7 +1709,9 @@ describe('the request ceilings of the admin listener (#511, real containers)', (
       remoteAddress: '127.0.0.1',
       headers: { 'x-forwarded-for': addressOf(attempt) },
     }));
-    expect(statuses.slice(0, limit).every((status) => status === 401)).toBe(true);
+    expect(statuses.slice(0, limit).every((status) => status === 401)).toBe(
+      true
+    );
     expect(statuses[limit]).toBe(429);
   });
 
@@ -1462,7 +1726,9 @@ describe('the request ceilings of the admin listener (#511, real containers)', (
       remoteAddress: addressOf(attempt),
       headers: await adminCallHeaders(token, 'GET', realmPath(realmId)),
     }));
-    expect(statuses.slice(0, limit).every((status) => status === 200)).toBe(true);
+    expect(statuses.slice(0, limit).every((status) => status === 200)).toBe(
+      true
+    );
     expect(statuses[limit]).toBe(429);
     expect(runs).toHaveLength(limit);
     const { rows } = await app.dbPool.query<{ count: string }>(
@@ -1479,7 +1745,9 @@ describe('the request ceilings of the admin listener (#511, real containers)', (
       url: '/admin/v1-rc.0/openapi.json',
       remoteAddress: '198.51.100.30',
     }));
-    expect(statuses.slice(0, limit).every((status) => status === 200)).toBe(true);
+    expect(statuses.slice(0, limit).every((status) => status === 200)).toBe(
+      true
+    );
     expect(statuses[limit]).toBe(429);
     // The document's calls are not refusals of the token guard.
     const call = await admin.inject({
@@ -1513,7 +1781,9 @@ describe('the request ceilings with RATE_LIMIT_ENABLED=false (#511, real contain
       url: realmPath(NO_REALM),
       remoteAddress: '198.51.100.20',
     }));
-    expect(statuses.slice(0, limit).every((status) => status === 401)).toBe(true);
+    expect(statuses.slice(0, limit).every((status) => status === 401)).toBe(
+      true
+    );
     expect(statuses[limit]).toBe(429);
   });
 
@@ -1526,12 +1796,18 @@ describe('the request ceilings with RATE_LIMIT_ENABLED=false (#511, real contain
     const { realmId, token } = await viewerOn(booted.app, 'gamma');
 
     // A new address for every call, so only the subject's count can refuse.
-    const statuses = await statusesOf(booted.admin, limit + 1, async (attempt) => ({
-      url: realmPath(realmId),
-      remoteAddress: addressOf(attempt),
-      headers: await adminCallHeaders(token, 'GET', realmPath(realmId)),
-    }));
-    expect(statuses.slice(0, limit).every((status) => status === 200)).toBe(true);
+    const statuses = await statusesOf(
+      booted.admin,
+      limit + 1,
+      async (attempt) => ({
+        url: realmPath(realmId),
+        remoteAddress: addressOf(attempt),
+        headers: await adminCallHeaders(token, 'GET', realmPath(realmId)),
+      })
+    );
+    expect(statuses.slice(0, limit).every((status) => status === 200)).toBe(
+      true
+    );
     expect(statuses[limit]).toBe(429);
   });
 });
@@ -1549,12 +1825,16 @@ describe('the admin listener closes with the server (#511, real containers)', ()
     const admin = booted.admin;
     if (admin === undefined) throw new Error('admin listener not booted');
     const address = await admin.listen({ host: '127.0.0.1', port: 0 });
-    expect((await fetch(`${address}/admin/v1-rc.0/openapi.json`)).status).toBe(200);
+    expect((await fetch(`${address}/admin/v1-rc.0/openapi.json`)).status).toBe(
+      200
+    );
 
     await booted.close();
 
     expect(admin.server.listening).toBe(false);
-    await expect(fetch(`${address}/admin/v1-rc.0/openapi.json`)).rejects.toThrow();
+    await expect(
+      fetch(`${address}/admin/v1-rc.0/openapi.json`)
+    ).rejects.toThrow();
   }, 240_000);
 
   it('lets a call in flight finish, its change and audit row committed, before the database closes', async (ctx) => {
@@ -1566,7 +1846,10 @@ describe('the admin listener closes with the server (#511, real containers)', ()
     // reads only committed rows.
     const observer = Fastify({ logger: false });
     await observer.register(databasePlugin, {
-      config: { connectionString: infra.postgres.connectionString, pool: { max: 1, min: 0 } },
+      config: {
+        connectionString: infra.postgres.connectionString,
+        pool: { max: 1, min: 0 },
+      },
     });
     await observer.ready();
     const committed = async (realmId: string) => {
@@ -1577,7 +1860,10 @@ describe('the admin listener closes with the server (#511, real containers)', ()
                 (SELECT count(*) FROM admin_audit_log WHERE realm_id = $1)::text AS rows`,
         [realmId]
       );
-      return { accounts: Number(defined(counts).accounts), rows: Number(defined(counts).rows) };
+      return {
+        accounts: Number(defined(counts).accounts),
+        rows: Number(defined(counts).rows),
+      };
     };
     const booted = await bootWithAdminListener();
     const { app, admin } = booted;
@@ -1590,7 +1876,10 @@ describe('the admin listener closes with the server (#511, real containers)', ()
       'alpha.example.com'
     );
     const userId = (
-      await app.repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app.repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app.repositories.adminGrants.create({
       userId,
@@ -1601,7 +1890,12 @@ describe('the admin listener closes with the server (#511, real containers)', ()
     const token = await signBoundAccessToken(
       app,
       { id: operator.id },
-      { sub: userId, clientId: 'admin-console', aud: ADMIN, scope: ALL_ADMIN_SCOPES }
+      {
+        sub: userId,
+        clientId: 'admin-console',
+        aud: ADMIN,
+        scope: ALL_ADMIN_SCOPES,
+      }
     );
 
     let release = (): void => undefined;
@@ -1615,7 +1909,11 @@ describe('the admin listener closes with the server (#511, real containers)', ()
       const address = await admin.listen({ host: '127.0.0.1', port: 0 });
       const call = fetch(`${address}${realmPath(realm.id, '/fixture-holds')}`, {
         method: 'POST',
-        headers: await adminCallHeaders(token, 'POST', realmPath(realm.id, '/fixture-holds')),
+        headers: await adminCallHeaders(
+          token,
+          'POST',
+          realmPath(realm.id, '/fixture-holds')
+        ),
       });
       await entered;
       const before = await committed(realm.id);

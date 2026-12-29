@@ -76,7 +76,10 @@ export interface PlannedExtras {
   readonly groups: readonly string[];
   /** The ids of the realm's default groups that the record leaves the account out of. */
   readonly notGroups: readonly string[];
-  readonly attributes: readonly { readonly name: string; readonly value: string }[];
+  readonly attributes: readonly {
+    readonly name: string;
+    readonly value: string;
+  }[];
 }
 
 /** Why something a record holds is not on its account. */
@@ -100,7 +103,12 @@ export type LeftOutReason =
 
 /** Something of a record that its account does not have. */
 export interface LeftOut {
-  readonly member: 'upstream_links' | 'required_actions' | 'roles' | 'groups' | 'attributes';
+  readonly member:
+    | 'upstream_links'
+    | 'required_actions'
+    | 'roles'
+    | 'groups'
+    | 'attributes';
   /** The alias, the action, the role, the group or the field; never a value of the person's. */
   readonly name: string;
   readonly client_id?: string;
@@ -121,7 +129,10 @@ export const identityKey = ({ type, subject }: UpstreamIdentity): string =>
 
 /** The identities a record names, by the types their providers have in a realm. */
 export const identitiesOf = (record: ImportRecord): UpstreamIdentity[] =>
-  (record.upstreamLinks ?? []).map(({ alias, subject }) => ({ type: `oidc_${alias}`, subject }));
+  (record.upstreamLinks ?? []).map(({ alias, subject }) => ({
+    type: `oidc_${alias}`,
+    subject,
+  }));
 
 /** The issuer in a stored provider config, which the upstream OpenID Connect client compares byte for byte. */
 export function issuerOf(config: unknown): string | undefined {
@@ -130,7 +141,8 @@ export function issuerOf(config: unknown): string | undefined {
 }
 
 /** Whether a provider of `type` is one a record can name by its alias. */
-export const isNamedProvider = (type: string): boolean => UPSTREAM_OIDC_TYPE_PATTERN.test(type);
+export const isNamedProvider = (type: string): boolean =>
+  UPSTREAM_OIDC_TYPE_PATTERN.test(type);
 
 /**
  * Plan what `record` gives its account beside the password, the names and the
@@ -148,7 +160,9 @@ export function planExtras(
   const links: PlannedLink[] = [];
   for (const { alias, subject, issuer } of record.upstreamLinks ?? []) {
     const type = `oidc_${alias}`;
-    const provider = realm.providers.find((candidate) => candidate.type === type);
+    const provider = realm.providers.find(
+      (candidate) => candidate.type === type
+    );
     const reason =
       provider === undefined
         ? 'unknown_provider'
@@ -175,7 +189,8 @@ export function planExtras(
       // password whose address nobody proved: whoever set that password need
       // not be the person the provider knows.
       verified:
-        record.identityProved || (record.passwordHash === undefined && provider.marksVerified),
+        record.identityProved ||
+        (record.passwordHash === undefined && provider.marksVerified),
     });
   }
 
@@ -186,13 +201,15 @@ export function planExtras(
         : action === 'setup_passkey' && !realm.passkeys
           ? 'passkeys_off'
           : undefined;
-    if (reason !== undefined) leftOut.push({ member: 'required_actions', name: action, reason });
+    if (reason !== undefined)
+      leftOut.push({ member: 'required_actions', name: action, reason });
     return reason === undefined;
   });
 
   const roles = (record.roles ?? []).flatMap(({ role, clientId }) => {
     const found = realm.roles.find(
-      (candidate) => candidate.name === role && candidate.clientId === (clientId ?? null)
+      (candidate) =>
+        candidate.name === role && candidate.clientId === (clientId ?? null)
     );
     if (found !== undefined) return [found.id];
     leftOut.push({
@@ -211,19 +228,21 @@ export function planExtras(
     return [];
   });
 
-  const attributes = Object.entries(record.attributes ?? {}).flatMap(([name, text]) => {
-    const field = realm.fields.find((candidate) => candidate.name === name);
-    const value = field === undefined ? text : storedProfileText(field, text);
-    const reason =
-      field === undefined
-        ? 'unknown_attribute'
-        : profileValueProblem(field, value) === undefined
-          ? undefined
-          : 'invalid_attribute';
-    if (reason === undefined) return [{ name, value }];
-    leftOut.push({ member: 'attributes', name, reason });
-    return [];
-  });
+  const attributes = Object.entries(record.attributes ?? {}).flatMap(
+    ([name, text]) => {
+      const field = realm.fields.find((candidate) => candidate.name === name);
+      const value = field === undefined ? text : storedProfileText(field, text);
+      const reason =
+        field === undefined
+          ? 'unknown_attribute'
+          : profileValueProblem(field, value) === undefined
+            ? undefined
+            : 'invalid_attribute';
+      if (reason === undefined) return [{ name, value }];
+      leftOut.push({ member: 'attributes', name, reason });
+      return [];
+    }
+  );
 
   return {
     planned: {

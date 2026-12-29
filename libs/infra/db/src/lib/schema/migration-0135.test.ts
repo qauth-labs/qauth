@@ -48,24 +48,34 @@ describe('migration 0135 (what an upstream address rests on)', () => {
 
   it('marks rows and replaces one function in place, nothing else', () => {
     expect(statements).toHaveLength(2);
-    expect(statements[0]).toMatch(/^UPDATE "user_attributes" SET "provenance" = /);
+    expect(statements[0]).toMatch(
+      /^UPDATE "user_attributes" SET "provenance" = /
+    );
     expect(statements[1]).toMatch(
       /^CREATE OR REPLACE FUNCTION "upstream_provider_end_links"\(p_realm_id uuid, p_provider_type text\) RETURNS TABLE \("credential_id" uuid, "user_id" uuid\)/
     );
   });
 
   it('keeps the function a definer with a pinned path, every table with its schema', () => {
-    expect(statements[1]).toContain('SECURITY DEFINER SET search_path = pg_catalog, pg_temp');
-    expect(statements[1]?.match(/\b(?:FROM|JOIN|UPDATE) (?!public\.|now\(\))/g)).toBeNull();
+    expect(statements[1]).toContain(
+      'SECURITY DEFINER SET search_path = pg_catalog, pg_temp'
+    );
+    expect(
+      statements[1]?.match(/\b(?:FROM|JOIN|UPDATE) (?!public\.|now\(\))/g)
+    ).toBeNull();
   });
 
   it('deletes the links as migration 0124 did', () => {
     const linksOf = (tag: string) =>
       statementsOf(tag)
-        .find((statement) => statement.includes('FUNCTION "upstream_provider_end_links"('))
+        .find((statement) =>
+          statement.includes('FUNCTION "upstream_provider_end_links"(')
+        )
         ?.match(/DELETE FROM .*/)?.[0]
         .replace(/;$/, '');
     expect(linksOf(MIGRATION_TAG)).toBeDefined();
-    expect(linksOf(MIGRATION_TAG)).toBe(linksOf('0124_upstream_provider_administration'));
+    expect(linksOf(MIGRATION_TAG)).toBe(
+      linksOf('0124_upstream_provider_administration')
+    );
   });
 });

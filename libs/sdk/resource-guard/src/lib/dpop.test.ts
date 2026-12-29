@@ -48,13 +48,21 @@ async function proofKey(): Promise<ProofKey> {
   const pair = await generateKeyPair('ES256', { extractable: true });
   const full = await exportJWK(pair.publicKey);
   const jwk: JWK = { kty: full.kty, crv: full.crv, x: full.x, y: full.y };
-  return { privateKey: pair.privateKey, jwk, jkt: await calculateJwkThumbprint(jwk, 'sha256') };
+  return {
+    privateKey: pair.privateKey,
+    jwk,
+    jkt: await calculateJwkThumbprint(jwk, 'sha256'),
+  };
 }
 
 beforeAll(async () => {
   const pair = await generateKeyPair('EdDSA', { extractable: true });
   signingKey = pair.privateKey;
-  signingJwk = { ...(await exportJWK(pair.publicKey)), alg: 'EdDSA', kid: 'k1' };
+  signingJwk = {
+    ...(await exportJWK(pair.publicKey)),
+    alg: 'EdDSA',
+    kid: 'k1',
+  };
   keyA = await proofKey();
   keyB = await proofKey();
 });
@@ -87,7 +95,10 @@ async function accessToken(
 }
 
 async function athOf(token: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(token)
+  );
   return base64url.encode(new Uint8Array(digest));
 }
 
@@ -161,7 +172,9 @@ describe('DpopProofVerifier', () => {
     const verifier = new DpopProofVerifier();
     const same = await proof();
     await verifier.verify({ proof: same, method: 'GET', url: URL_ });
-    const error = await refusal(verifier.verify({ proof: same, method: 'GET', url: URL_ }));
+    const error = await refusal(
+      verifier.verify({ proof: same, method: 'GET', url: URL_ })
+    );
     expect(error).toBeInstanceOf(DpopProofError);
     expect((error as DpopProofError).reason).toBe('replayed');
   });
@@ -215,7 +228,9 @@ describe('DpopProofVerifier', () => {
       [`${one}, ${one}`, 'multiple-proofs'],
       [one, 'alg'],
     ] as const) {
-      const error = await refusal(verifier.verify({ proof: value, method: 'GET', url: URL_ }));
+      const error = await refusal(
+        verifier.verify({ proof: value, method: 'GET', url: URL_ })
+      );
       expect((error as DpopProofError).reason).toBe(reason);
     }
   });
@@ -224,7 +239,11 @@ describe('DpopProofVerifier', () => {
     const replayStore = new MemoryDpopReplayStore();
     const verifier = new DpopProofVerifier({ replayStore });
     await refusal(
-      verifier.verify({ proof: await proof({ htm: 'POST' }), method: 'GET', url: URL_ })
+      verifier.verify({
+        proof: await proof({ htm: 'POST' }),
+        method: 'GET',
+        url: URL_,
+      })
     );
     expect(replayStore.size).toBe(0);
   });
@@ -232,13 +251,19 @@ describe('DpopProofVerifier', () => {
   it('refuses the proof when the replay store fails, is full or is slow', async () => {
     const full = new MemoryDpopReplayStore({ maxEntries: 1 });
     const fullVerifier = new DpopProofVerifier({ replayStore: full });
-    await fullVerifier.verify({ proof: await proof(), method: 'GET', url: URL_ });
+    await fullVerifier.verify({
+      proof: await proof(),
+      method: 'GET',
+      url: URL_,
+    });
     for (const verifier of [
       fullVerifier,
       new DpopProofVerifier({
         replayStore: { record: async () => Promise.reject(new Error('down')) },
       }),
-      new DpopProofVerifier({ replayStore: { record: () => new Promise(() => undefined) } }),
+      new DpopProofVerifier({
+        replayStore: { record: () => new Promise(() => undefined) },
+      }),
     ]) {
       const error = await refusal(
         verifier.verify({ proof: await proof(), method: 'GET', url: URL_ })
@@ -249,7 +274,9 @@ describe('DpopProofVerifier', () => {
 
   it('refuses an access token without the thumbprint it is bound to', async () => {
     const token = await accessToken({ cnf: { jkt: keyA.jkt } });
-    const verifier = new DpopProofVerifier({ replayStore: new MemoryDpopReplayStore() });
+    const verifier = new DpopProofVerifier({
+      replayStore: new MemoryDpopReplayStore(),
+    });
     await expect(
       verifier.verify({
         proof: await proof({ token }),
@@ -262,16 +289,32 @@ describe('DpopProofVerifier', () => {
 
   it('refuses the proof when the nonce source fails, is slow or hands out no nonce', async () => {
     const sources = [
-      { current: () => 'n-1', accepts: async () => Promise.reject(new Error('down')) },
-      { current: () => 'n-1', accepts: () => new Promise<boolean>(() => undefined) },
-      { current: async () => Promise.reject(new Error('down')), accepts: () => false },
+      {
+        current: () => 'n-1',
+        accepts: async () => Promise.reject(new Error('down')),
+      },
+      {
+        current: () => 'n-1',
+        accepts: () => new Promise<boolean>(() => undefined),
+      },
+      {
+        current: async () => Promise.reject(new Error('down')),
+        accepts: () => false,
+      },
       { current: () => 'two\r\nlines', accepts: () => false },
       { current: () => '', accepts: () => false },
     ];
     for (const nonces of sources) {
-      const verifier = new DpopProofVerifier({ replayStore: new MemoryDpopReplayStore(), nonces });
+      const verifier = new DpopProofVerifier({
+        replayStore: new MemoryDpopReplayStore(),
+        nonces,
+      });
       const error = await refusal(
-        verifier.verify({ proof: await proof({ nonce: 'n-0' }), method: 'GET', url: URL_ })
+        verifier.verify({
+          proof: await proof({ nonce: 'n-0' }),
+          method: 'GET',
+          url: URL_,
+        })
       );
       expect((error as DpopProofError).reason).toBe('nonce-source-unavailable');
       expect((error as DpopProofError).nonce).toBeUndefined();
@@ -290,7 +333,9 @@ describe('DpopProofVerifier', () => {
 
   it('refuses an allowlist that is empty or names a MAC or none', () => {
     for (const algorithms of [[], ['HS256'], ['none']]) {
-      expect(() => new DpopProofVerifier({ algorithms })).toThrow(ResourceGuardConfigError);
+      expect(() => new DpopProofVerifier({ algorithms })).toThrow(
+        ResourceGuardConfigError
+      );
     }
   });
 });
@@ -307,7 +352,9 @@ describe('MemoryDpopReplayStore', () => {
   });
 
   it('refuses a maxEntries that is not a positive whole number', () => {
-    expect(() => new MemoryDpopReplayStore({ maxEntries: 0 })).toThrow(ResourceGuardConfigError);
+    expect(() => new MemoryDpopReplayStore({ maxEntries: 0 })).toThrow(
+      ResourceGuardConfigError
+    );
   });
 });
 
@@ -359,7 +406,11 @@ describe('ResourceGuard dpop: accept', () => {
     const guard = guardWith({ dpop: 'accept' });
     const token = await accessToken({ cnf: { jkt: keyA.jkt } });
     const error = await refusal(
-      guard.authenticate(`Bearer ${token}`, [], getNotes(await proof({ token })))
+      guard.authenticate(
+        `Bearer ${token}`,
+        [],
+        getNotes(await proof({ token }))
+      )
     );
     expect(error).toBeInstanceOf(InvalidTokenError);
     expect((error as InvalidTokenError).reason).toBe(
@@ -391,7 +442,11 @@ describe('ResourceGuard dpop: accept', () => {
     const guard = guardWith({ dpop: 'accept' });
     const token = await accessToken({ cnf: { jkt: keyA.jkt } });
     const error = await refusal(
-      guard.authenticate(`DPoP ${token}`, [], getNotes(await proof({ token, key: keyB })))
+      guard.authenticate(
+        `DPoP ${token}`,
+        [],
+        getNotes(await proof({ token, key: keyB }))
+      )
     );
     expect(error).toBeInstanceOf(DpopProofError);
     expect((error as DpopProofError).reason).toBe('key-mismatch');
@@ -406,7 +461,9 @@ describe('ResourceGuard dpop: accept', () => {
     const token = await accessToken({ cnf: { jkt: keyA.jkt } });
     const once = await proof({ token });
     await guard.authenticate(`DPoP ${token}`, [], getNotes(once));
-    const error = await refusal(guard.authenticate(`DPoP ${token}`, [], getNotes(once)));
+    const error = await refusal(
+      guard.authenticate(`DPoP ${token}`, [], getNotes(once))
+    );
     expect((error as DpopProofError).reason).toBe('replayed');
   });
 
@@ -461,10 +518,18 @@ describe('ResourceGuard dpop: accept', () => {
 
   it('refuses a token whose cnf carries more than jkt, or a malformed jkt', async () => {
     const guard = guardWith({ dpop: 'accept' });
-    for (const cnf of [{ jkt: keyA.jkt, 'x5t#S256': 'abc' }, { jkt: 'short' }, { jkt: 42 }]) {
+    for (const cnf of [
+      { jkt: keyA.jkt, 'x5t#S256': 'abc' },
+      { jkt: 'short' },
+      { jkt: 42 },
+    ]) {
       const token = await accessToken({ cnf });
       const error = await refusal(
-        guard.authenticate(`DPoP ${token}`, [], getNotes(await proof({ token })))
+        guard.authenticate(
+          `DPoP ${token}`,
+          [],
+          getNotes(await proof({ token }))
+        )
       );
       expect(error).toBeInstanceOf(InvalidTokenError);
     }
@@ -484,7 +549,11 @@ describe('ResourceGuard dpop: accept', () => {
     const guard = guardWith({ dpop: 'accept' });
     const token = await accessToken({ cnf: { jkt: keyA.jkt } });
     const error = await refusal(
-      guard.authenticate(`DPoP ${token}`, ['mcp:admin'], getNotes(await proof({ token })))
+      guard.authenticate(
+        `DPoP ${token}`,
+        ['mcp:admin'],
+        getNotes(await proof({ token }))
+      )
     );
     expect(error).toBeInstanceOf(InsufficientScopeError);
     expect((error as InsufficientScopeError).scheme).toBe('DPoP');
@@ -515,7 +584,9 @@ describe('ResourceGuard dpop: accept', () => {
 describe('ResourceGuard dpop: required', () => {
   it('refuses the Bearer scheme with a bare DPoP challenge', async () => {
     const guard = guardWith({ dpop: 'required' });
-    const error = await refusal(guard.authenticate(`Bearer ${await accessToken()}`));
+    const error = await refusal(
+      guard.authenticate(`Bearer ${await accessToken()}`)
+    );
     expect(error).toBeInstanceOf(MissingTokenError);
     expect(guard.challengeHeader(error as MissingTokenError)).toBe(
       `DPoP resource_metadata="${METADATA_URL}", algs="${ALGS}"`
@@ -532,7 +603,10 @@ describe('ResourceGuard dpop: required', () => {
 
   it('puts the error on its one challenge', async () => {
     const guard = guardWith({ dpop: 'required' });
-    const token = await accessToken({ cnf: { jkt: keyA.jkt } }, 'https://other.example.com');
+    const token = await accessToken(
+      { cnf: { jkt: keyA.jkt } },
+      'https://other.example.com'
+    );
     const error = await refusal(
       guard.authenticate(`DPoP ${token}`, [], getNotes(await proof({ token })))
     );
@@ -542,7 +616,9 @@ describe('ResourceGuard dpop: required', () => {
   });
 
   it('says in its metadata that it requires DPoP-bound tokens', () => {
-    const metadata = guardWith({ dpop: 'required' }).getProtectedResourceMetadata();
+    const metadata = guardWith({
+      dpop: 'required',
+    }).getProtectedResourceMetadata();
     expect(metadata.dpop_bound_access_tokens_required).toBe(true);
     expect(metadata.dpop_signing_alg_values_supported).toEqual(ALGS.split(' '));
   });
@@ -563,7 +639,9 @@ describe('ResourceGuard dpop: off', () => {
     expect(guard.challengeHeader(scheme as MissingTokenError)).toBe(
       `Bearer resource_metadata="${METADATA_URL}"`
     );
-    expect(guard.getProtectedResourceMetadata().dpop_signing_alg_values_supported).toBeUndefined();
+    expect(
+      guard.getProtectedResourceMetadata().dpop_signing_alg_values_supported
+    ).toBeUndefined();
   });
 
   it('refuses a certificate-bound token', async () => {
@@ -585,7 +663,9 @@ describe('ResourceGuard dpop: off', () => {
     ]) {
       expect(() => guardWith(option)).toThrow(ResourceGuardConfigError);
     }
-    expect(() => guardWith({ dpop: 'sometimes' as never })).toThrow(ResourceGuardConfigError);
+    expect(() => guardWith({ dpop: 'sometimes' as never })).toThrow(
+      ResourceGuardConfigError
+    );
   });
 });
 
@@ -621,7 +701,11 @@ describe('ResourceGuard dpop: server-provided nonce', () => {
     });
     const token = await accessToken({ cnf: { jkt: keyA.jkt } });
     const error = await refusal(
-      guard.authenticate(`DPoP ${token}`, [], getNotes(await proof({ token, nonce: 'stale' })))
+      guard.authenticate(
+        `DPoP ${token}`,
+        [],
+        getNotes(await proof({ token, nonce: 'stale' }))
+      )
     );
     expect((error as DpopProofError).reason).toBe('nonce-invalid');
     expect((error as DpopProofError).nonce).toBeDefined();
@@ -638,7 +722,12 @@ describe('ResourceGuard dpop: introspection mode', () => {
     const fetch = (async (input: string | URL, init?: { body?: string }) => {
       if (String(input).endsWith('/jwks.json')) {
         if (jwksDown === true) {
-          return { ok: false, status: 503, json: async () => ({}), text: async () => '' };
+          return {
+            ok: false,
+            status: 503,
+            json: async () => ({}),
+            text: async () => '',
+          };
         }
         return jwksFetch()(input);
       }
@@ -685,16 +774,26 @@ describe('ResourceGuard dpop: introspection mode', () => {
 
   it('refuses a bound token sent as Bearer without spending an introspection call', async () => {
     const calls = { n: 0 };
-    const guard = introspectingGuard(() => ({ active: true, aud: RESOURCE }), calls);
+    const guard = introspectingGuard(
+      () => ({ active: true, aud: RESOURCE }),
+      calls
+    );
     const token = await accessToken({ cnf: { jkt: keyA.jkt } });
-    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
     expect(calls.n).toBe(0);
   });
 
   it('refuses a token whose answer reports another binding', async () => {
     const calls = { n: 0 };
     const guard = introspectingGuard(
-      () => ({ active: true, aud: RESOURCE, token_type: 'DPoP', cnf: { jkt: keyB.jkt } }),
+      () => ({
+        active: true,
+        aud: RESOURCE,
+        token_type: 'DPoP',
+        cnf: { jkt: keyB.jkt },
+      }),
       calls
     );
     const token = await accessToken({ cnf: { jkt: keyA.jkt } });
@@ -718,7 +817,11 @@ describe('ResourceGuard dpop: introspection mode', () => {
   });
 
   it('reads the chain from the token where the answer alone decides', async () => {
-    const answer = () => ({ active: true, aud: RESOURCE, token_type: 'Bearer' });
+    const answer = () => ({
+      active: true,
+      aud: RESOURCE,
+      token_type: 'Bearer',
+    });
     const deep = { sub: 'a', act: { sub: 'b', act: { sub: 'c' } } };
     // With `introspectionLocalCheck: false`, and through a JWKS outage.
     for (const path of [
@@ -728,16 +831,17 @@ describe('ResourceGuard dpop: introspection mode', () => {
       const calls = { n: 0 };
       const open = introspectingGuard(answer, calls, path);
       const token = await accessToken({ act: deep });
-      expect((await open.authenticate(`Bearer ${token}`)).actors.map((a) => a.sub)).toEqual([
-        'a',
-        'b',
-        'c',
-      ]);
+      expect(
+        (await open.authenticate(`Bearer ${token}`)).actors.map((a) => a.sub)
+      ).toEqual(['a', 'b', 'c']);
       for (const policy of [{ allowDelegation: false }, { maxActDepth: 2 }]) {
-        const closed = introspectingGuard(answer, calls, { ...path, ...policy });
-        await expect(closed.authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(
-          InvalidTokenError
-        );
+        const closed = introspectingGuard(answer, calls, {
+          ...path,
+          ...policy,
+        });
+        await expect(
+          closed.authenticate(`Bearer ${token}`)
+        ).rejects.toBeInstanceOf(InvalidTokenError);
       }
       const otherChain = introspectingGuard(
         () => ({ ...answer(), act: { sub: 'someone-else' } }),
@@ -775,16 +879,25 @@ describe('ResourceGuard act chain', () => {
     const validated = await guard.authenticate(
       `Bearer ${await accessToken({ act: { sub: 'agent-b', iss: ISSUER, act: { sub: 'agent-a' } } })}`
     );
-    expect(validated.actors).toEqual([{ sub: 'agent-b', iss: ISSUER }, { sub: 'agent-a' }]);
+    expect(validated.actors).toEqual([
+      { sub: 'agent-b', iss: ISSUER },
+      { sub: 'agent-a' },
+    ]);
   });
 
   it('accepts four actors and refuses five by default', async () => {
     const guard = guardWith();
     await expect(
-      guard.authenticate(`Bearer ${await accessToken({ act: chain('a', 'b', 'c', 'd') })}`)
-    ).resolves.toMatchObject({ actors: [{ sub: 'a' }, { sub: 'b' }, { sub: 'c' }, { sub: 'd' }] });
+      guard.authenticate(
+        `Bearer ${await accessToken({ act: chain('a', 'b', 'c', 'd') })}`
+      )
+    ).resolves.toMatchObject({
+      actors: [{ sub: 'a' }, { sub: 'b' }, { sub: 'c' }, { sub: 'd' }],
+    });
     const error = await refusal(
-      guard.authenticate(`Bearer ${await accessToken({ act: chain('a', 'b', 'c', 'd', 'e') })}`)
+      guard.authenticate(
+        `Bearer ${await accessToken({ act: chain('a', 'b', 'c', 'd', 'e') })}`
+      )
     );
     expect((error as InvalidTokenError).reason).toBe(
       'delegation chain is deeper than this resource allows'
@@ -797,13 +910,17 @@ describe('ResourceGuard act chain', () => {
       guard.authenticate(`Bearer ${await accessToken({ act: chain('a') })}`)
     ).resolves.toMatchObject({ actors: [{ sub: 'a' }] });
     await expect(
-      guard.authenticate(`Bearer ${await accessToken({ act: chain('a', 'b') })}`)
+      guard.authenticate(
+        `Bearer ${await accessToken({ act: chain('a', 'b') })}`
+      )
     ).rejects.toBeInstanceOf(InvalidTokenError);
   });
 
   it('refuses any act when delegation is not allowed', async () => {
     const guard = guardWith({ allowDelegation: false });
-    await expect(guard.authenticate(`Bearer ${await accessToken()}`)).resolves.toMatchObject({
+    await expect(
+      guard.authenticate(`Bearer ${await accessToken()}`)
+    ).resolves.toMatchObject({
       actors: [],
     });
     const error = await refusal(
@@ -822,14 +939,20 @@ describe('ResourceGuard act chain', () => {
       [{ sub: 'a' }],
       { sub: '' },
     ]) {
-      const error = await refusal(guard.authenticate(`Bearer ${await accessToken({ act })}`));
-      expect((error as InvalidTokenError).reason).toBe('delegation chain (act) is malformed');
+      const error = await refusal(
+        guard.authenticate(`Bearer ${await accessToken({ act })}`)
+      );
+      expect((error as InvalidTokenError).reason).toBe(
+        'delegation chain (act) is malformed'
+      );
     }
   });
 
   it('refuses a maxActDepth that is not a whole number from 1', () => {
     for (const maxActDepth of [0, 1.5, -1]) {
-      expect(() => guardWith({ maxActDepth })).toThrow(ResourceGuardConfigError);
+      expect(() => guardWith({ maxActDepth })).toThrow(
+        ResourceGuardConfigError
+      );
     }
   });
 

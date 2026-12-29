@@ -16,7 +16,9 @@ export type LogoutTokenClaims = {
   readonly iat: number;
   readonly exp: number;
   readonly jti: string;
-  readonly events: { readonly [BACKCHANNEL_LOGOUT_EVENT]: Record<string, never> };
+  readonly events: {
+    readonly [BACKCHANNEL_LOGOUT_EVENT]: Record<string, never>;
+  };
   /** The user the session was of: the `sub` of its ID tokens. */
   readonly sub?: string;
   /** The session that ended: the `sid` of its ID tokens. */
@@ -91,7 +93,10 @@ export function logoutRequestBody(logoutToken: SignedLogoutToken): string {
     body.set(LOGOUT_TOKEN_PQC_SIGNATURE_MEMBER, logoutToken.pqcSignature);
   }
   if (logoutToken.pqcHbsSignature !== undefined) {
-    body.set(LOGOUT_TOKEN_PQC_HBS_SIGNATURE_MEMBER, logoutToken.pqcHbsSignature);
+    body.set(
+      LOGOUT_TOKEN_PQC_HBS_SIGNATURE_MEMBER,
+      logoutToken.pqcHbsSignature
+    );
   }
   return body.toString();
 }

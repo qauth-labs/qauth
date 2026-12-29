@@ -3,7 +3,10 @@ import {
   INTERACTION_API_PREFIX,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -129,7 +132,8 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
       return;
     }
     await resetE2eState(booted.app);
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   }, 120_000);
 
@@ -166,7 +170,10 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
   async function adminWith(realmId: string, role: 'editor' | 'security-admin') {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -180,7 +187,11 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
       aud: ADMIN,
       scope: ALL_ADMIN_SCOPES,
     });
-    return { userId, token, approver: { realmId: operator.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: operator.id, accountId: userId },
+    };
   }
 
   const realmPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}`;
@@ -196,7 +207,9 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -213,19 +226,34 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
     body: unknown,
     headers: Record<string, string> = {}
   ): Promise<LightMyRequestResponse> {
-    return send('PATCH', `${realmPath(realmId)}/policies`, token, JSON.stringify(body), {
-      'content-type': MERGE_PATCH,
-      'if-match': await etagOf(realmId, token),
-      ...headers,
-    });
+    return send(
+      'PATCH',
+      `${realmPath(realmId)}/policies`,
+      token,
+      JSON.stringify(body),
+      {
+        'content-type': MERGE_PATCH,
+        'if-match': await etagOf(realmId, token),
+        ...headers,
+      }
+    );
   }
 
   /** A security patch end to end: filed, approved by the requester's passkey, and sent. */
-  async function approvedPatch(realmId: string, requester: Admin, body: unknown) {
-    const filed = await send('POST', `${realmPath(realmId)}/approvals`, requester.token, {
-      operation: 'realms.policies.update',
-      body,
-    });
+  async function approvedPatch(
+    realmId: string,
+    requester: Admin,
+    body: unknown
+  ) {
+    const filed = await send(
+      'POST',
+      `${realmPath(realmId)}/approvals`,
+      requester.token,
+      {
+        operation: 'realms.policies.update',
+        body,
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
     const approvalId = filed.json<{ id: string }>().id;
     const engine = await import('./admin/approvals/engine');
@@ -235,18 +263,27 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
     });
-    return patch(realmId, requester.token, body, { 'qauth-approval': approvalId });
+    return patch(realmId, requester.token, body, {
+      'qauth-approval': approvalId,
+    });
   }
 
   /** The realm row as stored: its policy document, its scope ceiling and its counter. */
   async function row(realmId: string) {
     const { rows } = await app().dbPool.query<{
-      policies: { registration?: Record<string, unknown>; signIn?: Record<string, unknown> };
+      policies: {
+        registration?: Record<string, unknown>;
+        signIn?: Record<string, unknown>;
+      };
       dynamic_registration_allowed_scopes: string[];
       policies_version: number;
     }>(
@@ -278,14 +315,21 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
     });
     expect(bruteForce.statusCode, bruteForce.body).toBe(422);
     expect(bruteForce.json()).toMatchObject({ code: 'unprocessable_content' });
-    expect(pointers(bruteForce)).toEqual(['/bruteForce/lockoutSeconds', '/bruteForce/maxAttempts']);
+    expect(pointers(bruteForce)).toEqual([
+      '/bruteForce/lockoutSeconds',
+      '/bruteForce/maxAttempts',
+    ]);
     // The two settings that mean nothing on the ladder are no settings any more.
     for (const removed of [{ enabled: false }, { windowSeconds: 900 }]) {
-      const refused = await patch(realm.id, security.token, { bruteForce: removed });
+      const refused = await patch(realm.id, security.token, {
+        bruteForce: removed,
+      });
       expect(refused.statusCode, refused.body).toBe(400);
     }
 
-    const password = await patch(realm.id, security.token, { password: { minLength: 7 } });
+    const password = await patch(realm.id, security.token, {
+      password: { minLength: 7 },
+    });
     expect(password.statusCode, password.body).toBe(422);
     expect(pointers(password)).toEqual(['/password/minLength']);
 
@@ -322,13 +366,19 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
 
   it('keeps passkeys in the operator realm, and lets any other realm turn them off', async () => {
     const operator = await operatorRealm();
-    const withoutPasskeys = { signIn: { methods: ['password', 'wallet', 'upstream'] } };
+    const withoutPasskeys = {
+      signIn: { methods: ['password', 'wallet', 'upstream'] },
+    };
     const operatorSecurity = await adminWith(operator.id, 'security-admin');
     const before = await row(operator.id);
 
     // Its admins sign in and approve with passkeys only: refused before any
     // approval, and by the preview, with nothing stored.
-    const refused = await patch(operator.id, operatorSecurity.token, withoutPasskeys);
+    const refused = await patch(
+      operator.id,
+      operatorSecurity.token,
+      withoutPasskeys
+    );
     expect(refused.statusCode, refused.body).toBe(422);
     expect(refused.json()).toMatchObject({ code: 'unprocessable_content' });
     expect(pointers(refused)).toEqual(['/signIn/methods']);
@@ -350,7 +400,9 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
     expect((await row(realm.id)).policies.signIn?.['methods']).toEqual(
       expect.arrayContaining(['password', 'wallet', 'upstream'])
     );
-    expect((await row(realm.id)).policies.signIn?.['methods']).not.toContain('passkey');
+    expect((await row(realm.id)).policies.signIn?.['methods']).not.toContain(
+      'passkey'
+    );
   });
 
   // ── The MFA policy, read on every round ──────────────────────────────────
@@ -375,13 +427,20 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
         provisionedByOperator: true,
       });
       const userId = await registerPasswordAccount(app(), EMAIL);
-      await app().repositories.oauthConsents.upsertGrant(realmId, userId, client.id, SCOPES);
+      await app().repositories.oauthConsents.upsertGrant(
+        realmId,
+        userId,
+        client.id,
+        SCOPES
+      );
     });
 
     function locationOf(response: LightMyRequestResponse): string {
       expect([302, 303], response.body).toContain(response.statusCode);
       const location = String(response.headers['location']);
-      return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+      return location.startsWith(`${ORIGIN}/`)
+        ? location.slice(ORIGIN.length)
+        : location;
     }
 
     async function stepOf(id: string): Promise<{ step: string; csrf: string }> {
@@ -429,7 +488,11 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
       jar.absorb(authorized.headers['set-cookie']);
       const path = locationOf(authorized);
       expect(path.startsWith(CEREMONY_PAGE_PREFIX), path).toBe(true);
-      const signIn: SignIn = { jar, ip, id: path.slice(CEREMONY_PAGE_PREFIX.length) };
+      const signIn: SignIn = {
+        jar,
+        ip,
+        id: path.slice(CEREMONY_PAGE_PREFIX.length),
+      };
       const answered = await answer(signIn, IDENTIFIER, { login_hint: EMAIL });
       expect(answered.statusCode, answered.body).toBe(303);
       expect((await stepOf(signIn.id)).step).toBe(PASSWORD);
@@ -444,7 +507,9 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
 
       // Tightened while the sign-in waits for its password: a write.
       const first = await identified(IP_A);
-      const tightened = await patch(realmId, editor.token, { signIn: { mfa: 'required' } });
+      const tightened = await patch(realmId, editor.token, {
+        signIn: { mfa: 'required' },
+      });
       expect(tightened.statusCode, tightened.body).toBe(200);
       const asked = await answer(first, PASSWORD, { password: E2E_PASSWORD });
       expect(asked.statusCode, asked.body).toBe(303);
@@ -453,7 +518,9 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
 
       // Loosened back while another sign-in waits: approved, then read.
       const second = await identified(IP_B);
-      const loosened = await approvedPatch(realmId, security, { signIn: { mfa: 'off' } });
+      const loosened = await approvedPatch(realmId, security, {
+        signIn: { mfa: 'off' },
+      });
       expect(loosened.statusCode, loosened.body).toBe(200);
       const done = await answer(second, PASSWORD, { password: E2E_PASSWORD });
       // The consent is stored: the sign-in leaves for the client at once.
@@ -483,7 +550,11 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
     async function discovery(host: string): Promise<Record<string, unknown>[]> {
       return Promise.all(
         DISCOVERY_DOCUMENTS.map(async (url) => {
-          const response = await app().inject({ method: 'GET', url, headers: { host } });
+          const response = await app().inject({
+            method: 'GET',
+            url,
+            headers: { host },
+          });
           expect(response.statusCode, response.body).toBe(200);
           return response.json<Record<string, unknown>>();
         })
@@ -537,7 +608,9 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
       const realm = await tenant('delta');
       const editor = await adminWith(realm.id, 'editor');
       for (const document of await discovery(realm.host)) {
-        expect(document['registration_endpoint']).toBe(`https://${realm.host}/oauth/register`);
+        expect(document['registration_endpoint']).toBe(
+          `https://${realm.host}/oauth/register`
+        );
       }
 
       // Switching it off is a tightening: a write, saved at once.
@@ -565,7 +638,9 @@ describe('the sign-in policy and the self-registration settings of a realm (#696
       }
       // The default realm is untouched.
       for (const document of await discovery('auth.example.com')) {
-        expect(document['registration_endpoint']).toBe('https://auth.example.com/oauth/register');
+        expect(document['registration_endpoint']).toBe(
+          'https://auth.example.com/oauth/register'
+        );
       }
     });
   });

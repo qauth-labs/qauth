@@ -6,7 +6,13 @@ import { EXIT } from '../../exit-codes';
 import { REMOTE_USAGE } from '../../remote/options';
 import { AdminApiError, problemOf } from '../../remote/problem';
 import type { Command } from '../command';
-import { adminClientOf, asLines, READ_SCOPE, REALM_FLAGS, realmPath } from './shared';
+import {
+  adminClientOf,
+  asLines,
+  READ_SCOPE,
+  REALM_FLAGS,
+  realmPath,
+} from './shared';
 
 /**
  * `qauth realm export` (#530, #532): the realm's realm file, as the admin
@@ -15,7 +21,10 @@ import { adminClientOf, asLines, READ_SCOPE, REALM_FLAGS, realmPath } from './sh
  * file holds no secret.
  */
 
-const FLAGS = Object.freeze({ ...REALM_FLAGS, out: { type: 'string' } } as const);
+const FLAGS = Object.freeze({
+  ...REALM_FLAGS,
+  out: { type: 'string' },
+} as const);
 
 export const exportCommand: Command = {
   name: 'export',
@@ -39,9 +48,15 @@ export const exportCommand: Command = {
     const out = stringFlag(values, 'out');
     const client = adminClientOf(values, runtime, READ_SCOPE);
 
-    const response = await client.send({ method: 'GET', path: `${realmPath(realmId)}/realm-file` });
+    const response = await client.send({
+      method: 'GET',
+      path: `${realmPath(realmId)}/realm-file`,
+    });
     if (response.status !== 200) {
-      throw new AdminApiError(problemOf(response.status, response.text), 'The export');
+      throw new AdminApiError(
+        problemOf(response.status, response.text),
+        'The export'
+      );
     }
     if (out === undefined) {
       runtime.stdout(asLines(response.text));

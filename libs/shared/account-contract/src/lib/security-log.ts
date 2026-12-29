@@ -33,7 +33,11 @@
  * when only some of its events belong to the kind, which ones (`only`).
  */
 export type SecurityLogSource =
-  | { readonly event: string; readonly status: 'registered'; readonly only?: string }
+  | {
+      readonly event: string;
+      readonly status: 'registered';
+      readonly only?: string;
+    }
   | {
       readonly event: string;
       readonly status: 'planned';
@@ -88,18 +92,25 @@ export const SECURITY_LOG_KINDS = {
   },
   password_changed: {
     description: 'The account’s password was changed.',
-    sources: [registered('user.password_reset'), registered('user.password_changed')],
+    sources: [
+      registered('user.password_reset'),
+      registered('user.password_changed'),
+    ],
     reportable: false,
   },
   credential_added: {
-    description: 'A passkey or an authenticator app (TOTP) was added to the account.',
+    description:
+      'A passkey or an authenticator app (TOTP) was added to the account.',
     sources: [registered('user.credential_added')],
     reportable: false,
   },
   credential_removed: {
     description:
       'A passkey, an authenticator app (TOTP) or the recovery codes were removed from the account.',
-    sources: [registered('user.credential_removed'), registered('user.recovery_codes_removed')],
+    sources: [
+      registered('user.credential_removed'),
+      registered('user.recovery_codes_removed'),
+    ],
     reportable: false,
   },
   credential_disabled: {
@@ -119,7 +130,8 @@ export const SECURITY_LOG_KINDS = {
     reportable: false,
   },
   recovery_codes_failed: {
-    description: 'Recovery codes were tried and refused 100 times (ADR-017 Decision 7).',
+    description:
+      'Recovery codes were tried and refused 100 times (ADR-017 Decision 7).',
     sources: [registered('user.recovery_codes_failed')],
     reportable: false,
   },
@@ -130,7 +142,8 @@ export const SECURITY_LOG_KINDS = {
     reportable: false,
   },
   identifier_changed: {
-    description: 'The address the account signs in with, or its contact address, changed.',
+    description:
+      'The address the account signs in with, or its contact address, changed.',
     sources: [registered('user.identifier_changed')],
     reportable: false,
   },
@@ -174,7 +187,9 @@ export const SECURITY_LOG_KINDS = {
 
 export type SecurityLogKindName = keyof typeof SECURITY_LOG_KINDS;
 
-export const SECURITY_LOG_KIND_NAMES = Object.keys(SECURITY_LOG_KINDS) as SecurityLogKindName[];
+export const SECURITY_LOG_KIND_NAMES = Object.keys(
+  SECURITY_LOG_KINDS
+) as SecurityLogKindName[];
 
 /**
  * The registered event types whose subject is a user that the security log
@@ -192,7 +207,8 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'A breach-list check QAuth could not make changes nothing on the account; the operator watches it.',
   'user.client_session_ended':
     'The notice to one app that a session ended, for back-channel logout; the end of the session is the entry.',
-  'user.registered': 'The account’s creation, older than the log for most accounts.',
+  'user.registered':
+    'The account’s creation, older than the log for most accounts.',
   'user.disabled':
     'An operator’s switch, recorded in the admin events; a disabled account cannot read its log.',
   'user.enabled': 'An operator’s switch, recorded in the admin events.',
@@ -214,32 +230,47 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'The first set-up of an account an admin created, before it ever signed in: a passkey set up so is the `credential_added` entry (`user.credential_added`), and a first password, like a registration’s, has none.',
   'user.agent_ownership_refused':
     'A refused agent registration changes nothing on the account; the answer to the request says so.',
-  'authorization.completed': 'An app’s authorization request; the sign-in behind it is the entry.',
-  'authorization.failed': 'A refused authorization request changes nothing on the account.',
-  'step_up.required': 'A request for a fresh sign-in; the sign-in that follows is the entry.',
-  'step_up.elevated': 'A fresh sign-in; the sign-in itself is the entry (`signed_in`).',
+  'authorization.completed':
+    'An app’s authorization request; the sign-in behind it is the entry.',
+  'authorization.failed':
+    'A refused authorization request changes nothing on the account.',
+  'step_up.required':
+    'A request for a fresh sign-in; the sign-in that follows is the entry.',
+  'step_up.elevated':
+    'A fresh sign-in; the sign-in itself is the entry (`signed_in`).',
   'consent.administrative':
     'An operator-flagged first-party app that needs no consent (ADR-017 Decision 9); no consent was stored.',
-  'consent.denied': 'A consent the person did not give changes nothing on the account.',
-  'token.issued': 'One token among many; the sign-in and the consent are the entries.',
-  'token.request_failed': 'A refused token request changes nothing on the account.',
+  'consent.denied':
+    'A consent the person did not give changes nothing on the account.',
+  'token.issued':
+    'One token among many; the sign-in and the consent are the entries.',
+  'token.request_failed':
+    'A refused token request changes nothing on the account.',
   'token.family_revoked':
     'A refresh-token family revoked on reuse or with a session; the session or consent entry covers it.',
-  'token.revoked': 'An app revoking its own token; the consent entry covers what the person did.',
+  'token.revoked':
+    'An app revoking its own token; the consent entry covers what the person did.',
   'token.introspected': 'A resource server checking a token: no change.',
   'token.introspection_failed': 'A refused introspection: no change.',
   'userinfo.served': 'An app reading the person’s claims: no change.',
   'userinfo.request_failed': 'A refused userinfo request: no change.',
-  'wallet.link_failed': 'A link that did not happen changes nothing on the account.',
-  'user.upstream_link_failed': 'A link that did not happen changes nothing on the account.',
-  'interaction.created': 'A sign-in page opened; the sign-in itself is the entry.',
-  'interaction.answered': 'One answer within a sign-in; the sign-in itself is the entry.',
-  'interaction.cancelled': 'A sign-in the person abandoned changes nothing on the account.',
-  'interaction.expired': 'A sign-in that timed out changes nothing on the account.',
+  'wallet.link_failed':
+    'A link that did not happen changes nothing on the account.',
+  'user.upstream_link_failed':
+    'A link that did not happen changes nothing on the account.',
+  'interaction.created':
+    'A sign-in page opened; the sign-in itself is the entry.',
+  'interaction.answered':
+    'One answer within a sign-in; the sign-in itself is the entry.',
+  'interaction.cancelled':
+    'A sign-in the person abandoned changes nothing on the account.',
+  'interaction.expired':
+    'A sign-in that timed out changes nothing on the account.',
   'request.csrf_rejected': 'A refused request changes nothing on the account.',
   'request.account_operation_refused':
     'A refused account change changes nothing on the account; the change, once made, is the entry.',
-  'user.passkey_renamed': 'A passkey’s name is no credential: the passkey signs in as before.',
+  'user.passkey_renamed':
+    'A passkey’s name is no credential: the passkey signs in as before.',
   'user.profile_changed':
     'A profile value is no credential and no address: the account signs in and is reached as before.',
   'admin.enrolment_completed':

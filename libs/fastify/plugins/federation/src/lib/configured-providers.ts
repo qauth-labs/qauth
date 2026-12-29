@@ -33,7 +33,10 @@ import {
  * `VerifierProfileId` and nothing else in the workspace can compare the two
  * lists. Without this export the pin has nowhere to live.
  */
-export { VERIFIER_PROFILE_IDS, VERIFIER_PROFILES } from '@qauth-labs/server-federation';
+export {
+  VERIFIER_PROFILE_IDS,
+  VERIFIER_PROFILES,
+} from '@qauth-labs/server-federation';
 
 /**
  * What the deployment's crypto layer can ACTUALLY produce — as opposed to what a
@@ -209,7 +212,9 @@ export interface ConfiguredProvidersOptions {
 
 /** Render identifiers as a quoted list, or `none` for the empty set. */
 function quoteList(values: readonly string[]): string {
-  return values.length === 0 ? 'none' : values.map((value) => `'${value}'`).join(', ');
+  return values.length === 0
+    ? 'none'
+    : values.map((value) => `'${value}'`).join(', ');
 }
 
 /**
@@ -244,7 +249,9 @@ function assertProfileWithinCryptoCapabilities(
   profile: VerifierProfile,
   capabilities: VerifierCryptoCapabilities
 ): void {
-  const usable = profile.signingAlgs.filter((alg) => capabilities.signingAlgs.includes(alg));
+  const usable = profile.signingAlgs.filter((alg) =>
+    capabilities.signingAlgs.includes(alg)
+  );
 
   if (usable.length === 0) {
     throw new Error(
@@ -252,7 +259,10 @@ function assertProfileWithinCryptoCapabilities(
     );
   }
 
-  if (profile.responseEncryption === 'required' && !capabilities.responseEncryption) {
+  if (
+    profile.responseEncryption === 'required' &&
+    !capabilities.responseEncryption
+  ) {
     throw new Error(
       `Verifier profile '${profile.id}' requires encrypted Authorization Responses — the 'direct_post.jwt' response mode of HAIP §5.1 — and this deployment's crypto capabilities do not claim response encryption. Refusing to start rather than asking a wallet for a response it cannot decrypt (#299). The encrypted-response path ships with #377 Phase C and needs no operator material, so a bootstrap answering false here has been built without it.`
     );
@@ -291,21 +301,34 @@ function probeProfiles(
 ): readonly ProfileAvailability[] {
   return VERIFIER_PROFILE_IDS.map((id) => {
     try {
-      const candidate = resolveVerifierProfile(null, { OID4VP_VERIFIER_PROFILE: id }, provisioned);
+      const candidate = resolveVerifierProfile(
+        null,
+        { OID4VP_VERIFIER_PROFILE: id },
+        provisioned
+      );
 
       // Unreachable: `id` came from the profile table, so it always parses.
       // Reported as blocked rather than asserted away — the thing that builds an
       // error message must never become the thing that throws.
       if (candidate === undefined) {
-        return { id, blockedBecause: 'the profile table does not resolve this id' };
+        return {
+          id,
+          blockedBecause: 'the profile table does not resolve this id',
+        };
       }
 
       assertProfileWithinCryptoCapabilities(candidate, capabilities);
-      assertKeyStorageAssuranceProvisioned(candidate, keyStorageAssuranceProvisioned);
+      assertKeyStorageAssuranceProvisioned(
+        candidate,
+        keyStorageAssuranceProvisioned
+      );
       assertCredentialStatusProvisioned(candidate, credentialStatusProvisioned);
       return { id, blockedBecause: undefined };
     } catch (error) {
-      return { id, blockedBecause: error instanceof Error ? error.message : String(error) };
+      return {
+        id,
+        blockedBecause: error instanceof Error ? error.message : String(error),
+      };
     }
   });
 }
@@ -338,8 +361,12 @@ function buildNoProfileSelectedMessage(
     keyStorageAssuranceProvisioned,
     credentialStatusProvisioned
   );
-  const selectable = availability.filter((entry) => entry.blockedBecause === undefined);
-  const blocked = availability.filter((entry) => entry.blockedBecause !== undefined);
+  const selectable = availability.filter(
+    (entry) => entry.blockedBecause === undefined
+  );
+  const blocked = availability.filter(
+    (entry) => entry.blockedBecause !== undefined
+  );
 
   const selectableAdvice =
     selectable.length === 0
@@ -347,7 +374,10 @@ function buildNoProfileSelectedMessage(
       : `Set OID4VP_VERIFIER_PROFILE to one of ${quoteList(selectable.map((entry) => entry.id))} — verified startable in this deployment as it is configured right now.`;
 
   const blockedAdvice = blocked
-    .map((entry) => `'${entry.id}' is shipped but CANNOT start here yet: ${entry.blockedBecause}`)
+    .map(
+      (entry) =>
+        `'${entry.id}' is shipped but CANNOT start here yet: ${entry.blockedBecause}`
+    )
     .join(' ');
 
   return [
@@ -399,7 +429,8 @@ export function createConfiguredProviders(
   // yet. Enabling the flag today proves the wiring, it does not open a login
   // path.
   if (options.walletFederationEnabled === true) {
-    const provisioned = options.provisionedVerifierMaterial ?? NO_VERIFIER_MATERIAL;
+    const provisioned =
+      options.provisionedVerifierMaterial ?? NO_VERIFIER_MATERIAL;
 
     // Fail-closed verifier configuration (#299), in three questions that must
     // ALL be answered before a wallet provider may exist:
@@ -431,7 +462,8 @@ export function createConfiguredProviders(
     );
 
     const keyStorageAssuranceProvisioned =
-      options.keyStorageAssuranceProvisioned ?? NO_KEY_STORAGE_ASSURANCE_PROVISIONING;
+      options.keyStorageAssuranceProvisioned ??
+      NO_KEY_STORAGE_ASSURANCE_PROVISIONING;
     const credentialStatusProvisioned =
       options.credentialStatusProvisioned ?? NO_CREDENTIAL_STATUS_PROVISIONING;
 
@@ -447,7 +479,10 @@ export function createConfiguredProviders(
     }
 
     assertProfileWithinCryptoCapabilities(profile, options.cryptoCapabilities);
-    assertKeyStorageAssuranceProvisioned(profile, keyStorageAssuranceProvisioned);
+    assertKeyStorageAssuranceProvisioned(
+      profile,
+      keyStorageAssuranceProvisioned
+    );
     assertCredentialStatusProvisioned(profile, credentialStatusProvisioned);
 
     providers.push(createWalletProvider());

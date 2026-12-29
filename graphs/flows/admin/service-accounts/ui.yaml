@@ -188,7 +188,14 @@ nodes:
     role: alert
     tone: danger
     text:
-      { oneOf: [ServiceAccounts.refusedChange, ServiceAccounts.signedOut, ServiceAccounts.lost] }
+      {
+        oneOf:
+          [
+            ServiceAccounts.refusedChange,
+            ServiceAccounts.signedOut,
+            ServiceAccounts.lost,
+          ],
+      }
     in: [issuerPreviewFailed, removalPreviewFailed]
     source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:337
 
@@ -362,7 +369,11 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { key: ServiceAccounts.grantHeading, params: { serviceAccount: serviceAccount } }
+    text:
+      {
+        key: ServiceAccounts.grantHeading,
+        params: { serviceAccount: serviceAccount },
+      }
     in: [choosingGrant]
     source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:356
 
@@ -452,7 +463,11 @@ nodes:
     component: Select
     role: combobox
     text: { key: ServiceAccounts.actsAs }
-    value: { key: ServiceAccounts.accountName, params: { serviceAccount: serviceAccount } }
+    value:
+      {
+        key: ServiceAccounts.accountName,
+        params: { serviceAccount: serviceAccount },
+      }
     in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
     when: addingIssuer
     source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:905
@@ -526,14 +541,24 @@ nodes:
     name: { key: ServiceAccounts.createOpen }
     text: { key: ServiceAccounts.createOpen }
     emits: CREATE
-    in: [listing, removalPreviewFailed, created, granted, toggled, deleted, issuersSaved]
+    in:
+      [
+        listing,
+        removalPreviewFailed,
+        created,
+        granted,
+        toggled,
+        deleted,
+        issuersSaved,
+      ]
     source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:384
 
   accountName:
     type: text
     component: Heading
     role: heading
-    text: { key: ServiceAccounts.accountName, params: { serviceAccount: row.name } }
+    text:
+      { key: ServiceAccounts.accountName, params: { serviceAccount: row.name } }
     repeat: accounts
     in:
       - listing
@@ -558,7 +583,8 @@ nodes:
   accountClientId:
     type: text
     component: Text
-    text: { key: ServiceAccounts.clientIdValue, params: { clientId: row.clientId } }
+    text:
+      { key: ServiceAccounts.clientIdValue, params: { clientId: row.clientId } }
     repeat: accounts
     in:
       - listing
@@ -662,7 +688,8 @@ nodes:
     component: Button
     role: button
     intent: secondary
-    name: { key: ServiceAccounts.grantLabel, params: { serviceAccount: row.name } }
+    name:
+      { key: ServiceAccounts.grantLabel, params: { serviceAccount: row.name } }
     text: { key: ServiceAccounts.grantOpen }
     emits: GRANT
     repeat: accounts
@@ -703,7 +730,10 @@ nodes:
     role: button
     intent: destructive
     name:
-      { key: ServiceAccounts.toggleLabel, params: { state: row.state, serviceAccount: row.name } }
+      {
+        key: ServiceAccounts.toggleLabel,
+        params: { state: row.state, serviceAccount: row.name },
+      }
     text: { key: ServiceAccounts.toggleOpen, params: { state: row.state } }
     emits: TOGGLE
     repeat: accounts
@@ -743,7 +773,8 @@ nodes:
     component: Button
     role: button
     intent: destructive
-    name: { key: ServiceAccounts.deleteLabel, params: { serviceAccount: row.name } }
+    name:
+      { key: ServiceAccounts.deleteLabel, params: { serviceAccount: row.name } }
     text: { key: ServiceAccounts.deleteOpen }
     emits: DELETE
     repeat: accounts
@@ -863,14 +894,24 @@ nodes:
     name: { key: ServiceAccounts.addIssuerOpen }
     text: { key: ServiceAccounts.addIssuerOpen }
     emits: ADD_ISSUER
-    in: [listing, removalPreviewFailed, created, granted, toggled, deleted, issuersSaved]
+    in:
+      [
+        listing,
+        removalPreviewFailed,
+        created,
+        granted,
+        toggled,
+        deleted,
+        issuersSaved,
+      ]
     when: issuersReadable
     source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:750
 
   issuerUrl:
     type: text
     component: Text
-    text: { key: ServiceAccounts.issuerValue, params: { issuerUrl: row.issuer } }
+    text:
+      { key: ServiceAccounts.issuerValue, params: { issuerUrl: row.issuer } }
     repeat: issuers.list
     in:
       - listing
@@ -896,7 +937,8 @@ nodes:
   issuerAudience:
     type: text
     component: Text
-    text: { key: ServiceAccounts.audienceValue, params: { audience: row.audience } }
+    text:
+      { key: ServiceAccounts.audienceValue, params: { audience: row.audience } }
     repeat: issuers.list
     in:
       - listing
@@ -922,7 +964,8 @@ nodes:
   issuerSubject:
     type: text
     component: Text
-    text: { key: ServiceAccounts.subjectValue, params: { subject: row.subject } }
+    text:
+      { key: ServiceAccounts.subjectValue, params: { subject: row.subject } }
     repeat: issuers.list
     in:
       - listing
@@ -948,7 +991,11 @@ nodes:
   issuerActsAs:
     type: text
     component: Text
-    text: { key: ServiceAccounts.accountName, params: { serviceAccount: row.serviceAccount } }
+    text:
+      {
+        key: ServiceAccounts.accountName,
+        params: { serviceAccount: row.serviceAccount },
+      }
     repeat: issuers.list
     in:
       - listing

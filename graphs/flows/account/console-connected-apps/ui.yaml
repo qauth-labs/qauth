@@ -175,7 +175,12 @@ nodes:
     component: Text
     text:
       {
-        oneOf: [ConnectedApps.howPublished, ConnectedApps.howOperator, ConnectedApps.howUnverified],
+        oneOf:
+          [
+            ConnectedApps.howPublished,
+            ConnectedApps.howOperator,
+            ConnectedApps.howUnverified,
+          ],
       }
     in:
       [
@@ -405,20 +410,23 @@ nodes:
     component: Page
     role: alertdialog
     name: { labelledBy: dialogTitle }
-    in: [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
+    in:
+      [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
     source: apps/account-console/src/components/connected-apps.tsx:339
   dialogTitle:
     type: text
     component: Heading
     role: heading
     text: { key: ConnectedApps.dialog.title }
-    in: [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
+    in:
+      [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
     source: apps/account-console/src/components/connected-apps.tsx:341
   dialogBody:
     type: text
     component: Text
     text: { key: ConnectedApps.dialog.body }
-    in: [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
+    in:
+      [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
     source: apps/account-console/src/components/connected-apps.tsx:361
   cancelButton:
     type: action
@@ -428,7 +436,8 @@ nodes:
     name: { key: ConnectedApps.dialog.cancel }
     text: { key: ConnectedApps.dialog.cancel }
     emits: CANCEL
-    in: [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
+    in:
+      [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
     disabledIn: [removing]
     source: apps/account-console/src/components/connected-apps.tsx:346
   confirmButton:
@@ -440,7 +449,8 @@ nodes:
     name: { key: ConnectedApps.dialog.confirm }
     text: { key: ConnectedApps.dialog.confirm }
     emits: CONFIRM
-    in: [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
+    in:
+      [confirming, removing, removalSignedOut, removalRefused, removalUndecided]
     disabledIn: [removing]
     source: apps/account-console/src/components/connected-apps.tsx:349
   dialogSignedOutAlert:

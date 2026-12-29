@@ -18,7 +18,11 @@ import {
   RealmWithoutIssuerError,
   resolveRpId,
 } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -117,7 +121,8 @@ const isoTime = z.iso.datetime();
 export const realmHostSchema = z
   .object({
     host: z.string().meta({
-      description: 'The host, as stored: lower case, ASCII (an IDN in its A-label form), no port.',
+      description:
+        'The host, as stored: lower case, ASCII (an IDN in its A-label form), no port.',
     }),
     kind: z.enum(['primary', 'endpoint']).meta({
       description:
@@ -174,7 +179,8 @@ export const realmSchema = z
             'When the first passkey bound the RP ID, from which time it never changes, or null while no passkey has.',
         }),
         userVerification: z.literal('required').meta({
-          description: 'Every passkey ceremony requires user verification (ADR-017 Decision 5).',
+          description:
+            'Every passkey ceremony requires user verification (ADR-017 Decision 5).',
         }),
       })
       .meta({
@@ -188,7 +194,8 @@ export const realmSchema = z
             'The provider of the bot challenge: the built-in proof of work (`pow`), or a hosted one (`hosted`).',
         }),
         hostedName: z.string().nullable().meta({
-          description: 'The name the hosted provider goes by, or null for the proof of work.',
+          description:
+            'The name the hosted provider goes by, or null for the proof of work.',
         }),
       })
       .meta({
@@ -196,7 +203,8 @@ export const realmSchema = z
           "The deployment's bot challenge provider (BOT_CHALLENGE_PROVIDER), read-only: the same for every realm; when the challenge is asked is the realm's `botChallenge` policy (#696).",
       }),
     policySchemaVersion: z.string().meta({
-      description: 'The version of the realm policy schema `policies` follows (ADR-018 §5).',
+      description:
+        'The version of the realm policy schema `policies` follows (ADR-018 §5).',
     }),
     policies: REALM_POLICY_REGISTRY.schema('representation').meta({
       description:
@@ -276,7 +284,10 @@ function rpIdOf(row: Parameters<typeof resolveRpId>[0]): string | null {
   try {
     return resolveRpId(row);
   } catch (error) {
-    if (error instanceof RealmWithoutIssuerError || error instanceof InvalidRealmHostError) {
+    if (
+      error instanceof RealmWithoutIssuerError ||
+      error instanceof InvalidRealmHostError
+    ) {
       return null;
     }
     throw error;
@@ -291,7 +302,11 @@ export async function realmResource(
   const row = await request.server.repositories.realms.findById(realmId, tx);
   if (row === undefined) throw new NotFoundError('Realm', realmId);
   const state = await readPolicyState(request, realmId, tx);
-  const pairing = await sandboxPairingOf(request.server.repositories.realms, row, tx);
+  const pairing = await sandboxPairingOf(
+    request.server.repositories.realms,
+    row,
+    tx
+  );
   const hosts = await request.server.repositories.realms.listHosts(realmId, tx);
   return {
     etag: `"${state.version}"`,
@@ -308,13 +323,18 @@ export async function realmResource(
       sandbox: pairing.sandbox,
       passkeyRelyingParty: {
         domain: rpIdOf(row),
-        lockedAt: row.webauthnRpIdLockedAt === null ? null : rfc3339(row.webauthnRpIdLockedAt),
+        lockedAt:
+          row.webauthnRpIdLockedAt === null
+            ? null
+            : rfc3339(row.webauthnRpIdLockedAt),
         userVerification: 'required',
       },
       botChallenge: {
         provider: env.BOT_CHALLENGE_PROVIDER,
         hostedName:
-          env.BOT_CHALLENGE_PROVIDER === 'hosted' ? (env.BOT_CHALLENGE_HOSTED_NAME ?? null) : null,
+          env.BOT_CHALLENGE_PROVIDER === 'hosted'
+            ? (env.BOT_CHALLENGE_HOSTED_NAME ?? null)
+            : null,
       },
       policySchemaVersion: state.schemaVersion,
       policies: state.policies as RealmResource['policies'],
@@ -326,7 +346,11 @@ export async function realmResource(
 function valueAt(root: unknown, segments: readonly string[]): unknown {
   let node: unknown = root;
   for (const segment of segments) {
-    if (typeof node !== 'object' || node === null || !Object.hasOwn(node, segment)) {
+    if (
+      typeof node !== 'object' ||
+      node === null ||
+      !Object.hasOwn(node, segment)
+    ) {
       return undefined;
     }
     node = (node as Record<string, unknown>)[segment];
@@ -342,7 +366,11 @@ function memberName(segments: readonly string[]): string {
 }
 
 /** Set `value` at `segments` of `root`, making the groups on the way. */
-function setAt(root: Record<string, unknown>, segments: readonly string[], value: unknown): void {
+function setAt(
+  root: Record<string, unknown>,
+  segments: readonly string[],
+  value: unknown
+): void {
   let node = root;
   for (const segment of segments.slice(0, -1)) {
     const next = Object.hasOwn(node, segment) ? node[segment] : undefined;
@@ -362,7 +390,9 @@ function setAt(root: Record<string, unknown>, segments: readonly string[], value
  * opened for this operation, its member and the realm (#984), and the
  * representation's `<name>Set` flags left for the store to drop.
  */
-async function openedPatch(request: FastifyRequest): Promise<Record<string, unknown>> {
+async function openedPatch(
+  request: FastifyRequest
+): Promise<Record<string, unknown>> {
   const patch = structuredClone(request.body) as Record<string, unknown>;
   const secrets = REALM_POLICY_FIELDS.filter((entry) => entry.field.secret);
   for (const [index, entry] of secrets.entries()) {
@@ -370,9 +400,14 @@ async function openedPatch(request: FastifyRequest): Promise<Record<string, unkn
     if (value === undefined || value === null) continue;
     // The member the value was sealed for: its JSON Pointer in the body.
     const member = REALM_POLICY_SECRET_MEMBERS[index];
-    if (member === undefined) throw new Error(`No secret member is declared for ${entry.path}`);
+    if (member === undefined)
+      throw new Error(`No secret member is declared for ${entry.path}`);
     const { sealed } = value as { sealed: string };
-    setAt(patch, entry.segments, await openRequestSealedValue(request, member, sealed, entry.path));
+    setAt(
+      patch,
+      entry.segments,
+      await openRequestSealedValue(request, member, sealed, entry.path)
+    );
   }
   return patch;
 }
@@ -397,15 +432,21 @@ function classificationOfDiff(diff: PolicyDiff): Classification {
  * conditional on the version the classification read, so it never does;
  * should it, the state the request was judged against is gone: 412.
  */
-function requireWithin(diff: PolicyDiff, classification: OperationClassification): void {
+function requireWithin(
+  diff: PolicyDiff,
+  classification: OperationClassification
+): void {
   const needed = classificationOfDiff(diff);
   const security = needed.class === 'security';
   const exceeds =
     (security && classification.class !== 'security') ||
     needed.effects.some((effect) => !classification.effects.includes(effect)) ||
-    (security && !classification.permissions.includes('realms.policies.security'));
+    (security &&
+      !classification.permissions.includes('realms.policies.security'));
   if (exceeds) {
-    throw new PreconditionFailedError({ operation: REALM_OPERATION_IDS.updatePolicies });
+    throw new PreconditionFailedError({
+      operation: REALM_OPERATION_IDS.updatePolicies,
+    });
   }
 }
 
@@ -436,15 +477,19 @@ export function auditedChange(change: RealmPolicyChange): AdminChange {
 /** A refusal of the policy store as the admin API answers it. Names no other realm. */
 function storeRefusal(error: unknown, realmId: string): unknown {
   if (error instanceof PolicyVersionConflictError) {
-    return new PreconditionFailedError({ operation: REALM_OPERATION_IDS.updatePolicies });
+    return new PreconditionFailedError({
+      operation: REALM_OPERATION_IDS.updatePolicies,
+    });
   }
-  if (error instanceof RealmPolicyNotFoundError) return new NotFoundError('Realm', realmId);
+  if (error instanceof RealmPolicyNotFoundError)
+    return new NotFoundError('Realm', realmId);
   if (error instanceof PolicySecretStoreUnavailableError) {
     return new UnprocessableContentError(
       error.paths.map((path) =>
         unprocessablePolicyField({
           path,
-          message: 'is a secret, and this server has no secret store to keep it in',
+          message:
+            'is a secret, and this server has no secret store to keep it in',
         })
       ),
       REALM_POLICIES_REFUSED_MESSAGE
@@ -453,7 +498,9 @@ function storeRefusal(error: unknown, realmId: string): unknown {
   // Written by a later release during a rolling upgrade: a node of that
   // release writes them. The reason goes to the log only.
   if (error instanceof PolicySchemaVersionError && error.reason === 'newer') {
-    return new TemporarilyUnavailableError(30, { operation: REALM_OPERATION_IDS.updatePolicies });
+    return new TemporarilyUnavailableError(30, {
+      operation: REALM_OPERATION_IDS.updatePolicies,
+    });
   }
   return error;
 }
@@ -469,7 +516,9 @@ type RealmOperations = Record<keyof typeof REALM_OPERATION_IDS, AdminOperation>;
  *
  * @throws {Error} when it holds some and not the others
  */
-function realmOperations(fastify: FastifyInstance): RealmOperations | undefined {
+function realmOperations(
+  fastify: FastifyInstance
+): RealmOperations | undefined {
   const entries = Object.entries(REALM_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -478,7 +527,10 @@ function realmOperations(fastify: FastifyInstance): RealmOperations | undefined 
   if (missing.length > 0) {
     throw new Error(
       `The admin operation registry holds only some realm operations; it lacks ${missing
-        .map(([key]) => REALM_OPERATION_IDS[key as keyof typeof REALM_OPERATION_IDS])
+        .map(
+          ([key]) =>
+            REALM_OPERATION_IDS[key as keyof typeof REALM_OPERATION_IDS]
+        )
         .join(', ')}`
     );
   }
@@ -564,7 +616,8 @@ export const realmRoutes: FastifyPluginAsync = async (fastify) => {
       } catch (error) {
         throw storeRefusal(error, realmId);
       }
-      if (stored === undefined) throw new Error('The policy store wrote without its guard');
+      if (stored === undefined)
+        throw new Error('The policy store wrote without its guard');
       // The authority again, in the transaction that writes: a grant may have
       // changed since the state was read. A refusal rolls the write back.
       const caller = requestAdminCaller(request);
@@ -626,7 +679,12 @@ export const realmRoutes: FastifyPluginAsync = async (fastify) => {
         );
       }
       const { registry } = request.server.adminApi;
-      const preview = previewPolicyPatch(registry, realmId, request.body, state);
+      const preview = previewPolicyPatch(
+        registry,
+        realmId,
+        request.body,
+        state
+      );
       const approval =
         preview.classification.class === 'security'
           ? {

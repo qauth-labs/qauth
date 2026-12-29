@@ -1,6 +1,9 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -134,7 +137,8 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -149,7 +153,11 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
   }
 
   /** The default realm, which is the operator realm too in simple mode. */
-  async function defaultRealm(): Promise<{ id: string; issuer: string; name: string }> {
+  async function defaultRealm(): Promise<{
+    id: string;
+    issuer: string;
+    name: string;
+  }> {
     const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm?.issuer) throw new Error('default realm missing');
     return { id: realm.id, issuer: realm.issuer, name: realm.name };
@@ -179,7 +187,10 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
   async function simpleModeAdmin(): Promise<Admin & { grantId: string }> {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     const grant = await app().repositories.adminGrants.create({
       userId,
@@ -204,7 +215,10 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
   /** The body of an operator-realm split: a new realm on a host of its own. */
   function splitBody(): { name: string; issuer: string } {
     const suffix = randomUUID().slice(0, 8);
-    return { name: `operator-${suffix}`, issuer: `https://ops-${suffix}.example.com` };
+    return {
+      name: `operator-${suffix}`,
+      issuer: `https://ops-${suffix}.example.com`,
+    };
   }
 
   /** The operator-realm split under `realmId`'s path, approved: the answer. */
@@ -213,7 +227,13 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     by: Admin,
     body: { name: string; issuer: string } = splitBody()
   ): Promise<LightMyRequestResponse> {
-    const approvalId = await fileAndApprove(realmId, by, 'realms.operator.split', {}, body);
+    const approvalId = await fileAndApprove(
+      realmId,
+      by,
+      'realms.operator.split',
+      {},
+      body
+    );
     return send('POST', `${realmPath(realmId)}/split`, by.token, body, {
       'qauth-approval': approvalId,
     });
@@ -223,7 +243,10 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
   async function ensureSplit(): Promise<void> {
     const operator = await app().repositories.realms.findOperator();
     if (operator !== undefined && operator.name !== E2E_REALM_NAME) return;
-    const response = await split((await defaultRealm()).id, await simpleModeAdmin());
+    const response = await split(
+      (await defaultRealm()).id,
+      await simpleModeAdmin()
+    );
     expect(response.statusCode, response.body).toBe(201);
   }
 
@@ -238,7 +261,10 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
   ): Promise<Admin> {
     const realm = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -252,7 +278,11 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   /**
@@ -263,7 +293,12 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     realmId: string,
     role: 'editor' | 'security-admin'
   ): Promise<Admin> {
-    const userId = (await app().repositories.users.create({ realmId }, testPrimaryCredential())).id;
+    const userId = (
+      await app().repositories.users.create(
+        { realmId },
+        testPrimaryCredential()
+      )
+    ).id;
     await app().repositories.adminGrants.create({
       userId,
       role: { kind: 'built-in', name: role },
@@ -273,13 +308,19 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     const token = await signBoundAccessToken(
       app(),
       { id: realmId },
-      { sub: userId, clientId: 'admin-console', aud: ADMIN, scope: ALL_ADMIN_SCOPES }
+      {
+        sub: userId,
+        clientId: 'admin-console',
+        aud: ADMIN,
+        scope: ALL_ADMIN_SCOPES,
+      }
     );
     return { userId, token, approver: { realmId, accountId: userId } };
   }
 
   const realmPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}`;
-  const realmsPath = (operatorRealmId: string) => `${realmPath(operatorRealmId)}/realms`;
+  const realmsPath = (operatorRealmId: string) =>
+    `${realmPath(operatorRealmId)}/realms`;
   const hostsPath = (realmId: string) => `${realmPath(realmId)}/hosts`;
   const sandboxPath = (realmId: string) => `${realmPath(realmId)}/sandbox`;
 
@@ -296,7 +337,9 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, path)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -308,12 +351,17 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     params: Record<string, string>,
     body?: unknown
   ): Promise<string> {
-    const filed = await send('POST', `${realmPath(realmId)}/approvals`, requester.token, {
-      operation,
-      params,
-      ...(body === undefined ? {} : { body }),
-      reason: 'The operator asked for it in ticket OPS-694.',
-    });
+    const filed = await send(
+      'POST',
+      `${realmPath(realmId)}/approvals`,
+      requester.token,
+      {
+        operation,
+        params,
+        ...(body === undefined ? {} : { body }),
+        reason: 'The operator asked for it in ticket OPS-694.',
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
     const approvalId = filed.json<{ id: string }>().id;
 
@@ -324,7 +372,11 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -340,8 +392,16 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
   ): Promise<LightMyRequestResponse> {
     const operator = await operatorRealm();
     const body = { name, issuer: `https://${host}` };
-    const approvalId = await fileAndApprove(operator.id, by, 'realms.create', {}, body);
-    return send('POST', realmsPath(operator.id), by.token, body, { 'qauth-approval': approvalId });
+    const approvalId = await fileAndApprove(
+      operator.id,
+      by,
+      'realms.create',
+      {},
+      body
+    );
+    return send('POST', realmsPath(operator.id), by.token, body, {
+      'qauth-approval': approvalId,
+    });
   }
 
   async function createdRealm(by: Admin, host?: string): Promise<RealmBody> {
@@ -356,15 +416,27 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     by: Admin,
     host = `sandbox-${randomUUID().slice(0, 8)}.example.com`
   ): Promise<LightMyRequestResponse> {
-    const body = { name: `sandbox-${randomUUID().slice(0, 8)}`, issuer: `https://${host}` };
-    const approvalId = await fileAndApprove(liveRealmId, by, 'realms.sandbox.create', {}, body);
+    const body = {
+      name: `sandbox-${randomUUID().slice(0, 8)}`,
+      issuer: `https://${host}`,
+    };
+    const approvalId = await fileAndApprove(
+      liveRealmId,
+      by,
+      'realms.sandbox.create',
+      {},
+      body
+    );
     return send('POST', sandboxPath(liveRealmId), by.token, body, {
       'qauth-approval': approvalId,
     });
   }
 
   /** Delete `realmId` through the admin API, approved, at the ETag `realms.get` answers. */
-  async function deleteRealm(realmId: string, by: Admin): Promise<LightMyRequestResponse> {
+  async function deleteRealm(
+    realmId: string,
+    by: Admin
+  ): Promise<LightMyRequestResponse> {
     const etag = await etagOf(realmId, by);
     const approvalId = await fileAndApprove(realmId, by, 'realms.delete', {});
     return send('DELETE', realmPath(realmId), by.token, undefined, {
@@ -377,22 +449,36 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     const read = await send('GET', realmPath(realmId), by.token);
     expect(read.statusCode, read.body).toBe(200);
     const etag = read.headers['etag'];
-    if (typeof etag !== 'string') throw new Error('realms.get answered no ETag');
+    if (typeof etag !== 'string')
+      throw new Error('realms.get answered no ETag');
     return etag;
   }
 
   /** The discovery document the public listener answers on `host`. */
   async function discoveryAt(host: string): Promise<LightMyRequestResponse> {
-    return app().inject({ method: 'GET', url: OIDC_CONFIGURATION, headers: { host } });
+    return app().inject({
+      method: 'GET',
+      url: OIDC_CONFIGURATION,
+      headers: { host },
+    });
   }
 
   async function kidsAt(host: string): Promise<string[]> {
-    const response = await app().inject({ method: 'GET', url: JWKS, headers: { host } });
+    const response = await app().inject({
+      method: 'GET',
+      url: JWKS,
+      headers: { host },
+    });
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ keys: { kid: string }[] }>().keys.map((key) => key.kid);
+    return response
+      .json<{ keys: { kid: string }[] }>()
+      .keys.map((key) => key.kid);
   }
 
-  async function auditRows(realmId: string, operationId: string): Promise<AuditRow[]> {
+  async function auditRows(
+    realmId: string,
+    operationId: string
+  ): Promise<AuditRow[]> {
     const { rows } = await app().dbPool.query<AuditRow>(
       `SELECT operation_id, operation_class, outcome, masked_diff
          FROM admin_audit_log WHERE realm_id = $1 AND operation_id = $2 ORDER BY seq`,
@@ -403,11 +489,15 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
 
   /** The `admin.change_applied` events of `realmId`'s chain for `operation`, their data. */
   async function changeEvents(realmId: string, operation: string) {
-    const { rows } = await app().dbPool.query<{ data: Record<string, unknown> }>(
+    const { rows } = await app().dbPool.query<{
+      data: Record<string, unknown>;
+    }>(
       `SELECT data FROM events WHERE realm_id = $1 AND type = $2 ORDER BY seq`,
       [realmId, CHANGE_APPLIED]
     );
-    return rows.map((row) => row.data).filter((data) => data['operation'] === operation);
+    return rows
+      .map((row) => row.data)
+      .filter((data) => data['operation'] === operation);
   }
 
   it('refuses the split to an admin without security-admin on every realm', async () => {
@@ -421,11 +511,16 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     const grants = [
       { role: { kind: 'custom', roleId: role.id }, targetRealmId: simple.id },
       { role: { kind: 'custom', roleId: role.id }, targetRealmId: null },
-      { role: { kind: 'built-in', name: 'security-admin' }, targetRealmId: simple.id },
+      {
+        role: { kind: 'built-in', name: 'security-admin' },
+        targetRealmId: simple.id,
+      },
     ] as const;
     for (const grant of grants) {
       const limited = await simpleModeAdmin();
-      await app().dbPool.query('DELETE FROM admin_grants WHERE id = $1', [limited.grantId]);
+      await app().dbPool.query('DELETE FROM admin_grants WHERE id = $1', [
+        limited.grantId,
+      ]);
       await app().repositories.adminGrants.create({
         userId: limited.userId,
         ...grant,
@@ -436,10 +531,16 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       expect(response.statusCode, response.body).toBe(403);
       expect(response.body).not.toContain('#token=');
       // Nothing was made or taken away.
-      expect(await app().repositories.realms.findByName(body.name)).toBeUndefined();
+      expect(
+        await app().repositories.realms.findByName(body.name)
+      ).toBeUndefined();
     }
-    expect(await app().repositories.realms.findOperator()).toMatchObject({ id: simple.id });
-    expect(await app().repositories.adminGrants.listLive(simple.id, owner.userId)).toHaveLength(1);
+    expect(await app().repositories.realms.findOperator()).toMatchObject({
+      id: simple.id,
+    });
+    expect(
+      await app().repositories.adminGrants.listLive(simple.id, owner.userId)
+    ).toHaveLength(1);
   });
 
   it('splits the operator realm from the default realm once, before any realm is added', async () => {
@@ -451,7 +552,9 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       realmId: simple.id,
       name: 'ci-before-split',
       clientId: 'ci-before-split',
-      jwks: { keys: [publicKey.export({ format: 'jwk' }) as Record<string, unknown>] },
+      jwks: {
+        keys: [publicKey.export({ format: 'jwk' }) as Record<string, unknown>],
+      },
       createdBy: null,
     });
 
@@ -460,18 +563,37 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       name: `tenant-${randomUUID().slice(0, 8)}`,
       issuer: `https://tenant-${randomUUID().slice(0, 8)}.example.com`,
     };
-    const createApproval = await fileAndApprove(simple.id, admin, 'realms.create', {}, tenant);
-    const early = await send('POST', realmsPath(simple.id), admin.token, tenant, {
-      'qauth-approval': createApproval,
-    });
+    const createApproval = await fileAndApprove(
+      simple.id,
+      admin,
+      'realms.create',
+      {},
+      tenant
+    );
+    const early = await send(
+      'POST',
+      realmsPath(simple.id),
+      admin.token,
+      tenant,
+      {
+        'qauth-approval': createApproval,
+      }
+    );
     expect(early.statusCode, early.body).toBe(409);
     expect(early.json()).toMatchObject({ code: 'conflict' });
-    expect(await app().repositories.realms.findByName(tenant.name)).toBeUndefined();
+    expect(
+      await app().repositories.realms.findByName(tenant.name)
+    ).toBeUndefined();
 
     const body = splitBody();
     const host = new URL(body.issuer).host;
     // A security operation: not without an approval.
-    const unapproved = await send('POST', `${realmPath(simple.id)}/split`, admin.token, body);
+    const unapproved = await send(
+      'POST',
+      `${realmPath(simple.id)}/split`,
+      admin.token,
+      body
+    );
     expect(unapproved.statusCode, unapproved.body).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
@@ -488,16 +610,23 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       hosts: [{ host, kind: 'primary' }],
       formerOperatorRealm: { id: simple.id, name: E2E_REALM_NAME },
       enrolment: { role: 'security-admin' },
-      stoppedServiceAccounts: [{ id: service.serviceAccount.id, name: 'ci-before-split' }],
+      stoppedServiceAccounts: [
+        { id: service.serviceAccount.id, name: 'ci-before-split' },
+      ],
     });
     // The enrolment URL starts at the new operator realm's issuer; its token
     // travels in the fragment.
-    expect(result.enrolment.url.startsWith(`https://${host}/ui/admin-enrolment#token=`)).toBe(true);
+    expect(
+      result.enrolment.url.startsWith(
+        `https://${host}/ui/admin-enrolment#token=`
+      )
+    ).toBe(true);
     const token = result.enrolment.url.split('#token=')[1] ?? '';
     expect(token.length).toBeGreaterThan(20);
     // It expires in an hour by default; its admin approves seven days after its grant.
     expect(
-      Date.parse(result.enrolment.approvesFrom) - Date.parse(result.enrolment.expiresAt)
+      Date.parse(result.enrolment.approvesFrom) -
+        Date.parse(result.enrolment.expiresAt)
     ).toBeGreaterThan(6 * 24 * 60 * 60 * 1000);
     const notices = result.notices.join(' ');
     expect(notices).toMatch(/permanent/);
@@ -505,7 +634,9 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     expect(notices).toMatch(/service-accounts create/);
 
     // The flag moved. The default realm keeps its host, its issuer and its keys.
-    expect(await app().repositories.realms.findOperator()).toMatchObject({ id: result.id });
+    expect(await app().repositories.realms.findOperator()).toMatchObject({
+      id: result.id,
+    });
     expect(await app().repositories.realms.findById(simple.id)).toMatchObject({
       isOperator: false,
       issuer: simple.issuer,
@@ -523,7 +654,9 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
 
     // The default realm's admin held a grant on every realm, which grants
     // nothing now: revoked.
-    expect(await app().repositories.adminGrants.listLive(simple.id, admin.userId)).toEqual([]);
+    expect(
+      await app().repositories.adminGrants.listLive(simple.id, admin.userId)
+    ).toEqual([]);
     expect(result.revokedGrants).toContain(admin.grantId);
 
     // The first admin: an account of the new operator realm, with
@@ -552,19 +685,26 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     ]);
     const events = await changeEvents(simple.id, 'realms.operator.split');
     expect(events).toMatchObject([
-      { target: { type: 'realm', id: simple.id }, approvals: [expect.any(Object)] },
+      {
+        target: { type: 'realm', id: simple.id },
+        approvals: [expect.any(Object)],
+      },
       { target: { type: 'realm', id: result.id } },
     ]);
     expect(JSON.stringify([audit, events])).not.toContain(token);
 
     // The default realm's admin no longer reaches the operator realm.
-    expect((await send('GET', realmsPath(result.id), admin.token)).statusCode).toBe(404);
+    expect(
+      (await send('GET', realmsPath(result.id), admin.token)).statusCode
+    ).toBe(404);
     // The split runs once; realms are added from then on.
     const operatorSide = await operatorAdmin();
     const again = await split(result.id, operatorSide);
     expect(again.statusCode, again.body).toBe(409);
     expect(again.json()).toMatchObject({ code: 'conflict' });
-    expect(await app().repositories.realms.findOperator()).toMatchObject({ id: result.id });
+    expect(await app().repositories.realms.findOperator()).toMatchObject({
+      id: result.id,
+    });
     expect((await createRealm(operatorSide)).statusCode).toBe(201);
   });
 
@@ -572,17 +712,37 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     const operator = await operatorRealm();
     const securityAdmin = await operatorAdmin();
     const host = `acme-${randomUUID().slice(0, 8)}.example.com`;
-    const body = { name: `acme-${randomUUID().slice(0, 8)}`, issuer: `https://${host}` };
+    const body = {
+      name: `acme-${randomUUID().slice(0, 8)}`,
+      issuer: `https://${host}`,
+    };
 
     // A security operation: not without an approval.
-    const unapproved = await send('POST', realmsPath(operator.id), securityAdmin.token, body);
+    const unapproved = await send(
+      'POST',
+      realmsPath(operator.id),
+      securityAdmin.token,
+      body
+    );
     expect(unapproved.statusCode, unapproved.body).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
-    const approvalId = await fileAndApprove(operator.id, securityAdmin, 'realms.create', {}, body);
-    const response = await send('POST', realmsPath(operator.id), securityAdmin.token, body, {
-      'qauth-approval': approvalId,
-    });
+    const approvalId = await fileAndApprove(
+      operator.id,
+      securityAdmin,
+      'realms.create',
+      {},
+      body
+    );
+    const response = await send(
+      'POST',
+      realmsPath(operator.id),
+      securityAdmin.token,
+      body,
+      {
+        'qauth-approval': approvalId,
+      }
+    );
     expect(response.statusCode, response.body).toBe(201);
     const created = response.json<RealmBody>();
     expect(created).toMatchObject({
@@ -612,20 +772,27 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     expect(kids.filter((kid) => operatorKids.includes(kid))).toEqual([]);
 
     // The list, under the operator realm's path, shows it; under another realm's it is 404.
-    const listed = await send('GET', realmsPath(operator.id), securityAdmin.token);
-    expect(listed.statusCode, listed.body).toBe(200);
-    expect(listed.json<{ items: RealmBody[] }>().items.map((realm) => realm.id)).toEqual(
-      expect.arrayContaining([operator.id, created.id])
+    const listed = await send(
+      'GET',
+      realmsPath(operator.id),
+      securityAdmin.token
     );
-    expect((await send('GET', realmsPath(created.id), securityAdmin.token)).statusCode).toBe(404);
+    expect(listed.statusCode, listed.body).toBe(200);
+    expect(
+      listed.json<{ items: RealmBody[] }>().items.map((realm) => realm.id)
+    ).toEqual(expect.arrayContaining([operator.id, created.id]));
+    expect(
+      (await send('GET', realmsPath(created.id), securityAdmin.token))
+        .statusCode
+    ).toBe(404);
     // An operator-realm admin whose grant names the operator realm alone sees
     // only it: the list confirms no realm the caller could not read.
     const scoped = await operatorAdmin('viewer', ALL_ADMIN_SCOPES, operator.id);
     const scopedList = await send('GET', realmsPath(operator.id), scoped.token);
     expect(scopedList.statusCode, scopedList.body).toBe(200);
-    expect(scopedList.json<{ items: RealmBody[] }>().items.map((realm) => realm.id)).toEqual([
-      operator.id,
-    ]);
+    expect(
+      scopedList.json<{ items: RealmBody[] }>().items.map((realm) => realm.id)
+    ).toEqual([operator.id]);
 
     // Its audit row joins the operator realm's chain, and so does its event.
     expect(await auditRows(operator.id, 'realms.create')).toMatchObject([
@@ -633,11 +800,17 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       {
         operation_class: 'security',
         outcome: 'succeeded',
-        masked_diff: { before: null, after: expect.objectContaining({ id: created.id }) },
+        masked_diff: {
+          before: null,
+          after: expect.objectContaining({ id: created.id }),
+        },
       },
     ]);
     expect(await changeEvents(operator.id, 'realms.create')).toMatchObject([
-      { target: { type: 'realm', id: created.id }, approvals: [expect.any(Object)] },
+      {
+        target: { type: 'realm', id: created.id },
+        approvals: [expect.any(Object)],
+      },
     ]);
   });
 
@@ -660,16 +833,35 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
 
     // The pairing, read from either side.
     const expected = {
-      live: { id: live.id, name: live.name, issuer: live.issuer, enabled: true },
-      sandbox: { id: sandbox.id, name: sandbox.name, issuer: sandbox.issuer, enabled: true },
+      live: {
+        id: live.id,
+        name: live.name,
+        issuer: live.issuer,
+        enabled: true,
+      },
+      sandbox: {
+        id: sandbox.id,
+        name: sandbox.name,
+        issuer: sandbox.issuer,
+        enabled: true,
+      },
     };
     for (const realmId of [live.id, sandbox.id]) {
-      const pairing = await send('GET', sandboxPath(realmId), securityAdmin.token);
+      const pairing = await send(
+        'GET',
+        sandboxPath(realmId),
+        securityAdmin.token
+      );
       expect(pairing.statusCode, pairing.body).toBe(200);
-      expect(pairing.json<{ live: PairedRealm; sandbox: PairedRealm | null }>()).toEqual(expected);
+      expect(
+        pairing.json<{ live: PairedRealm; sandbox: PairedRealm | null }>()
+      ).toEqual(expected);
     }
     const readLive = await send('GET', realmPath(live.id), securityAdmin.token);
-    expect(readLive.json<RealmBody>()).toMatchObject({ sandbox: sandbox.id, sandboxOf: null });
+    expect(readLive.json<RealmBody>()).toMatchObject({
+      sandbox: sandbox.id,
+      sandboxOf: null,
+    });
 
     // Each realm answers on its own host, as its own issuer, with its own keys.
     for (const [host, issuer] of [
@@ -687,13 +879,20 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
 
     // A live realm has one sandbox; a sandbox and the operator realm have none.
     expect((await createSandbox(live.id, securityAdmin)).statusCode).toBe(409);
-    expect((await createSandbox(sandbox.id, securityAdmin)).statusCode).toBe(409);
+    expect((await createSandbox(sandbox.id, securityAdmin)).statusCode).toBe(
+      409
+    );
     const operator = await operatorRealm();
-    expect((await createSandbox(operator.id, securityAdmin)).statusCode).toBe(409);
+    expect((await createSandbox(operator.id, securityAdmin)).statusCode).toBe(
+      409
+    );
     // A realm with no sandbox reads its pairing as none.
     const lone = await createdRealm(securityAdmin);
     const alone = await send('GET', sandboxPath(lone.id), securityAdmin.token);
-    expect(alone.json()).toMatchObject({ live: { id: lone.id }, sandbox: null });
+    expect(alone.json()).toMatchObject({
+      live: { id: lone.id },
+      sandbox: null,
+    });
 
     // The sandbox's event joins the live realm's chain.
     expect(await changeEvents(live.id, 'realms.sandbox.create')).toMatchObject([
@@ -734,16 +933,33 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
 
     // The same for an endpoint host.
     const endpoint = `api-${randomUUID().slice(0, 8)}.internal`;
-    const added = await send('POST', hostsPath(taken.id), securityAdmin.token, { host: endpoint });
+    const added = await send('POST', hostsPath(taken.id), securityAdmin.token, {
+      host: endpoint,
+    });
     expect(added.statusCode, added.body).toBe(201);
     expect(added.json()).toMatchObject({ host: endpoint, kind: 'endpoint' });
-    for (const host of [endpoint, endpoint.toUpperCase(), operatorHost, takenHost]) {
-      const duplicate = await send('POST', hostsPath(operator.id), securityAdmin.token, { host });
+    for (const host of [
+      endpoint,
+      endpoint.toUpperCase(),
+      operatorHost,
+      takenHost,
+    ]) {
+      const duplicate = await send(
+        'POST',
+        hostsPath(operator.id),
+        securityAdmin.token,
+        { host }
+      );
       expect(duplicate.statusCode, `${host}: ${duplicate.body}`).toBe(409);
       expect(duplicate.json()).toMatchObject({ code: 'already_exists' });
     }
     for (const host of ['*.example.com', '*']) {
-      const refused = await send('POST', hostsPath(taken.id), securityAdmin.token, { host });
+      const refused = await send(
+        'POST',
+        hostsPath(taken.id),
+        securityAdmin.token,
+        { host }
+      );
       expect(refused.statusCode, refused.body).toBe(422);
       expect(refused.json()).toMatchObject({
         errors: [expect.objectContaining({ pointer: '/host' })],
@@ -765,7 +981,11 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     const other = await createdRealm(securityAdmin);
     const endpoint = `edge-${randomUUID().slice(0, 8)}.example.com`;
     expect(
-      (await send('POST', hostsPath(other.id), securityAdmin.token, { host: endpoint })).statusCode
+      (
+        await send('POST', hostsPath(other.id), securityAdmin.token, {
+          host: endpoint,
+        })
+      ).statusCode
     ).toBe(201);
 
     // The live realm's own host, another realm's, the operator realm's, and an endpoint host.
@@ -779,8 +999,12 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       expect(refused.statusCode, `${host}: ${refused.body}`).toBe(409);
       expect(refused.json()).toMatchObject({ code: 'already_exists' });
     }
-    expect(await app().repositories.realms.findSandboxOf(live.id)).toBeUndefined();
-    expect((await createSandbox(live.id, securityAdmin, '*.example.com')).statusCode).toBe(422);
+    expect(
+      await app().repositories.realms.findSandboxOf(live.id)
+    ).toBeUndefined();
+    expect(
+      (await createSandbox(live.id, securityAdmin, '*.example.com')).statusCode
+    ).toBe(422);
   });
 
   it('changes no issuer host after creation: endpoint hosts come and go, the issuer host stays', async () => {
@@ -790,7 +1014,11 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     const endpoint = `svc-${randomUUID().slice(0, 8)}.internal`;
 
     expect(
-      (await send('POST', hostsPath(realm.id), securityAdmin.token, { host: endpoint })).statusCode
+      (
+        await send('POST', hostsPath(realm.id), securityAdmin.token, {
+          host: endpoint,
+        })
+      ).statusCode
     ).toBe(201);
     // The issuer host is never removed, in any case.
     for (const host of [issuerHost, issuerHost.toUpperCase()]) {
@@ -804,8 +1032,11 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     }
     // Nor added again as an endpoint host, of this realm or another.
     expect(
-      (await send('POST', hostsPath(realm.id), securityAdmin.token, { host: issuerHost }))
-        .statusCode
+      (
+        await send('POST', hostsPath(realm.id), securityAdmin.token, {
+          host: issuerHost,
+        })
+      ).statusCode
     ).toBe(409);
     // No realm operation takes an issuer: a policy patch that names one is malformed.
     const etag = await etagOf(realm.id, securityAdmin);
@@ -852,7 +1083,9 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     expect(stored?.realm.id).toBe(realm.id);
     expect(stored?.realm.issuer).toBe(realm.issuer);
     expect(
-      (await auditRows(realm.id, 'realms.hosts.add')).filter((row) => row.outcome === 'succeeded')
+      (await auditRows(realm.id, 'realms.hosts.add')).filter(
+        (row) => row.outcome === 'succeeded'
+      )
     ).toHaveLength(1);
   });
 
@@ -862,28 +1095,48 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     const realm = await createdRealm(securityAdmin);
     // The realm's own security admin, signed in with the realm's own keys.
     const local = await realmLocalAdmin(realm.id, 'security-admin');
-    const body = { name: `local-${randomUUID().slice(0, 8)}`, issuer: 'https://local.example.com' };
+    const body = {
+      name: `local-${randomUUID().slice(0, 8)}`,
+      issuer: 'https://local.example.com',
+    };
 
     // The operator realm's path is out of its reach: 404, as any realm outside its grants.
-    expect((await send('POST', realmsPath(operator.id), local.token, body)).statusCode).toBe(404);
-    expect((await send('GET', realmsPath(operator.id), local.token)).statusCode).toBe(404);
+    expect(
+      (await send('POST', realmsPath(operator.id), local.token, body))
+        .statusCode
+    ).toBe(404);
+    expect(
+      (await send('GET', realmsPath(operator.id), local.token)).statusCode
+    ).toBe(404);
     // On its own realm, its grant gives it none of the lifecycle permissions.
     const create = await send('POST', realmsPath(realm.id), local.token, body);
     expect(create.statusCode, create.body).toBe(403);
     const etag = await etagOf(realm.id, local);
-    const deletion = await send('DELETE', realmPath(realm.id), local.token, undefined, {
-      'if-match': etag,
-    });
+    const deletion = await send(
+      'DELETE',
+      realmPath(realm.id),
+      local.token,
+      undefined,
+      {
+        'if-match': etag,
+      }
+    );
     expect(deletion.statusCode, deletion.body).toBe(403);
-    const filed = await send('POST', `${realmPath(realm.id)}/approvals`, local.token, {
-      operation: 'realms.delete',
-      params: {},
-      reason: 'The realm is no longer needed.',
-    });
+    const filed = await send(
+      'POST',
+      `${realmPath(realm.id)}/approvals`,
+      local.token,
+      {
+        operation: 'realms.delete',
+        params: {},
+        reason: 'The realm is no longer needed.',
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(403);
     // Nor does it split the operator realm, from the operator realm's path or its own.
     expect(
-      (await send('POST', `${realmPath(operator.id)}/split`, local.token, body)).statusCode
+      (await send('POST', `${realmPath(operator.id)}/split`, local.token, body))
+        .statusCode
     ).toBe(404);
     for (const [method, url, payload] of [
       ['POST', `${realmPath(realm.id)}/disable`, undefined],
@@ -895,8 +1148,12 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       expect(refused.statusCode, `${url}: ${refused.body}`).toBe(403);
     }
     // It still reads its realm.
-    expect((await send('GET', realmPath(realm.id), local.token)).statusCode).toBe(200);
-    expect(await app().repositories.realms.findById(realm.id)).toMatchObject({ enabled: true });
+    expect(
+      (await send('GET', realmPath(realm.id), local.token)).statusCode
+    ).toBe(200);
+    expect(await app().repositories.realms.findById(realm.id)).toMatchObject({
+      enabled: true,
+    });
   });
 
   it('deletes a realm only with qauth:admin:security and an approval, never the operator realm or a live realm with its sandbox', async () => {
@@ -914,15 +1171,27 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       `${ADMIN_SCOPES.read} ${ADMIN_SCOPES.write}`
     );
     const etag = await etagOf(live.id, writer);
-    const withoutScope = await send('DELETE', realmPath(live.id), writer.token, undefined, {
-      'if-match': etag,
-    });
+    const withoutScope = await send(
+      'DELETE',
+      realmPath(live.id),
+      writer.token,
+      undefined,
+      {
+        'if-match': etag,
+      }
+    );
     expect(withoutScope.statusCode, withoutScope.body).toBe(403);
-    expect(withoutScope.headers['www-authenticate']).toContain('error="insufficient_scope"');
-    expect(withoutScope.headers['www-authenticate']).toContain(ADMIN_SCOPES.security);
+    expect(withoutScope.headers['www-authenticate']).toContain(
+      'error="insufficient_scope"'
+    );
+    expect(withoutScope.headers['www-authenticate']).toContain(
+      ADMIN_SCOPES.security
+    );
 
     // Without If-Match, 428; without an approval, 403.
-    expect((await send('DELETE', realmPath(live.id), securityAdmin.token)).statusCode).toBe(428);
+    expect(
+      (await send('DELETE', realmPath(live.id), securityAdmin.token)).statusCode
+    ).toBe(428);
 
     // The operator realm is never deleted, and a live realm whose sandbox
     // exists is not either: both refused before an approval is filed.
@@ -936,22 +1205,39 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     );
     expect(operatorDeletion.statusCode, operatorDeletion.body).toBe(409);
     expect(operatorDeletion.json()).toMatchObject({ code: 'conflict' });
-    const liveDeletion = await send('DELETE', realmPath(live.id), securityAdmin.token, undefined, {
-      'if-match': etag,
-    });
+    const liveDeletion = await send(
+      'DELETE',
+      realmPath(live.id),
+      securityAdmin.token,
+      undefined,
+      {
+        'if-match': etag,
+      }
+    );
     expect(liveDeletion.statusCode, liveDeletion.body).toBe(409);
     expect(liveDeletion.json()).toMatchObject({ code: 'conflict' });
     for (const realmId of [operator.id, live.id]) {
-      const filed = await send('POST', `${realmPath(realmId)}/approvals`, securityAdmin.token, {
-        operation: 'realms.delete',
-        params: {},
-        reason: 'Clean up.',
-      });
+      const filed = await send(
+        'POST',
+        `${realmPath(realmId)}/approvals`,
+        securityAdmin.token,
+        {
+          operation: 'realms.delete',
+          params: {},
+          reason: 'Clean up.',
+        }
+      );
       expect(filed.statusCode, filed.body).toBe(409);
     }
     // Nor is the operator realm disabled.
     expect(
-      (await send('POST', `${realmPath(operator.id)}/disable`, securityAdmin.token)).statusCode
+      (
+        await send(
+          'POST',
+          `${realmPath(operator.id)}/disable`,
+          securityAdmin.token
+        )
+      ).statusCode
     ).toBe(409);
 
     // The sandbox goes first, then the live realm.
@@ -960,18 +1246,25 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     const liveGone = await deleteRealm(live.id, securityAdmin);
     expect(liveGone.statusCode, liveGone.body).toBe(204);
     expect(await app().repositories.realms.findById(live.id)).toBeUndefined();
-    expect((await send('GET', realmPath(live.id), securityAdmin.token)).statusCode).toBe(404);
+    expect(
+      (await send('GET', realmPath(live.id), securityAdmin.token)).statusCode
+    ).toBe(404);
     // Its host is freed: nothing answers there, and a new realm may take it.
     expect((await discoveryAt(liveHost)).statusCode).toBe(421);
     expect((await createRealm(securityAdmin, liveHost)).statusCode).toBe(201);
 
     // Its audit rows stay in its own chain; its event joins the operator realm's.
     expect(
-      (await auditRows(live.id, 'realms.delete')).filter((row) => row.outcome === 'succeeded')
+      (await auditRows(live.id, 'realms.delete')).filter(
+        (row) => row.outcome === 'succeeded'
+      )
     ).toMatchObject([
       {
         operation_class: 'security',
-        masked_diff: { before: expect.objectContaining({ id: live.id }), after: null },
+        masked_diff: {
+          before: expect.objectContaining({ id: live.id }),
+          after: null,
+        },
       },
     ]);
     expect(await changeEvents(operator.id, 'realms.delete')).toMatchObject([
@@ -987,16 +1280,27 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     // operator realm: neither deleted nor filed for deletion.
     const former = await defaultRealm();
     const etag = await etagOf(former.id, securityAdmin);
-    const deletion = await send('DELETE', realmPath(former.id), securityAdmin.token, undefined, {
-      'if-match': etag,
-    });
+    const deletion = await send(
+      'DELETE',
+      realmPath(former.id),
+      securityAdmin.token,
+      undefined,
+      {
+        'if-match': etag,
+      }
+    );
     expect(deletion.statusCode, deletion.body).toBe(409);
     expect(deletion.json()).toMatchObject({ code: 'conflict' });
-    const filed = await send('POST', `${realmPath(former.id)}/approvals`, securityAdmin.token, {
-      operation: 'realms.delete',
-      params: {},
-      reason: 'Clean up.',
-    });
+    const filed = await send(
+      'POST',
+      `${realmPath(former.id)}/approvals`,
+      securityAdmin.token,
+      {
+        operation: 'realms.delete',
+        params: {},
+        reason: 'Clean up.',
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(409);
 
     // With another realm beside it, the former default realm goes, and the
@@ -1014,25 +1318,44 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     const editor = await operatorAdmin('editor');
     const realm = await createdRealm(securityAdmin);
     const etag = await etagOf(realm.id, securityAdmin);
-    const approvalId = await fileAndApprove(realm.id, securityAdmin, 'realms.delete', {});
+    const approvalId = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'realms.delete',
+      {}
+    );
 
     // Disabled after its deletion was approved: the approval showed it enabled.
-    const disabled = await send('POST', `${realmPath(realm.id)}/disable`, editor.token);
+    const disabled = await send(
+      'POST',
+      `${realmPath(realm.id)}/disable`,
+      editor.token
+    );
     expect(disabled.statusCode, disabled.body).toBe(200);
     expect(disabled.headers['etag']).not.toBe(etag);
     for (const ifMatch of [etag, '*']) {
-      const refused = await send('DELETE', realmPath(realm.id), securityAdmin.token, undefined, {
-        'if-match': ifMatch,
-        'qauth-approval': approvalId,
-      });
-      expect([403, 412], `${ifMatch}: ${refused.body}`).toContain(refused.statusCode);
+      const refused = await send(
+        'DELETE',
+        realmPath(realm.id),
+        securityAdmin.token,
+        undefined,
+        {
+          'if-match': ifMatch,
+          'qauth-approval': approvalId,
+        }
+      );
+      expect([403, 412], `${ifMatch}: ${refused.body}`).toContain(
+        refused.statusCode
+      );
     }
     expect(await app().repositories.realms.findById(realm.id)).toBeDefined();
 
     // An endpoint host moves it too, added and removed.
     const before = await etagOf(realm.id, securityAdmin);
     const endpoint = `api-${randomUUID().slice(0, 8)}.internal`;
-    const added = await send('POST', hostsPath(realm.id), editor.token, { host: endpoint });
+    const added = await send('POST', hostsPath(realm.id), editor.token, {
+      host: endpoint,
+    });
     expect(added.statusCode, added.body).toBe(201);
     const withHost = await etagOf(realm.id, securityAdmin);
     expect(withHost).not.toBe(before);
@@ -1052,25 +1375,35 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     // A write: an editor of every realm, with no approval.
     const editor = await operatorAdmin('editor');
 
-    const disabled = await send('POST', `${realmPath(realm.id)}/disable`, editor.token);
+    const disabled = await send(
+      'POST',
+      `${realmPath(realm.id)}/disable`,
+      editor.token
+    );
     expect(disabled.statusCode, disabled.body).toBe(200);
     expect(disabled.json()).toMatchObject({ id: realm.id, enabled: false });
     expect((await discoveryAt(host)).statusCode).toBe(421);
     // Again: it stays as it is.
-    expect((await send('POST', `${realmPath(realm.id)}/disable`, editor.token)).statusCode).toBe(
-      200
-    );
+    expect(
+      (await send('POST', `${realmPath(realm.id)}/disable`, editor.token))
+        .statusCode
+    ).toBe(200);
 
-    const enabled = await send('POST', `${realmPath(realm.id)}/enable`, editor.token);
+    const enabled = await send(
+      'POST',
+      `${realmPath(realm.id)}/enable`,
+      editor.token
+    );
     expect(enabled.statusCode, enabled.body).toBe(200);
     expect(enabled.json()).toMatchObject({ enabled: true });
     expect((await discoveryAt(host)).statusCode).toBe(200);
 
     // A viewer does neither.
     const viewer = await operatorAdmin('viewer');
-    expect((await send('POST', `${realmPath(realm.id)}/disable`, viewer.token)).statusCode).toBe(
-      403
-    );
+    expect(
+      (await send('POST', `${realmPath(realm.id)}/disable`, viewer.token))
+        .statusCode
+    ).toBe(403);
     // Both disables are audited; only the first changed the realm, so only it
     // carries a diff, and only it has an event.
     const disables = (await auditRows(realm.id, 'realms.disable')).filter(

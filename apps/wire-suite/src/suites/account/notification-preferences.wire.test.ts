@@ -17,14 +17,23 @@ const { baseUrl } = wireConfig();
 
 describe('[GET /account/v1-rc.1/notification-preferences] the security notices the account gets', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    const response = await fetch(serverPath(baseUrl, '/account/v1-rc.1/notification-preferences'), {
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      serverPath(baseUrl, '/account/v1-rc.1/notification-preferences'),
+      {
+        redirect: 'manual',
+      }
+    );
 
     expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
-    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
+    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(
+      /error=/
+    );
     expect(response.headers.get('cache-control')).toBe('no-store');
-    const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
-    for (const field of ['delivery', 'notices']) expect(problem).not.toHaveProperty(field);
+    const problem = await expectProblem(response, {
+      status: 401,
+      code: 'unauthorized',
+    });
+    for (const field of ['delivery', 'notices'])
+      expect(problem).not.toHaveProperty(field);
   });
 });

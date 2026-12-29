@@ -9,9 +9,17 @@ import {
 } from './realm-host-cache';
 
 /** A `realm_hosts` match for `host`, enough for the cache, which never reads the realm. */
-function matchFor(host: string, kind: 'primary' | 'endpoint' = 'primary'): RealmHostMatch {
+function matchFor(
+  host: string,
+  kind: 'primary' | 'endpoint' = 'primary'
+): RealmHostMatch {
   return {
-    realm: { id: `realm-of-${host}`, name: host, enabled: true, issuer: `https://${host}` },
+    realm: {
+      id: `realm-of-${host}`,
+      name: host,
+      enabled: true,
+      issuer: `https://${host}`,
+    },
     host: { host, realmId: `realm-of-${host}`, kind, createdAt: 0 },
   } as RealmHostMatch;
 }
@@ -37,14 +45,20 @@ function manualClock(start = 1_000_000) {
 describe('realm host cache (#486)', () => {
   it('keeps a host that names a realm for 30 seconds by default', async () => {
     const clock = manualClock();
-    const { rows, lookup } = hostTable({ 'auth.example.com': matchFor('auth.example.com') });
+    const { rows, lookup } = hostTable({
+      'auth.example.com': matchFor('auth.example.com'),
+    });
     const cache = createRealmHostCache({ lookup, now: clock.now });
 
-    expect(await cache.resolve('auth.example.com')).toEqual(matchFor('auth.example.com'));
+    expect(await cache.resolve('auth.example.com')).toEqual(
+      matchFor('auth.example.com')
+    );
     rows.delete('auth.example.com');
 
     clock.advance(REALM_HOST_CACHE_TTL_MS - 1);
-    expect(await cache.resolve('auth.example.com')).toEqual(matchFor('auth.example.com'));
+    expect(await cache.resolve('auth.example.com')).toEqual(
+      matchFor('auth.example.com')
+    );
     expect(lookup).toHaveBeenCalledTimes(1);
 
     clock.advance(1);
@@ -65,7 +79,9 @@ describe('realm host cache (#486)', () => {
     expect(await cache.resolve('auth-server')).toBeUndefined();
 
     clock.advance(1);
-    expect(await cache.resolve('auth-server')).toEqual(matchFor('auth-server', 'endpoint'));
+    expect(await cache.resolve('auth-server')).toEqual(
+      matchFor('auth-server', 'endpoint')
+    );
     expect(lookup).toHaveBeenCalledTimes(2);
     expect(REALM_HOST_MISS_TTL_MS).toBe(5_000);
   });
@@ -73,13 +89,19 @@ describe('realm host cache (#486)', () => {
   it('never keeps a miss longer than a hit', async () => {
     const clock = manualClock();
     const { rows, lookup } = hostTable();
-    const cache = createRealmHostCache({ lookup, now: clock.now, ttlMs: 1_000 });
+    const cache = createRealmHostCache({
+      lookup,
+      now: clock.now,
+      ttlMs: 1_000,
+    });
 
     expect(await cache.resolve('auth-server')).toBeUndefined();
     rows.set('auth-server', matchFor('auth-server', 'endpoint'));
     clock.advance(1_000);
 
-    expect(await cache.resolve('auth-server')).toEqual(matchFor('auth-server', 'endpoint'));
+    expect(await cache.resolve('auth-server')).toEqual(
+      matchFor('auth-server', 'endpoint')
+    );
   });
 
   it('shares one lookup between concurrent requests for the same host', async () => {
@@ -120,21 +142,31 @@ describe('realm host cache (#486)', () => {
       .mockImplementation(async (host) => matchFor(host));
     const cache = createRealmHostCache({ lookup });
 
-    await expect(cache.resolve('auth.example.com')).rejects.toThrow('connection refused');
-    await expect(cache.resolve('auth.example.com')).rejects.toThrow('connection refused');
-    expect(await cache.resolve('auth.example.com')).toEqual(matchFor('auth.example.com'));
+    await expect(cache.resolve('auth.example.com')).rejects.toThrow(
+      'connection refused'
+    );
+    await expect(cache.resolve('auth.example.com')).rejects.toThrow(
+      'connection refused'
+    );
+    expect(await cache.resolve('auth.example.com')).toEqual(
+      matchFor('auth.example.com')
+    );
     expect(lookup).toHaveBeenCalledTimes(3);
   });
 
   it('bounds the misses without letting them push the hits out', async () => {
-    const { lookup } = hostTable({ 'auth.example.com': matchFor('auth.example.com') });
+    const { lookup } = hostTable({
+      'auth.example.com': matchFor('auth.example.com'),
+    });
     const cache = createRealmHostCache({ lookup, maxEntries: 3 });
 
     await cache.resolve('auth.example.com');
     for (let i = 0; i < 10; i += 1) await cache.resolve(`unknown-${i}.example`);
     lookup.mockClear();
 
-    expect(await cache.resolve('auth.example.com')).toEqual(matchFor('auth.example.com'));
+    expect(await cache.resolve('auth.example.com')).toEqual(
+      matchFor('auth.example.com')
+    );
     expect(lookup).not.toHaveBeenCalled();
     // Only the three newest misses are left.
     await cache.resolve('unknown-9.example');
@@ -148,7 +180,9 @@ describe('realm host cache (#486)', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const { rows, lookup } = hostTable({ 'auth.example.com': matchFor('auth.example.com') });
+    const { rows, lookup } = hostTable({
+      'auth.example.com': matchFor('auth.example.com'),
+    });
     // The first lookup answers with the row as it was, after clear() ran.
     lookup.mockImplementationOnce(async (host) => {
       await gate;
@@ -169,7 +203,9 @@ describe('realm host cache (#486)', () => {
   });
 
   it('forgets everything on clear()', async () => {
-    const { lookup } = hostTable({ 'auth.example.com': matchFor('auth.example.com') });
+    const { lookup } = hostTable({
+      'auth.example.com': matchFor('auth.example.com'),
+    });
     const cache = createRealmHostCache({ lookup });
 
     await cache.resolve('auth.example.com');

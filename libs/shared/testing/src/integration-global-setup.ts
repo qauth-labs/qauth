@@ -50,7 +50,10 @@ export default async function setup(
     throw failure.reason;
   }
 
-  const env: Record<string, string> = Object.assign({}, ...servers.map((server) => server.env));
+  const env: Record<string, string> = Object.assign(
+    {},
+    ...servers.map((server) => server.env)
+  );
   Object.assign(process.env, env);
 
   return async () => {

@@ -48,7 +48,13 @@ export interface RecordedCall {
 export interface FakeApproval {
   id: string;
   realmId: string;
-  status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+  status:
+    | 'pending'
+    | 'approved'
+    | 'denied'
+    | 'cancelled'
+    | 'consumed'
+    | 'expired';
   operation: string;
   method: string;
   params: Record<string, unknown>;
@@ -75,7 +81,11 @@ interface IssuedToken {
 /** A response the test hands the client instead of the fake's own. */
 export type Override = (call: RecordedCall) => Response | undefined;
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', ...headers },
@@ -121,7 +131,9 @@ export function problem(
 
 const sha256 = async (text: string) =>
   base64url.encode(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+    new Uint8Array(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+    )
   );
 
 /** The fake, and the levers a test pulls. */
@@ -193,7 +205,8 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
       return { refusal: 'the proof does not verify' };
     }
     if (payload['htm'] !== call.method) return { refusal: 'htm' };
-    if (payload['htu'] !== htu) return { refusal: `htu ${String(payload['htu'])}` };
+    if (payload['htu'] !== htu)
+      return { refusal: `htu ${String(payload['htu'])}` };
     const iat = payload['iat'];
     if (typeof iat !== 'number' || Math.abs(Date.now() / 1000 - iat) > 60) {
       return { refusal: 'iat' };
@@ -202,11 +215,14 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
       return { refusal: 'jti used' };
     }
     if (
-      accessToken === undefined ? 'ath' in payload : payload['ath'] !== (await sha256(accessToken))
+      accessToken === undefined
+        ? 'ath' in payload
+        : payload['ath'] !== (await sha256(accessToken))
     ) {
       return { refusal: 'ath' };
     }
-    if (nonce !== undefined && payload['nonce'] !== nonce) return { refusal: 'nonce', nonce: true };
+    if (nonce !== undefined && payload['nonce'] !== nonce)
+      return { refusal: 'nonce', nonce: true };
     seenJtis.add(payload['jti']);
     return { jkt: await calculateJwkThumbprint(jwk, 'sha256') };
   }
@@ -215,7 +231,11 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
     const accessToken = `eyJhbGciOiJFUzM4NCIsInR5cCI6ImF0K2p3dCJ9.${base64url.encode(
       crypto.getRandomValues(new Uint8Array(24))
     )}.${base64url.encode(crypto.getRandomValues(new Uint8Array(32)))}`;
-    tokens.set(accessToken, { jkt, scope, expiresAt: Date.now() + server.tokenLifetime * 1000 });
+    tokens.set(accessToken, {
+      jkt,
+      scope,
+      expiresAt: Date.now() + server.tokenLifetime * 1000,
+    });
     server.issued.push(accessToken);
     return json(200, {
       access_token: accessToken,
@@ -227,20 +247,30 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
 
   async function tokenEndpoint(call: RecordedCall): Promise<Response> {
     const form = new URLSearchParams(call.body);
-    const proof = await checkProof(call, TOKEN_ENDPOINT, undefined, server.tokenNonce);
+    const proof = await checkProof(
+      call,
+      TOKEN_ENDPOINT,
+      undefined,
+      server.tokenNonce
+    );
     if ('refusal' in proof) {
       return proof.nonce === true
         ? json(
             400,
             {
               error: 'use_dpop_nonce',
-              error_description: 'Authorization server requires nonce in DPoP proof',
+              error_description:
+                'Authorization server requires nonce in DPoP proof',
             },
             { 'dpop-nonce': server.tokenNonce as string }
           )
-        : json(400, { error: 'invalid_dpop_proof', error_description: proof.refusal });
+        : json(400, {
+            error: 'invalid_dpop_proof',
+            error_description: proof.refusal,
+          });
     }
-    if (form.get('resource') !== ADMIN_AUDIENCE) return json(400, { error: 'invalid_target' });
+    if (form.get('resource') !== ADMIN_AUDIENCE)
+      return json(400, { error: 'invalid_target' });
     const scope = form.get('scope') ?? '';
     const grant = form.get('grant_type');
     if (grant === 'client_credentials') {
@@ -260,10 +290,14 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
           typ: 'client-authentication+jwt',
           maxTokenAge: 60,
         });
-        if (typeof payload.jti !== 'string' || seenJtis.has(`assertion:${payload.jti}`)) {
+        if (
+          typeof payload.jti !== 'string' ||
+          seenJtis.has(`assertion:${payload.jti}`)
+        ) {
           throw new Error('jti');
         }
-        if ((payload.exp ?? 0) - (payload.iat ?? 0) > 60) throw new Error('lifetime');
+        if ((payload.exp ?? 0) - (payload.iat ?? 0) > 60)
+          throw new Error('lifetime');
         seenJtis.add(`assertion:${payload.jti}`);
       } catch {
         // The real endpoint's description names no credential; this one echoes it, to test the redaction.
@@ -277,7 +311,8 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
     if (grant === TOKEN_EXCHANGE) {
       const subject = form.get('subject_token') ?? '';
       if (
-        form.get('subject_token_type') !== 'urn:ietf:params:oauth:token-type:jwt' ||
+        form.get('subject_token_type') !==
+          'urn:ietf:params:oauth:token-type:jwt' ||
         subject !== WORKLOAD_TOKEN ||
         spentWorkloadTokens.has(subject)
       ) {
@@ -326,7 +361,8 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
     if ('refusal' in proof) {
       return proof.nonce === true
         ? problem(401, 'invalid_dpop_proof', 'invalid_dpop_proof', {
-            'www-authenticate': 'DPoP error="use_dpop_nonce", algs="ES256 EdDSA"',
+            'www-authenticate':
+              'DPoP error="use_dpop_nonce", algs="ES256 EdDSA"',
             'dpop-nonce': server.adminNonce as string,
           })
         : problem(401, 'invalid_dpop_proof', proof.refusal, {
@@ -334,8 +370,13 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
           });
     }
     if (proof.jkt !== token.jkt)
-      return problem(401, 'invalid_access_token', 'the proof is not of the token key');
-    if (!url.pathname.startsWith(PREFIX)) return problem(404, 'not_found', 'no such route');
+      return problem(
+        401,
+        'invalid_access_token',
+        'the proof is not of the token key'
+      );
+    if (!url.pathname.startsWith(PREFIX))
+      return problem(404, 'not_found', 'no such route');
     const [realmId, ...rest] = url.pathname.slice(PREFIX.length).split('/');
     const route = `${call.method} ${rest.join('/')}`;
 
@@ -343,7 +384,8 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
       const limit = Number(url.searchParams.get('limit') ?? '50');
       const start = Number(url.searchParams.get('cursor') ?? '0');
       const items = server.realms.slice(start, start + limit);
-      const next = start + limit < server.realms.length ? String(start + limit) : null;
+      const next =
+        start + limit < server.realms.length ? String(start + limit) : null;
       return json(200, { items, nextCursor: next });
     }
     if (route === 'POST approvals') {
@@ -365,7 +407,11 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
         params: body.params ?? {},
         query: body.query ?? {},
         reason: body.reason ?? null,
-        requester: { kind: 'service_account', realmId: OPERATOR_REALM_ID, accountId: CLIENT_ID },
+        requester: {
+          kind: 'service_account',
+          realmId: OPERATOR_REALM_ID,
+          accountId: CLIENT_ID,
+        },
         approvalsRequired: 1,
         approvals: [],
         createdAt: new Date().toISOString(),
@@ -390,10 +436,15 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
     }
     if (route === 'POST imports/apply') {
       if (!token.scope.split(' ').includes('qauth:admin:security')) {
-        return problem(403, 'insufficient_scope', 'the token lacks qauth:admin:security');
+        return problem(
+          403,
+          'insufficient_scope',
+          'the token lacks qauth:admin:security'
+        );
       }
       const approvalId = call.headers.get('qauth-approval');
-      const approval = approvalId === null ? undefined : server.approvals.get(approvalId);
+      const approval =
+        approvalId === null ? undefined : server.approvals.get(approvalId);
       if (
         approval === undefined ||
         approval.status !== 'approved' ||
@@ -402,7 +453,11 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
         approval.filedBody !== call.body
       ) {
         // Every refusal of the gate answers the same code.
-        return problem(403, 'approval_required', 'This operation needs a human approval');
+        return problem(
+          403,
+          'approval_required',
+          'This operation needs a human approval'
+        );
       }
       approval.status = 'consumed';
       approval.usedAt = new Date().toISOString();
@@ -447,7 +502,8 @@ export async function createFakeAdminServer(): Promise<FakeAdminServer> {
       if (url === `${ISSUER}/.well-known/openid-configuration`) {
         return json(200, { issuer: ISSUER, token_endpoint: TOKEN_ENDPOINT });
       }
-      if (url === TOKEN_ENDPOINT && call.method === 'POST') return tokenEndpoint(call);
+      if (url === TOKEN_ENDPOINT && call.method === 'POST')
+        return tokenEndpoint(call);
       if (url.startsWith(`${ADMIN_URL}/`)) return adminCall(call);
       return new Response('not found', { status: 404 });
     },

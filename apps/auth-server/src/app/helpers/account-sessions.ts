@@ -1,5 +1,8 @@
 import type { ActClaim } from '@qauth-labs/fastify-plugin-jwt';
-import { InvalidSessionCursorError, type SessionKind } from '@qauth-labs/fastify-plugin-sessions';
+import {
+  InvalidSessionCursorError,
+  type SessionKind,
+} from '@qauth-labs/fastify-plugin-sessions';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { InvalidCursorError } from './api-request-errors';
@@ -93,7 +96,9 @@ export async function pageAccountSessions(
     readonly currentSid?: string;
   }
 ): Promise<AccountSessionPage> {
-  let listed: Awaited<ReturnType<FastifyInstance['sessionService']['listLiveForUser']>>;
+  let listed: Awaited<
+    ReturnType<FastifyInstance['sessionService']['listLiveForUser']>
+  >;
   try {
     listed = await fastify.sessionService.listLiveForUser({
       realmId: owner.realmId,
@@ -104,7 +109,8 @@ export async function pageAccountSessions(
       },
     });
   } catch (error) {
-    if (error instanceof InvalidSessionCursorError) throw new InvalidCursorError();
+    if (error instanceof InvalidSessionCursorError)
+      throw new InvalidCursorError();
     throw error;
   }
   const named = await shownClientNames(fastify, owner.realmId, listed.items);
@@ -117,7 +123,9 @@ export async function pageAccountSessions(
       lastSeenAt: item.lastSeenAt,
       userAgent: item.userAgent,
       ipAddress: item.ipAddress,
-      clients: item.clients.map((client) => named.get(client.oauthClientId) ?? client.name),
+      clients: item.clients.map(
+        (client) => named.get(client.oauthClientId) ?? client.name
+      ),
     })),
     nextCursor: listed.nextCursor,
   };
@@ -128,7 +136,9 @@ export async function pageAccountSessions(
  * server verified, or "An unverified app", with the name it declared only as
  * what it calls itself (#900, ADR-019 Decision 6).
  */
-export function shownClientName(display: ReturnType<typeof clientDisplay>): string {
+export function shownClientName(
+  display: ReturnType<typeof clientDisplay>
+): string {
   if (display.verifiedDomain) return display.verifiedDomain.host;
   return display.declaredName === undefined
     ? 'An unverified app'
@@ -152,7 +162,10 @@ async function shownClientNames(
   const named = new Map<string, string>();
   // One read per client, not per session: a page's sessions share a few.
   for (const [id, record] of served) {
-    const client = await fastify.repositories.oauthClients.findById(realmId, id);
+    const client = await fastify.repositories.oauthClients.findById(
+      realmId,
+      id
+    );
     named.set(
       id,
       shownClientName(
@@ -280,7 +293,8 @@ export async function endAllAccountSessions(
   // it, and signing out everywhere ends it with its logout tokens, even when
   // the caller's token names it.
   const keepSid =
-    options.keepSid === undefined || (await isLogoutOnlySession(fastify, realmId, options.keepSid))
+    options.keepSid === undefined ||
+    (await isLogoutOnlySession(fastify, realmId, options.keepSid))
       ? undefined
       : options.keepSid;
   const ended = await endBrowserSessions(fastify, realmId, userId, {
@@ -291,7 +305,9 @@ export async function endAllAccountSessions(
   // token that survives it.
   await fastify.repositories.authorizationCodes.invalidateForUser(userId);
   await fastify.repositories.refreshTokens.revokeAllForUser(userId, 'logout');
-  const kept = keepSid !== undefined && (await isLiveSessionOf(fastify, realmId, userId, keepSid));
+  const kept =
+    keepSid !== undefined &&
+    (await isLiveSessionOf(fastify, realmId, userId, keepSid));
   if (kept) {
     for (const sid of ended) await recordSignedOut(request, owner, sid);
   } else {
@@ -301,7 +317,8 @@ export async function endAllAccountSessions(
 }
 
 /** A session id as the tokens carry it: a UUID. */
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SESSION_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Whether `sid` names a logout-only session of the realm (#1144), whatever its state. */
 async function isLogoutOnlySession(
@@ -310,7 +327,10 @@ async function isLogoutOnlySession(
   sid: string
 ): Promise<boolean> {
   if (!SESSION_ID.test(sid)) return false;
-  const row = await fastify.repositories.sessions.findById(realmId, sid.toLowerCase());
+  const row = await fastify.repositories.sessions.findById(
+    realmId,
+    sid.toLowerCase()
+  );
   return row?.kind !== undefined && row.kind !== 'browser';
 }
 

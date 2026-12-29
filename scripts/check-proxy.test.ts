@@ -33,7 +33,13 @@ import {
 } from './check-proxy.mjs';
 
 const SCRIPT = join(import.meta.dirname, 'check-proxy.mjs');
-const PROXY_ROOT = join(import.meta.dirname, '..', 'deploy', 'reference', 'proxy');
+const PROXY_ROOT = join(
+  import.meta.dirname,
+  '..',
+  'deploy',
+  'reference',
+  'proxy'
+);
 
 /** The hashed file the fake app's pages link. */
 const ASSET = '/ui/assets/app-AbCd1234.css';
@@ -54,7 +60,10 @@ const CHALLENGE_POLICY = CEREMONY_POLICY.replace(
 const SCRIPT_HOSTS_POLICY = CEREMONY_POLICY.replace(
   "script-src 'self'",
   "script-src 'self' https://challenges.example.com"
-).replace('frame-ancestors', "frame-src 'self' https://challenges.example.com; frame-ancestors");
+).replace(
+  'frame-ancestors',
+  "frame-src 'self' https://challenges.example.com; frame-ancestors"
+);
 
 /** The challenge host as a frame source, with `'self'` beside it: more than the one origin. */
 const WIDE_FRAME_POLICY = CEREMONY_POLICY.replace(
@@ -100,21 +109,36 @@ const WEAK = [
 
 /** The fake ceremony app: the reference app's cookie refusal and pages, weak headers. */
 function ceremonyApp(path: string, cookie: string | undefined): Answer {
-  const html = (status: number, body: string, cache = 'public, max-age=3600'): Answer => ({
+  const html = (
+    status: number,
+    body: string,
+    cache = 'public, max-age=3600'
+  ): Answer => ({
     status,
     headers: [...WEAK, 'content-type', 'text/html', 'cache-control', cache],
     body,
   });
-  if (/(?:^|;)\s*__host-qauth_/i.test(cookie ?? '')) return html(400, '<h1>Refused</h1>');
+  if (/(?:^|;)\s*__host-qauth_/i.test(cookie ?? ''))
+    return html(400, '<h1>Refused</h1>');
   if (path === PAGE) {
-    const page = html(200, `<link rel="stylesheet" href="${ASSET}"><h1>Error</h1>`);
-    return { ...page, headers: [...page.headers, 'set-cookie', 'theme=dark; Path=/'] };
+    const page = html(
+      200,
+      `<link rel="stylesheet" href="${ASSET}"><h1>Error</h1>`
+    );
+    return {
+      ...page,
+      headers: [...page.headers, 'set-cookie', 'theme=dark; Path=/'],
+    };
   }
   if (path === ASSET) return html(200, 'body{}', IMMUTABLE);
   // Like the reference app, an id that is not an interaction id is an ended sign-in.
   if (path.startsWith('/ui/interaction/')) return html(410, '<h1>Ended</h1>');
   if (path.startsWith('/ui/')) return html(404, '<h1>Not found</h1>');
-  return { status: 404, headers: ['content-type', 'text/plain'], body: 'Not found.' };
+  return {
+    status: 404,
+    headers: ['content-type', 'text/plain'],
+    body: 'Not found.',
+  };
 }
 
 /**
@@ -125,7 +149,12 @@ function ceremonyApp(path: string, cookie: string | undefined): Answer {
 function authServer(): Answer {
   return {
     status: 200,
-    headers: ['content-type', 'application/json', 'cache-control', 'public, max-age=60'],
+    headers: [
+      'content-type',
+      'application/json',
+      'cache-control',
+      'public, max-age=60',
+    ],
     body: '{"upstream":"auth-server"}',
   };
 }
@@ -157,13 +186,23 @@ function normalise(path: string): string {
 }
 
 /** The fake proxy: the reference rules, less the one its fault breaks. */
-function proxy(fault: Fault, target: string, headers: IncomingHttpHeaders): Answer {
+function proxy(
+  fault: Fault,
+  target: string,
+  headers: IncomingHttpHeaders
+): Answer {
   const raw = target.split('?')[0];
-  const refused: Answer = { status: 404, headers: ['content-type', 'text/plain'], body: 'No.' };
+  const refused: Answer = {
+    status: 404,
+    headers: ['content-type', 'text/plain'],
+    body: 'No.',
+  };
   if (fault !== 'decodes-separators' && /%2f|%5c|\\/i.test(raw)) return refused;
-  const path = fault === 'routes-the-raw-path' ? raw : normalise(decodeAll(raw));
+  const path =
+    fault === 'routes-the-raw-path' ? raw : normalise(decodeAll(raw));
   if (!path.startsWith('/ui/')) {
-    if (fault !== 'routes-look-alikes' && /^\/ui(?:$|[^a-z0-9_-])/i.test(path)) return refused;
+    if (fault !== 'routes-look-alikes' && /^\/ui(?:$|[^a-z0-9_-])/i.test(path))
+      return refused;
     return authServer();
   }
 
@@ -190,14 +229,18 @@ function proxy(fault: Fault, target: string, headers: IncomingHttpHeaders): Answ
     const [name, value] = [app.headers[i], app.headers[i + 1]];
     if (name === 'set-cookie') setsCookie = true;
     const replaced = {
-      'content-security-policy': !['passes-the-app-policy', 'adds-a-second-policy'].includes(fault),
+      'content-security-policy': ![
+        'passes-the-app-policy',
+        'adds-a-second-policy',
+      ].includes(fault),
       'referrer-policy': fault !== 'passes-the-app-referrer-policy',
       'cache-control': fault !== 'passes-the-app-cache-control',
       'set-cookie': fault !== 'passes-set-cookie',
     }[name];
     if (replaced !== true) kept.push(name, value);
   }
-  const cacheable = app.status === 200 && !setsCookie && HASHED_ASSET.test(path);
+  const cacheable =
+    app.status === 200 && !setsCookie && HASHED_ASSET.test(path);
   const set: string[] = [];
   if (fault !== 'passes-the-app-policy') {
     const policy =
@@ -213,7 +256,8 @@ function proxy(fault: Fault, target: string, headers: IncomingHttpHeaders): Answ
               : CEREMONY_POLICY;
     set.push('content-security-policy', policy);
   }
-  if (fault !== 'passes-the-app-referrer-policy') set.push('referrer-policy', 'no-referrer');
+  if (fault !== 'passes-the-app-referrer-policy')
+    set.push('referrer-policy', 'no-referrer');
   if (fault !== 'passes-the-app-cache-control') {
     set.push(
       'cache-control',
@@ -260,8 +304,12 @@ async function failing(fault: Fault): Promise<string[]> {
 }
 
 const variants = (expect: 'page' | 'discovery' | 'refused') =>
-  VARIANTS.filter((variant) => variant.expect === expect).map((variant) => variant.path);
-const PAGE_VARIANTS = variants('page').map((path) => `${path} routed as ${PAGE}`);
+  VARIANTS.filter((variant) => variant.expect === expect).map(
+    (variant) => variant.path
+  );
+const PAGE_VARIANTS = variants('page').map(
+  (path) => `${path} routed as ${PAGE}`
+);
 const HEADER_CHECKS = [
   `ceremony headers on GET ${PAGE}`,
   'ceremony headers on a /ui/ path no page has',
@@ -336,7 +384,10 @@ describe('check-proxy', () => {
     ],
     // A provider's script never runs where a password is typed (#1021).
     ['runs-the-provider-script', [`ceremony headers on GET ${INTERACTION}`]],
-    ['frames-more-than-the-challenge-host', [`ceremony headers on GET ${INTERACTION}`]],
+    [
+      'frames-more-than-the-challenge-host',
+      [`ceremony headers on GET ${INTERACTION}`],
+    ],
     [
       'forgets-the-interaction-page',
       [
@@ -352,7 +403,10 @@ describe('check-proxy', () => {
       [...HEADER_CHECKS, `ceremony headers on GET ${ASSET}`, ...PAGE_VARIANTS],
     ],
     // The app sets its cookie on the page alone.
-    ['passes-set-cookie', [`ceremony headers on GET ${PAGE}`, ...PAGE_VARIANTS]],
+    [
+      'passes-set-cookie',
+      [`ceremony headers on GET ${PAGE}`, ...PAGE_VARIANTS],
+    ],
     ['immutable-everywhere', [...HEADER_CHECKS, ...PAGE_VARIANTS]],
     [
       'decodes-separators',
@@ -383,38 +437,58 @@ describe('check-proxy', () => {
         '/%55I/error refused with 404',
       ],
     ],
-  ])('fails a proxy that %s, on exactly the checks that show it', async (fault, expected) => {
-    expect(await failing(fault)).toEqual([...expected].sort());
-  });
+  ])(
+    'fails a proxy that %s, on exactly the checks that show it',
+    async (fault, expected) => {
+      expect(await failing(fault)).toEqual([...expected].sort());
+    }
+  );
 
   it('says why a check failed', async () => {
     const results = await runChecks(deployment('adds-a-second-policy'));
-    const page = results.find((result) => result.name === `ceremony headers on GET ${PAGE}`);
+    const page = results.find(
+      (result) => result.name === `ceremony headers on GET ${PAGE}`
+    );
 
     expect(page?.detail).toContain('content-security-policy sent 2 times');
 
     const repeated = await runChecks(deployment('repeats-a-directive'));
     expect(
-      repeated.find((result) => result.name === `ceremony headers on GET ${PAGE}`)?.detail
+      repeated.find(
+        (result) => result.name === `ceremony headers on GET ${PAGE}`
+      )?.detail
     ).toContain('script-src given twice');
   });
 
   it('skips the asset check when the page links no asset', async () => {
     const noAsset = createServer((request, response) => {
-      const answer = proxy('follows-the-rules', request.url ?? '/', request.headers);
+      const answer = proxy(
+        'follows-the-rules',
+        request.url ?? '/',
+        request.headers
+      );
       response.writeHead(answer.status, answer.headers);
-      response.end(answer.body.replace(`<link rel="stylesheet" href="${ASSET}">`, ''));
+      response.end(
+        answer.body.replace(`<link rel="stylesheet" href="${ASSET}">`, '')
+      );
     });
-    await new Promise<void>((resolve) => noAsset.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) =>
+      noAsset.listen(0, '127.0.0.1', resolve)
+    );
     try {
       const results = await runChecks({
         base: new URL('http://follows-the-rules.example.test'),
-        connect: { host: '127.0.0.1', port: (noAsset.address() as AddressInfo).port },
+        connect: {
+          host: '127.0.0.1',
+          port: (noAsset.address() as AddressInfo).port,
+        },
       });
 
-      expect(results.find((result) => result.outcome === 'skip')).toMatchObject({
-        name: 'ceremony headers on an asset under /ui/assets/',
-      });
+      expect(results.find((result) => result.outcome === 'skip')).toMatchObject(
+        {
+          name: 'ceremony headers on an asset under /ui/assets/',
+        }
+      );
       expect(results.filter((result) => result.outcome === 'fail')).toEqual([]);
     } finally {
       noAsset.closeAllConnections();
@@ -429,16 +503,18 @@ describe('the policy and the asset pattern', () => {
     const nginx = readFileSync(join(PROXY_ROOT, 'nginx.conf'), 'utf8');
     const ui = realm.slice(realm.indexOf('location ^~ /ui/ {'));
 
-    expect(/add_header Content-Security-Policy "([^"]+)" always;/.exec(ui)?.[1]).toBe(
-      CEREMONY_POLICY
-    );
+    expect(
+      /add_header Content-Security-Policy "([^"]+)" always;/.exec(ui)?.[1]
+    ).toBe(CEREMONY_POLICY);
     // The interaction page's policy while no bot challenge host is named.
     expect(/""\s+"([^"]+)";/.exec(nginx)?.[1]).toBe(CEREMONY_POLICY);
     // nginx ends the pattern in `\z`; a JavaScript `$` without the `m` flag
     // matches at the end of the input alone, as `\z` does.
     const pattern = /"~\^111(\/ui\/assets\/[^"]+)\\z"/.exec(nginx)?.[1];
     expect(`^${pattern}$`).toBe(HASHED_ASSET.source.replaceAll('\\/', '/'));
-    expect(nginx).toContain(CHALLENGE_ORIGIN.source.replaceAll('\\/', '/').slice(1, -1));
+    expect(nginx).toContain(
+      CHALLENGE_ORIGIN.source.replaceAll('\\/', '/').slice(1, -1)
+    );
   });
 
   it('allow the interaction policy nginx builds with a challenge host, there alone', () => {
@@ -494,23 +570,39 @@ describe('the policy and the asset pattern', () => {
         'frame-ancestors',
         'frame-src http://challenge.example.net; frame-ancestors'
       ),
-      CEREMONY_POLICY.replace('frame-ancestors', `frame-src ${CHALLENGE}/ui/; frame-ancestors`),
+      CEREMONY_POLICY.replace(
+        'frame-ancestors',
+        `frame-src ${CHALLENGE}/ui/; frame-ancestors`
+      ),
       `${CHALLENGE_POLICY}; frame-src *`,
     ]) {
-      expect(ceremonyHeaderProblems(answer(policy), INTERACTION), policy).toHaveLength(1);
+      expect(
+        ceremonyHeaderProblems(answer(policy), INTERACTION),
+        policy
+      ).toHaveLength(1);
     }
     // The realm's own host is no challenge host: the provider's script would run on it.
     expect(
-      ceremonyHeaderProblems(answer(CHALLENGE_POLICY), INTERACTION, 'challenge.example.net')
+      ceremonyHeaderProblems(
+        answer(CHALLENGE_POLICY),
+        INTERACTION,
+        'challenge.example.net'
+      )
     ).toEqual([expect.stringContaining('an extra frame-src')]);
     expect(
-      ceremonyHeaderProblems(answer(CHALLENGE_POLICY), INTERACTION, 'auth.example.com')
+      ceremonyHeaderProblems(
+        answer(CHALLENGE_POLICY),
+        INTERACTION,
+        'auth.example.com'
+      )
     ).toEqual([]);
   });
 });
 
 /** Runs the script as an operator does; its exit code and output. */
-function cli(...args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
+function cli(
+  ...args: string[]
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [SCRIPT, ...args], { stdio: 'pipe' });
     let stdout = '';
@@ -532,13 +624,21 @@ describe('the command', () => {
 
     expect(run.stderr).toBe('');
     expect(run.code).toBe(0);
-    expect(run.stdout).toMatch(/^check-proxy: http:\/\/follows-the-rules\.example\.test\n/);
+    expect(run.stdout).toMatch(
+      /^check-proxy: http:\/\/follows-the-rules\.example\.test\n/
+    );
     expect(run.stdout).not.toContain('FAIL');
-    expect(run.stdout).toContain(`${TOTAL} checks: ${TOTAL} passed, 0 failed, 0 skipped.`);
+    expect(run.stdout).toContain(
+      `${TOTAL} checks: ${TOTAL} passed, 0 failed, 0 skipped.`
+    );
   });
 
   it('exits 1 and names each failed check when one fails', async () => {
-    const run = await cli('http://keeps-cookies.example.test', '--connect', `127.0.0.1:${port}`);
+    const run = await cli(
+      'http://keeps-cookies.example.test',
+      '--connect',
+      `127.0.0.1:${port}`
+    );
 
     expect(run.code).toBe(1);
     expect(run.stdout).toContain(
@@ -551,7 +651,10 @@ describe('the command', () => {
     [['ftp://auth.example.com'], 'is not an http or https URL'],
     [['https://auth.example.com/ui/'], 'must be an origin'],
     [['https://auth.example.com/?x=1'], 'must be an origin'],
-    [['https://auth.example.com', '--connect', 'nowhere'], '--connect takes <host>:<port>'],
+    [
+      ['https://auth.example.com', '--connect', 'nowhere'],
+      '--connect takes <host>:<port>',
+    ],
     [['https://auth.example.com', '--ca'], '--ca needs a value'],
     [['https://auth.example.com', '--insecure'], 'unknown option --insecure'],
     [
@@ -568,11 +671,17 @@ describe('the command', () => {
 
   it('exits 2 when the realm origin does not answer', async () => {
     const closed = createServer();
-    await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) =>
+      closed.listen(0, '127.0.0.1', resolve)
+    );
     const closedPort = (closed.address() as AddressInfo).port;
     await new Promise((resolve) => closed.close(resolve));
 
-    const run = await cli('https://auth.example.com', '--connect', `127.0.0.1:${closedPort}`);
+    const run = await cli(
+      'https://auth.example.com',
+      '--connect',
+      `127.0.0.1:${closedPort}`
+    );
 
     expect(run.code).toBe(2);
     expect(run.stderr).toContain(`did not answer GET ${PAGE}`);

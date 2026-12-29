@@ -13,7 +13,12 @@ const AT_ONCE = 25;
 const [url, count, type, body] = process.argv.slice(2);
 
 try {
-  if (!URL.canParse(url ?? '') || !/^[1-9]\d*$/.test(count ?? '') || !type || body === undefined) {
+  if (
+    !URL.canParse(url ?? '') ||
+    !/^[1-9]\d*$/.test(count ?? '') ||
+    !type ||
+    body === undefined
+  ) {
     throw new Error('<url> <count> <content type> <body>');
   }
   let left = Number(count);
@@ -27,7 +32,8 @@ try {
         signal: AbortSignal.timeout(30_000),
       });
       await response.arrayBuffer();
-      if (response.status >= 500) throw new Error(`the server answered ${response.status}`);
+      if (response.status >= 500)
+        throw new Error(`the server answered ${response.status}`);
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, sender));

@@ -26,7 +26,10 @@ import {
 } from '../testing/e2e-harness';
 import { httpAnswer } from '../testing/http-answer';
 import { leavePageTarget } from '../testing/leave-page';
-import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-value';
+import {
+  SESSION_COOKIE,
+  sessionCookieParts,
+} from '../testing/session-cookie-value';
 
 /**
  * The walks of `core.select-account` (graphs/flows/core/select-account, #657) on the real server, with
@@ -72,7 +75,9 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
       LOGIN_RATE_LIMIT: '400',
     });
     app = server.app;
-    realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
+    realmId = defined(
+      await app.repositories.realms.findByName(E2E_REALM_NAME)
+    ).id;
     const client = await app.repositories.oauthClients.create({
       realmId,
       clientId: CLIENT_ID,
@@ -105,7 +110,12 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
       const email = `chooser-walk-${randomUUID()}@example.test`;
       const userId = await registerPasswordAccount(app, email);
       const scopes = ['openid', 'email'];
-      await app.repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, scopes);
+      await app.repositories.oauthConsents.upsertGrant(
+        realmId,
+        userId,
+        clientRowId,
+        scopes
+      );
       await signInInBrowser(app, jar, email);
     }
     const query = new URLSearchParams({
@@ -151,24 +161,36 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
   }
 
   /** The list, as the page's script reads it. */
-  const readList = (id: string, cookie: string | undefined, remoteAddress = '127.0.0.1') =>
+  const readList = (
+    id: string,
+    cookie: string | undefined,
+    remoteAddress = '127.0.0.1'
+  ) =>
     app.inject({
       method: 'GET',
       url: `${INTERACTION_API_PREFIX}/${id}/personal`,
       remoteAddress,
-      headers: { ...FROM_THE_PAGE, ...(cookie === undefined ? {} : { cookie }) },
+      headers: {
+        ...FROM_THE_PAGE,
+        ...(cookie === undefined ? {} : { cookie }),
+      },
     });
 
   /** The references the list gives, the account the browser acts as first. */
   async function listed({ jar, id }: AtChooser): Promise<string[]> {
     const list = await readList(id, jar.header());
     expect(list.statusCode, list.body).toBe(200);
-    const { data } = list.json<{ data: Record<string, { accounts: { account: string }[] }> }>();
+    const { data } = list.json<{
+      data: Record<string, { accounts: { account: string }[] }>;
+    }>();
     return defined(data[SELECT_ACCOUNT]).accounts.map(({ account }) => account);
   }
 
   /** Reads of the list from one address until it has made too many. */
-  async function readTooOften({ jar, id }: AtChooser): Promise<LightMyRequestResponse> {
+  async function readTooOften({
+    jar,
+    id,
+  }: AtChooser): Promise<LightMyRequestResponse> {
     for (let n = 0; n < 1_000; n += 1) {
       const list = await readList(id, jar.header(), BUSY);
       if (list.statusCode === 429) return list;
@@ -233,7 +255,11 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
 
   it('starts at the sign-in for a browser with no account', async () => {
     await walk(
-      { given: { accounts: 'none' }, events: ['AUTHORIZE'], ends: 'sign_in_started.no_account' },
+      {
+        given: { accounts: 'none' },
+        events: ['AUTHORIZE'],
+        ends: 'sign_in_started.no_account',
+      },
       async () => {
         const at = await atChooser(0);
         await expectSignIn(at.id);
@@ -244,13 +270,18 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
 
   it('sends a signed-in browser to the chooser, whose step names no account', async () => {
     const at = await atChooser(2);
-    await walk({ events: ['AUTHORIZE'], ends: 'atChooser' }, () => httpAnswer(at.started));
-    await walk({ events: ['AUTHORIZE', 'READ'], ends: 'showingStep' }, async () => {
-      await expectChooser(at.id);
-      const answer = httpAnswer(await readStep(at.id));
-      // The graph's `error` is there only after a choice that could not be used.
-      return { ...answer, body: { error: 'none', ...answer.body } };
-    });
+    await walk({ events: ['AUTHORIZE'], ends: 'atChooser' }, () =>
+      httpAnswer(at.started)
+    );
+    await walk(
+      { events: ['AUTHORIZE', 'READ'], ends: 'showingStep' },
+      async () => {
+        await expectChooser(at.id);
+        const answer = httpAnswer(await readStep(at.id));
+        // The graph's `error` is there only after a choice that could not be used.
+        return { ...answer, body: { error: 'none', ...answer.body } };
+      }
+    );
   });
 
   it('gives the list, and finishes for the account chosen', async () => {
@@ -258,12 +289,17 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
     await walk({ events: TO_LIST, ends: 'showingPersonal' }, async () =>
       httpAnswer(await readList(at.id, at.jar.header()))
     );
-    await walk({ events: [...TO_LIST, 'READ', 'ANSWER'], ends: 'account_chosen' }, async () => {
-      const [, other] = await listed(at);
-      const chosen = await send(at, { account: defined(other) });
-      expect(new URL(leavePageTarget(chosen)).searchParams.get('code')).toMatch(/.+/);
-      return httpAnswer(chosen);
-    });
+    await walk(
+      { events: [...TO_LIST, 'READ', 'ANSWER'], ends: 'account_chosen' },
+      async () => {
+        const [, other] = await listed(at);
+        const chosen = await send(at, { account: defined(other) });
+        expect(
+          new URL(leavePageTarget(chosen)).searchParams.get('code')
+        ).toMatch(/.+/);
+        return httpAnswer(chosen);
+      }
+    );
   });
 
   it('gives the list to no browser without the flow cookie', async () => {
@@ -288,7 +324,11 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
       httpAnswer(await readTooOften(at))
     );
     await walk(
-      { given, events: [...TO_LIST, 'READ', 'READ_PERSONAL'], ends: 'showingPersonal' },
+      {
+        given,
+        events: [...TO_LIST, 'READ', 'READ_PERSONAL'],
+        ends: 'showingPersonal',
+      },
       async () => {
         await readTooOften(at);
         await expectChooser(at.id);
@@ -296,7 +336,11 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
       }
     );
     await walk(
-      { given, events: [...TO_LIST, 'SWITCH'], ends: 'sign_in_started.another_account' },
+      {
+        given,
+        events: [...TO_LIST, 'SWITCH'],
+        ends: 'sign_in_started.another_account',
+      },
       async () => {
         await readTooOften(at);
         return httpAnswer(await useAnother(at));
@@ -312,7 +356,11 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
       httpAnswer(await readList(at.id, at.jar.header()))
     );
     await walk(
-      { given, events: [...TO_LIST, 'SWITCH'], ends: 'sign_in_started.another_account' },
+      {
+        given,
+        events: [...TO_LIST, 'SWITCH'],
+        ends: 'sign_in_started.another_account',
+      },
       async () => httpAnswer(await useAnother(at))
     );
   });
@@ -320,7 +368,10 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
   it('starts another sign-in from the step or from the list, and ends no session', async () => {
     for (const events of [TO_LIST.slice(0, 2), TO_LIST]) {
       await walk(
-        { events: [...events, 'SWITCH'], ends: 'sign_in_started.another_account' },
+        {
+          events: [...events, 'SWITCH'],
+          ends: 'sign_in_started.another_account',
+        },
         async () => {
           const at = await atChooser(1);
           const before = sessionsOf(at.jar);
@@ -360,14 +411,18 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
       expect(interactionIdOf(refused)).toBe(at.id);
       return { at, refused };
     };
-    await walk({ given, events: [...TO_LIST, 'ANSWER'], ends: 'chooserAgain' }, async () =>
-      httpAnswer((await again()).refused)
+    await walk(
+      { given, events: [...TO_LIST, 'ANSWER'], ends: 'chooserAgain' },
+      async () => httpAnswer((await again()).refused)
     );
-    await walk({ given, events: [...TO_LIST, 'ANSWER', 'READ'], ends: 'showingStep' }, async () => {
-      const { at } = await again();
-      await expectChooser(at.id, 'account_unavailable');
-      return httpAnswer(await readStep(at.id));
-    });
+    await walk(
+      { given, events: [...TO_LIST, 'ANSWER', 'READ'], ends: 'showingStep' },
+      async () => {
+        const { at } = await again();
+        await expectChooser(at.id, 'account_unavailable');
+        return httpAnswer(await readStep(at.id));
+      }
+    );
   });
 
   it('goes on to the sign-in when the account named was the last one', async () => {
@@ -394,20 +449,27 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
     const signedOut = async () => {
       const at = await atChooser(2);
       const [first, other] = await listed(at);
-      const answer = await send(at, { account: defined(first), decision: 'sign_out' });
+      const answer = await send(at, {
+        account: defined(first),
+        decision: 'sign_out',
+      });
       expect(interactionIdOf(answer)).toBe(at.id);
       expect(await listed(at)).toEqual([other]);
       return { at, answer };
     };
-    await walk({ given, events: [...TO_LIST, 'ANSWER'], ends: 'accountSignedOut' }, async () =>
-      httpAnswer((await signedOut()).answer)
+    await walk(
+      { given, events: [...TO_LIST, 'ANSWER'], ends: 'accountSignedOut' },
+      async () => httpAnswer((await signedOut()).answer)
     );
-    await walk({ given, events: [...TO_LIST, 'ANSWER', 'READ'], ends: 'showingStep' }, async () => {
-      const { at } = await signedOut();
-      await expectChooser(at.id);
-      const answer = httpAnswer(await readStep(at.id));
-      return { ...answer, body: { error: 'none', ...answer.body } };
-    });
+    await walk(
+      { given, events: [...TO_LIST, 'ANSWER', 'READ'], ends: 'showingStep' },
+      async () => {
+        const { at } = await signedOut();
+        await expectChooser(at.id);
+        const answer = httpAnswer(await readStep(at.id));
+        return { ...answer, body: { error: 'none', ...answer.body } };
+      }
+    );
   });
 
   it('goes on to the sign-in after signing out of the last account', async () => {
@@ -420,7 +482,10 @@ describe(`${flowId}, the server's answers to a browser that chooses an account`,
       async () => {
         const at = await atChooser(1);
         const [only] = await listed(at);
-        const answer = await send(at, { account: defined(only), decision: 'sign_out' });
+        const answer = await send(at, {
+          account: defined(only),
+          decision: 'sign_out',
+        });
         await expectSignIn(at.id);
         return httpAnswer(answer);
       }

@@ -13,7 +13,10 @@ holds the truth, Redis caches reads, and last-seen writes are throttled.
 ## Usage
 
 ```typescript
-import { createRedisSessionCache, createSessionService } from '@qauth-labs/server-sessions';
+import {
+  createRedisSessionCache,
+  createSessionService,
+} from '@qauth-labs/server-sessions';
 
 const sessions = createSessionService({
   store, // the Postgres port: the auth-server builds it over its repositories
@@ -26,15 +29,28 @@ const sessions = createSessionService({
   logger: fastify.log,
 });
 
-const session = await sessions.create({ realmId, userId, authTime: Date.now(), amr: ['pwd'] });
+const session = await sessions.create({
+  realmId,
+  userId,
+  authTime: Date.now(),
+  amr: ['pwd'],
+});
 const same = await sessions.get({ realmId, sid: session.sid }); // null when absent
 const actor = { type: 'user', id: userId } as const;
 await sessions.revoke({ realmId, sid: session.sid, reason: 'sign_out', actor });
 // → { outcome: 'ended', session, clients }, then 'already_ended' on a second call
 
 // Lists, newest first, with each session's clients and state:
-const page = await sessions.listForUser({ realmId, userId, page: { limit: 20 } });
-await sessions.listForUser({ realmId, userId, page: { cursor: page.nextCursor ?? undefined } });
+const page = await sessions.listForUser({
+  realmId,
+  userId,
+  page: { limit: 20 },
+});
+await sessions.listForUser({
+  realmId,
+  userId,
+  page: { cursor: page.nextCursor ?? undefined },
+});
 
 // Bulk revocations:
 await sessions.revokeAllForUser({
@@ -51,12 +67,18 @@ await sessions.revokeAllForUser({
   reason: 'reset',
   actor,
 });
-await sessions.revokeAllForRealm({ realmId, reason: 'key_retired', actor: { type: 'system' } });
+await sessions.revokeAllForRealm({
+  realmId,
+  reason: 'key_retired',
+  actor: { type: 'system' },
+});
 
 // Whoever must hear of an end (back-channel logout, events):
-const stop = sessions.onSessionsEnded(async ({ realmId, reason, actor, sessions: ended }) => {
-  // each ended session once, with the clients it served
-});
+const stop = sessions.onSessionsEnded(
+  async ({ realmId, reason, actor, sessions: ended }) => {
+    // each ended session once, with the clients it served
+  }
+);
 ```
 
 ## Ports

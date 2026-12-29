@@ -174,9 +174,16 @@ guards:
 
 effects:
   openFile: { set: { origin: file, prune: 'off' } }
-  openPromotion: { set: { origin: promotion, selection: none, prune: 'off' }, havoc: [realm] }
+  openPromotion:
+    {
+      set: { origin: promotion, selection: none, prune: 'off' },
+      havoc: [realm],
+    }
   openLivePromotion:
-    { set: { origin: promotion, realm: liveOfPair, selection: none, prune: 'off' } }
+    {
+      set:
+        { origin: promotion, realm: liveOfPair, selection: none, prune: 'off' },
+    }
   updateSelection: { havoc: [selection, prune] }
   pickFile: { havoc: [picked] }
   turnPruneOn: { set: { prune: 'on' } }

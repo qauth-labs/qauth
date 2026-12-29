@@ -1,7 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { LinkedSignInsPage, type LinkOutcome } from '../../components/linked-sign-ins';
+import {
+  LinkedSignInsPage,
+  type LinkOutcome,
+} from '../../components/linked-sign-ins';
 import {
   LINKED_SIGN_INS_PREVIEWS,
   type LinkedSignInsPreview,
@@ -45,7 +48,9 @@ const isOutcomePreview = (value: unknown): value is OutcomePreview =>
   typeof value === 'string' && Object.hasOwn(OUTCOME_PREVIEWS, value);
 
 /** The page's search: `state` in the checks' build alone, nothing in any other. */
-function linkedSearch(search: Record<string, unknown>): { state?: LinkedState } {
+function linkedSearch(search: Record<string, unknown>): {
+  state?: LinkedState;
+} {
   if (!STATE_PREVIEW) return {};
   const state = search['state'];
   return state === 'loading' ||
@@ -57,10 +62,11 @@ function linkedSearch(search: Record<string, unknown>): { state?: LinkedState } 
 }
 
 /** The page's data, on the server alone: the account API's answers, or a state the checks show. */
-const linkedSignIns = createServerOnlyFn((preview: LinkedSignInsPreview | undefined) =>
-  STATE_PREVIEW && preview !== undefined
-    ? Promise.resolve(LINKED_SIGN_INS_PREVIEWS[preview])
-    : loadLinkedSignIns()
+const linkedSignIns = createServerOnlyFn(
+  (preview: LinkedSignInsPreview | undefined) =>
+    STATE_PREVIEW && preview !== undefined
+      ? Promise.resolve(LINKED_SIGN_INS_PREVIEWS[preview])
+      : loadLinkedSignIns()
 );
 
 /**
@@ -107,10 +113,18 @@ function LinkedSignInsRoute() {
   const loaded = Route.useLoaderData();
   const { state } = Route.useSearch();
   const { csrf } = useConsoleView();
-  if (STATE_PREVIEW && state === 'loading') return <LinkedState state="loading" />;
+  if (STATE_PREVIEW && state === 'loading')
+    return <LinkedState state="loading" />;
   if (STATE_PREVIEW && state === 'error') return <LinkedState state="error" />;
-  const preview = STATE_PREVIEW && isOutcomePreview(state) ? OUTCOME_PREVIEWS[state] : undefined;
+  const preview =
+    STATE_PREVIEW && isOutcomePreview(state)
+      ? OUTCOME_PREVIEWS[state]
+      : undefined;
   return (
-    <LinkedSignInsPage links={loaded} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
+    <LinkedSignInsPage
+      links={loaded}
+      csrf={csrf}
+      {...(preview === undefined ? {} : { preview })}
+    />
   );
 }

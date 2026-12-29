@@ -29,5 +29,10 @@ export function hostFamily(hostname: string, literalFamily: 0 | 4 | 6): string {
     }
     return `${hextets.join(':')}::/64`;
   }
-  return getDomain(hostname, { allowPrivateDomains: true, extractHostname: false }) ?? hostname;
+  return (
+    getDomain(hostname, {
+      allowPrivateDomains: true,
+      extractHostname: false,
+    }) ?? hostname
+  );
 }

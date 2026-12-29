@@ -10,7 +10,10 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import { assert, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { fixturePluginMethod, fixturePluginPackages } from '../../../testing/auth-method-plugins';
+import {
+  fixturePluginMethod,
+  fixturePluginPackages,
+} from '../../../testing/auth-method-plugins';
 import {
   SIGNED_SECRET_PRESET_PACKAGE,
   signedSecretPreset,
@@ -47,10 +50,17 @@ const SEALED = 'v1.kid-1.aXZhaXZhaXZhaXZh.Y2lwaGVydGV4dGNpcGhlcnRleHQ';
 async function installed() {
   const { descriptions } = await loadDeploymentAuthMethodPlugins(
     { info: () => undefined, warn: () => undefined },
-    { packages: ['@example/corp'], pluginApiEnabled: true, nodeEnv: 'test', loadCode: false },
+    {
+      packages: ['@example/corp'],
+      pluginApiEnabled: true,
+      nodeEnv: 'test',
+      loadCode: false,
+    },
     {
       ...fixturePluginPackages({
-        '@example/corp': { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
+        '@example/corp': {
+          authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
+        },
       }),
     }
   );
@@ -70,7 +80,12 @@ describe('the plugin operations (#600)', () => {
       ['plugins.get', 'read', [], ['plugins.read']],
       ['plugins.update', 'security', ['credential-path'], ['plugins.security']],
       ['plugins.enable', 'security', ['credential-path'], ['plugins.security']],
-      ['plugins.disable', 'security', ['credential-path'], ['plugins.security']],
+      [
+        'plugins.disable',
+        'security',
+        ['credential-path'],
+        ['plugins.security'],
+      ],
     ]);
     const security = OPERATION_REGISTRY.permissions.get('plugins.security');
     expect(security?.class).toBe('security');
@@ -79,20 +94,29 @@ describe('the plugin operations (#600)', () => {
 
   // #984: the plugin operations take their secrets by the shared rule.
   it('declares the secrets of a configure secret members, sealed with secrets.seal', () => {
-    expect(OPERATION_REGISTRY.get(PLUGIN_OPERATION_IDS.update)?.secretMembers).toEqual([
-      '/secrets/*',
-    ]);
+    expect(
+      OPERATION_REGISTRY.get(PLUGIN_OPERATION_IDS.update)?.secretMembers
+    ).toEqual(['/secrets/*']);
     // Their own seal and its permission gave way to the shared one.
     expect(OPERATION_REGISTRY.get('plugins.secrets.seal')).toBeUndefined();
-    expect(OPERATION_REGISTRY.get('secrets.seal')?.permissions).toEqual(['secrets.seal']);
-    expect(OPERATION_REGISTRY.permissions.isGrantable('plugins.write')).toBe(false);
+    expect(OPERATION_REGISTRY.get('secrets.seal')?.permissions).toEqual([
+      'secrets.seal',
+    ]);
+    expect(OPERATION_REGISTRY.permissions.isGrantable('plugins.write')).toBe(
+      false
+    );
     expect(pluginSecretMember('clientSecret')).toBe('/secrets/clientSecret');
   });
 
-  const PATH = { realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b', plugin: 'corp' };
+  const PATH = {
+    realmId: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b',
+    plugin: 'corp',
+  };
 
   /** The realm's state of the plugin a request was filed against. */
-  const stateWith = (overrides: Partial<PluginApprovalState> = {}): PluginApprovalState => ({
+  const stateWith = (
+    overrides: Partial<PluginApprovalState> = {}
+  ): PluginApprovalState => ({
     plugin: 'corp',
     package: '@example/corp',
     type: 'corp_sso',
@@ -104,10 +128,21 @@ describe('the plugin operations (#600)', () => {
     ...overrides,
   });
 
-  const shown = (operationId: string, body: unknown, state?: PluginApprovalState) => {
+  const shown = (
+    operationId: string,
+    body: unknown,
+    state?: PluginApprovalState
+  ) => {
     const render = OPERATION_REGISTRY.get(operationId)?.render;
     if (render === undefined) throw new Error(`${operationId} has no renderer`);
-    return render({ operationId, method: 'POST', params: PATH, query: {}, body, state });
+    return render({
+      operationId,
+      method: 'POST',
+      params: PATH,
+      query: {},
+      body,
+      state,
+    });
   };
 
   it('shows an approver which secret a configure request sets or clears, never its value', () => {
@@ -121,7 +156,8 @@ describe('the plugin operations (#600)', () => {
       stateWith({ secretsSet: ['clientSecret', 'otherKey'] })
     );
     expect(rendered).toEqual({
-      title: 'Replace the configuration of the sign-in plugin corp in the realm',
+      title:
+        'Replace the configuration of the sign-in plugin corp in the realm',
       fields: [
         { label: 'replaces the state of version', value: '3' },
         { label: 'config.clientId added', value: '"qauth"' },
@@ -141,10 +177,17 @@ describe('the plugin operations (#600)', () => {
   it('shows each member a configure changes or removes beside what the realm holds, and names the rest', () => {
     const { fields } = shown(
       PLUGIN_OPERATION_IDS.update,
-      { version: 3, config: { issuer: 'https://new.example', clientId: 'qauth' } },
+      {
+        version: 3,
+        config: { issuer: 'https://new.example', clientId: 'qauth' },
+      },
       stateWith({
         enabled: true,
-        config: { issuer: 'https://idp.example', clientId: 'qauth', allowedTenants: ['a'] },
+        config: {
+          issuer: 'https://idp.example',
+          clientId: 'qauth',
+          allowedTenants: ['a'],
+        },
       })
     );
     expect(fields).toEqual([
@@ -160,7 +203,10 @@ describe('the plugin operations (#600)', () => {
   });
 
   it('shows a long config value whole, over as many lines as it takes', () => {
-    const domains = Array.from({ length: 120 }, (_, index) => `tenant-${index}.example`);
+    const domains = Array.from(
+      { length: 120 },
+      (_, index) => `tenant-${index}.example`
+    );
     const before = [...domains.slice(0, 119)];
     const { fields } = shown(
       PLUGIN_OPERATION_IDS.update,
@@ -180,10 +226,13 @@ describe('the plugin operations (#600)', () => {
     const config = Object.fromEntries(
       Array.from({ length: 60 }, (_, index) => [`member${index}`, index])
     );
-    expect(pluginUpdateLines(stateWith(), { version: 3, config }).problems).toHaveLength(1);
-    expect(pluginUpdateLines(stateWith(), { version: 3, config: { member: 1 } }).problems).toEqual(
-      []
-    );
+    expect(
+      pluginUpdateLines(stateWith(), { version: 3, config }).problems
+    ).toHaveLength(1);
+    expect(
+      pluginUpdateLines(stateWith(), { version: 3, config: { member: 1 } })
+        .problems
+    ).toEqual([]);
   });
 
   it('shows what an enable turns on, and the version a disable acts on', () => {
@@ -230,7 +279,9 @@ describe('the enable and disable body (#600)', () => {
         { version: 1.5 },
         { version: 1, enabled: true },
       ]) {
-        expect(schema.safeParse(body).success, JSON.stringify(body)).toBe(false);
+        expect(schema.safeParse(body).success, JSON.stringify(body)).toBe(
+          false
+        );
       }
     }
   );
@@ -247,30 +298,50 @@ describe('the configure body (#600)', () => {
       }).success
     ).toBe(true);
     expect(
-      schema.safeParse({ version: 2, config: {}, secrets: { clientSecret: null } }).success
+      schema.safeParse({
+        version: 2,
+        config: {},
+        secrets: { clientSecret: null },
+      }).success
     ).toBe(true);
     // The version it replaces is part of the request an approval binds.
-    expect(schema.safeParse({ config: {}, secrets: { clientSecret: null } }).success).toBe(false);
+    expect(
+      schema.safeParse({ config: {}, secrets: { clientSecret: null } }).success
+    ).toBe(false);
   });
 
   it('holds every secret member to the sealed-value schema, as the boot check reads it', async () => {
     expect(
-      secretMemberSchemaProblem(pluginConfigBodySchema(await installed()), '/secrets/*')
+      secretMemberSchemaProblem(
+        pluginConfigBodySchema(await installed()),
+        '/secrets/*'
+      )
     ).toBeUndefined();
   });
 
   it('refuses a secret in the clear, so the request an approval stores holds none', async () => {
     const schema = pluginConfigBodySchema(await installed());
-    for (const value of [SECRET, { sealed: SECRET }, { sealed: SEALED, value: SECRET }]) {
+    for (const value of [
+      SECRET,
+      { sealed: SECRET },
+      { sealed: SEALED, value: SECRET },
+    ]) {
       expect(
-        schema.safeParse({ version: 0, config: {}, secrets: { clientSecret: value } }).success
+        schema.safeParse({
+          version: 0,
+          config: {},
+          secrets: { clientSecret: value },
+        }).success
       ).toBe(false);
     }
   });
 
   it("refuses an installed plugin's secret member under config, so no approval holds one in the clear", async () => {
     const schema = pluginConfigBodySchema(await installed());
-    for (const config of [{ clientSecret: SECRET }, { clientSecret: SECRET, a: 1 }]) {
+    for (const config of [
+      { clientSecret: SECRET },
+      { clientSecret: SECRET, a: 1 },
+    ]) {
       const parsed = schema.safeParse({ version: 0, config });
       expect(parsed.success).toBe(false);
       expect(parsed.error?.issues.map((issue) => issue.message)).toEqual([
@@ -280,17 +351,28 @@ describe('the configure body (#600)', () => {
   });
 
   it.each([
-    ['a member other than version, config and secrets', { version: 0, config: {}, code: 'x' }],
+    [
+      'a member other than version, config and secrets',
+      { version: 0, config: {}, code: 'x' },
+    ],
     [
       'an empty sealed value',
       { version: 0, config: {}, secrets: { clientSecret: { sealed: '' } } },
     ],
-    ['a secret that is not sealed', { version: 0, config: {}, secrets: { clientSecret: 42 } }],
+    [
+      'a secret that is not sealed',
+      { version: 0, config: {}, secrets: { clientSecret: 42 } },
+    ],
     ['a config that is not an object', { version: 0, config: ['a'] }],
-    ['a config too large', { version: 0, config: { blob: 'x'.repeat(17 * 1024) } }],
+    [
+      'a config too large',
+      { version: 0, config: { blob: 'x'.repeat(17 * 1024) } },
+    ],
     ['a negative version', { version: -1, config: {} }],
   ])('refuses %s', async (_case, body) => {
-    expect(pluginConfigBodySchema(await installed()).safeParse(body).success).toBe(false);
+    expect(
+      pluginConfigBodySchema(await installed()).safeParse(body).success
+    ).toBe(false);
   });
 });
 
@@ -304,15 +386,23 @@ describe('a configure that changes where the plugin sends (#600)', () => {
 
   it('names each URL member that is new or names another origin', () => {
     expect(
-      newUrlDestinations(before, { ...before, tokenEndpoint: 'https://attacker.example/token' })
+      newUrlDestinations(before, {
+        ...before,
+        tokenEndpoint: 'https://attacker.example/token',
+      })
     ).toEqual(['tokenEndpoint']);
-    expect(newUrlDestinations(before, { ...before, jwksUri: 'http://idp.example/jwks' })).toEqual([
-      'jwksUri',
-    ]);
     expect(
       newUrlDestinations(before, {
         ...before,
-        mtls: { certUrls: ['https://certs.example/a', 'https://other.example/b'] },
+        jwksUri: 'http://idp.example/jwks',
+      })
+    ).toEqual(['jwksUri']);
+    expect(
+      newUrlDestinations(before, {
+        ...before,
+        mtls: {
+          certUrls: ['https://certs.example/a', 'https://other.example/b'],
+        },
       })
     ).toEqual(['mtls.certUrls[1]']);
     // A URL member that was not a URL before is new too.
@@ -333,7 +423,10 @@ describe('a configure that changes where the plugin sends (#600)', () => {
     expect(
       newUrlDestinations(
         { list: ['https://idp.example/a'] },
-        { list: ['https://other.example/a'], 'list[0]': 'https://idp.example/a' }
+        {
+          list: ['https://other.example/a'],
+          'list[0]': 'https://idp.example/a',
+        }
       )
     ).toEqual(['list[0]', '["list[0]"]']);
     // Two endpoints swapped each name another origin.
@@ -360,7 +453,11 @@ describe('a configure that changes where the plugin sends (#600)', () => {
     expect(newUrlDestinations(before, without)).toEqual([]);
     // Not a destination: another scheme, or not a URL at all.
     expect(
-      newUrlDestinations(before, { ...before, logo: 'data:image/png;base64,AA', note: 'see docs' })
+      newUrlDestinations(before, {
+        ...before,
+        logo: 'data:image/png;base64,AA',
+        note: 'see docs',
+      })
     ).toEqual([]);
   });
 });
@@ -375,15 +472,22 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
   async function described(packageName: string, module: unknown) {
     const { descriptions } = await loadDeploymentAuthMethodPlugins(
       { info: () => undefined, warn: () => undefined },
-      { packages: [packageName], pluginApiEnabled: true, nodeEnv: 'test', loadCode: false },
+      {
+        packages: [packageName],
+        pluginApiEnabled: true,
+        nodeEnv: 'test',
+        loadCode: false,
+      },
       fixturePluginPackages({ [packageName]: module })
     );
     const [plugin] = descriptions.installed;
-    if (plugin === undefined) throw new Error(`${packageName} was not described`);
+    if (plugin === undefined)
+      throw new Error(`${packageName} was not described`);
     return plugin;
   }
 
-  const tenantPreset = () => described(EXAMPLE_TENANT_PRESET_PACKAGE, exampleTenantPresetPackage());
+  const tenantPreset = () =>
+    described(EXAMPLE_TENANT_PRESET_PACKAGE, exampleTenantPresetPackage());
 
   /** The realm's row of the tenant preset, its client secret stored. */
   function rowWith(config: Record<string, unknown>) {
@@ -422,7 +526,10 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
 
   it('refuses a new tenant or token endpoint path while the stored secret is kept, naming it and no value', async () => {
     const plugin = await tenantPreset();
-    expect(plugin.secretDestinationMembers).toEqual(['tenant', 'tokenEndpoint']);
+    expect(plugin.secretDestinationMembers).toEqual([
+      'tenant',
+      'tokenEndpoint',
+    ]);
     for (const [stored, config] of [
       [STORED, { ...STORED, tenant: 'beta' }],
       [STORED, { ...STORED, tokenEndpoint: TOKEN }],
@@ -434,7 +541,12 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
     ]) {
       expect(
         refusal(() =>
-          requireKeptSecretsAtDestination(plugin, rowWith(defined(stored)), defined(config), {})
+          requireKeptSecretsAtDestination(
+            plugin,
+            rowWith(defined(stored)),
+            defined(config),
+            {}
+          )
         )
       ).toBe(REFUSAL);
     }
@@ -462,7 +574,12 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
     ).not.toThrow();
     // Nothing stored, nothing kept.
     expect(() =>
-      requireKeptSecretsAtDestination(plugin, undefined, { ...STORED, tenant: 'beta' }, {})
+      requireKeptSecretsAtDestination(
+        plugin,
+        undefined,
+        { ...STORED, tenant: 'beta' },
+        {}
+      )
     ).not.toThrow();
   });
 
@@ -480,7 +597,10 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
 
   const corpWith = (members: Record<string, unknown>) =>
     described('@example/corp', {
-      authMethod: { ...fixturePluginMethod({ type: 'corp_sso', id: 'corp' }), ...members },
+      authMethod: {
+        ...fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
+        ...members,
+      },
     });
 
   // Review of #1056: a secret member the plugin routes by, replaced while
@@ -492,7 +612,9 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
         clientId: z.string().min(1),
         clientSecret: z.string().min(1).meta({ writeOnly: true }),
         routing: z
-          .object({ key: z.string().min(1).meta({ writeOnly: true }).optional() })
+          .object({
+            key: z.string().min(1).meta({ writeOnly: true }).optional(),
+          })
           .optional(),
         note: z.string().meta({ writeOnly: true }).optional(),
       }),
@@ -504,7 +626,9 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
       secrets: { clientSecret: SEALED, 'routing.key': SEALED },
     };
     const configure = (changes: Record<string, unknown>) =>
-      refusal(() => requireKeptSecretsAtDestination(routed, row, CORP_CONFIG, changes));
+      refusal(() =>
+        requireKeptSecretsAtDestination(routed, row, CORP_CONFIG, changes)
+      );
     expect(configure({ 'routing.key': { sealed: SEALED } })).toBe(REFUSAL);
     expect(configure({ 'routing.key': null })).toBe(REFUSAL);
     // Another secret the plugin does not route by, or none at all, moves nothing.
@@ -513,9 +637,14 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
     // Nothing is stored under the member: clearing it changes nothing.
     expect(
       refusal(() =>
-        requireKeptSecretsAtDestination(routed, corpRow(CORP_CONFIG), CORP_CONFIG, {
-          'routing.key': null,
-        })
+        requireKeptSecretsAtDestination(
+          routed,
+          corpRow(CORP_CONFIG),
+          CORP_CONFIG,
+          {
+            'routing.key': null,
+          }
+        )
       )
     ).toBeUndefined();
   });
@@ -523,8 +652,11 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
   // The server's client sends a preset's secret where the preset's code says,
   // which the admin side cannot read (#950).
   it('takes any change for a new destination in a preset that names no member', async () => {
-    const { secretDestinationMembers: _named, ...preset } = signedSecretPreset();
-    const plugin = await described(SIGNED_SECRET_PRESET_PACKAGE, { upstreamOidcPreset: preset });
+    const { secretDestinationMembers: _named, ...preset } =
+      signedSecretPreset();
+    const plugin = await described(SIGNED_SECRET_PRESET_PACKAGE, {
+      upstreamOidcPreset: preset,
+    });
     expect(plugin.secretDestinationMembers).toBeUndefined();
     const row = {
       ...rowWith({ servicesId: 'com.example.signin' }),
@@ -534,11 +666,16 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
     };
     const configure = (config: Record<string, unknown>) =>
       refusal(() => requireKeptSecretsAtDestination(plugin, row, config, {}));
-    expect(configure({ servicesId: 'com.example.signin', teamId: 'TEAM123456' })).toBe(REFUSAL);
+    expect(
+      configure({ servicesId: 'com.example.signin', teamId: 'TEAM123456' })
+    ).toBe(REFUSAL);
     expect(configure({ servicesId: 'com.example.signin' })).toBeUndefined();
 
     // One that says no member moves it is taken at its word.
-    const named = await described(SIGNED_SECRET_PRESET_PACKAGE, signedSecretPresetPackage());
+    const named = await described(
+      SIGNED_SECRET_PRESET_PACKAGE,
+      signedSecretPresetPackage()
+    );
     expect(
       refusal(() =>
         requireKeptSecretsAtDestination(
@@ -561,15 +698,21 @@ describe('a configure that changes a member the plugin sends its secrets by (#10
     expect(plain.secretDestinationMembers).toBeUndefined();
     for (const plugin of [none, plain]) {
       const row = corpRow(CORP_CONFIG);
-      expect(refusal(() => requireKeptSecretsAtDestination(plugin, row, moved, {}))).toBe(
-        undefined
-      );
-      expect(refusal(() => requireKeptSecretsStay(plugin, row, moved, {}))).toBe(urlRule);
+      expect(
+        refusal(() => requireKeptSecretsAtDestination(plugin, row, moved, {}))
+      ).toBe(undefined);
+      expect(
+        refusal(() => requireKeptSecretsStay(plugin, row, moved, {}))
+      ).toBe(urlRule);
       // Nothing moved, or the secret set again: kept, or not kept at all.
-      expect(refusal(() => requireKeptSecretsStay(plugin, row, CORP_CONFIG, {}))).toBeUndefined();
+      expect(
+        refusal(() => requireKeptSecretsStay(plugin, row, CORP_CONFIG, {}))
+      ).toBeUndefined();
       expect(
         refusal(() =>
-          requireKeptSecretsStay(plugin, row, moved, { clientSecret: { sealed: SEALED } })
+          requireKeptSecretsStay(plugin, row, moved, {
+            clientSecret: { sealed: SEALED },
+          })
         )
       ).toBeUndefined();
     }
@@ -662,8 +805,18 @@ describe('the plugin representation (#600)', () => {
 
   // #949: a state another package or type wrote is not this plugin's.
   it.each([
-    ['another package wrote', '@example/other-corp', 'corp_sso', 'package_changed'],
-    ['this package wrote under another type', '@example/corp', 'corp_sso_v1', 'type_changed'],
+    [
+      'another package wrote',
+      '@example/other-corp',
+      'corp_sso',
+      'package_changed',
+    ],
+    [
+      'this package wrote under another type',
+      '@example/corp',
+      'corp_sso_v1',
+      'type_changed',
+    ],
     ['a release before #949 wrote', null, null, 'package_unrecorded'],
   ] as const)(
     'shows a state %s as off, holding no secret, and says why',
@@ -698,7 +851,10 @@ describe('the plugin representation (#600)', () => {
         enabled: false,
         config: { issuer: 'https://idp.example', clientId: 'qauth' },
         secrets: [{ path: 'clientSecret', set: false }],
-        configuredBy: pluginPackage === null ? null : { package: pluginPackage, type: pluginType },
+        configuredBy:
+          pluginPackage === null
+            ? null
+            : { package: pluginPackage, type: pluginType },
         mismatch,
         version: 4,
       });
@@ -744,25 +900,38 @@ describe('the plugin representation (#600)', () => {
 
 describe('the plugin routes in the admin OpenAPI document (#600)', () => {
   it("pass the API conventions against the server's own registry", async () => {
-    const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-      await Promise.all([
-        import('fastify'),
-        import('@fastify/swagger'),
-        import('fastify-type-provider-zod'),
-        import('../openapi-options'),
-        import('../pipeline'),
-      ]);
-    const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
-    const { authMethodPluginDescriptions } = await import('../../helpers/auth-method-plugins');
+    const [
+      { default: Fastify },
+      { default: swagger },
+      zod,
+      { adminOpenapiOptions },
+      pipeline,
+    ] = await Promise.all([
+      import('fastify'),
+      import('@fastify/swagger'),
+      import('fastify-type-provider-zod'),
+      import('../openapi-options'),
+      import('../pipeline'),
+    ]);
+    const { checkApiConventions } =
+      await import('../../api-conventions/openapi-conventions');
+    const { authMethodPluginDescriptions } =
+      await import('../../helpers/auth-method-plugins');
     const { pluginRoutes } = await import('./routes');
 
     const app = Fastify({ logger: false });
     try {
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
-      app.decorate('authMethodPluginDescriptions', authMethodPluginDescriptions(await installed()));
+      app.decorate(
+        'authMethodPluginDescriptions',
+        authMethodPluginDescriptions(await installed())
+      );
       await app.register(swagger, adminOpenapiOptions);
-      const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+      const uncounted: AdminRateLimitCheck = async () => ({
+        isAllowed: true,
+        key: 'uncounted',
+      });
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
@@ -781,7 +950,9 @@ describe('the plugin routes in the admin OpenAPI document (#600)', () => {
         '/admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable',
         '/admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable',
       ]);
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(5);
     } finally {

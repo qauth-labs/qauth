@@ -47,8 +47,10 @@ const IPV6_NOT_PUBLIC: readonly (readonly [string, number])[] = [
 ];
 
 const notPublic = new BlockList();
-for (const [network, prefix] of IPV4_NOT_PUBLIC) notPublic.addSubnet(network, prefix, 'ipv4');
-for (const [network, prefix] of IPV6_NOT_PUBLIC) notPublic.addSubnet(network, prefix, 'ipv6');
+for (const [network, prefix] of IPV4_NOT_PUBLIC)
+  notPublic.addSubnet(network, prefix, 'ipv4');
+for (const [network, prefix] of IPV6_NOT_PUBLIC)
+  notPublic.addSubnet(network, prefix, 'ipv6');
 
 const globalUnicast = new BlockList();
 globalUnicast.addSubnet('2000::', 3, 'ipv6');
@@ -57,7 +59,9 @@ globalUnicast.addSubnet('2000::', 3, 'ipv6');
 export function isPublicAddress(address: string): boolean {
   if (isIPv4(address)) return !notPublic.check(address, 'ipv4');
   if (isIPv6(address)) {
-    return globalUnicast.check(address, 'ipv6') && !notPublic.check(address, 'ipv6');
+    return (
+      globalUnicast.check(address, 'ipv6') && !notPublic.check(address, 'ipv6')
+    );
   }
   return false;
 }

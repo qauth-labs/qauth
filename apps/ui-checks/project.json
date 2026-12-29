@@ -10,7 +10,10 @@
       "inputs": [
         "default",
         { "input": "default", "projects": ["graphs"] },
-        { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
         { "externalDependencies": ["vitest", "@delurio/cli"] },
         { "env": "CI" },
         { "dependentTasksOutputFiles": "**/*.js", "transitive": true }

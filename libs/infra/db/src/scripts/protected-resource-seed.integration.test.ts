@@ -8,10 +8,24 @@
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
-import { createProtectedResourcesRepository, createRealmsRepository } from '../lib/repositories';
-import { type IntegrationDb, setupIntegrationDb } from '../lib/repositories/integration-setup';
+import {
+  createProtectedResourcesRepository,
+  createRealmsRepository,
+} from '../lib/repositories';
+import {
+  type IntegrationDb,
+  setupIntegrationDb,
+} from '../lib/repositories/integration-setup';
 import { users } from '../lib/schema';
 import { applyResourceEntry } from './protected-resource-seed';
 import type { ResourceSpec } from './seed-manifest';
@@ -57,13 +71,21 @@ describe('applyResourceEntry (real Postgres)', () => {
 
   it('registers the resource, then leaves it alone while the entry is the same', async () => {
     const alpha = await realm('alpha');
-    expect(await applyResourceEntry(db(), alpha.id, ENTRY)).toMatchObject({ status: 'created' });
+    expect(await applyResourceEntry(db(), alpha.id, ENTRY)).toMatchObject({
+      status: 'created',
+    });
     const repo = createProtectedResourcesRepository(db());
     expect(await repo.findByResource(alpha.id, RESOURCE)).toMatchObject({
       anyClient: true,
       clientIds: [],
       version: 1,
-      scopes: [{ scope: 'files:read', text: { en: 'Read your files' }, sensitive: false }],
+      scopes: [
+        {
+          scope: 'files:read',
+          text: { en: 'Read your files' },
+          sensitive: false,
+        },
+      ],
     });
 
     expect(await applyResourceEntry(db(), alpha.id, ENTRY)).toEqual({
@@ -81,7 +103,11 @@ describe('applyResourceEntry (real Postgres)', () => {
       ...ENTRY,
       scopes: [
         ...ENTRY.scopes,
-        { scope: 'files:write', text: { en: 'Change your files' }, sensitive: true },
+        {
+          scope: 'files:write',
+          text: { en: 'Change your files' },
+          sensitive: true,
+        },
       ],
       clients: ['app'],
     };
@@ -91,7 +117,10 @@ describe('applyResourceEntry (real Postgres)', () => {
       changes: ['scope added: files:write', 'open to: any client -> app'],
     });
     expect(
-      await createProtectedResourcesRepository(db()).findByResource(alpha.id, RESOURCE)
+      await createProtectedResourcesRepository(db()).findByResource(
+        alpha.id,
+        RESOURCE
+      )
     ).toMatchObject({ anyClient: false, clientIds: ['app'], version: 2 });
   });
 
@@ -106,7 +135,9 @@ describe('applyResourceEntry (real Postgres)', () => {
       accessTokenSigningAlg: null,
     });
     await applyResourceEntry(db(), alpha.id, ENTRY);
-    expect(await repo.findById(alpha.id, other?.id ?? '')).toMatchObject({ version: 1 });
+    expect(await repo.findById(alpha.id, other?.id ?? '')).toMatchObject({
+      version: 1,
+    });
     expect(await repo.listByRealm(beta.id)).toEqual([]);
   });
 

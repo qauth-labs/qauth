@@ -47,7 +47,9 @@ function normalizeProxyAddress(entry: string): string | undefined {
  *
  * @throws Error naming the problem; `node-entry.ts` then stops before listening.
  */
-export function parsePortalTrustProxy(raw: string | undefined): false | string[] {
+export function parsePortalTrustProxy(
+  raw: string | undefined
+): false | string[] {
   const value = raw?.trim() ?? '';
   if (value === '' || value === 'false') return false;
   if (value === 'true') {

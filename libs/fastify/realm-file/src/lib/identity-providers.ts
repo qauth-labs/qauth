@@ -95,10 +95,14 @@ const endpointUrl = z
 const endpointsSchema = z.strictObject({
   authorization: endpointUrl.describe("The provider's authorization endpoint."),
   token: endpointUrl.describe("The provider's token endpoint."),
-  jwks: endpointUrl.describe("The provider's key set, which signs its ID tokens."),
+  jwks: endpointUrl.describe(
+    "The provider's key set, which signs its ID tokens."
+  ),
   userinfo: endpointUrl
     .optional()
-    .describe("The provider's userinfo endpoint, needed when fetch_userinfo is true."),
+    .describe(
+      "The provider's userinfo endpoint, needed when fetch_userinfo is true."
+    ),
   iss_parameter_supported: z
     .boolean()
     .optional()
@@ -113,7 +117,9 @@ const providerMapperSchema = z.strictObject({
     .string()
     .min(1)
     .max(100)
-    .regex(ONE_LINE, { message: 'is one line of text, with no white space around it' })
+    .regex(ONE_LINE, {
+      message: 'is one line of text, with no white space around it',
+    })
     .describe(
       'What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its provider.'
     ),
@@ -146,7 +152,11 @@ const providerMapperSchema = z.strictObject({
       const check = checkUpstreamClaimMapper(definition);
       if (check.ok) return;
       for (const problem of check.problems) {
-        ctx.addIssue({ code: 'custom', path: [...problem.path], message: problem.message });
+        ctx.addIssue({
+          code: 'custom',
+          path: [...problem.path],
+          message: problem.message,
+        });
       }
     }),
 });
@@ -154,10 +164,17 @@ const providerMapperSchema = z.strictObject({
 /** Refuse a list that names one item twice. */
 const once =
   (what: string) =>
-  (items: readonly string[], ctx: z.core.$RefinementCtx<readonly string[]>): void => {
+  (
+    items: readonly string[],
+    ctx: z.core.$RefinementCtx<readonly string[]>
+  ): void => {
     items.forEach((item, index) => {
       if (items.indexOf(item) !== index) {
-        ctx.addIssue({ code: 'custom', path: [index], message: `names a ${what} twice` });
+        ctx.addIssue({
+          code: 'custom',
+          path: [index],
+          message: `names a ${what} twice`,
+        });
       }
     });
   };
@@ -175,7 +192,9 @@ export const realmFileIdentityProviderSchema = z
       .string()
       .min(1)
       .max(64)
-      .regex(ONE_LINE, { message: 'is one line of text, with no white space around it' })
+      .regex(ONE_LINE, {
+        message: 'is one line of text, with no white space around it',
+      })
       .describe(
         'The name on its button of the sign-in page: 1 to 64 characters of one line, with no white space around it.'
       ),
@@ -190,7 +209,9 @@ export const realmFileIdentityProviderSchema = z
       .min(0)
       .max(9999)
       .optional()
-      .describe("Its place among the realm's providers, lowest first. Left out: 0."),
+      .describe(
+        "Its place among the realm's providers, lowest first. Left out: 0."
+      ),
     hidden: z
       .boolean()
       .optional()
@@ -210,7 +231,9 @@ export const realmFileIdentityProviderSchema = z
     issuer: z
       .string()
       .max(MAX_URL_LENGTH)
-      .regex(HTTPS_ISSUER, { message: 'is an absolute https URL with no query and no fragment' })
+      .regex(HTTPS_ISSUER, {
+        message: 'is an absolute https URL with no query and no fragment',
+      })
       .describe(
         "The provider's issuer identifier, exactly as it writes it. Describes the environment: a promotion from a sandbox holds it back unless it is selected."
       ),
@@ -229,14 +252,18 @@ export const realmFileIdentityProviderSchema = z
     token_endpoint_auth_signing_alg: z
       .enum(IDENTITY_PROVIDER_ASSERTION_ALGORITHMS)
       .optional()
-      .describe('The algorithm of the assertions of private_key_jwt, and of no other method.'),
+      .describe(
+        'The algorithm of the assertions of private_key_jwt, and of no other method.'
+      ),
     scopes: z
       .array(z.string().regex(SCOPE_TOKEN))
       .min(1)
       .max(32)
       .superRefine(once('scope'))
       .optional()
-      .describe('The scopes to ask for, openid among them. Left out: openid, email and profile.'),
+      .describe(
+        'The scopes to ask for, openid among them. Left out: openid, email and profile.'
+      ),
     endpoints: endpointsSchema
       .optional()
       .describe(
@@ -245,7 +272,9 @@ export const realmFileIdentityProviderSchema = z
     response_mode: z
       .enum(['query', 'form_post'])
       .optional()
-      .describe('How the provider sends its authorization response back. Left out: query.'),
+      .describe(
+        'How the provider sends its authorization response back. Left out: query.'
+      ),
     id_token_signing_algorithms: z
       .array(z.enum(IDENTITY_PROVIDER_ID_TOKEN_ALGORITHMS))
       .min(1)
@@ -258,7 +287,9 @@ export const realmFileIdentityProviderSchema = z
     fetch_userinfo: z
       .boolean()
       .optional()
-      .describe('Whether to read the userinfo endpoint after the code exchange. Left out: false.'),
+      .describe(
+        'Whether to read the userinfo endpoint after the code exchange. Left out: false.'
+      ),
     mappers: z
       .array(providerMapperSchema)
       .max(MAX_UPSTREAM_MAPPERS_PER_PROVIDER)
@@ -269,7 +300,11 @@ export const realmFileIdentityProviderSchema = z
   })
   .superRefine((entry, ctx) => {
     if (entry.scopes !== undefined && !entry.scopes.includes('openid')) {
-      ctx.addIssue({ code: 'custom', path: ['scopes'], message: 'must include openid' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['scopes'],
+        message: 'must include openid',
+      });
     }
     if (
       entry.token_endpoint_auth_signing_alg !== undefined &&
@@ -289,7 +324,8 @@ export const realmFileIdentityProviderSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['endpoints', 'userinfo'],
-        message: 'is required by fetch_userinfo when the endpoints are set by hand',
+        message:
+          'is required by fetch_userinfo when the endpoints are set by hand',
       });
     }
     const names = (entry.mappers ?? []).map(({ name }) => name);

@@ -26,7 +26,10 @@ export function createPgKeyStore(
   let savepoints = 0;
 
   return {
-    async transaction<T>(work: (tx: PoolClient) => Promise<T>, outer?: PoolClient): Promise<T> {
+    async transaction<T>(
+      work: (tx: PoolClient) => Promise<T>,
+      outer?: PoolClient
+    ): Promise<T> {
       if (outer !== undefined) {
         const savepoint = `key_store_${++savepoints}`;
         await outer.query(`SAVEPOINT ${savepoint}`);
@@ -54,7 +57,11 @@ export function createPgKeyStore(
       }
     },
 
-    async findByKid(realmId: string, kid: string, tx: PoolClient): Promise<object | undefined> {
+    async findByKid(
+      realmId: string,
+      kid: string,
+      tx: PoolClient
+    ): Promise<object | undefined> {
       const { rows } = await tx.query(
         'SELECT kid FROM realm_keys WHERE realm_id = $1 AND kid = $2',
         [realmId, kid]
@@ -108,7 +115,8 @@ export function createPgKeyStore(
         publishAt: row.publish_at === null ? null : Number(row.publish_at),
         activateAt: row.activate_at === null ? null : Number(row.activate_at),
         retireAt: row.retire_at === null ? null : Number(row.retire_at),
-        unpublishAt: row.unpublish_at === null ? null : Number(row.unpublish_at),
+        unpublishAt:
+          row.unpublish_at === null ? null : Number(row.unpublish_at),
         createdAt: Number(row.created_at),
       }));
     },
@@ -159,7 +167,10 @@ export function createPgKeyStore(
       ]);
     },
 
-    async listRealmIds(afterRealmId: string | null, limit: number): Promise<readonly string[]> {
+    async listRealmIds(
+      afterRealmId: string | null,
+      limit: number
+    ): Promise<readonly string[]> {
       // The query of the realm keys repository's `listRealmIds` (#542).
       const { rows } = await pool.query<{ realm_id: string }>(
         `SELECT DISTINCT realm_id FROM realm_keys
@@ -181,15 +192,19 @@ export function createPgKeyStore(
       return rows.length > 0;
     },
 
-    async listPublicKeys(realmId: string, tx: PoolClient): Promise<readonly StoredPublicKey[]> {
+    async listPublicKeys(
+      realmId: string,
+      tx: PoolClient
+    ): Promise<readonly StoredPublicKey[]> {
       const { rows } = await tx.query<{
         kid: string;
         purpose: string;
         status: StoredPublicKey['status'];
         public_jwk: Record<string, unknown>;
-      }>('SELECT kid, purpose, status, public_jwk FROM realm_public_keys WHERE realm_id = $1', [
-        realmId,
-      ]);
+      }>(
+        'SELECT kid, purpose, status, public_jwk FROM realm_public_keys WHERE realm_id = $1',
+        [realmId]
+      );
       return rows.map((row) => ({
         kid: row.kid,
         purpose: row.purpose,
@@ -198,7 +213,10 @@ export function createPgKeyStore(
       }));
     },
 
-    async create({ key, publicJwk }: NewStoredKey, tx: PoolClient): Promise<unknown> {
+    async create(
+      { key, publicJwk }: NewStoredKey,
+      tx: PoolClient
+    ): Promise<unknown> {
       await tx.query(
         `INSERT INTO realm_keys (realm_id, purpose, scope_id, algorithm, kid, status, pair_id,
            ciphertext, iv, wrapped_dek, kek_ref, aad_version, publish_at, activate_at, created_at)
@@ -239,7 +257,12 @@ export function createPgKeyStore(
       return key;
     },
 
-    async updateStatus(realmId, kid, change, tx: PoolClient): Promise<object | undefined> {
+    async updateStatus(
+      realmId,
+      kid,
+      change,
+      tx: PoolClient
+    ): Promise<object | undefined> {
       const { rows } =
         change.status === 'active'
           ? await tx.query(
@@ -252,7 +275,11 @@ export function createPgKeyStore(
                WHERE realm_id = $1 AND kid = $2 AND status = 'active' RETURNING kid`,
               [realmId, kid, change.retireAt, change.unpublishAt]
             );
-      if (rows[0] !== undefined && change.status === 'retired' && change.unpublishAt !== null) {
+      if (
+        rows[0] !== undefined &&
+        change.status === 'retired' &&
+        change.unpublishAt !== null
+      ) {
         await tx.query(
           'UPDATE realm_public_keys SET unpublish_at = $3 WHERE realm_id = $1 AND kid = $2',
           [realmId, kid, change.unpublishAt]
@@ -267,7 +294,11 @@ export function createPgKeyStore(
       compromisedAt,
       tx: PoolClient
     ): Promise<object | undefined> {
-      const { rows } = await tx.query<{ kid: string; purpose: string; algorithm: string }>(
+      const { rows } = await tx.query<{
+        kid: string;
+        purpose: string;
+        algorithm: string;
+      }>(
         `UPDATE realm_keys SET status = 'compromised', compromised_at = $3,
            retire_at = least(coalesce(retire_at, $3), $3),
            unpublish_at = greatest(coalesce(publish_at, $3), $3)
@@ -290,7 +321,12 @@ export function createPgKeyStore(
       return key;
     },
 
-    async deleteByScope(realmId, purpose, scopeId, tx: PoolClient): Promise<readonly string[]> {
+    async deleteByScope(
+      realmId,
+      purpose,
+      scopeId,
+      tx: PoolClient
+    ): Promise<readonly string[]> {
       const { rows } = await tx.query<{ kid: string }>(
         'DELETE FROM realm_keys WHERE realm_id = $1 AND purpose = $2 AND scope_id = $3 RETURNING kid',
         [realmId, purpose, scopeId]
@@ -314,16 +350,27 @@ export function createPgKekRewrapStore(pool: Pool): KekRewrapStore<PoolClient> {
       const { rows } = await pool.query<{ kek_ref: string; rows: string }>(
         'SELECT kek_ref, count(*) AS rows FROM realm_keys GROUP BY kek_ref ORDER BY kek_ref'
       );
-      return rows.map((row) => ({ kekRef: row.kek_ref, rows: Number(row.rows) }));
+      return rows.map((row) => ({
+        kekRef: row.kek_ref,
+        rows: Number(row.rows),
+      }));
     },
 
     async listByKekRef(kekRef: string, afterId: string | null, limit: number) {
-      const { rows } = await pool.query<{ id: string; realm_id: string; kid: string }>(
+      const { rows } = await pool.query<{
+        id: string;
+        realm_id: string;
+        kid: string;
+      }>(
         `SELECT id, realm_id, kid FROM realm_keys
           WHERE kek_ref = $1 AND ($2::uuid IS NULL OR id > $2::uuid) ORDER BY id LIMIT $3`,
         [kekRef, afterId, limit]
       );
-      return rows.map((row) => ({ id: row.id, realmId: row.realm_id, kid: row.kid }));
+      return rows.map((row) => ({
+        id: row.id,
+        realmId: row.realm_id,
+        kid: row.kid,
+      }));
     },
 
     async getWrappedKey(realmId: string, kid: string) {
@@ -335,11 +382,22 @@ export function createPgKekRewrapStore(pool: Pool): KekRewrapStore<PoolClient> {
       }
     },
 
-    async replaceWrappedDek(realmId: string, kid: string, change: WrappedDekChange) {
+    async replaceWrappedDek(
+      realmId: string,
+      kid: string,
+      change: WrappedDekChange
+    ) {
       const { rowCount } = await pool.query(
         `UPDATE realm_keys SET wrapped_dek = $5, kek_ref = $6
           WHERE realm_id = $1 AND kid = $2 AND kek_ref = $3 AND wrapped_dek = $4`,
-        [realmId, kid, change.fromKekRef, change.fromWrappedDek, change.wrappedDek, change.kekRef]
+        [
+          realmId,
+          kid,
+          change.fromKekRef,
+          change.fromWrappedDek,
+          change.wrappedDek,
+          change.kekRef,
+        ]
       );
       return rowCount === 1;
     },

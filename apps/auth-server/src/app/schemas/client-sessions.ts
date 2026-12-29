@@ -12,7 +12,9 @@ import { z } from 'zod';
 
 /** The user a family or a session belongs to, as a list shows them. */
 export const clientSessionUserSchema = z.object({
-  id: z.uuid().describe("The user's id: the `sub` of the tokens the client was issued."),
+  id: z
+    .uuid()
+    .describe("The user's id: the `sub` of the tokens the client was issued."),
   displayName: z
     .string()
     .nullable()
@@ -25,10 +27,16 @@ export const clientSessionUserSchema = z.object({
 export const clientRefreshFamilySchema = z.object({
   familyId: z
     .uuid()
-    .describe('The refresh family: every refresh token one grant issued and its rotations.'),
+    .describe(
+      'The refresh family: every refresh token one grant issued and its rotations.'
+    ),
   user: clientSessionUserSchema,
-  scopes: z.array(z.string()).describe('The scopes its live refresh token carries.'),
-  createdAt: z.iso.datetime().describe('When the grant that started the family was made.'),
+  scopes: z
+    .array(z.string())
+    .describe('The scopes its live refresh token carries.'),
+  createdAt: z.iso
+    .datetime()
+    .describe('When the grant that started the family was made.'),
   lastUsedAt: z.iso
     .datetime()
     .nullable()
@@ -42,9 +50,13 @@ export const clientRefreshFamilySchema = z.object({
 export const clientSessionSchema = z.object({
   sessionId: z
     .uuid()
-    .describe('The session: the `sid` the ID tokens it issued to the client carry.'),
+    .describe(
+      'The session: the `sid` the ID tokens it issued to the client carry.'
+    ),
   user: clientSessionUserSchema,
-  signedInAt: z.iso.datetime().describe('When the user signed in to QAuth with this session.'),
+  signedInAt: z.iso
+    .datetime()
+    .describe('When the user signed in to QAuth with this session.'),
   firstSeenAt: z.iso
     .datetime()
     .describe('When the session first signed the user in to this client.'),
@@ -56,7 +68,9 @@ export const clientAccessRevocationSchema = z.object({
   revokedRefreshTokens: z
     .int()
     .min(0)
-    .describe('How many refresh tokens it revoked, of every family of the client.'),
+    .describe(
+      'How many refresh tokens it revoked, of every family of the client.'
+    ),
   endedSessions: z
     .int()
     .min(0)
@@ -65,6 +79,10 @@ export const clientAccessRevocationSchema = z.object({
     ),
 });
 
-export type ClientRefreshFamilyRepresentation = z.infer<typeof clientRefreshFamilySchema>;
+export type ClientRefreshFamilyRepresentation = z.infer<
+  typeof clientRefreshFamilySchema
+>;
 export type ClientSessionRepresentation = z.infer<typeof clientSessionSchema>;
-export type ClientAccessRevocationRepresentation = z.infer<typeof clientAccessRevocationSchema>;
+export type ClientAccessRevocationRepresentation = z.infer<
+  typeof clientAccessRevocationSchema
+>;

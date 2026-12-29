@@ -5,7 +5,11 @@
   "projectType": "library",
   "tags": ["scope:shared"],
   "namedInputs": {
-    "default": ["{projectRoot}/**/*", "sharedGlobals", "{workspaceRoot}/test-vectors/**/*"]
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/test-vectors/**/*"
+    ]
   },
   "targets": {
     "test": {

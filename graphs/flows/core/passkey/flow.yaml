@@ -296,13 +296,25 @@ effects:
   provePassword: { set: { passwordProved: true } }
   readAccount: { set: { accountRead: true } }
   declineEnrolment: { set: { enrolmentDeclined: true } }
-  storePasskey: { set: { passkeyStored: true, bindingNoticed: true, signalled: true } }
+  storePasskey:
+    { set: { passkeyStored: true, bindingNoticed: true, signalled: true } }
   markNew: { set: { storedNew: true } }
   audit: { set: { audited: true } }
   waitFloor: { set: { floorWaited: true } }
   # what the person, another transaction or the clock may have changed by the next answer
   # (an admin may have turned a method off, #1504)
-  moveOn: { havoc: [limits, assertion, assertionAccount, accountEnabled, password, realmMethods] }
+  moveOn:
+    {
+      havoc:
+        [
+          limits,
+          assertion,
+          assertionAccount,
+          accountEnabled,
+          password,
+          realmMethods,
+        ],
+    }
   # The answer's round reads the account again, and the binding decides by the account as it is then, never by what
   # the offer's round read (ADR-017 Decision 8): an unclaimed account binds nothing however it came to be offered one.
   # So it does with the rest of what the offer hangs on: another sign-in may have bound a factor, an admin may have
@@ -1020,7 +1032,11 @@ states:
     response:
       kind: step
       body:
-        current: { step: webauthn_get, params: "the ceremony's, as in the first response" }
+        current:
+          {
+            step: webauthn_get,
+            params: "the ceremony's, as in the first response",
+          }
         alternatives: 'recovery_code, on the hosted pages'
         personal: { identifier: "the transaction's identifier" }
     on:
@@ -1052,11 +1068,15 @@ states:
         current:
           {
             step: webauthn_create,
-            params: { optional: true, options: "the ceremony's creation options" },
+            params:
+              { optional: true, options: "the ceremony's creation options" },
           }
         alternatives: []
         personal:
-          { user: '{ id, name, displayName }', excludeCredentials: "the account's passkeys" }
+          {
+            user: '{ id, name, displayName }',
+            excludeCredentials: "the account's passkeys",
+          }
     on:
       ROUND:
         target: afterFirstFactor

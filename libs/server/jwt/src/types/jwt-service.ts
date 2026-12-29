@@ -238,7 +238,10 @@ export interface SignIdTokenPayload {
 /**
  * JWT payload structure, including standard claims
  */
-export interface JWTPayload extends Omit<SignAccessTokenPayload, 'additionalClaims'> {
+export interface JWTPayload extends Omit<
+  SignAccessTokenPayload,
+  'additionalClaims'
+> {
   /** Issued at (timestamp) */
   iat?: number;
   /** Expiration time (timestamp) */

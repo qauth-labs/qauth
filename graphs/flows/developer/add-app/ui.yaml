@@ -445,7 +445,11 @@ nodes:
   environmentLine:
     type: text
     component: Text
-    text: { key: AddApp.details.environmentFixed, params: { environment: environment } }
+    text:
+      {
+        key: AddApp.details.environmentFixed,
+        params: { environment: environment },
+      }
     in: [askingDetails, detailsRefused]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:537
   noRedirectLine:

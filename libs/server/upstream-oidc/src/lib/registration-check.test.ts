@@ -21,18 +21,24 @@ const CONFIG = {
 };
 
 /** An egress client's error, as `EgressError` carries its reason. */
-const egressError = (reason: string) => Object.assign(new Error(`egress: ${reason}`), { reason });
+const egressError = (reason: string) =>
+  Object.assign(new Error(`egress: ${reason}`), { reason });
 
-async function hostEgress(refuse: (url: string, source: string) => boolean = () => false) {
+async function hostEgress(
+  refuse: (url: string, source: string) => boolean = () => false
+) {
   const provider = await createFakeProvider({ issuer: ISSUER });
   const egress = {
-    request: vi.fn((request: Parameters<UpstreamRegistrationEgress['request']>[0]) =>
-      provider.answer(request)
+    request: vi.fn(
+      (request: Parameters<UpstreamRegistrationEgress['request']>[0]) =>
+        provider.answer(request)
     ),
-    validateDestination: vi.fn(async (url: string, options: { source: string }) => {
-      if (refuse(url, options.source)) throw egressError('address');
-      return { url };
-    }),
+    validateDestination: vi.fn(
+      async (url: string, options: { source: string }) => {
+        if (refuse(url, options.source)) throw egressError('address');
+        return { url };
+      }
+    ),
   };
   return { provider, egress };
 }
@@ -43,21 +49,41 @@ describe('checkUpstreamOidcProvider', () => {
     const check = await checkUpstreamOidcProvider(egress, 'acme', CONFIG);
     expect(check.ok).toBe(true);
     expect(egress.request).toHaveBeenCalledWith(
-      expect.objectContaining({ source: 'admin', realm: 'acme', limits: { maxRedirects: 0 } })
+      expect.objectContaining({
+        source: 'admin',
+        realm: 'acme',
+        limits: { maxRedirects: 0 },
+      })
     );
-    expect(egress.validateDestination.mock.calls.map(([url, options]) => [url, options])).toEqual([
+    expect(
+      egress.validateDestination.mock.calls.map(([url, options]) => [
+        url,
+        options,
+      ])
+    ).toEqual([
       [
         provider.authorizationEndpoint,
-        { purpose: 'upstream-authorization', source: 'remote_document', realm: 'acme' },
+        {
+          purpose: 'upstream-authorization',
+          source: 'remote_document',
+          realm: 'acme',
+        },
       ],
       [
         provider.tokenEndpoint,
         { purpose: 'upstream-token', source: 'remote_document', realm: 'acme' },
       ],
-      [provider.jwksUri, { purpose: 'upstream-jwks', source: 'remote_document', realm: 'acme' }],
+      [
+        provider.jwksUri,
+        { purpose: 'upstream-jwks', source: 'remote_document', realm: 'acme' },
+      ],
       [
         provider.userinfoEndpoint,
-        { purpose: 'upstream-userinfo', source: 'remote_document', realm: 'acme' },
+        {
+          purpose: 'upstream-userinfo',
+          source: 'remote_document',
+          realm: 'acme',
+        },
       ],
     ]);
   });
@@ -75,7 +101,9 @@ describe('checkUpstreamOidcProvider', () => {
   it('tells an endpoint whose host does not resolve from one on a private address', async () => {
     const { egress } = await hostEgress();
     egress.validateDestination.mockRejectedValueOnce(egressError('network'));
-    expect(await checkUpstreamOidcProvider(egress, 'acme', CONFIG)).toMatchObject({
+    expect(
+      await checkUpstreamOidcProvider(egress, 'acme', CONFIG)
+    ).toMatchObject({
       ok: false,
       finding: 'host_unreachable',
       target: 'authorization',
@@ -102,7 +130,9 @@ describe('checkUpstreamOidcProvider', () => {
   it('tells a wrong issuer, an unreachable host, a private address and a bad config apart', async () => {
     const { provider, egress } = await hostEgress();
     provider.tamper.discovery = { issuer: 'https://evil.example.com' };
-    expect(await checkUpstreamOidcProvider(egress, 'acme', CONFIG)).toMatchObject({
+    expect(
+      await checkUpstreamOidcProvider(egress, 'acme', CONFIG)
+    ).toMatchObject({
       ok: false,
       finding: 'issuer_mismatch',
       target: 'issuer',
@@ -115,7 +145,10 @@ describe('checkUpstreamOidcProvider', () => {
       ['redirect', 'discovery_failed'],
     ] as const) {
       egress.request.mockRejectedValueOnce(egressError(reason));
-      expect(await checkUpstreamOidcProvider(egress, 'acme', CONFIG), reason).toMatchObject({
+      expect(
+        await checkUpstreamOidcProvider(egress, 'acme', CONFIG),
+        reason
+      ).toMatchObject({
         ok: false,
         finding,
         target: 'issuer',
@@ -127,7 +160,12 @@ describe('checkUpstreamOidcProvider', () => {
         ...CONFIG,
         issuer: 'http://idp.example.com',
       })
-    ).toEqual({ ok: false, finding: 'invalid_config', target: null, detail: 'issuer: custom' });
+    ).toEqual({
+      ok: false,
+      finding: 'invalid_config',
+      target: null,
+      detail: 'issuer: custom',
+    });
   });
 
   it('reports a host that answers with no discovery document', async () => {
@@ -149,16 +187,19 @@ describe('checkUpstreamOidcProvider', () => {
   it('makes no finding of an egress client with no room: it says nothing of the provider', async () => {
     const { egress } = await hostEgress();
     egress.request.mockRejectedValueOnce(egressError('busy'));
-    await expect(checkUpstreamOidcProvider(egress, 'acme', CONFIG)).rejects.toThrow(
-      UpstreamProviderCheckBusyError
-    );
+    await expect(
+      checkUpstreamOidcProvider(egress, 'acme', CONFIG)
+    ).rejects.toThrow(UpstreamProviderCheckBusyError);
   });
 
   it('takes no client secret: a config with one does not parse, and its value is not repeated', async () => {
     const { egress } = await hostEgress();
     const check = await checkUpstreamOidcProvider(egress, 'acme', {
       ...CONFIG,
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: 'a-secret-value' },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: 'a-secret-value',
+      },
     });
     expect(check).toMatchObject({ ok: false, finding: 'invalid_config' });
     expect(JSON.stringify(check)).not.toContain('a-secret-value');
@@ -188,11 +229,16 @@ describe('checkUpstreamOidcProvider', () => {
 
   it('reports a client assertion algorithm the provider does not list as invalid_document', async () => {
     const { provider, egress } = await hostEgress();
-    provider.tamper.discovery = { token_endpoint_auth_signing_alg_values_supported: ['RS256'] };
+    provider.tamper.discovery = {
+      token_endpoint_auth_signing_alg_values_supported: ['RS256'],
+    };
     expect(
       await checkUpstreamOidcProvider(egress, 'acme', {
         ...CONFIG,
-        clientAuthentication: { method: 'private_key_jwt', signingAlgorithm: 'EdDSA' },
+        clientAuthentication: {
+          method: 'private_key_jwt',
+          signingAlgorithm: 'EdDSA',
+        },
       })
     ).toEqual({
       ok: false,

@@ -1,4 +1,8 @@
-import type { AdminClient, AdminSchemas, OperationData } from '@qauth-labs/admin';
+import type {
+  AdminClient,
+  AdminSchemas,
+  OperationData,
+} from '@qauth-labs/admin';
 import { ADMIN_PERMISSION_CATALOG } from '@qauth-labs/shared-admin-settings';
 
 import {
@@ -9,7 +13,11 @@ import {
   type SecurityMap,
   securityOf,
 } from './administration';
-import { loadConsoleView, type RealmSummary, requireSignedIn } from './console-data';
+import {
+  loadConsoleView,
+  type RealmSummary,
+  requireSignedIn,
+} from './console-data';
 import { currentRequest } from './request-context';
 
 /**
@@ -88,7 +96,8 @@ export type ApprovalsView =
   | ListFailure;
 
 /** A security operation, as a realm's mandatory set may name it. */
-export type SecurityOperationEntry = OperationData<'securityOperations.list'>['items'][number];
+export type SecurityOperationEntry =
+  OperationData<'securityOperations.list'>['items'][number];
 
 /** The admin's view of the realm's two-admin rule. */
 export type TwoAdminRuleView =
@@ -113,7 +122,9 @@ const MAX_PAGES = 10;
 /** A cursor as the admin API takes one, or `undefined`. */
 function cursorOf(url: URL | undefined): string | undefined {
   const cursor = url?.searchParams.get('cursor');
-  return cursor !== null && cursor !== undefined && /^[\x21-\x7e]{1,512}$/.test(cursor)
+  return cursor !== null &&
+    cursor !== undefined &&
+    /^[\x21-\x7e]{1,512}$/.test(cursor)
     ? cursor
     : undefined;
 }
@@ -144,7 +155,8 @@ export function approvalLinkOf(url: string): string | null {
     return null;
   }
   if (parsed.protocol === 'https:') return parsed.href;
-  if (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname)) return parsed.href;
+  if (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname))
+    return parsed.href;
   return null;
 }
 
@@ -178,7 +190,10 @@ async function everyAdmin(
   for (let read = 0; read < MAX_PAGES && next !== null; read += 1) {
     const page = await admin.admins.list({
       path: { realmId },
-      query: { limit: LIST_LIMIT, ...(next === undefined ? {} : { cursor: next }) },
+      query: {
+        limit: LIST_LIMIT,
+        ...(next === undefined ? {} : { cursor: next }),
+      },
     });
     accounts.push(...page.data.items);
     next = page.data.nextCursor;
@@ -222,7 +237,8 @@ export async function loadApproverCount(
         approvesNow(account, now) &&
         account.grants.some(
           (grant) =>
-            (grant.targetRealmId === null || grant.targetRealmId === realm.id) &&
+            (grant.targetRealmId === null ||
+              grant.targetRealmId === realm.id) &&
             'builtIn' in grant.role &&
             APPROVING_ROLES.has(grant.role.builtIn)
         )
@@ -232,7 +248,9 @@ export async function loadApproverCount(
 }
 
 /** The operator realm among the realms the admin may pick, when they are an operator-realm admin. */
-function operatorRealmOf(realms: readonly RealmSummary[]): RealmSummary | undefined {
+function operatorRealmOf(
+  realms: readonly RealmSummary[]
+): RealmSummary | undefined {
   return realms.find((realm) => realm.operator);
 }
 
@@ -268,11 +286,19 @@ export async function loadApprovals(): Promise<ApprovalsView> {
               query: { limit: LIST_LIMIT, status: 'pending' },
             });
             return pending.data.items
-              .filter((item) => !item.caller.mayApprove && item.caller.refusal !== 'own_request')
+              .filter(
+                (item) =>
+                  !item.caller.mayApprove &&
+                  item.caller.refusal !== 'own_request'
+              )
               .map(rowOf);
           })
         : null;
-    const approvers = await loadApproverCount(admin, view.selected, operatorRealmOf(view.realms));
+    const approvers = await loadApproverCount(
+      admin,
+      view.selected,
+      operatorRealmOf(view.realms)
+    );
     return {
       kind: 'shown',
       realm: view.selected,
@@ -305,16 +331,25 @@ export async function loadTwoAdminRule(): Promise<TwoAdminRuleView> {
     for (let read = 0; read < MAX_PAGES && next !== null; read += 1) {
       const page = await admin.securityOperations.list({
         path: { realmId },
-        query: { limit: LIST_LIMIT, ...(next === undefined ? {} : { cursor: next }) },
+        query: {
+          limit: LIST_LIMIT,
+          ...(next === undefined ? {} : { cursor: next }),
+        },
       });
       operations.push(...page.data.items);
       next = page.data.nextCursor;
     }
-    const approvers = await loadApproverCount(admin, view.selected, operatorRealmOf(view.realms));
+    const approvers = await loadApproverCount(
+      admin,
+      view.selected,
+      operatorRealmOf(view.realms)
+    );
     return {
       kind: 'shown',
       realm: view.selected,
-      mandatory: [...(realm.data.policies?.admin?.twoAdminMandatoryOperations ?? [])],
+      mandatory: [
+        ...(realm.data.policies?.admin?.twoAdminMandatoryOperations ?? []),
+      ],
       operations,
       approvers,
       security: securityOf(TWO_ADMIN_OPERATIONS),

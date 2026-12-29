@@ -66,7 +66,8 @@ export const CONNECTED_APPS_PAGE_SIZE = 50;
 const ITEMS_MAX = 200;
 
 /** A consent's id: a UUID, as the account API names one. */
-const CONSENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const CONSENT_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A page's cursor, as the contract bounds it: opaque, base64url. */
 export const CONNECTED_APPS_CURSOR = /^[A-Za-z0-9_-]{1,512}$/;
@@ -78,7 +79,8 @@ const HOST =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const isHost = (value: unknown): value is string => typeof value === 'string' && HOST.test(value);
+const isHost = (value: unknown): value is string =>
+  typeof value === 'string' && HOST.test(value);
 
 /** An RFC 3339 date-time in UTC, as the contract's `grantedAt` is, that `Date` reads. */
 const isDateTime = (value: unknown): value is string =>
@@ -94,7 +96,10 @@ const isDateTime = (value: unknown): value is string =>
  */
 function verifiedOf(client: Record<string, unknown>): VerifiedApp | undefined {
   const { kind, verifiedDomain } = client;
-  if ((kind !== 'cimd' && kind !== 'admin_registered') || !isRecord(verifiedDomain)) {
+  if (
+    (kind !== 'cimd' && kind !== 'admin_registered') ||
+    !isRecord(verifiedDomain)
+  ) {
     return undefined;
   }
   const { host, registrableDomain, sharedHosting } = verifiedDomain;
@@ -112,10 +117,17 @@ function verifiedOf(client: Record<string, unknown>): VerifiedApp | undefined {
 function appOf(value: unknown): ConnectedApp | undefined {
   if (!isRecord(value)) return undefined;
   const { id, client_id: clientId, scopes, grantedAt } = value;
-  if (typeof id !== 'string' || !CONSENT_ID.test(id) || typeof clientId !== 'string') {
+  if (
+    typeof id !== 'string' ||
+    !CONSENT_ID.test(id) ||
+    typeof clientId !== 'string'
+  ) {
     return undefined;
   }
-  if (!Array.isArray(scopes) || !scopes.every((scope) => typeof scope === 'string')) {
+  if (
+    !Array.isArray(scopes) ||
+    !scopes.every((scope) => typeof scope === 'string')
+  ) {
     return undefined;
   }
   if (!isDateTime(grantedAt)) return undefined;
@@ -126,7 +138,9 @@ function appOf(value: unknown): ConnectedApp | undefined {
     id,
     clientId,
     ...(verified === undefined ? {} : { verified }),
-    ...(typeof declaredName === 'string' && declaredName !== '' ? { declaredName } : {}),
+    ...(typeof declaredName === 'string' && declaredName !== ''
+      ? { declaredName }
+      : {}),
     newClient: newClient === true,
     scopes: scopes as string[],
     grantedAt,
@@ -200,7 +214,10 @@ export interface HostParts {
 export function hostParts({ host, registrableDomain }: VerifiedApp): HostParts {
   if (host === registrableDomain) return { prefix: '', registrable: host };
   return host.endsWith(`.${registrableDomain}`)
-    ? { prefix: host.slice(0, -registrableDomain.length), registrable: registrableDomain }
+    ? {
+        prefix: host.slice(0, -registrableDomain.length),
+        registrable: registrableDomain,
+      }
     : { prefix: host, registrable: '' };
 }
 
@@ -263,5 +280,7 @@ export function connectedAppRemoveInputOf(
 ): { readonly consentId: string } | undefined {
   if (!isRecord(value) || Object.keys(value).length !== 1) return undefined;
   const { consentId } = value;
-  return typeof consentId === 'string' && CONSENT_ID.test(consentId) ? { consentId } : undefined;
+  return typeof consentId === 'string' && CONSENT_ID.test(consentId)
+    ? { consentId }
+    : undefined;
 }

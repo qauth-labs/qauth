@@ -20,7 +20,10 @@ import {
   recordingAudit,
   signInPolicy,
 } from '../testing/fakes';
-import { createMemoryLadder, type MemoryLadder } from '../testing/memory-ladder';
+import {
+  createMemoryLadder,
+  type MemoryLadder,
+} from '../testing/memory-ladder';
 import { EMAIL_CODE_RESEND_AFTER_MS, EMAIL_CODE_TTL_MS } from './email-code';
 import { createSignInEngine, type SignInEngineDependencies } from './engine';
 import type { LadderHook, LimitsHook } from './hooks';
@@ -36,7 +39,9 @@ import type { SignInTransaction } from './transaction';
  */
 
 /** Every step but the bot challenge: a transport that cannot serve it (#643). */
-const WITHOUT_CAPTCHA: readonly StepName[] = STEP_NAMES.filter((name) => name !== 'captcha');
+const WITHOUT_CAPTCHA: readonly StepName[] = STEP_NAMES.filter(
+  (name) => name !== 'captcha'
+);
 
 const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
 const CLIENT = 'native-app';
@@ -91,16 +96,28 @@ function build(
     emailCodes: {
       digest: fakeEmailCodeDigest,
       addresses,
-      ...(deliverable === undefined ? {} : { deliverable: async () => deliverable }),
+      ...(deliverable === undefined
+        ? {}
+        : { deliverable: async () => deliverable }),
     },
     hooks: { ladder: ladderHook ?? ladder },
     clock,
     ...rest,
   });
-  return { engine, directory, sender: new FakeCodeSender(), addresses, policy, clock, ladder };
+  return {
+    engine,
+    directory,
+    sender: new FakeCodeSender(),
+    addresses,
+    policy,
+    clock,
+    ladder,
+  };
 }
 
-type Ctx = RoundContext & { readonly records: ReturnType<typeof recordingAudit>['records'] };
+type Ctx = RoundContext & {
+  readonly records: ReturnType<typeof recordingAudit>['records'];
+};
 
 function context(built: Built, overrides: Partial<RoundContext> = {}): Ctx {
   const audit = recordingAudit();
@@ -118,18 +135,30 @@ function answer(step: StepName, fields: Record<string, unknown>): RoundAnswer {
   return { step: STEP_URNS[step], fields };
 }
 
-const codeAnswer = (otp?: string) => answer('email_code', otp === undefined ? {} : { otp });
+const codeAnswer = (otp?: string) =>
+  answer('email_code', otp === undefined ? {} : { otp });
 
 /** The transaction a result keeps; fails the test when it keeps none. */
 function kept(result: RoundResult): SignInTransaction {
-  if (result.transaction === null) throw new Error(`${result.kind} kept no transaction`);
+  if (result.transaction === null)
+    throw new Error(`${result.kind} kept no transaction`);
   return result.transaction;
 }
 
 /** Round 0 with the login_hint, then the right password: the code's round. */
-async function toCode(built: Built, ctx = context(built)): Promise<RoundResult> {
-  const first = await built.engine.advance(null, null, { ...ctx, loginHint: IDENTIFIER });
-  return built.engine.advance(kept(first), answer('password', { password: PASSWORD }), ctx);
+async function toCode(
+  built: Built,
+  ctx = context(built)
+): Promise<RoundResult> {
+  const first = await built.engine.advance(null, null, {
+    ...ctx,
+    loginHint: IDENTIFIER,
+  });
+  return built.engine.advance(
+    kept(first),
+    answer('password', { password: PASSWORD }),
+    ctx
+  );
 }
 
 /** A wrong code of six digits: never the one mailed. */
@@ -149,7 +178,12 @@ describe('the code step after a correct password', () => {
         offer: {
           current: {
             step: 'email_code',
-            params: { purpose: 'verify_account', length: 6, expires_in: 600, resend_after: 60 },
+            params: {
+              purpose: 'verify_account',
+              length: 6,
+              expires_in: 600,
+              resend_after: 60,
+            },
           },
           alternatives: [],
         },
@@ -173,7 +207,11 @@ describe('the code step after a correct password', () => {
         },
       ]);
       expect(ctx.records).toEqual([
-        { outcome: 'passed', step: 'identifier', identifierHmac: expect.any(String) },
+        {
+          outcome: 'passed',
+          step: 'identifier',
+          identifierHmac: expect.any(String),
+        },
         { outcome: 'passed', step: 'password', userId: USER },
       ]);
     }
@@ -182,13 +220,19 @@ describe('the code step after a correct password', () => {
   it('signs an unverified account in with no code while the realm’s gate is off (ADR-017 Decision 8, amended)', async () => {
     const built = build(undefined, { requireVerifiedAccount: false });
     const result = await toCode(built);
-    expect(result).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+    expect(result).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER },
+    });
     expect(built.sender.sent).toEqual([]);
     expect(built.addresses.calls).toEqual([]);
   });
 
   it('refuses an unverified account under the gate where no code can arrive, and mails nothing (#1051)', async () => {
-    const built = build(undefined, { requireVerifiedAccount: true, deliverable: false });
+    const built = build(undefined, {
+      requireVerifiedAccount: true,
+      deliverable: false,
+    });
     const ctx = context(built);
     const result = await toCode(built, ctx);
     expect(result).toMatchObject({
@@ -201,7 +245,10 @@ describe('the code step after a correct password', () => {
   it('mails no code to a verified account', async () => {
     const built = build(passwordAccount(USER, PASSWORD));
     const result = await toCode(built);
-    expect(result).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd'] } });
+    expect(result).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd'] },
+    });
     expect(built.sender.sent).toEqual([]);
     expect(built.addresses.calls).toEqual([]);
   });
@@ -210,7 +257,11 @@ describe('the code step after a correct password', () => {
     const built = build();
     built.policy.policy = signInPolicy({ mfa: 'required' });
     const result = await toCode(built);
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
     expect(built.sender.sent).toEqual([]);
   });
 
@@ -236,7 +287,10 @@ describe('the code step after a correct password', () => {
     );
     built.policy.policy = signInPolicy({ mfa: 'required' });
     const second = await toCode(built);
-    expect(second).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
+    expect(second).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'email_code' } },
+    });
     expect(built.sender.sent).toHaveLength(1);
     // An eager answer to the second factor is ignored while the code is pending.
     const eager = await built.engine.advance(
@@ -244,14 +298,20 @@ describe('the code step after a correct password', () => {
       answer('totp', { otp: '123456' }),
       context(built)
     );
-    expect(eager).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
+    expect(eager).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'email_code' } },
+    });
     expect(verifyTotp).not.toHaveBeenCalled();
     const third = await built.engine.advance(
       kept(eager),
       codeAnswer(built.sender.last),
       context(built)
     );
-    expect(third).toMatchObject({ kind: 'step', offer: { current: { step: 'totp' } } });
+    expect(third).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'totp' } },
+    });
     expect(built.addresses.calls).toHaveLength(1);
     // The code worked once: the transaction holds none, and answering it again verifies nothing.
     expect(kept(third).emailCode).toBeUndefined();
@@ -260,7 +320,10 @@ describe('the code step after a correct password', () => {
       codeAnswer(built.sender.last),
       context(built)
     );
-    expect(replayed).toMatchObject({ kind: 'step', offer: { current: { step: 'totp' } } });
+    expect(replayed).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'totp' } },
+    });
     expect(built.addresses.calls).toHaveLength(1);
     const fourth = await built.engine.advance(
       kept(replayed),
@@ -277,8 +340,14 @@ describe('the code step after a correct password', () => {
 
   it('redirects a transport that cannot serve the step, mailing nothing', async () => {
     const built = build();
-    const result = await toCode(built, context(built, { serves: ['identifier', 'password'] }));
-    expect(result).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    const result = await toCode(
+      built,
+      context(built, { serves: ['identifier', 'password'] })
+    );
+    expect(result).toMatchObject({
+      kind: 'redirect',
+      reason: 'step_not_available',
+    });
     expect(built.sender.sent).toEqual([]);
   });
 
@@ -296,7 +365,11 @@ describe('a right code', () => {
     const second = await toCode(built);
     built.clock.advance(30_000);
     const ctx = context(built);
-    const third = await built.engine.advance(kept(second), codeAnswer(built.sender.last), ctx);
+    const third = await built.engine.advance(
+      kept(second),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     expect(third).toEqual({
       kind: 'complete',
       transaction: null,
@@ -311,13 +384,20 @@ describe('a right code', () => {
       { realmId: REALM, userId: USER, identifier: IDENTIFIER },
     ]);
     expect(built.directory.accounts.get(IDENTIFIER)?.verified).toBe(true);
-    expect(ctx.records).toEqual([{ outcome: 'passed', step: 'email_code', userId: USER }]);
+    expect(ctx.records).toEqual([
+      { outcome: 'passed', step: 'email_code', userId: USER },
+    ]);
     // The email-code step alone carries no amr value.
     expect(
       transactionAmr([
         {
           step: 'email_code',
-          params: { purpose: 'verify_account', length: 6, expires_in: 600, resend_after: 60 },
+          params: {
+            purpose: 'verify_account',
+            length: 6,
+            expires_in: 600,
+            resend_after: 60,
+          },
         },
       ])
     ).toBeUndefined();
@@ -336,15 +416,28 @@ describe('a right code', () => {
     const second = await toCode(built);
     const first = built.sender.last;
     built.clock.advance(EMAIL_CODE_RESEND_AFTER_MS);
-    const resent = await built.engine.advance(kept(second), codeAnswer(), context(built));
+    const resent = await built.engine.advance(
+      kept(second),
+      codeAnswer(),
+      context(built)
+    );
     expect(built.sender.sent).toHaveLength(2);
-    expect(resent).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
+    expect(resent).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'email_code' } },
+    });
     // The first code no longer works in the transaction that holds the new one.
     if (first !== built.sender.last) {
-      const old = await built.engine.advance(kept(resent), codeAnswer(first), context(built));
+      const old = await built.engine.advance(
+        kept(resent),
+        codeAnswer(first),
+        context(built)
+      );
       expect(old).toMatchObject({
         kind: 'step',
-        offer: { current: { step: 'email_code', error: 'invalid_credentials' } },
+        offer: {
+          current: { step: 'email_code', error: 'invalid_credentials' },
+        },
       });
     }
     const done = await built.engine.advance(
@@ -361,7 +454,11 @@ describe('a right code', () => {
     const codeA = built.sender.last;
     const b = await toCode(built);
     const codeB = built.sender.last;
-    const crossed = await built.engine.advance(kept(b), codeAnswer(codeA), context(built));
+    const crossed = await built.engine.advance(
+      kept(b),
+      codeAnswer(codeA),
+      context(built)
+    );
     if (codeA !== codeB) {
       expect(crossed).toMatchObject({
         kind: 'step',
@@ -399,7 +496,12 @@ describe('a right code', () => {
       cause: 'account_disabled',
     });
     expect(ctx.records).toEqual([
-      { outcome: 'ended', step: 'email_code', reason: 'account_disabled', userId: USER },
+      {
+        outcome: 'ended',
+        step: 'email_code',
+        reason: 'account_disabled',
+        userId: USER,
+      },
     ]);
   });
 
@@ -416,16 +518,28 @@ describe('a right code', () => {
       requireVerifiedAccount: true,
       emailCodes: {
         digest: fakeEmailCodeDigest,
-        addresses: { markVerified: async () => Promise.reject(new Error('database down')) },
+        addresses: {
+          markVerified: async () => Promise.reject(new Error('database down')),
+        },
       },
       clock: built.clock,
       onUnavailable,
     });
-    const result = await failing.advance(kept(second), codeAnswer(code), context(built));
+    const result = await failing.advance(
+      kept(second),
+      codeAnswer(code),
+      context(built)
+    );
     expect(result).toMatchObject({ kind: 'refused', reason: 'unavailable' });
     expect(kept(result).emailCode).toEqual(kept(second).emailCode);
-    expect(onUnavailable).toHaveBeenCalledWith(expect.objectContaining({ port: 'addresses' }));
-    const retried = await built.engine.advance(kept(result), codeAnswer(code), context(built));
+    expect(onUnavailable).toHaveBeenCalledWith(
+      expect.objectContaining({ port: 'addresses' })
+    );
+    const retried = await built.engine.advance(
+      kept(result),
+      codeAnswer(code),
+      context(built)
+    );
     expect(retried).toMatchObject({ kind: 'complete' });
   });
 });
@@ -437,18 +551,33 @@ describe('a wrong, expired or malformed code', () => {
     const wrong = wrongCode(built.sender.last);
     for (let attempt = 1; attempt <= 4; attempt++) {
       const ctx = context(built);
-      current = await built.engine.advance(kept(current), codeAnswer(wrong), ctx);
+      current = await built.engine.advance(
+        kept(current),
+        codeAnswer(wrong),
+        ctx
+      );
       expect(current).toMatchObject({
         kind: 'step',
-        offer: { current: { step: 'email_code', error: 'invalid_credentials' } },
+        offer: {
+          current: { step: 'email_code', error: 'invalid_credentials' },
+        },
       });
       expect(kept(current).emailCode?.wrongAnswers).toBe(attempt);
       expect(ctx.records).toEqual([
-        { outcome: 'refused', step: 'email_code', reason: 'invalid_code', userId: USER },
+        {
+          outcome: 'refused',
+          step: 'email_code',
+          reason: 'invalid_code',
+          userId: USER,
+        },
       ]);
     }
     const ctx = context(built);
-    const burned = await built.engine.advance(kept(current), codeAnswer(wrong), ctx);
+    const burned = await built.engine.advance(
+      kept(current),
+      codeAnswer(wrong),
+      ctx
+    );
     expect(burned).toEqual({
       kind: 'refused',
       reason: 'transaction_ended',
@@ -456,7 +585,12 @@ describe('a wrong, expired or malformed code', () => {
       cause: 'code_burned',
     });
     expect(ctx.records).toEqual([
-      { outcome: 'ended', step: 'email_code', reason: 'code_burned', userId: USER },
+      {
+        outcome: 'ended',
+        step: 'email_code',
+        reason: 'code_burned',
+        userId: USER,
+      },
     ]);
     expect(built.addresses.calls).toEqual([]);
   });
@@ -472,25 +606,49 @@ describe('a wrong, expired or malformed code', () => {
       );
     }
     built.clock.advance(EMAIL_CODE_RESEND_AFTER_MS);
-    current = await built.engine.advance(kept(current), codeAnswer(), context(built));
+    current = await built.engine.advance(
+      kept(current),
+      codeAnswer(),
+      context(built)
+    );
     expect(built.sender.sent).toHaveLength(2);
     expect(kept(current).emailCode?.wrongAnswers).toBe(3);
     const wrong = wrongCode(built.sender.last);
-    current = await built.engine.advance(kept(current), codeAnswer(wrong), context(built));
+    current = await built.engine.advance(
+      kept(current),
+      codeAnswer(wrong),
+      context(built)
+    );
     expect(kept(current).emailCode?.wrongAnswers).toBe(4);
-    const burned = await built.engine.advance(kept(current), codeAnswer(wrong), context(built));
-    expect(burned).toMatchObject({ kind: 'refused', reason: 'transaction_ended' });
+    const burned = await built.engine.advance(
+      kept(current),
+      codeAnswer(wrong),
+      context(built)
+    );
+    expect(burned).toMatchObject({
+      kind: 'refused',
+      reason: 'transaction_ended',
+    });
   });
 
   it('mails no new code before a minute has passed', async () => {
     const built = build();
     const second = await toCode(built);
     built.clock.advance(EMAIL_CODE_RESEND_AFTER_MS - 2_000);
-    const again = await built.engine.advance(kept(second), codeAnswer(), context(built));
+    const again = await built.engine.advance(
+      kept(second),
+      codeAnswer(),
+      context(built)
+    );
     expect(built.sender.sent).toHaveLength(1);
     expect(again).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'email_code', params: { resend_after: expect.any(Number) } } },
+      offer: {
+        current: {
+          step: 'email_code',
+          params: { resend_after: expect.any(Number) },
+        },
+      },
     });
     expect(kept(again).emailCode).toEqual(kept(second).emailCode);
   });
@@ -502,23 +660,46 @@ describe('a wrong, expired or malformed code', () => {
     const reservations = built.ladder.reservations.length;
     built.clock.advance(EMAIL_CODE_TTL_MS);
     const ctx = context(built);
-    const expired = await built.engine.advance(kept(second), codeAnswer(code), ctx);
+    const expired = await built.engine.advance(
+      kept(second),
+      codeAnswer(code),
+      ctx
+    );
     expect(expired).toMatchObject({
       kind: 'step',
       offer: {
-        current: { step: 'email_code', error: 'code_expired', params: { resend_after: 0 } },
+        current: {
+          step: 'email_code',
+          error: 'code_expired',
+          params: { resend_after: 0 },
+        },
       },
     });
     expect(ctx.records).toEqual([
-      { outcome: 'refused', step: 'email_code', reason: 'code_expired', userId: USER },
+      {
+        outcome: 'refused',
+        step: 'email_code',
+        reason: 'code_expired',
+        userId: USER,
+      },
     ]);
     expect(built.ladder.reservations).toHaveLength(reservations);
     expect(kept(expired).emailCode?.wrongAnswers).toBe(0);
     expect(built.addresses.calls).toEqual([]);
     // A round with no answer says so too; a new code then works.
-    const idle = await built.engine.advance(kept(expired), null, context(built));
-    expect(idle).toMatchObject({ offer: { current: { error: 'code_expired' } } });
-    const resent = await built.engine.advance(kept(idle), codeAnswer(), context(built));
+    const idle = await built.engine.advance(
+      kept(expired),
+      null,
+      context(built)
+    );
+    expect(idle).toMatchObject({
+      offer: { current: { error: 'code_expired' } },
+    });
+    const resent = await built.engine.advance(
+      kept(idle),
+      codeAnswer(),
+      context(built)
+    );
     expect(built.sender.sent).toHaveLength(2);
     const done = await built.engine.advance(
       kept(resent),
@@ -532,7 +713,11 @@ describe('a wrong, expired or malformed code', () => {
     const built = build();
     const second = await toCode(built);
     const reservations = built.ladder.reservations.length;
-    const result = await built.engine.advance(kept(second), codeAnswer('12345678'), context(built));
+    const result = await built.engine.advance(
+      kept(second),
+      codeAnswer('12345678'),
+      context(built)
+    );
     expect(result).toMatchObject({ kind: 'refused', reason: 'invalid_answer' });
     expect(built.ladder.reservations).toHaveLength(reservations);
     expect(kept(result).emailCode?.wrongAnswers).toBe(0);
@@ -546,7 +731,10 @@ describe('a wrong, expired or malformed code', () => {
       answer('password', { password: PASSWORD }),
       context(built)
     );
-    expect(result).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
+    expect(result).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'email_code' } },
+    });
     expect(built.sender.sent).toHaveLength(1);
   });
 });
@@ -554,7 +742,10 @@ describe('a wrong, expired or malformed code', () => {
 describe('the email-code ladder (ADR-017 Decision 7)', () => {
   it('counts wrong codes across transactions, refuses the next attempt inside its wait unverified, and accepts a right code after it', async () => {
     const built = build();
-    const hmac = await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER });
+    const hmac = await fakeIdentifierDigest({
+      realmId: REALM,
+      identifier: IDENTIFIER,
+    });
     let a = await toCode(built);
     for (let attempt = 0; attempt < 4; attempt++) {
       a = await built.engine.advance(
@@ -567,7 +758,11 @@ describe('the email-code ladder (ADR-017 Decision 7)', () => {
     // A second transaction: its first wrong code is the identifier's 5th.
     let b = await toCode(built);
     const codeB = built.sender.last;
-    b = await built.engine.advance(kept(b), codeAnswer(wrongCode(codeB)), context(built));
+    b = await built.engine.advance(
+      kept(b),
+      codeAnswer(wrongCode(codeB)),
+      context(built)
+    );
     expect(kept(b).emailCode?.wrongAnswers).toBe(1);
     const fifth = built.ladder.counter(REALM, hmac, 'email_code');
     expect(fifth?.failures).toBe(5);
@@ -577,9 +772,18 @@ describe('the email-code ladder (ADR-017 Decision 7)', () => {
     // threshold asks for (#643): the wait and the 429 alone.
     const ctx = context(built, { serves: WITHOUT_CAPTCHA });
     const waited = await built.engine.advance(kept(b), codeAnswer(codeB), ctx);
-    expect(waited).toMatchObject({ kind: 'refused', reason: 'throttled', retryAfterSeconds: 1 });
+    expect(waited).toMatchObject({
+      kind: 'refused',
+      reason: 'throttled',
+      retryAfterSeconds: 1,
+    });
     expect(ctx.records).toEqual([
-      { outcome: 'refused', step: 'email_code', reason: 'locked_out', userId: USER },
+      {
+        outcome: 'refused',
+        step: 'email_code',
+        reason: 'locked_out',
+        userId: USER,
+      },
     ]);
     expect(kept(waited).emailCode?.wrongAnswers).toBe(1);
     expect(built.addresses.calls).toEqual([]);
@@ -600,17 +804,26 @@ describe('the email-code ladder (ADR-017 Decision 7)', () => {
 
   it('makes no end-user IP known to an unverified account at its password, and does once the code verifies it', async () => {
     const built = build();
-    const hmac = await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER });
+    const hmac = await fakeIdentifierDigest({
+      realmId: REALM,
+      identifier: IDENTIFIER,
+    });
     const ctx = context(built, { endUserIp: '203.0.113.7' });
     const second = await toCode(built, ctx);
     // An abandoned code step leaves no known IP behind.
     expect(built.ladder.knownIps(REALM, hmac).size).toBe(0);
     expect(built.ladder.counter(REALM, hmac, 'password')).toBeUndefined();
-    await built.engine.advance(kept(second), codeAnswer(built.sender.last), ctx);
+    await built.engine.advance(
+      kept(second),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     expect(built.directory.accounts.get(IDENTIFIER)?.verified).toBe(true);
     // The owner's next sign-in, now verified, makes it known.
     await toCode(built, ctx);
-    expect([...built.ladder.knownIps(REALM, hmac).keys()]).toEqual(['203.0.113.7']);
+    expect([...built.ladder.knownIps(REALM, hmac).keys()]).toEqual([
+      '203.0.113.7',
+    ]);
   });
 
   it('reserves on the email_code counter with no end-user IP, and never suppresses the mail', async () => {
@@ -621,10 +834,18 @@ describe('the email-code ladder (ADR-017 Decision 7)', () => {
     const built = build(undefined, { ladder: { reserve } });
     const ctx = context(built, { endUserIp: '203.0.113.7' });
     const second = await toCode(built, ctx);
-    await built.engine.advance(kept(second), codeAnswer(wrongCode(built.sender.last)), ctx);
+    await built.engine.advance(
+      kept(second),
+      codeAnswer(wrongCode(built.sender.last)),
+      ctx
+    );
     expect(reserve.mock.calls.map(([input]) => input)).toEqual([
       expect.objectContaining({ factor: 'password', endUserIp: '203.0.113.7' }),
-      { realmId: REALM, identifierHmac: expect.any(String), factor: 'email_code' },
+      {
+        realmId: REALM,
+        identifierHmac: expect.any(String),
+        factor: 'email_code',
+      },
     ]);
   });
 
@@ -634,7 +855,10 @@ describe('the email-code ladder (ADR-017 Decision 7)', () => {
     const ladder: LadderHook = {
       reserve: async () => {
         if (failing) throw new Error('redis down');
-        return { kind: 'reserved', settle: async () => ({ ceilingReached: false }) };
+        return {
+          kind: 'reserved',
+          settle: async () => ({ ceilingReached: false }),
+        };
       },
     };
     const built = build(undefined, { ladder, onUnavailable });
@@ -647,7 +871,9 @@ describe('the email-code ladder (ADR-017 Decision 7)', () => {
     );
     expect(result).toMatchObject({ kind: 'refused', reason: 'unavailable' });
     expect(built.addresses.calls).toEqual([]);
-    expect(onUnavailable).toHaveBeenCalledWith(expect.objectContaining({ port: 'ladder' }));
+    expect(onUnavailable).toHaveBeenCalledWith(
+      expect.objectContaining({ port: 'ladder' })
+    );
   });
 });
 
@@ -672,7 +898,10 @@ describe('the round limits (#636)', () => {
     const ladder: LadderHook = {
       reserve: async ({ factor }) => {
         events.push(`ladder:${factor}`);
-        return { kind: 'reserved', settle: async () => ({ ceilingReached: false }) };
+        return {
+          kind: 'reserved',
+          settle: async () => ({ ceilingReached: false }),
+        };
       },
     };
     return { events, limits, ladder };
@@ -687,7 +916,11 @@ describe('the round limits (#636)', () => {
       codeAnswer(wrongCode(built.sender.last)),
       context(built)
     );
-    await built.engine.advance(kept(round), codeAnswer(built.sender.last), context(built));
+    await built.engine.advance(
+      kept(round),
+      codeAnswer(built.sender.last),
+      context(built)
+    );
     expect(events).toEqual([
       // The password.
       'reserve',
@@ -718,12 +951,24 @@ describe('the round limits (#636)', () => {
     throttle = true;
     events.length = 0;
     const ctx = context(built);
-    const result = await built.engine.advance(kept(second), codeAnswer(built.sender.last), ctx);
-    expect(result).toMatchObject({ kind: 'refused', reason: 'throttled', retryAfterSeconds: 30 });
+    const result = await built.engine.advance(
+      kept(second),
+      codeAnswer(built.sender.last),
+      ctx
+    );
+    expect(result).toMatchObject({
+      kind: 'refused',
+      reason: 'throttled',
+      retryAfterSeconds: 30,
+    });
     expect(events).toEqual([]);
     expect(built.addresses.calls).toEqual([]);
     expect(ctx.records).toContainEqual(
-      expect.objectContaining({ outcome: 'refused', step: 'email_code', reason: 'rate_limited' })
+      expect.objectContaining({
+        outcome: 'refused',
+        step: 'email_code',
+        reason: 'rate_limited',
+      })
     );
   });
 });
@@ -734,7 +979,11 @@ describe('the send caps (PRO-14, #637)', () => {
     built.sender.outcome = { kind: 'capped', retryAfterSeconds: 120 };
     const ctx = context(built);
     const capped = await toCode(built, ctx);
-    expect(capped).toMatchObject({ kind: 'refused', reason: 'throttled', retryAfterSeconds: 120 });
+    expect(capped).toMatchObject({
+      kind: 'refused',
+      reason: 'throttled',
+      retryAfterSeconds: 120,
+    });
     expect(kept(capped).emailCode).toBeUndefined();
     expect(kept(capped).subject).toBe(USER);
     expect(ctx.records.at(-1)).toEqual({
@@ -746,7 +995,10 @@ describe('the send caps (PRO-14, #637)', () => {
     // Once the cap lifts, the next round mails the code.
     built.sender.outcome = { kind: 'accepted' };
     const next = await built.engine.advance(kept(capped), null, context(built));
-    expect(next).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
+    expect(next).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'email_code' } },
+    });
   });
 
   it('refuses the round when the caps fail: fail closed', async () => {
@@ -777,9 +1029,17 @@ describe('the code is never kept or told', () => {
     });
     expect(JSON.stringify(stored)).not.toContain(`"${code}"`);
     expect(stored.emailCode?.hmac).toBe(
-      await fakeEmailCodeDigest({ realmId: REALM, salt: stored.emailCode?.salt ?? '', code })
+      await fakeEmailCodeDigest({
+        realmId: REALM,
+        salt: stored.emailCode?.salt ?? '',
+        code,
+      })
     );
-    const wrong = await built.engine.advance(stored, codeAnswer(wrongCode(code)), ctx);
+    const wrong = await built.engine.advance(
+      stored,
+      codeAnswer(wrongCode(code)),
+      ctx
+    );
     expect(JSON.stringify(wrong)).not.toContain(`"${code}"`);
     expect(JSON.stringify(wrong)).not.toContain(`"${wrongCode(code)}"`);
     expect(JSON.stringify(ctx.records)).not.toContain(`"${code}"`);

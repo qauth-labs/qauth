@@ -1,9 +1,16 @@
-import { SECURITY_EFFECTS, type SecurityEffect } from '@qauth-labs/shared-validation';
+import {
+  SECURITY_EFFECTS,
+  type SecurityEffect,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import type { Classification } from '../helpers/admin-operations';
 import type { PermissionRegistry } from '../helpers/admin-permissions';
-import { ADMIN_SCOPE_LIST, ADMIN_SCOPES, type AdminScope } from '../helpers/admin-scopes';
+import {
+  ADMIN_SCOPE_LIST,
+  ADMIN_SCOPES,
+  type AdminScope,
+} from '../helpers/admin-scopes';
 import type { TwoAdmin } from './approvals/two-admin';
 
 /**
@@ -28,7 +35,11 @@ import type { TwoAdmin } from './approvals/two-admin';
  */
 
 /** Which way one change moves (ADR-019 Decision 11). */
-export const CHANGE_DIRECTIONS = Object.freeze(['tightening', 'loosening', 'neutral'] as const);
+export const CHANGE_DIRECTIONS = Object.freeze([
+  'tightening',
+  'loosening',
+  'neutral',
+] as const);
 
 export type ChangeDirection = (typeof CHANGE_DIRECTIONS)[number];
 
@@ -52,7 +63,8 @@ export const changePreviewEntrySchema = z
       description: 'The dotted path of the field, such as password.minScore.',
     }),
     before: z.unknown().meta({
-      description: 'The stored value; for a secret field, set or not set, never a value.',
+      description:
+        'The stored value; for a secret field, set or not set, never a value.',
     }),
     after: z.unknown().meta({
       description:
@@ -63,17 +75,22 @@ export const changePreviewEntrySchema = z
         'Whether the change tightens, loosens or neither; a change whose direction is unknown counts as loosening.',
     }),
     class: classSchema.meta({
-      description: 'security when this change needs qauth:admin:security and an approval.',
+      description:
+        'security when this change needs qauth:admin:security and an approval.',
     }),
     effects: effectsSchema.meta({
-      description: 'The effects that make this change a security change; empty for a write.',
+      description:
+        'The effects that make this change a security change; empty for a write.',
     }),
     permissions: permissionsSchema.meta({
       description: 'The admin permissions this change needs.',
     }),
-    scopes: scopesSchema.meta({ description: 'The admin scopes this change needs.' }),
+    scopes: scopesSchema.meta({
+      description: 'The admin scopes this change needs.',
+    }),
     secret: z.boolean().meta({
-      description: 'Whether the field is a secret, shown only as set or not set.',
+      description:
+        'Whether the field is a secret, shown only as set or not set.',
     }),
     environmentBound: z.boolean().meta({
       description:
@@ -93,11 +110,16 @@ export const changePreviewSchema = z
       description:
         'The strictest class of the save: security when any change is, or the save cannot be classified.',
     }),
-    effects: effectsSchema.meta({ description: 'Every effect of the save’s security changes.' }),
-    permissions: permissionsSchema.meta({
-      description: 'Every admin permission the save needs, reading what it answers included.',
+    effects: effectsSchema.meta({
+      description: 'Every effect of the save’s security changes.',
     }),
-    scopes: scopesSchema.meta({ description: 'Every admin scope the save needs.' }),
+    permissions: permissionsSchema.meta({
+      description:
+        'Every admin permission the save needs, reading what it answers included.',
+    }),
+    scopes: scopesSchema.meta({
+      description: 'Every admin scope the save needs.',
+    }),
     approvalRequired: z.boolean().meta({
       description:
         'Whether the save runs only with an approval: exactly when it is a security save.',
@@ -111,7 +133,8 @@ export const changePreviewSchema = z
         'How many admins other than the caller hold the right to approve the save on the realm: those a second admin’s approval could come from: every admin with a grant on the realm, and, for a caller of the operator realm, every admin with a grant on every realm, which no other realm sees. 0 when the caller is the only one; null when the save needs no approval. Today an approval takes the caller’s own step-up alone, and a second admin’s is recommended.',
     }),
     changes: z.array(changePreviewEntrySchema).meta({
-      description: 'Every field the save changes, in the order of the schema; empty when none.',
+      description:
+        'Every field the save changes, in the order of the schema; empty when none.',
     }),
   })
   .meta({ id: 'AdminChangePreview' });
@@ -155,7 +178,9 @@ export function scopesOf(
   for (const id of permissions) {
     const permission = registry.get(id);
     if (permission === undefined) {
-      throw new Error(`The admin permission ${JSON.stringify(id)} is not in the catalog`);
+      throw new Error(
+        `The admin permission ${JSON.stringify(id)} is not in the catalog`
+      );
     }
     needed.add(ADMIN_SCOPES[permission.class]);
   }
@@ -163,7 +188,9 @@ export function scopesOf(
 }
 
 /** A change's class, as a save's: never a read. */
-function saveClassOf(classification: Classification): (typeof SAVE_CLASSES)[number] {
+function saveClassOf(
+  classification: Classification
+): (typeof SAVE_CLASSES)[number] {
   if (classification.class === 'read') {
     throw new Error('A preview is of a save, which is never a read');
   }
@@ -195,7 +222,9 @@ export function changePreview(
   const { classification, approval } = input;
   const security = saveClassOf(classification) === 'security';
   if (security !== (approval !== null)) {
-    throw new Error('A preview names an approval exactly when the save is a security save');
+    throw new Error(
+      'A preview names an approval exactly when the save is a security save'
+    );
   }
   return {
     etag: input.etag,

@@ -1,4 +1,7 @@
-import { InvalidClientMetadataError, InvalidRedirectUriError } from '@qauth-labs/shared-errors';
+import {
+  InvalidClientMetadataError,
+  InvalidRedirectUriError,
+} from '@qauth-labs/shared-errors';
 import {
   backchannelLogoutUriProblem,
   type IdTokenSignedResponseAlg,
@@ -33,9 +36,14 @@ export type DynRegGrantType =
  * §3.2.2's `{ error, error_description }` and the management API answers the
  * problem code of the same name (#513).
  */
-export type DynamicRegistrationErrorCode = 'invalid_client_metadata' | 'invalid_redirect_uri';
+export type DynamicRegistrationErrorCode =
+  | 'invalid_client_metadata'
+  | 'invalid_redirect_uri';
 
-export function rejectRegistration(code: DynamicRegistrationErrorCode, description: string): never {
+export function rejectRegistration(
+  code: DynamicRegistrationErrorCode,
+  description: string
+): never {
   throw code === 'invalid_redirect_uri'
     ? new InvalidRedirectUriError(description)
     : new InvalidClientMetadataError(description);
@@ -54,12 +62,16 @@ export function registrationSchemaError(
   const description = issues
     .slice(0, 5)
     .map(({ instancePath, message }) =>
-      instancePath ? `${instancePath}: ${message ?? 'Invalid value'}` : (message ?? 'Invalid value')
+      instancePath
+        ? `${instancePath}: ${message ?? 'Invalid value'}`
+        : (message ?? 'Invalid value')
     )
     .join('; ');
   const redirectUrisOnly =
     issues.length > 0 &&
-    issues.every(({ instancePath }) => (instancePath ?? '').startsWith('/redirect_uris'));
+    issues.every(({ instancePath }) =>
+      (instancePath ?? '').startsWith('/redirect_uris')
+    );
   return redirectUrisOnly
     ? new InvalidRedirectUriError(description)
     : new InvalidClientMetadataError(description);
@@ -91,13 +103,21 @@ export function registrationSchemaError(
  * parameter twice, or a registered `error` beside its `code`
  * (`authorizationResponseParameterIn` in shared-validation).
  */
-export function validateRedirectUri(uri: string, customSchemes: readonly string[]): void {
+export function validateRedirectUri(
+  uri: string,
+  customSchemes: readonly string[]
+): void {
   // The rule is `redirectUriProblem` of `@qauth-labs/shared-validation` (#604),
   // which the CIMD validator applies to a document's `redirect_uris` too.
-  const problem = redirectUriProblem(uri, allowedRedirectUriSchemes(customSchemes), {
-    authorizationResponse: true,
-  });
-  if (problem !== undefined) rejectRegistration('invalid_redirect_uri', problem.description);
+  const problem = redirectUriProblem(
+    uri,
+    allowedRedirectUriSchemes(customSchemes),
+    {
+      authorizationResponse: true,
+    }
+  );
+  if (problem !== undefined)
+    rejectRegistration('invalid_redirect_uri', problem.description);
 }
 
 /**
@@ -110,10 +130,17 @@ export function validateRedirectUri(uri: string, customSchemes: readonly string[
  * `invalid_redirect_uri` names the `redirect_uris` field (RFC 7591 §3.2.2),
  * and its description names the field.
  */
-export function validatePostLogoutRedirectUri(uri: string, customSchemes: readonly string[]): void {
-  const problem = redirectUriProblem(uri, allowedRedirectUriSchemes(customSchemes), {
-    authorizationResponse: false,
-  });
+export function validatePostLogoutRedirectUri(
+  uri: string,
+  customSchemes: readonly string[]
+): void {
+  const problem = redirectUriProblem(
+    uri,
+    allowedRedirectUriSchemes(customSchemes),
+    {
+      authorizationResponse: false,
+    }
+  );
   if (problem !== undefined) {
     rejectRegistration(
       'invalid_client_metadata',
@@ -133,7 +160,10 @@ export function validatePostLogoutRedirectUri(uri: string, customSchemes: readon
 export function validateBackchannelLogoutUri(uri: string): void {
   const problem = backchannelLogoutUriProblem(uri);
   if (problem !== undefined) {
-    rejectRegistration('invalid_client_metadata', `backchannel_logout_uri ${problem}`);
+    rejectRegistration(
+      'invalid_client_metadata',
+      `backchannel_logout_uri ${problem}`
+    );
   }
 }
 
@@ -181,7 +211,10 @@ export interface NormalizedRegistrationRequest {
   idTokenSignedResponseAlg: IdTokenSignedResponseAlg | null;
   grantTypes: DynRegGrantType[];
   responseTypes: 'code'[];
-  tokenEndpointAuthMethod: 'none' | 'client_secret_basic' | 'client_secret_post';
+  tokenEndpointAuthMethod:
+    | 'none'
+    | 'client_secret_basic'
+    | 'client_secret_post';
   /** Parsed + capped-against-realm scope list. Empty array means no scopes. */
   scopes: string[];
   /** Unchanged string form, used for RFC 7591 echo-back. */
@@ -228,13 +261,20 @@ export function validateAndNormalize(
   realmAllowedScopes: string[],
   customRedirectSchemes: readonly string[]
 ): NormalizedRegistrationRequest {
-  const grantTypes = (body.grant_types ?? [...DYN_REG_DEFAULTS.grantTypes]) as DynRegGrantType[];
-  const responseTypes = (body.response_types ?? [...DYN_REG_DEFAULTS.responseTypes]) as 'code'[];
+  const grantTypes = (body.grant_types ?? [
+    ...DYN_REG_DEFAULTS.grantTypes,
+  ]) as DynRegGrantType[];
+  const responseTypes = (body.response_types ?? [
+    ...DYN_REG_DEFAULTS.responseTypes,
+  ]) as 'code'[];
 
   // RFC 7591 §2 / OIDC Reg §2: authorization_code grant pairs with `code`
   // response type. refresh_token / client_credentials have no response
   // type at the authorization endpoint (they're token-endpoint-only).
-  if (grantTypes.includes('authorization_code') && !responseTypes.includes('code')) {
+  if (
+    grantTypes.includes('authorization_code') &&
+    !responseTypes.includes('code')
+  ) {
     rejectRegistration(
       'invalid_client_metadata',
       'authorization_code grant requires the "code" response type'
@@ -248,7 +288,8 @@ export function validateAndNormalize(
   }
 
   const userInvolving =
-    grantTypes.includes('authorization_code') || grantTypes.includes('refresh_token');
+    grantTypes.includes('authorization_code') ||
+    grantTypes.includes('refresh_token');
 
   const redirectUris = body.redirect_uris ?? [];
   if (userInvolving && redirectUris.length === 0) {
@@ -267,7 +308,8 @@ export function validateAndNormalize(
   }
 
   const backchannelLogoutUri = body.backchannel_logout_uri ?? null;
-  if (backchannelLogoutUri !== null) validateBackchannelLogoutUri(backchannelLogoutUri);
+  if (backchannelLogoutUri !== null)
+    validateBackchannelLogoutUri(backchannelLogoutUri);
 
   // Scope cap: intersect requested scopes with the realm's allowlist. Per
   // RFC 7591 §2, the authorization server MAY register the client with a
@@ -292,7 +334,9 @@ export function validateAndNormalize(
     const requested = scopeString.split(/\s+/).filter((s) => s.length > 0);
     scopes = [
       ...new Set(
-        requested.filter((s) => realmAllowedScopes.includes(s) && !isReservedQauthScope(s))
+        requested.filter(
+          (s) => realmAllowedScopes.includes(s) && !isReservedQauthScope(s)
+        )
       ),
     ];
   }
@@ -310,7 +354,10 @@ export function validateAndNormalize(
   // client_credentials + `none` is a configuration error: a public client
   // cannot hold a secret, so it cannot authenticate to the token endpoint
   // for the client_credentials grant (RFC 6749 §4.4).
-  if (tokenEndpointAuthMethod === 'none' && grantTypes.includes('client_credentials')) {
+  if (
+    tokenEndpointAuthMethod === 'none' &&
+    grantTypes.includes('client_credentials')
+  ) {
     rejectRegistration(
       'invalid_client_metadata',
       'client_credentials grant requires a confidential client (token_endpoint_auth_method must not be "none")'
@@ -325,7 +372,10 @@ export function validateAndNormalize(
   // `jwt-bearer` exclusion in `dynamicClientRegistrationRequestSchema` exists to
   // avoid. Fail at registration, where the operator can see it, rather than at
   // every exchange attempt.
-  if (tokenEndpointAuthMethod === 'none' && grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE)) {
+  if (
+    tokenEndpointAuthMethod === 'none' &&
+    grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE)
+  ) {
     rejectRegistration(
       'invalid_client_metadata',
       'token-exchange grant requires a confidential client (token_endpoint_auth_method must not be "none")'
@@ -342,7 +392,8 @@ export function validateAndNormalize(
     // The flag means nothing without a URI: stored only beside one, as a
     // client metadata document's is.
     backchannelLogoutSessionRequired:
-      backchannelLogoutUri !== null && (body.backchannel_logout_session_required ?? false),
+      backchannelLogoutUri !== null &&
+      (body.backchannel_logout_session_required ?? false),
     idTokenSignedResponseAlg: body.id_token_signed_response_alg ?? null,
     grantTypes,
     responseTypes,

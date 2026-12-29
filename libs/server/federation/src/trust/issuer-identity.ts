@@ -114,7 +114,8 @@ export function canonicalizeIssuerIdentifier(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
 
   const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_ISSUER_IDENTIFIER_LENGTH) return undefined;
+  if (trimmed.length === 0 || trimmed.length > MAX_ISSUER_IDENTIFIER_LENGTH)
+    return undefined;
 
   let url: URL;
   try {
@@ -172,7 +173,10 @@ export class ValidatedIssuer {
   /** How the identity above was established. */
   readonly keyResolution: IssuerKeyResolutionMethod;
 
-  private constructor(identifier: string, keyResolution: IssuerKeyResolutionMethod) {
+  private constructor(
+    identifier: string,
+    keyResolution: IssuerKeyResolutionMethod
+  ) {
     this.identifier = identifier;
     this.keyResolution = keyResolution;
     Object.freeze(this);
@@ -199,7 +203,9 @@ export class ValidatedIssuer {
    * @throws InvalidCredentialsError when the identifier does not canonicalize,
    * or the key-resolution method is not one this lib knows.
    */
-  static fromValidatedPresentation(evidence: IssuerValidationEvidence): ValidatedIssuer {
+  static fromValidatedPresentation(
+    evidence: IssuerValidationEvidence
+  ): ValidatedIssuer {
     const identifier = canonicalizeIssuerIdentifier(evidence?.identifier);
     if (identifier === undefined) throw issuerTrustRejection();
 

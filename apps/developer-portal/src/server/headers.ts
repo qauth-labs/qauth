@@ -25,7 +25,10 @@ export function newNonce(): string {
  * submission too, and both the sign-in form and the sign-out's post go on to
  * the realm.
  */
-export function contentSecurityPolicy(nonce: string, formTargets: readonly string[] = []): string {
+export function contentSecurityPolicy(
+  nonce: string,
+  formTargets: readonly string[] = []
+): string {
   return [
     "default-src 'none'",
     `script-src 'self' 'nonce-${nonce}'`,

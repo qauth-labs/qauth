@@ -14,7 +14,9 @@ export function FirstClientEmptyState() {
     <Card>
       <CardContent className="space-y-8 py-12">
         <div className="text-center">
-          <p className="text-body text-sm">{t('portal.clients.empty.status')}</p>
+          <p className="text-body text-sm">
+            {t('portal.clients.empty.status')}
+          </p>
           <Link to="/clients/new" className="mt-4 inline-block">
             <Button type="button">{t('portal.clients.empty.create')}</Button>
           </Link>
@@ -29,11 +31,15 @@ export function FirstClientEmptyState() {
                   : t('portal.clients.empty.protect-api')}
               </h2>
               <CopyField
-                label={t('ui.sdk-snippet.install', { package: snippet.packageName })}
+                label={t('ui.sdk-snippet.install', {
+                  package: snippet.packageName,
+                })}
                 value={snippet.install}
               />
               <CopyField
-                label={t('ui.sdk-snippet.code', { package: snippet.packageName })}
+                label={t('ui.sdk-snippet.code', {
+                  package: snippet.packageName,
+                })}
                 value={snippet.code}
                 multiline
               />

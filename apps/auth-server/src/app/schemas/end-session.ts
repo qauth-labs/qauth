@@ -22,10 +22,15 @@ const UNREAD_HINT_MAX_LENGTH = 256;
  * dropped, as at the authorization endpoint.
  */
 export const endSessionParamsSchema = z.object({
-  id_token_hint: z.string().min(1).max(ID_TOKEN_HINT_MAX_LENGTH).optional().meta({
-    description:
-      'RP-Initiated Logout 1.0 §2: an ID token this realm issued to the client, expired or not. When it names the browser session (its account by sub, the session by sid), the session ends without a confirmation.',
-  }),
+  id_token_hint: z
+    .string()
+    .min(1)
+    .max(ID_TOKEN_HINT_MAX_LENGTH)
+    .optional()
+    .meta({
+      description:
+        'RP-Initiated Logout 1.0 §2: an ID token this realm issued to the client, expired or not. When it names the browser session (its account by sub, the session by sid), the session ends without a confirmation.',
+    }),
   client_id: clientIdParamSchema.optional().meta({
     description:
       'RP-Initiated Logout 1.0 §2: the client asking. With an id_token_hint it must be the hint’s audience.',
@@ -40,16 +45,12 @@ export const endSessionParamsSchema = z.object({
     description:
       'RP-Initiated Logout 1.0 §2: an opaque value added to the post_logout_redirect_uri when the browser goes back.',
   }),
-  ui_locales: z
-    .string()
-    .max(UNREAD_HINT_MAX_LENGTH)
-    .optional()
-    .meta({ description: 'RP-Initiated Logout 1.0 §2. Accepted and not read.' }),
-  logout_hint: z
-    .string()
-    .max(UNREAD_HINT_MAX_LENGTH)
-    .optional()
-    .meta({ description: 'RP-Initiated Logout 1.0 §2. Accepted and not read.' }),
+  ui_locales: z.string().max(UNREAD_HINT_MAX_LENGTH).optional().meta({
+    description: 'RP-Initiated Logout 1.0 §2. Accepted and not read.',
+  }),
+  logout_hint: z.string().max(UNREAD_HINT_MAX_LENGTH).optional().meta({
+    description: 'RP-Initiated Logout 1.0 §2. Accepted and not read.',
+  }),
 });
 
 export type EndSessionParams = z.infer<typeof endSessionParamsSchema>;

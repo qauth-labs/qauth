@@ -111,7 +111,8 @@ export function expandPath(
 }
 
 const isJson = (contentType: string | null) =>
-  contentType !== null && /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i.test(contentType);
+  contentType !== null &&
+  /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i.test(contentType);
 
 /** A plain text answer, such as a new recovery-code set's file (#650). */
 const isText = (contentType: string | null) =>
@@ -141,7 +142,8 @@ export async function callOperation<O extends OperationShape>(
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     ...(init?.signal === undefined ? {} : { signal: init.signal }),
   });
-  if (response.type === 'opaqueredirect') throw new UnexpectedRedirectError(operation, response);
+  if (response.type === 'opaqueredirect')
+    throw new UnexpectedRedirectError(operation, response);
   if (!operation.statuses.includes(response.status)) {
     throw new UnexpectedStatusError(operation, response);
   }

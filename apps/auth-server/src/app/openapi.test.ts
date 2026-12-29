@@ -10,7 +10,11 @@ import {
 } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { openapiOptions, openapiVersion, UNRELEASED_VERSION } from './openapi-options';
+import {
+  openapiOptions,
+  openapiVersion,
+  UNRELEASED_VERSION,
+} from './openapi-options';
 import {
   introspectRequestSchema,
   introspectResponseSchema,
@@ -52,7 +56,11 @@ describe('OpenAPI / Swagger', () => {
           response: { 200: userinfoResponseSchema },
         },
       },
-      async () => ({ sub: 'test', email: 'test@example.com', email_verified: true })
+      async () => ({
+        sub: 'test',
+        email: 'test@example.com',
+        email_verified: true,
+      })
     );
 
     app.withTypeProvider<ZodTypeProvider>().post(
@@ -81,9 +89,13 @@ describe('OpenAPI / Swagger', () => {
     expect(spec.info?.title).toBe('QAuth Auth Server API');
     expect(spec.components).toBeDefined();
     expect(spec.paths?.['/oauth/userinfo']).toBeDefined();
-    expect((spec.paths?.['/oauth/userinfo'] as { get?: unknown })?.get).toBeDefined();
+    expect(
+      (spec.paths?.['/oauth/userinfo'] as { get?: unknown })?.get
+    ).toBeDefined();
     expect(spec.paths?.['/oauth/introspect']).toBeDefined();
-    expect((spec.paths?.['/oauth/introspect'] as { post?: unknown })?.post).toBeDefined();
+    expect(
+      (spec.paths?.['/oauth/introspect'] as { post?: unknown })?.post
+    ).toBeDefined();
 
     const docsResponse = await app.inject({ method: 'GET', url: '/docs' });
     expect(docsResponse.statusCode).toBe(200);
@@ -108,7 +120,10 @@ describe('OpenAPI / Swagger', () => {
     // still declares ^9.1.2, and the 9.x line has no fix for CVE-2026-15074.
     // Nothing else in the repo exercises that plugin, so without this a broken
     // major would surface as a 404 on /docs assets in a browser, not in CI.
-    const css = await app.inject({ method: 'GET', url: '/docs/static/index.css' });
+    const css = await app.inject({
+      method: 'GET',
+      url: '/docs/static/index.css',
+    });
     expect(css.statusCode).toBe(200);
 
     // v10.1.1 fixed a route-guard bypass by returning 403 on dot-dot segments
@@ -141,11 +156,15 @@ describe('OpenAPI / Swagger', () => {
     const app = Fastify({ logger: false }).withTypeProvider<ZodTypeProvider>();
     app.setValidatorCompiler(validatorCompiler);
     app.setSerializerCompiler(serializerCompiler);
-    app.get('/encode-ok', { schema: { response: { 200: userinfoResponseSchema } } }, async () => ({
-      sub: 'user-1',
-      email: 'user@example.com',
-      email_verified: true,
-    }));
+    app.get(
+      '/encode-ok',
+      { schema: { response: { 200: userinfoResponseSchema } } },
+      async () => ({
+        sub: 'user-1',
+        email: 'user@example.com',
+        email_verified: true,
+      })
+    );
     await app.ready();
 
     const res = await app.inject({ method: 'GET', url: '/encode-ok' });
@@ -173,19 +192,32 @@ describe('OpenAPI / Swagger', () => {
     });
     app.get(
       '/one-way-transform',
-      { schema: { response: { 200: z.object({ n: z.number().transform(String) }) } } },
+      {
+        schema: {
+          response: { 200: z.object({ n: z.number().transform(String) }) },
+        },
+      },
       async () => ({ n: 1 }) as never
     );
     app.get(
       '/response-default',
-      { schema: { response: { 200: z.object({ items: z.array(z.string()).default([]) }) } } },
+      {
+        schema: {
+          response: {
+            200: z.object({ items: z.array(z.string()).default([]) }),
+          },
+        },
+      },
       async () => ({}) as never
     );
     await app.ready();
 
     // A unidirectional transform is caught inside Zod itself, so it surfaces as
     // a raw `$ZodEncodeError` rather than the provider's wrapper type.
-    const transformRes = await app.inject({ method: 'GET', url: '/one-way-transform' });
+    const transformRes = await app.inject({
+      method: 'GET',
+      url: '/one-way-transform',
+    });
     expect(transformRes.statusCode).toBe(500);
     expect(String((captured['/one-way-transform'] as Error).message)).toMatch(
       /unidirectional transform/i
@@ -193,9 +225,14 @@ describe('OpenAPI / Swagger', () => {
 
     // A missing key with a `.default()` fails the encode as an ordinary schema
     // mismatch, which the provider does wrap.
-    const defaultRes = await app.inject({ method: 'GET', url: '/response-default' });
+    const defaultRes = await app.inject({
+      method: 'GET',
+      url: '/response-default',
+    });
     expect(defaultRes.statusCode).toBe(500);
-    expect(isResponseSerializationError(captured['/response-default'])).toBe(true);
+    expect(isResponseSerializationError(captured['/response-default'])).toBe(
+      true
+    );
 
     await app.close();
   });
@@ -208,9 +245,14 @@ describe('request bodies in the OpenAPI document (#1110)', () => {
     app.setSerializerCompiler(serializerCompiler);
     await app.register(swagger, openapiOptions);
     const body = z.strictObject({ keep: z.boolean().default(false) });
-    const schema = { 'x-qauth-stability': 'stable' as const, response: { 204: z.null() } };
-    app.post('/required', { schema: { ...schema, body } }, async (_request, reply) =>
-      reply.code(204).send(null)
+    const schema = {
+      'x-qauth-stability': 'stable' as const,
+      response: { 204: z.null() },
+    };
+    app.post(
+      '/required',
+      { schema: { ...schema, body } },
+      async (_request, reply) => reply.code(204).send(null)
     );
     app.post(
       '/optional',
@@ -225,12 +267,23 @@ describe('request bodies in the OpenAPI document (#1110)', () => {
     );
     await app.ready();
 
-    const paths = (app.swagger() as { paths: Record<string, { post: Record<string, unknown> }> })
-      .paths;
-    const documented = { '/required': true, '/optional': false, '/undefined-only': true };
+    const paths = (
+      app.swagger() as {
+        paths: Record<string, { post: Record<string, unknown> }>;
+      }
+    ).paths;
+    const documented = {
+      '/required': true,
+      '/optional': false,
+      '/undefined-only': true,
+    };
     for (const [path, required] of Object.entries(documented)) {
-      expect(paths[path]?.post['requestBody'], path).toMatchObject({ required });
-      expect(Object.keys(paths[path]?.post ?? {})).not.toContain('x-qauth-body-optional');
+      expect(paths[path]?.post['requestBody'], path).toMatchObject({
+        required,
+      });
+      expect(Object.keys(paths[path]?.post ?? {})).not.toContain(
+        'x-qauth-body-optional'
+      );
       // What the document says is what Fastify does.
       const response = await app.inject({ method: 'POST', url: path });
       expect(response.statusCode, path).toBe(required ? 400 : 204);

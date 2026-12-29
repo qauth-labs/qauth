@@ -44,12 +44,18 @@ export interface PendingLogin {
  */
 export interface PendingLoginStore {
   /** Keep `login` under `key` for `ttlSeconds`. */
-  set(key: string, login: PendingLogin, ttlSeconds: number): Promise<void> | void;
+  set(
+    key: string,
+    login: PendingLogin,
+    ttlSeconds: number
+  ): Promise<void> | void;
   /**
    * Remove the pending login kept under `key` and return it, in one step:
    * any later call for the same key returns `undefined`.
    */
-  take(key: string): Promise<PendingLogin | undefined> | PendingLogin | undefined;
+  take(
+    key: string
+  ): Promise<PendingLogin | undefined> | PendingLogin | undefined;
 }
 
 /** Options of {@link createMemoryPendingLoginStore}. */
@@ -127,7 +133,8 @@ export function asPendingLogin(value: unknown): PendingLogin | undefined {
   ) {
     return undefined;
   }
-  if (login['nonce'] !== undefined && !isString(login['nonce'])) return undefined;
+  if (login['nonce'] !== undefined && !isString(login['nonce']))
+    return undefined;
   if (
     login['maxAge'] !== undefined &&
     (typeof login['maxAge'] !== 'number' || !Number.isInteger(login['maxAge']))

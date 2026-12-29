@@ -61,15 +61,25 @@ const CONSENT_TEXT =
 // oxlint-disable-next-line no-control-regex -- the control characters are what it refuses
 const UNSHOWABLE = /[\u0000-\u001f\u007f-\u009f]/;
 /** QAuth's own scopes, which every catalog holds already: no operator adds one. */
-const OWN_SCOPES: ReadonlySet<string> = new Set(['openid', 'profile', 'email', 'offline_access']);
+const OWN_SCOPES: ReadonlySet<string> = new Set([
+  'openid',
+  'profile',
+  'email',
+  'offline_access',
+]);
 
 /** The page of one scope. */
-export const scopePath = (scopeId: string) => `/scopes/${encodeURIComponent(scopeId)}`;
+export const scopePath = (scopeId: string) =>
+  `/scopes/${encodeURIComponent(scopeId)}`;
 
 /** Whether `scope` is one of QAuth's own, in any case: the system scopes, `agent:*` and `qauth:*`. */
 function isOwnScope(scope: string): boolean {
   const folded = scope.toLowerCase();
-  return OWN_SCOPES.has(folded) || folded.startsWith('agent:') || folded.startsWith('qauth:');
+  return (
+    OWN_SCOPES.has(folded) ||
+    folded.startsWith('agent:') ||
+    folded.startsWith('qauth:')
+  );
 }
 
 /** One consent text of a scope's form: its locale and its text. */
@@ -93,12 +103,22 @@ export interface ScopeDraft {
 /** The locales of `text`, English first, then by tag. */
 export function localesOf(text: Readonly<Record<string, string>>): string[] {
   return Object.keys(text).sort((a, b) =>
-    a === FALLBACK_LOCALE ? -1 : b === FALLBACK_LOCALE ? 1 : a < b ? -1 : a > b ? 1 : 0
+    a === FALLBACK_LOCALE
+      ? -1
+      : b === FALLBACK_LOCALE
+        ? 1
+        : a < b
+          ? -1
+          : a > b
+            ? 1
+            : 0
   );
 }
 
 /** A scope as its form starts from it; a new scope's form from nothing. */
-export function scopeDraftOf(scope: AdminSchemas.AdminScope | null): ScopeDraft {
+export function scopeDraftOf(
+  scope: AdminSchemas.AdminScope | null
+): ScopeDraft {
   if (scope === null) {
     return {
       scope: '',
@@ -111,9 +131,10 @@ export function scopeDraftOf(scope: AdminSchemas.AdminScope | null): ScopeDraft 
   const locales = localesOf(scope.text);
   return {
     scope: scope.scope,
-    texts: (locales.includes(FALLBACK_LOCALE) ? locales : [FALLBACK_LOCALE, ...locales]).map(
-      (locale) => ({ locale, text: scope.text[locale] ?? '' })
-    ),
+    texts: (locales.includes(FALLBACK_LOCALE)
+      ? locales
+      : [FALLBACK_LOCALE, ...locales]
+    ).map((locale) => ({ locale, text: scope.text[locale] ?? '' })),
     sensitive: scope.sensitive,
     anyClient: scope.clients === ANY_CLIENT,
     clients: scope.clients === ANY_CLIENT ? [] : [...scope.clients],
@@ -134,7 +155,9 @@ export function clientsOf(draft: ScopeDraft): typeof ANY_CLIENT | string[] {
 function sameValue(a: unknown, b: unknown): boolean {
   if (typeof a === 'string' || typeof b === 'string') return a === b;
   if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((entry, index) => entry === b[index]);
+    return (
+      a.length === b.length && a.every((entry, index) => entry === b[index])
+    );
   }
   const left = a as Readonly<Record<string, string>>;
   const right = b as Readonly<Record<string, string>>;
@@ -168,7 +191,9 @@ export function useScopeLabel(): (path: string) => string | undefined {
   const { t } = useTranslator();
   return (path) => {
     if (path.startsWith('text.')) {
-      return t('admin.scopes.field.text-in', { locale: path.slice('text.'.length) });
+      return t('admin.scopes.field.text-in', {
+        locale: path.slice('text.'.length),
+      });
     }
     switch (path) {
       case 'scope':
@@ -187,9 +212,13 @@ export function useScopeLabel(): (path: string) => string | undefined {
  * A client_id as a review shows it: with who registered the client, when it was not an operator,
  * for such a client may carry any name.
  */
-export function useClientText(choices: ClientChoices | null): (clientId: string) => string {
+export function useClientText(
+  choices: ClientChoices | null
+): (clientId: string) => string {
   const { t } = useTranslator();
-  const origins = new Map(choices?.clients.map((client) => [client.clientId, client.origin]));
+  const origins = new Map(
+    choices?.clients.map((client) => [client.clientId, client.origin])
+  );
   return (clientId) => {
     const origin = origins.get(clientId);
     return origin === undefined || origin === 'operator'
@@ -201,11 +230,15 @@ export function useClientText(choices: ClientChoices | null): (clientId: string)
 /** Who a scope is open to, as a diff shows it: any client, or the clients of `choices` by id. */
 export function useClientsValue(
   choices: ClientChoices | null
-): (clients: AdminSchemas.AdminScope['clients'] | null) => string | readonly string[] | null {
+): (
+  clients: AdminSchemas.AdminScope['clients'] | null
+) => string | readonly string[] | null {
   const { t } = useTranslator();
   const clientText = useClientText(choices);
   return (clients) =>
-    clients === ANY_CLIENT ? t('admin.scopes.clients.any') : (clients?.map(clientText) ?? null);
+    clients === ANY_CLIENT
+      ? t('admin.scopes.clients.any')
+      : (clients?.map(clientText) ?? null);
 }
 
 /**
@@ -267,7 +300,9 @@ export function useScopePreview(
     eligibleApprovers: preview.eligibleApprovers,
     changes: preview.changes.flatMap((change) => {
       if (change.path === 'text') {
-        const before = (change.before ?? {}) as Readonly<Record<string, string>>;
+        const before = (change.before ?? {}) as Readonly<
+          Record<string, string>
+        >;
         const after = (change.after ?? {}) as Readonly<Record<string, string>>;
         return localesOf({ ...before, ...after })
           .filter((locale) => before[locale] !== after[locale])
@@ -282,8 +317,12 @@ export function useScopePreview(
         return [
           {
             ...change,
-            before: clientsValue(change.before as AdminSchemas.AdminScope['clients']),
-            after: clientsValue(change.after as AdminSchemas.AdminScope['clients']),
+            before: clientsValue(
+              change.before as AdminSchemas.AdminScope['clients']
+            ),
+            after: clientsValue(
+              change.after as AdminSchemas.AdminScope['clients']
+            ),
           },
         ];
       }
@@ -339,14 +378,19 @@ export function ScopeForm({
   // The last Review changed nothing: the form says so, until the next one.
   const [unchanged, setUnchanged] = useState(false);
   const setRow = (index: number, row: TextRow) =>
-    setTexts((current) => current.map((entry, at) => (at === index ? row : entry)));
+    setTexts((current) =>
+      current.map((entry, at) => (at === index ? row : entry))
+    );
 
   const submit = (event: { preventDefault(): void }) => {
     event.preventDefault();
     if (locked) return;
     const typedScope = scope.trim();
     // A text is shown as stored: the admin API refuses spaces at either end, so they are trimmed.
-    const rows = texts.map((row) => ({ locale: row.locale.trim(), text: row.text.trim() }));
+    const rows = texts.map((row) => ({
+      locale: row.locale.trim(),
+      text: row.text.trim(),
+    }));
     const locales = new Set(rows.map((row) => row.locale));
     const found: ScopeErrors = {
       scope:
@@ -370,7 +414,9 @@ export function ScopeForm({
           ? undefined
           : t('admin.scopes.texts-invalid', { count: TEXT_MAX_LENGTH }),
       clients:
-        system || anyClient || (clients.length >= 1 && clients.length <= CLIENTS_MAX)
+        system ||
+        anyClient ||
+        (clients.length >= 1 && clients.length <= CLIENTS_MAX)
           ? undefined
           : t('admin.scopes.clients-invalid', { count: CLIENTS_MAX }),
     };
@@ -434,7 +480,11 @@ export function ScopeForm({
               invalid={errors.texts !== undefined}
             />
           ) : (
-            <div key={index} className="flex flex-wrap items-end gap-2" data-text-row={index}>
+            <div
+              key={index}
+              className="flex flex-wrap items-end gap-2"
+              data-text-row={index}
+            >
               <div className="flex min-w-0 flex-col gap-1.5">
                 <Label htmlFor={`${id}-locale-${index}`}>
                   {t('admin.scopes.text.locale', { count: index })}
@@ -445,7 +495,9 @@ export function ScopeForm({
                   maxLength={LOCALE_MAX_LENGTH}
                   autoComplete="off"
                   spellCheck={false}
-                  onChange={(event) => setRow(index, { ...row, locale: event.target.value })}
+                  onChange={(event) =>
+                    setRow(index, { ...row, locale: event.target.value })
+                  }
                   aria-invalid={errors.texts === undefined ? undefined : true}
                   className="max-w-32 font-mono"
                 />
@@ -459,7 +511,9 @@ export function ScopeForm({
                   value={row.text}
                   maxLength={TEXT_MAX_LENGTH}
                   autoComplete="off"
-                  onChange={(event) => setRow(index, { ...row, text: event.target.value })}
+                  onChange={(event) =>
+                    setRow(index, { ...row, text: event.target.value })
+                  }
                   aria-invalid={errors.texts === undefined ? undefined : true}
                   className="sm:max-w-96"
                 />
@@ -467,8 +521,12 @@ export function ScopeForm({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setTexts((current) => current.filter((_, at) => at !== index))}
-                aria-label={t('admin.scopes.text.remove-label', { count: index })}
+                onClick={() =>
+                  setTexts((current) => current.filter((_, at) => at !== index))
+                }
+                aria-label={t('admin.scopes.text.remove-label', {
+                  count: index,
+                })}
               >
                 {t('admin.scopes.text.remove')}
               </Button>
@@ -480,7 +538,9 @@ export function ScopeForm({
             type="button"
             variant="outline"
             disabled={texts.length >= LOCALES_MAX}
-            onClick={() => setTexts((current) => [...current, { locale: '', text: '' }])}
+            onClick={() =>
+              setTexts((current) => [...current, { locale: '', text: '' }])
+            }
           >
             {t('admin.scopes.text.add')}
           </Button>
@@ -495,11 +555,17 @@ export function ScopeForm({
           >
             {t('admin.scopes.field.sensitive')}
           </NativeCheckbox>
-          <fieldset className="flex flex-col gap-3" aria-describedby={`${id}-clients-help`}>
+          <fieldset
+            className="flex flex-col gap-3"
+            aria-describedby={`${id}-clients-help`}
+          >
             <legend className="text-foreground mb-1 font-semibold">
               {t('admin.scopes.field.clients')}
             </legend>
-            <p id={`${id}-clients-help`} className="text-muted-foreground text-sm">
+            <p
+              id={`${id}-clients-help`}
+              className="text-muted-foreground text-sm"
+            >
               {errors.clients === undefined ? (
                 t('admin.scopes.clients-help')
               ) : (
@@ -523,7 +589,11 @@ export function ScopeForm({
               {t('admin.scopes.clients.listed-option')}
             </Choice>
             {anyClient ? null : (
-              <ClientPicker choices={choices} picked={clients} onChange={setClients} />
+              <ClientPicker
+                choices={choices}
+                picked={clients}
+                onChange={setClients}
+              />
             )}
           </fieldset>
         </>
@@ -662,7 +732,9 @@ export function ClientPicker({
   const [query, setQuery] = useState('');
   const [typed, setTyped] = useState('');
   const [typedError, setTypedError] = useState<string | undefined>();
-  const known = new Map((choices?.clients ?? []).map((client) => [client.clientId, client]));
+  const known = new Map(
+    (choices?.clients ?? []).map((client) => [client.clientId, client])
+  );
   const phrase = query.trim().toLowerCase();
   const matching = (choices?.clients ?? []).filter(
     (client) =>
@@ -684,7 +756,9 @@ export function ClientPicker({
       UNSHOWABLE.test(clientId) ||
       full
     ) {
-      setTypedError(t('admin.scopes.picker.typed-invalid', { count: CLIENTS_MAX }));
+      setTypedError(
+        t('admin.scopes.picker.typed-invalid', { count: CLIENTS_MAX })
+      );
       return;
     }
     if (picked.includes(clientId)) {
@@ -700,7 +774,10 @@ export function ClientPicker({
       {picked.length === 0 ? (
         <Text>{t('admin.scopes.picker.none-picked')}</Text>
       ) : (
-        <ul className="flex flex-col gap-2" aria-label={t('admin.scopes.picker.picked')}>
+        <ul
+          className="flex flex-col gap-2"
+          aria-label={t('admin.scopes.picker.picked')}
+        >
           {picked.map((clientId) => {
             const client = known.get(clientId);
             return (
@@ -710,7 +787,9 @@ export function ClientPicker({
                 data-picked={clientId}
               >
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <code className="font-mono text-sm break-all">{clientId}</code>
+                  <code className="font-mono text-sm break-all">
+                    {clientId}
+                  </code>
                   {client === undefined ? null : (
                     <>
                       <Text as="span" size="sm" tone="muted">
@@ -723,8 +802,12 @@ export function ClientPicker({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => onChange(picked.filter((entry) => entry !== clientId))}
-                  aria-label={t('admin.scopes.picker.remove-label', { client: clientId })}
+                  onClick={() =>
+                    onChange(picked.filter((entry) => entry !== clientId))
+                  }
+                  aria-label={t('admin.scopes.picker.remove-label', {
+                    client: clientId,
+                  })}
                 >
                   {t('admin.scopes.picker.remove')}
                 </Button>
@@ -753,7 +836,9 @@ export function ClientPicker({
             />
             <p id={`${id}-q-help`} className="text-muted-foreground text-sm">
               {choices.more
-                ? t('admin.scopes.picker.help-more', { count: choices.clients.length })
+                ? t('admin.scopes.picker.help-more', {
+                    count: choices.clients.length,
+                  })
                 : t('admin.scopes.picker.help')}
             </p>
           </div>
@@ -764,7 +849,10 @@ export function ClientPicker({
                 : t('admin.scopes.picker.no-match', { phrase: query.trim() })}
             </Text>
           ) : (
-            <ul className="flex flex-col gap-2" aria-label={t('admin.scopes.picker.found')}>
+            <ul
+              className="flex flex-col gap-2"
+              aria-label={t('admin.scopes.picker.found')}
+            >
               {shown.map((client) => (
                 <li
                   key={client.clientId}
@@ -783,7 +871,9 @@ export function ClientPicker({
                     variant="outline"
                     disabled={full}
                     onClick={() => add(client.clientId)}
-                    aria-label={t('admin.scopes.picker.add-label', { client: client.clientId })}
+                    aria-label={t('admin.scopes.picker.add-label', {
+                      client: client.clientId,
+                    })}
                   >
                     {t('admin.scopes.picker.add')}
                   </Button>
@@ -792,7 +882,9 @@ export function ClientPicker({
             </ul>
           )}
           {matching.length > shown.length ? (
-            <Text>{t('admin.scopes.picker.more', { count: PICKER_LIMIT })}</Text>
+            <Text>
+              {t('admin.scopes.picker.more', { count: PICKER_LIMIT })}
+            </Text>
           ) : null}
         </div>
       )}
@@ -808,7 +900,9 @@ export function ClientPicker({
             onChange={(event) => setTyped(event.target.value)}
             onKeyDown={(event) => holdEnter(event, addTyped)}
             aria-describedby={
-              typedError === undefined ? `${id}-typed-help` : `${id}-typed-error ${id}-typed-help`
+              typedError === undefined
+                ? `${id}-typed-help`
+                : `${id}-typed-error ${id}-typed-help`
             }
             aria-invalid={typedError === undefined ? undefined : true}
             className="font-mono sm:max-w-96"
@@ -842,7 +936,11 @@ function UnverifiedName({ origin }: { readonly origin: ClientOrigin }) {
 }
 
 /** Who a scope is open to: any client, or its client_ids, each as code. */
-export function OpenTo({ clients }: { readonly clients: AdminSchemas.AdminScope['clients'] }) {
+export function OpenTo({
+  clients,
+}: {
+  readonly clients: AdminSchemas.AdminScope['clients'];
+}) {
   const { t } = useTranslator();
   if (clients === ANY_CLIENT) return <>{t('admin.scopes.clients.any')}</>;
   return (

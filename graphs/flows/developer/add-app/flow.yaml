@@ -148,14 +148,23 @@ effects:
   chooseKey: { set: { chosenKey: true } }
   # The single-page app's note switches the answer: the web app's defaults replace the app's own, and its redirect URI
   # field starts empty, so the details are refused until one is entered.
-  switchToWeb: { set: { answer: web, details: invalid, chosenKey: false, wire: basic } }
+  switchToWeb:
+    { set: { answer: web, details: invalid, chosenKey: false, wire: basic } }
 
 failures:
   creating:
     from: developerApi
     unauthenticated: [UNAUTHENTICATED]
     refused:
-      [VALIDATION_ERROR, FORBIDDEN, CONFLICT, RATE_LIMITED, NOT_FOUND, NETWORK_ERROR, UNKNOWN]
+      [
+        VALIDATION_ERROR,
+        FORBIDDEN,
+        CONFLICT,
+        RATE_LIMITED,
+        NOT_FOUND,
+        NETWORK_ERROR,
+        UNKNOWN,
+      ]
     # The server function itself throws: no answer came back to map to one of the portal's codes.
     unreachable: [thrown]
 

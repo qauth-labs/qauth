@@ -15,7 +15,10 @@ export interface Problem {
   readonly title?: string;
   readonly detail?: string;
   readonly traceId?: string;
-  readonly errors: readonly { readonly pointer: string; readonly message: string }[];
+  readonly errors: readonly {
+    readonly pointer: string;
+    readonly message: string;
+  }[];
 }
 
 const text = (value: unknown): string | undefined =>

@@ -1,4 +1,7 @@
-import { FLOW_COOKIE_NAME, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  FLOW_COOKIE_NAME,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance } from 'fastify';
 
 import {
@@ -31,7 +34,8 @@ async function ensureSignInApp(app: FastifyInstance): Promise<void> {
   const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
   if (!realm) throw new Error('default realm missing');
   const { oauthClients } = app.repositories;
-  if ((await oauthClients.findByClientId(realm.id, SIGN_IN_APP)) !== undefined) return;
+  if ((await oauthClients.findByClientId(realm.id, SIGN_IN_APP)) !== undefined)
+    return;
   await oauthClients.create({
     realmId: realm.id,
     clientId: SIGN_IN_APP,
@@ -73,24 +77,39 @@ export async function signInInBrowser(
       code_challenge_method: 'S256',
       prompt: 'select_account',
     }).toString()}`,
-    headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+    headers:
+      jar.header() === undefined ? {} : { cookie: jar.header() as string },
   });
   jar.absorb(asked.headers['set-cookie']);
   let browser: InteractionInBrowser = {
     jar,
     interactionId: interactionIdOf(asked, 'the account chooser'),
   };
-  if ((await readInteractionStep(app, browser.interactionId)).step === SELECT_ACCOUNT) {
-    const other = await answerInteractionStep(app, browser, { type: IDENTIFIER });
+  if (
+    (await readInteractionStep(app, browser.interactionId)).step ===
+    SELECT_ACCOUNT
+  ) {
+    const other = await answerInteractionStep(app, browser, {
+      type: IDENTIFIER,
+    });
     const answer = other.json<InteractionAnswerResult>();
     if (other.statusCode !== 200 || answer.result !== 'redirect') {
-      throw new Error(`"Use another account" answered ${other.statusCode}: ${other.body}`);
+      throw new Error(
+        `"Use another account" answered ${other.statusCode}: ${other.body}`
+      );
     }
-    browser = { jar, interactionId: new URL(answer.location).pathname.split('/').at(-1) as string };
+    browser = {
+      jar,
+      interactionId: new URL(answer.location).pathname
+        .split('/')
+        .at(-1) as string,
+    };
   }
   const signedIn = await answerPasswordSignIn(app, browser, email, password);
   if (signedIn.statusCode !== 200) {
-    throw new Error(`the sign-in of ${email} answered ${signedIn.statusCode}: ${signedIn.body}`);
+    throw new Error(
+      `the sign-in of ${email} answered ${signedIn.statusCode}: ${signedIn.body}`
+    );
   }
   const answer = signedIn.json<InteractionAnswerResult>();
   if (answer.result !== 'redirect') {

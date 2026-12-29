@@ -30,7 +30,9 @@ interface FakeLogo extends FakePicture {
 /** The largest upload the admin API takes: 256 KiB. */
 const MAX_UPLOAD_BYTES = 256 * 1024;
 
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PNG_SIGNATURE = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
 
 const problem = (
   status: number,
@@ -50,7 +52,11 @@ const problem = (
     { status, headers: { 'content-type': 'application/problem+json' } }
   );
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): Response =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json', ...headers },
@@ -79,7 +85,8 @@ export function takeUpload(
   headers: Headers
 ): FakePicture | Response {
   const ifMatch = headers.get('if-match');
-  if (ifMatch === null) return problem(428, 'precondition_required', 'Precondition Required');
+  if (ifMatch === null)
+    return problem(428, 'precondition_required', 'Precondition Required');
   const current = `"${stored?.sha256 ?? 'none'}"`;
   if (ifMatch !== '*' && ifMatch !== current) {
     return problem(412, 'precondition_failed', 'Precondition Failed');
@@ -94,7 +101,10 @@ export function takeUpload(
   }
   if (bytes.length < 24 || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
     return problem(422, 'unprocessable_content', 'The logo cannot be stored.', [
-      { pointer: '/image', message: 'The logo is not a PNG; only image/png is taken.' },
+      {
+        pointer: '/image',
+        message: 'The logo is not a PNG; only image/png is taken.',
+      },
     ]);
   }
   return {
@@ -119,7 +129,10 @@ export interface FakeBrandLogos {
     headers: Headers
   ): { readonly operation: string; run(): Response } | undefined;
   /** The realm's stored logo of `scheme`, as the admin API shows it, or `null`. */
-  logoOf(realmId: string, scheme: 'light' | 'dark'): Record<string, unknown> | null;
+  logoOf(
+    realmId: string,
+    scheme: 'light' | 'dark'
+  ): Record<string, unknown> | null;
   /** The same logo with its bytes, as the realm's sign-in pages load it (#1599). */
   pictureOf(realmId: string, scheme: 'light' | 'dark'): FakePicture | undefined;
 }
@@ -128,12 +141,20 @@ export function createFakeBrandLogos(): FakeBrandLogos {
   const logos = new Map<string, FakeLogo>();
   const keyOf = (realmId: string, scheme: string) => `${realmId}/${scheme}`;
 
-  function logoOf(realmId: string, scheme: 'light' | 'dark'): Record<string, unknown> | null {
+  function logoOf(
+    realmId: string,
+    scheme: 'light' | 'dark'
+  ): Record<string, unknown> | null {
     const logo = logos.get(keyOf(realmId, scheme));
     return logo === undefined ? null : representation(logo);
   }
 
-  function put(realmId: string, scheme: 'light' | 'dark', body: unknown, headers: Headers) {
+  function put(
+    realmId: string,
+    scheme: 'light' | 'dark',
+    body: unknown,
+    headers: Headers
+  ) {
     const key = keyOf(realmId, scheme);
     const taken = takeUpload(logos.get(key), body, headers);
     if (taken instanceof Response) return taken;
@@ -145,7 +166,8 @@ export function createFakeBrandLogos(): FakeBrandLogos {
   return {
     route(method, rest, realmId, body, headers) {
       const [brand, resource, scheme, ...more] = rest;
-      if (brand !== 'brand' || resource !== 'logos' || more.length > 0) return undefined;
+      if (brand !== 'brand' || resource !== 'logos' || more.length > 0)
+        return undefined;
       if (scheme === undefined) {
         if (method !== 'GET') return undefined;
         return {
@@ -164,7 +186,8 @@ export function createFakeBrandLogos(): FakeBrandLogos {
           operation: 'realms.brand.logos.get',
           run: () => {
             const logo = logos.get(key);
-            if (logo === undefined) return problem(404, 'not_found', 'Not Found');
+            if (logo === undefined)
+              return problem(404, 'not_found', 'Not Found');
             return json(
               200,
               { ...representation(logo), image: logo.image.toString('base64') },
@@ -183,7 +206,8 @@ export function createFakeBrandLogos(): FakeBrandLogos {
         return {
           operation: 'realms.brand.logos.delete',
           run: () => {
-            if (!logos.delete(key)) return problem(404, 'not_found', 'Not Found');
+            if (!logos.delete(key))
+              return problem(404, 'not_found', 'Not Found');
             return new Response(null, { status: 204 });
           },
         };

@@ -64,8 +64,19 @@ const EXIT_OK = 0;
 const EXIT_GATE = 1;
 const EXIT_INPUT = 2;
 
-const DEFAULT_OPENAPI = join(REPO_ROOT, 'apps', 'docs-site', 'public', 'openapi.json');
-const DEFAULT_EXEMPT = join(REPO_ROOT, 'apps', 'wire-suite', 'exempt-operations.json');
+const DEFAULT_OPENAPI = join(
+  REPO_ROOT,
+  'apps',
+  'docs-site',
+  'public',
+  'openapi.json'
+);
+const DEFAULT_EXEMPT = join(
+  REPO_ROOT,
+  'apps',
+  'wire-suite',
+  'exempt-operations.json'
+);
 
 /** The path-item keys that hold an operation (OpenAPI 3.1 §4.8.9). */
 const HTTP_METHODS = TAG_METHODS.map((method) => method.toLowerCase());
@@ -74,7 +85,9 @@ const HTTP_METHODS = TAG_METHODS.map((method) => method.toLowerCase());
 const WIRE_TEST_FILE = /\.wire\.test\.[cm]?[jt]s$/;
 
 /** `METHOD /path`, as the document lists an operation and a tag names one. */
-const OPERATION_SHAPE = new RegExp(`^(?:${TAG_METHODS.join('|')}) /[^\\s\\[\\]]*$`);
+const OPERATION_SHAPE = new RegExp(
+  `^(?:${TAG_METHODS.join('|')}) /[^\\s\\[\\]]*$`
+);
 
 /** An issue reference of this repository: `#535`. */
 const ISSUE_REFERENCE = /^#[1-9]\d*$/;
@@ -137,20 +150,24 @@ function parseArgs(argv) {
     const arg = argv[i];
     const next = () => {
       const value = argv[++i];
-      if (value === undefined || value === '') throw new InputError(`${arg} requires a value`);
+      if (value === undefined || value === '')
+        throw new InputError(`${arg} requires a value`);
       return value;
     };
     switch (arg) {
       case '--vitest-report':
         if (opts.vitestReport) {
-          throw new InputError('--vitest-report is given more than once; it reads one wire report');
+          throw new InputError(
+            '--vitest-report is given more than once; it reads one wire report'
+          );
         }
         opts.vitestReport = resolve(next());
         break;
       case '--base-ref': {
         const ref = next();
         // A ref that starts with `-` would reach git as an option.
-        if (ref.startsWith('-')) throw new InputError(`--base-ref ${ref} is not a git ref`);
+        if (ref.startsWith('-'))
+          throw new InputError(`--base-ref ${ref} is not a git ref`);
         opts.baseRef = ref;
         break;
       }
@@ -180,13 +197,18 @@ function readJson(path, what) {
   try {
     raw = readFileSync(path, 'utf8');
   } catch (err) {
-    throw new InputError(`cannot read ${what} at ${repoPath(path)}: ${err.message}`);
+    throw new InputError(
+      `cannot read ${what} at ${repoPath(path)}: ${err.message}`
+    );
   }
-  if (raw.trim() === '') throw new InputError(`${what} at ${repoPath(path)} is empty`);
+  if (raw.trim() === '')
+    throw new InputError(`${what} at ${repoPath(path)} is empty`);
   try {
     return { raw, data: JSON.parse(raw) };
   } catch (err) {
-    throw new InputError(`${what} at ${repoPath(path)} is not valid JSON: ${err.message}`);
+    throw new InputError(
+      `${what} at ${repoPath(path)} is not valid JSON: ${err.message}`
+    );
   }
 }
 
@@ -207,7 +229,9 @@ function lineOf(raw, matches) {
 function loadDocument(path) {
   const { raw, data } = readJson(path, 'the OpenAPI document');
   if (!isPlainObject(data) || !isPlainObject(data.paths)) {
-    throw new InputError(`${repoPath(path)}: expected an OpenAPI document with a "paths" object`);
+    throw new InputError(
+      `${repoPath(path)}: expected an OpenAPI document with a "paths" object`
+    );
   }
   const operations = new Map();
   for (const [route, item] of Object.entries(data.paths)) {
@@ -217,7 +241,8 @@ function loadDocument(path) {
     for (const method of HTTP_METHODS) {
       const operation = item[method];
       if (!isPlainObject(operation)) continue;
-      const stability = operation['x-qauth-stability'] ?? item['x-qauth-stability'];
+      const stability =
+        operation['x-qauth-stability'] ?? item['x-qauth-stability'];
       operations.set(`${method.toUpperCase()} ${route}`, {
         // Anything but an explicit `experimental` is held to the stable rule.
         experimental: stability === 'experimental',
@@ -238,7 +263,9 @@ function loadDocument(path) {
 function loadExemptList(path) {
   const { raw, data } = readJson(path, 'the exempt list');
   if (!isPlainObject(data) || !Array.isArray(data.exemptions)) {
-    throw new InputError(`${repoPath(path)}: expected a JSON object with an "exemptions" array`);
+    throw new InputError(
+      `${repoPath(path)}: expected a JSON object with an "exemptions" array`
+    );
   }
   return { raw, entries: data.exemptions };
 }
@@ -271,7 +298,9 @@ function loadReport(path) {
   }
   const { data } = readJson(path, 'the wire-suite report');
   if (!isPlainObject(data)) {
-    throw new InputError(`${repoPath(path)}: expected a JSON object at the top level`);
+    throw new InputError(
+      `${repoPath(path)}: expected a JSON object at the top level`
+    );
   }
   if (!Array.isArray(data.testResults)) {
     throw new InputError(
@@ -318,7 +347,8 @@ function loadReport(path) {
 /** Run git in `cwd`; never through a shell. */
 function git(args, cwd) {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
-  if (result.error) throw new InputError(`cannot run git: ${result.error.message}`);
+  if (result.error)
+    throw new InputError(`cannot run git: ${result.error.message}`);
   return result;
 }
 
@@ -328,7 +358,10 @@ function git(args, cwd) {
  */
 function loadBaseOperations(ref, exemptPath) {
   const cwd = dirname(exemptPath);
-  const resolved = git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], cwd);
+  const resolved = git(
+    ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`],
+    cwd
+  );
   if (resolved.status !== 0) {
     throw new InputError(
       `cannot resolve the base ref "${ref}" to a commit in the repository of ` +
@@ -340,7 +373,10 @@ function loadBaseOperations(ref, exemptPath) {
   // "the list does not exist there", which would pass the change uncompared.
   // `ls-tree` exits 0 and prints nothing for an absent path, and exits
   // non-zero when it cannot read the tree. Its path is relative to `cwd`.
-  const listed = git(['ls-tree', '--name-only', ref, '--', basename(exemptPath)], cwd);
+  const listed = git(
+    ['ls-tree', '--name-only', ref, '--', basename(exemptPath)],
+    cwd
+  );
   if (listed.status !== 0) {
     throw new InputError(
       `cannot read the tree of the base ref "${ref}": ${listed.stderr.trim() || 'git ls-tree failed'}`
@@ -351,13 +387,17 @@ function loadBaseOperations(ref, exemptPath) {
   const object = `${ref}:./${basename(exemptPath)}`;
   const shown = git(['show', object], cwd);
   if (shown.status !== 0) {
-    throw new InputError(`cannot read the exempt list at ${ref}: ${shown.stderr.trim()}`);
+    throw new InputError(
+      `cannot read the exempt list at ${ref}: ${shown.stderr.trim()}`
+    );
   }
   let data;
   try {
     data = JSON.parse(shown.stdout);
   } catch (err) {
-    throw new InputError(`the exempt list at ${ref} is not valid JSON: ${err.message}`);
+    throw new InputError(
+      `the exempt list at ${ref} is not valid JSON: ${err.message}`
+    );
   }
   if (!isPlainObject(data) || !Array.isArray(data.exemptions)) {
     throw new InputError(`the exempt list at ${ref} has no "exemptions" array`);
@@ -382,34 +422,51 @@ function checkExemptList(list, exemptPath, operations) {
   const findings = [];
   const exempt = new Map();
   const fail = (line, message) =>
-    findings.push(new Finding({ file, line, title: 'Exempt operations', message }));
+    findings.push(
+      new Finding({ file, line, title: 'Exempt operations', message })
+    );
 
   list.entries.forEach((entry, index) => {
     const label = `exemptions[${index}]`;
     if (!isPlainObject(entry)) {
-      fail(1, `${label} is not an object with "operation", "reason" and "issue"`);
+      fail(
+        1,
+        `${label} is not an object with "operation", "reason" and "issue"`
+      );
       return;
     }
-    const operation = typeof entry.operation === 'string' ? entry.operation : null;
+    const operation =
+      typeof entry.operation === 'string' ? entry.operation : null;
     const line = operation
       ? lineOf(list.raw, (text) => text.includes(JSON.stringify(operation)))
       : 1;
     const problems = [];
     if (!operation || !OPERATION_SHAPE.test(operation)) {
-      problems.push('"operation" must be "METHOD /path", exactly as the OpenAPI document lists it');
+      problems.push(
+        '"operation" must be "METHOD /path", exactly as the OpenAPI document lists it'
+      );
     }
     if (typeof entry.reason !== 'string' || entry.reason.trim() === '') {
       problems.push('"reason" must say why the operation has no wire test yet');
     }
     if (typeof entry.issue !== 'string' || !ISSUE_REFERENCE.test(entry.issue)) {
-      problems.push('"issue" must be the issue that brings its wire test, as "#123"');
+      problems.push(
+        '"issue" must be the issue that brings its wire test, as "#123"'
+      );
     }
-    const unknownKeys = Object.keys(entry).filter((key) => !ENTRY_KEYS.includes(key));
+    const unknownKeys = Object.keys(entry).filter(
+      (key) => !ENTRY_KEYS.includes(key)
+    );
     if (unknownKeys.length > 0) {
-      problems.push(`unknown member(s) ${unknownKeys.map((k) => `"${k}"`).join(', ')}`);
+      problems.push(
+        `unknown member(s) ${unknownKeys.map((k) => `"${k}"`).join(', ')}`
+      );
     }
     if (problems.length > 0) {
-      fail(line, `${label} (${operation ?? 'no operation'}): ${problems.join('; ')}`);
+      fail(
+        line,
+        `${label} (${operation ?? 'no operation'}): ${problems.join('; ')}`
+      );
       return;
     }
     if (exempt.has(operation)) {
@@ -443,11 +500,18 @@ function tallyTags(tests) {
   const tagged = new Map();
   for (const test of tests) {
     // A tag in a `describe` and again in its `it` is one claim, not two.
-    const operations = new Set(test.titles.flatMap((title) => operationTags(title)));
+    const operations = new Set(
+      test.titles.flatMap((title) => operationTags(title))
+    );
     for (const operation of operations) {
-      const tally = tagged.get(operation) ?? { passed: 0, other: new Map(), files: new Set() };
+      const tally = tagged.get(operation) ?? {
+        passed: 0,
+        other: new Map(),
+        files: new Set(),
+      };
       if (test.status === 'passed') tally.passed += 1;
-      else tally.other.set(test.status, (tally.other.get(test.status) ?? 0) + 1);
+      else
+        tally.other.set(test.status, (tally.other.get(test.status) ?? 0) + 1);
       tally.files.add(test.file);
       tagged.set(operation, tally);
     }
@@ -460,7 +524,9 @@ function tagLocation(operation, files) {
   const [file] = [...files];
   let line = 1;
   try {
-    line = lineOf(readFileSync(file, 'utf8'), (text) => text.includes(`[${operation}]`));
+    line = lineOf(readFileSync(file, 'utf8'), (text) =>
+      text.includes(`[${operation}]`)
+    );
   } catch {
     // The report came from another checkout; the file name still says where.
   }
@@ -468,10 +534,18 @@ function tagLocation(operation, files) {
 }
 
 function describeOutcomes(other) {
-  return [...other.entries()].map(([status, count]) => `${count} ${status}`).join(', ');
+  return [...other.entries()]
+    .map(([status, count]) => `${count} ${status}`)
+    .join(', ');
 }
 
-function checkCoverage({ operations, documentPath, exempt, exemptPath, tagged }) {
+function checkCoverage({
+  operations,
+  documentPath,
+  exempt,
+  exemptPath,
+  tagged,
+}) {
   const findings = [];
   const covered = [];
 
@@ -565,7 +639,10 @@ function escapeProperty(value) {
 
 /** Escape a workflow-command message. */
 function escapeData(value) {
-  return String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  return String(value)
+    .replace(/%/g, '%25')
+    .replace(/\r/g, '%0D')
+    .replace(/\n/g, '%0A');
 }
 
 function emitFindings(findings) {
@@ -608,7 +685,9 @@ function main() {
   }
 
   const { exempt, findings } = checkExemptList(list, opts.exempt, operations);
-  const stable = [...operations.values()].filter((op) => !op.experimental).length;
+  const stable = [...operations.values()].filter(
+    (op) => !op.experimental
+  ).length;
   const experimental = operations.size - stable;
   const out = (line) => process.stdout.write(`wire-coverage: ${line}\n`);
 

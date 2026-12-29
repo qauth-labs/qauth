@@ -114,10 +114,20 @@ guards:
 
 effects:
   # each is a page load of its own: the form is empty again, and only a sign-out's own link keeps ?revocation=
-  openLive: { set: { tab: live, signOut: none, since: empty, problem: none }, havoc: [sessions] }
-  openEnded: { set: { tab: ended, signOut: none, since: empty, problem: none }, havoc: [sessions] }
-  openNextPage: { set: { signOut: none, since: empty, problem: none }, havoc: [sessions] }
-  readAgain: { set: { tab: live, since: empty, problem: none }, havoc: [sessions] }
+  openLive:
+    {
+      set: { tab: live, signOut: none, since: empty, problem: none },
+      havoc: [sessions],
+    }
+  openEnded:
+    {
+      set: { tab: ended, signOut: none, since: empty, problem: none },
+      havoc: [sessions],
+    }
+  openNextPage:
+    { set: { signOut: none, since: empty, problem: none }, havoc: [sessions] }
+  readAgain:
+    { set: { tab: live, since: empty, problem: none }, havoc: [sessions] }
   finish: { set: { signOut: completed } }
   setSince: { havoc: [since] }
   sayInvalid: { set: { problem: invalid } }
@@ -325,7 +335,10 @@ states:
     type: final
     title: Leave the page with the realm signed in as it was
     response:
-      body: { outcome: 'left: the admin went to another page, and no sign-out started' }
+      body:
+        {
+          outcome: 'left: the admin went to another page, and no sign-out started',
+        }
 
 assertions:
   - id: never-signs-out-untyped

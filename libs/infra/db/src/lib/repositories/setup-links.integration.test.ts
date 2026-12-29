@@ -12,7 +12,15 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { realms, userCredentials, userInvitations, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -58,7 +66,10 @@ describe('set-up links (real Postgres, #1388)', () => {
   }
 
   async function realm(name: string): Promise<string> {
-    const [row] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    const [row] = await db()
+      .insert(realms)
+      .values({ name })
+      .returning({ id: realms.id });
     assert.isDefined(row);
     return row.id;
   }
@@ -81,7 +92,11 @@ describe('set-up links (real Postgres, #1388)', () => {
         firstName: 'Ada',
         lastName: null,
         createdAt: T0,
-        invitation: { address: 'ada@example.com', tokenHash: hash, expiresAt: T0 + ttl },
+        invitation: {
+          address: 'ada@example.com',
+          tokenHash: hash,
+          expiresAt: T0 + ttl,
+        },
       },
       db()
     );
@@ -148,7 +163,11 @@ describe('set-up links (real Postgres, #1388)', () => {
   it('finds a link while it may be redeemed, and reading it spends nothing', async () => {
     const realmId = await realm('acme');
     const { userId, token } = await invited(realmId);
-    const first = await repository.findRedeemableSetupLink(realmId, token, Date.now());
+    const first = await repository.findRedeemableSetupLink(
+      realmId,
+      token,
+      Date.now()
+    );
     expect(first).toEqual({
       id: expect.any(String),
       userId,
@@ -158,7 +177,9 @@ describe('set-up links (real Postgres, #1388)', () => {
       expiresAt: T0 + 3 * DAY_MS,
     });
     // A second open, as after a mail scanner's: still there, still unused.
-    expect(await repository.findRedeemableSetupLink(realmId, token, Date.now())).toEqual(first);
+    expect(
+      await repository.findRedeemableSetupLink(realmId, token, Date.now())
+    ).toEqual(first);
     const [row] = await db()
       .select()
       .from(userInvitations)
@@ -170,33 +191,56 @@ describe('set-up links (real Postgres, #1388)', () => {
     const realmId = await realm('acme');
     const other = await realm('other');
     const { token } = await invited(realmId);
-    expect(await repository.findRedeemableSetupLink(realmId, 'not-a-token', Date.now())).toBe(
-      undefined
-    );
-    expect(await repository.findRedeemableSetupLink(realmId, `${token}=`, Date.now())).toBe(
-      undefined
-    );
-    expect(await repository.findRedeemableSetupLink(realmId, drawToken().token, Date.now())).toBe(
-      undefined
-    );
-    expect(await repository.findRedeemableSetupLink(other, token, Date.now())).toBe(undefined);
-    expect(await repository.findRedeemableSetupLink(realmId, token, T0 + 4 * DAY_MS)).toBe(
-      undefined
-    );
+    expect(
+      await repository.findRedeemableSetupLink(
+        realmId,
+        'not-a-token',
+        Date.now()
+      )
+    ).toBe(undefined);
+    expect(
+      await repository.findRedeemableSetupLink(realmId, `${token}=`, Date.now())
+    ).toBe(undefined);
+    expect(
+      await repository.findRedeemableSetupLink(
+        realmId,
+        drawToken().token,
+        Date.now()
+      )
+    ).toBe(undefined);
+    expect(
+      await repository.findRedeemableSetupLink(other, token, Date.now())
+    ).toBe(undefined);
+    expect(
+      await repository.findRedeemableSetupLink(realmId, token, T0 + 4 * DAY_MS)
+    ).toBe(undefined);
     expect(setupLinkTokenHash(token)).toHaveLength(32);
   });
 
   it('redeems a link once, in the transaction that stores the first credential', async () => {
     const realmId = await realm('acme');
     const { userId, token } = await invited(realmId);
-    const link = await repository.findRedeemableSetupLink(realmId, token, Date.now());
+    const link = await repository.findRedeemableSetupLink(
+      realmId,
+      token,
+      Date.now()
+    );
     if (link === undefined) throw new Error('no link');
     const redeemed = await redeemWith(realmId, link.id, userId, (tx) =>
       credential(tx, realmId, userId, 'password')
     );
-    expect(redeemed).toEqual({ id: link.id, address: 'ada@example.com', delivery: 'mail' });
-    expect(await repository.findRedeemableSetupLink(realmId, token, Date.now())).toBe(undefined);
-    const [row] = await db().select().from(userInvitations).where(eq(userInvitations.id, link.id));
+    expect(redeemed).toEqual({
+      id: link.id,
+      address: 'ada@example.com',
+      delivery: 'mail',
+    });
+    expect(
+      await repository.findRedeemableSetupLink(realmId, token, Date.now())
+    ).toBe(undefined);
+    const [row] = await db()
+      .select()
+      .from(userInvitations)
+      .where(eq(userInvitations.id, link.id));
     expect(row?.usedAt).not.toBeNull();
     // A second redemption, with a credential of its own, finds it used, and
     // stores nothing.
@@ -215,7 +259,11 @@ describe('set-up links (real Postgres, #1388)', () => {
   it('refuses a mailed link once the account holds another credential, and any link once it holds a password', async () => {
     const realmId = await realm('acme');
     const { userId, token } = await invited(realmId);
-    const link = await repository.findRedeemableSetupLink(realmId, token, Date.now());
+    const link = await repository.findRedeemableSetupLink(
+      realmId,
+      token,
+      Date.now()
+    );
     if (link === undefined) throw new Error('no link');
     await credential(db(), realmId, userId, 'webauthn');
     expect(
@@ -239,8 +287,15 @@ describe('set-up links (real Postgres, #1388)', () => {
       },
       db()
     );
-    const copiedLink = await repository.findRedeemableSetupLink(realmId, copied.token, Date.now());
-    expect(copiedLink).toMatchObject({ delivery: 'copy', address: 'ada@example.com' });
+    const copiedLink = await repository.findRedeemableSetupLink(
+      realmId,
+      copied.token,
+      Date.now()
+    );
+    expect(copiedLink).toMatchObject({
+      delivery: 'copy',
+      address: 'ada@example.com',
+    });
     if (copiedLink === undefined) throw new Error('no copied link');
     expect(
       await redeemWith(realmId, copiedLink.id, userId, async (tx) => {
@@ -252,21 +307,30 @@ describe('set-up links (real Postgres, #1388)', () => {
       await redeemWith(realmId, copiedLink.id, userId, (tx) =>
         credential(tx, realmId, userId, 'password')
       )
-    ).toEqual({ id: copiedLink.id, address: 'ada@example.com', delivery: 'copy' });
+    ).toEqual({
+      id: copiedLink.id,
+      address: 'ada@example.com',
+      delivery: 'copy',
+    });
   });
 
   it('finds nothing while the account is disabled or holds an admin grant not revoked', async () => {
     const realmId = await realm('acme');
     const { userId, token } = await invited(realmId);
-    const find = () => repository.findRedeemableSetupLink(realmId, token, Date.now());
-    await db().update(users).set({ enabled: false }).where(eq(users.id, userId));
+    const find = () =>
+      repository.findRedeemableSetupLink(realmId, token, Date.now());
+    await db()
+      .update(users)
+      .set({ enabled: false })
+      .where(eq(users.id, userId));
     expect(await find()).toBe(undefined);
     // The disablement ended the link: enabled again, the account needs a new one.
     await db().update(users).set({ enabled: true }).where(eq(users.id, userId));
     expect(await find()).toBe(undefined);
 
     const admin = await invited(realmId);
-    const findAdmins = () => repository.findRedeemableSetupLink(realmId, admin.token, Date.now());
+    const findAdmins = () =>
+      repository.findRedeemableSetupLink(realmId, admin.token, Date.now());
     await db().execute(
       sql`INSERT INTO admin_grants (user_id, built_in_role, target_realm_id) VALUES (${admin.userId}, 'security-admin', ${realmId})`
     );
@@ -281,14 +345,23 @@ describe('set-up links (real Postgres, #1388)', () => {
     const realmId = await realm('acme');
     const other = await realm('other');
     const { userId, token } = await invited(realmId);
-    const link = await repository.findRedeemableSetupLink(realmId, token, Date.now());
+    const link = await repository.findRedeemableSetupLink(
+      realmId,
+      token,
+      Date.now()
+    );
     if (link === undefined) throw new Error('no link');
     const someoneElse = await invited(realmId);
     const attempt = (realm: string, user: string) =>
-      redeemWith(realm, link.id, user, (tx) => credential(tx, realmId, userId, 'password'));
+      redeemWith(realm, link.id, user, (tx) =>
+        credential(tx, realmId, userId, 'password')
+      );
     expect(await attempt(other, userId)).toBe(undefined);
     expect(await attempt(realmId, someoneElse.userId)).toBe(undefined);
-    await db().update(users).set({ enabled: false }).where(eq(users.id, userId));
+    await db()
+      .update(users)
+      .set({ enabled: false })
+      .where(eq(users.id, userId));
     expect(await attempt(realmId, userId)).toBe(undefined);
     // Nor once it is enabled again: the disablement ended the link.
     await db().update(users).set({ enabled: true }).where(eq(users.id, userId));

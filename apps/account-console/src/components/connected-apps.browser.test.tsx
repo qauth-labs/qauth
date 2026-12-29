@@ -4,7 +4,11 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
 import type { ActionResult } from '../server/account-actions';
-import { appName, ConnectedAppsPage, type RemovalOutcome } from './connected-apps';
+import {
+  appName,
+  ConnectedAppsPage,
+  type RemovalOutcome,
+} from './connected-apps';
 import type { ConnectedApp, ConnectedAppsView } from './connected-apps-data';
 
 const en = translatorFor('en');
@@ -79,10 +83,17 @@ function answering(result: ActionResult) {
   return bodies;
 }
 
-const renderPage = async (view: ConnectedAppsView = VIEW, preview?: RemovalOutcome) =>
+const renderPage = async (
+  view: ConnectedAppsView = VIEW,
+  preview?: RemovalOutcome
+) =>
   await render(
     <I18nProvider locale="en">
-      <ConnectedAppsPage view={view} csrf="check" {...(preview === undefined ? {} : { preview })} />
+      <ConnectedAppsPage
+        view={view}
+        csrf="check"
+        {...(preview === undefined ? {} : { preview })}
+      />
     </I18nProvider>
   );
 
@@ -93,10 +104,13 @@ const cancelButton = dialog.getByRole('button', {
 const confirmButton = dialog.getByRole('button', {
   name: en.t('account.connected-apps.remove.confirm'),
 });
-const outcomeOf = () => document.querySelector<HTMLElement>('[data-removal-outcome]');
+const outcomeOf = () =>
+  document.querySelector<HTMLElement>('[data-removal-outcome]');
 
 function entryOf(app: ConnectedApp): HTMLElement {
-  const entry = document.querySelector<HTMLElement>(`[data-connected-app="${app.id}"]`);
+  const entry = document.querySelector<HTMLElement>(
+    `[data-connected-app="${app.id}"]`
+  );
   if (entry === null) throw new Error(`no entry for ${app.id}`);
   return entry;
 }
@@ -110,7 +124,9 @@ const removeButton = (app: ConnectedApp) =>
     .getByRole('button', { name: en.t('account.connected-apps.remove') });
 
 const focusInDialog = () =>
-  expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
+  expect
+    .poll(() => dialog.element().contains(document.activeElement))
+    .toBe(true);
 
 /** The text of the elements an attribute of `element` names by id. */
 const named = (element: Element, attribute: string) =>
@@ -126,7 +142,9 @@ describe('the connected apps', () => {
     const lead = entry.querySelector('h3');
     expect(lead?.textContent).toBe('notes.example.com');
     expect(lead?.querySelector('strong')?.textContent).toBe('example.com');
-    expect(entry.textContent).toContain(en.t('account.connected-apps.how.published'));
+    expect(entry.textContent).toContain(
+      en.t('account.connected-apps.how.published')
+    );
     expect(entry.querySelector('[data-declared-name]')?.textContent).toBe(
       'Name given by the app: Example Notes'
     );
@@ -139,14 +157,18 @@ describe('the connected apps', () => {
     // A screen reader hears which app the entry and its button are about.
     const about = 'notes.example.com | Name given by the app: Example Notes';
     expect(named(entry, 'aria-labelledby')).toBe(about);
-    expect(named(removeButton(NOTES).element(), 'aria-describedby')).toBe(about);
+    expect(named(removeButton(NOTES).element(), 'aria-describedby')).toBe(
+      about
+    );
   });
 
   it('shows an unverified app as unverified, whatever name it gave itself', async () => {
     await renderPage();
     const printer = entryOf(PRINTER);
     expect(printer.querySelector('h3')?.textContent).toBe('Unverified app');
-    expect(printer.textContent).toContain(en.t('account.connected-apps.how.unverified'));
+    expect(printer.textContent).toContain(
+      en.t('account.connected-apps.how.unverified')
+    );
     expect(printer.querySelector('[data-new-client]')?.textContent).toBe(
       en.t('account.connected-apps.new-client')
     );
@@ -172,16 +194,23 @@ describe('the connected apps', () => {
       id: '8a425163-7e8f-4a91-8ca3-be2f3a4b5c6d',
       clientId: 'dcr-6f5e4d3c2b1a',
     };
-    answering({ kind: 'done', name: 'connectedApps.remove', data: { removed: copy.id } });
-    await renderPage({ apps: { items: [PRINTER, copy], nextCursor: null }, later: false });
+    answering({
+      kind: 'done',
+      name: 'connectedApps.remove',
+      data: { removed: copy.id },
+    });
+    await renderPage({
+      apps: { items: [PRINTER, copy], nextCursor: null },
+      later: false,
+    });
     expect(named(entryOf(PRINTER), 'aria-labelledby')).not.toBe(
       named(entryOf(copy), 'aria-labelledby')
     );
     await userEvent.click(removeButton(copy));
     await expect.element(dialog).toBeVisible();
-    expect(dialog.element().querySelector('[data-client-id]')?.textContent).toBe(
-      'App ID: dcr-6f5e4d3c2b1a'
-    );
+    expect(
+      dialog.element().querySelector('[data-client-id]')?.textContent
+    ).toBe('App ID: dcr-6f5e4d3c2b1a');
     await userEvent.click(confirmButton);
     await expect.poll(() => isListed(copy)).toBe(false);
     expect(isListed(PRINTER)).toBe(true);
@@ -196,8 +225,12 @@ describe('the connected apps', () => {
     );
     // A verified host of its own tells an app apart.
     expect(entryOf(NOTES).querySelector('[data-client-id]')).toBeNull();
-    expect(shared.querySelector('[data-shared-hosting]')?.getAttribute('role')).toBe('note');
-    expect(shared.textContent).toContain(en.t('account.connected-apps.how.operator'));
+    expect(
+      shared.querySelector('[data-shared-hosting]')?.getAttribute('role')
+    ).toBe('note');
+    expect(shared.textContent).toContain(
+      en.t('account.connected-apps.how.operator')
+    );
     expect(named(shared, 'aria-labelledby')).toBe(
       'quick.pages.example | App ID: https://quick.pages.example/client.json'
     );
@@ -212,8 +245,12 @@ describe('the connected apps', () => {
       'notes:read',
     ]);
     expect(scopes[2]?.querySelector('code')).not.toBeNull();
-    expect(entryOf(NOTES).querySelector('time')?.getAttribute('dateTime')).toBe(NOTES.grantedAt);
-    expect(entryOf(PRINTER).textContent).toContain(en.t('account.connected-apps.scopes.none'));
+    expect(entryOf(NOTES).querySelector('time')?.getAttribute('dateTime')).toBe(
+      NOTES.grantedAt
+    );
+    expect(entryOf(PRINTER).textContent).toContain(
+      en.t('account.connected-apps.scopes.none')
+    );
   });
 
   it('says when no app is connected, and links nowhere', async () => {
@@ -221,7 +258,9 @@ describe('the connected apps', () => {
       apps: { items: [], nextCursor: null },
       later: false,
     });
-    expect(container.textContent).toContain(en.t('account.connected-apps.none'));
+    expect(container.textContent).toContain(
+      en.t('account.connected-apps.none')
+    );
     expect(container.querySelector('a')).toBeNull();
   });
 
@@ -230,14 +269,23 @@ describe('the connected apps', () => {
       apps: { items: [NOTES], nextCursor: 'bmV4dA' },
       later: true,
     });
-    const links = [...container.querySelectorAll('a')].map((link) => link.getAttribute('href'));
+    const links = [...container.querySelectorAll('a')].map((link) =>
+      link.getAttribute('href')
+    );
     expect(links).toEqual(['/connected-apps?cursor=bmV4dA', '/connected-apps']);
   });
 
   it('never says nothing is connected on one page of several', async () => {
-    const { container } = await renderPage({ apps: { items: [], nextCursor: null }, later: true });
-    expect(container.textContent).not.toContain(en.t('account.connected-apps.none'));
-    expect(container.textContent).toContain(en.t('account.connected-apps.none-here'));
+    const { container } = await renderPage({
+      apps: { items: [], nextCursor: null },
+      later: true,
+    });
+    expect(container.textContent).not.toContain(
+      en.t('account.connected-apps.none')
+    );
+    expect(container.textContent).toContain(
+      en.t('account.connected-apps.none-here')
+    );
   });
 });
 
@@ -247,10 +295,13 @@ describe('the removal of an app’s access', () => {
     await renderPage();
     const opener = removeButton(NOTES);
     await userEvent.click(opener);
-    await expect.element(dialog).toMatchTextContent(en.t('account.connected-apps.remove.title'));
-    expect(dialog.element().querySelector('[data-client-lead="verified"]')?.textContent).toBe(
-      'notes.example.com'
-    );
+    await expect
+      .element(dialog)
+      .toMatchTextContent(en.t('account.connected-apps.remove.title'));
+    expect(
+      dialog.element().querySelector('[data-client-lead="verified"]')
+        ?.textContent
+    ).toBe('notes.example.com');
     await focusInDialog();
     await userEvent.click(cancelButton);
     await expect.element(dialog).not.toBeInTheDocument();
@@ -293,18 +344,29 @@ describe('the removal of an app’s access', () => {
   });
 
   it('says none is connected once the last one is removed', async () => {
-    answering({ kind: 'done', name: 'connectedApps.remove', data: { removed: NOTES.id } });
+    answering({
+      kind: 'done',
+      name: 'connectedApps.remove',
+      data: { removed: NOTES.id },
+    });
     const { container } = await renderPage({
       apps: { items: [NOTES], nextCursor: null },
       later: false,
     });
     await userEvent.click(removeButton(NOTES));
     await userEvent.click(confirmButton);
-    await expect.poll(() => container.textContent).toContain(en.t('account.connected-apps.none'));
+    await expect
+      .poll(() => container.textContent)
+      .toContain(en.t('account.connected-apps.none'));
   });
 
   it('takes an entry that was out of date off the list, and never says its app has no access', async () => {
-    answering({ kind: 'refused', status: 404, code: 'not_found', name: 'connectedApps.remove' });
+    answering({
+      kind: 'refused',
+      status: 404,
+      code: 'not_found',
+      name: 'connectedApps.remove',
+    });
     // The only app listed: allowed again since, it has a newer entry this page does not hold.
     const { container } = await renderPage({
       apps: { items: [NAMELESS], nextCursor: null },
@@ -318,21 +380,29 @@ describe('the removal of an app’s access', () => {
         app: 'Unverified app (App ID dcr-7f3a9c1e2b4d)',
       })
     );
-    expect(container.textContent).not.toContain(en.t('account.connected-apps.none'));
-    expect(container.textContent).toContain(en.t('account.connected-apps.none-here'));
+    expect(container.textContent).not.toContain(
+      en.t('account.connected-apps.none')
+    );
+    expect(container.textContent).toContain(
+      en.t('account.connected-apps.none-here')
+    );
     await expect.poll(() => document.activeElement).toBe(outcomeOf());
   });
 
   it('says any other refusal in the dialog, and never calls an undecided removal not made', async () => {
-    answering({ kind: 'refused', status: 502, code: 'account_api_unavailable' });
+    answering({
+      kind: 'refused',
+      status: 502,
+      code: 'account_api_unavailable',
+    });
     await renderPage();
     await userEvent.click(removeButton(NOTES));
     await userEvent.click(confirmButton);
-    await expect
-      .element(dialog)
-      .toMatchTextContent(
-        en.t('account.action.undecided', { errorCode: 'account_api_unavailable' })
-      );
+    await expect.element(dialog).toMatchTextContent(
+      en.t('account.action.undecided', {
+        errorCode: 'account_api_unavailable',
+      })
+    );
     expect(isListed(NOTES)).toBe(true);
     expect(outcomeOf()).toBeNull();
   });
@@ -350,7 +420,9 @@ describe('the removal of an app’s access', () => {
 describe('appName', () => {
   it('names a verified app by its host, and never an unverified one by its own name alone', () => {
     expect(appName(en.t, NOTES)).toBe('notes.example.com');
-    expect(appName(en.t, NAMELESS)).toBe('Unverified app (App ID dcr-7f3a9c1e2b4d)');
+    expect(appName(en.t, NAMELESS)).toBe(
+      'Unverified app (App ID dcr-7f3a9c1e2b4d)'
+    );
     expect(appName(en.t, PRINTER)).toMatch(/^Unverified app \(/);
   });
 });

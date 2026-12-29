@@ -96,7 +96,14 @@ effects:
 failures:
   sealing:
     from: stepUpFunction
-    refused: [forbidden, bad_request, server_error, bad_response, admin_api_unavailable]
+    refused:
+      [
+        forbidden,
+        bad_request,
+        server_error,
+        bad_response,
+        admin_api_unavailable,
+      ]
     session: [session_ended]
     unanswered: [network, timeout]
   steppingUp:

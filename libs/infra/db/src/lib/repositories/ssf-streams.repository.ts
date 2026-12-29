@@ -32,7 +32,8 @@ export const SSF_DELIVERY_KIND = 'ssf';
  */
 export const SSF_RECEIVER_SCOPE = 'ssf:stream';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse an id that is not a UUID before it reaches Postgres (22P02 → 500). */
 function isUuid(value: string): boolean {
@@ -58,7 +59,8 @@ const isKeyValid = (key: SsfStreamKey) =>
 const RESERVED_AUDIENCE_SQL_PATTERN = `^\\s*${RESERVED_AUDIENCE_PREFIX}`;
 
 /** The text of a UUID, in either case: what a `uuid` cast accepts. */
-const UUID_TEXT_SQL_PATTERN = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+const UUID_TEXT_SQL_PATTERN =
+  '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
 
 /** What {@link relatedUserCondition} relates: SQL expressions of the statement it is put in. */
 interface RelatedUserTarget {
@@ -211,7 +213,9 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
           authorizationHeader: stream.authorizationHeader,
           description: stream.description,
         })
-        .onConflictDoNothing({ target: [ssfStreams.realmId, ssfStreams.receiverClientId] })
+        .onConflictDoNothing({
+          target: [ssfStreams.realmId, ssfStreams.receiverClientId],
+        })
         .returning();
       return row ?? null;
     },
@@ -228,7 +232,10 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
         .select()
         .from(ssfStreams)
         .where(
-          and(eq(ssfStreams.realmId, realmId), eq(ssfStreams.receiverClientId, receiverClientId))
+          and(
+            eq(ssfStreams.realmId, realmId),
+            eq(ssfStreams.receiverClientId, receiverClientId)
+          )
         )
         .orderBy(asc(ssfStreams.createdAt), asc(ssfStreams.id));
     },
@@ -244,11 +251,15 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
           ...(changes.deliveryMethod === undefined
             ? {}
             : { deliveryMethod: changes.deliveryMethod }),
-          ...(changes.endpointUrl === undefined ? {} : { endpointUrl: changes.endpointUrl }),
+          ...(changes.endpointUrl === undefined
+            ? {}
+            : { endpointUrl: changes.endpointUrl }),
           ...(changes.authorizationHeader === undefined
             ? {}
             : { authorizationHeader: changes.authorizationHeader }),
-          ...(changes.description === undefined ? {} : { description: changes.description }),
+          ...(changes.description === undefined
+            ? {}
+            : { description: changes.description }),
           updatedAt: now,
         })
         .where(ownedBy(key))
@@ -274,7 +285,9 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
 
     async addSubject(streamId, subject, maxSubjects) {
       if (!isUuid(streamId))
-        throw new TypeError('ssfStreams.addSubject: a stream id must be a UUID');
+        throw new TypeError(
+          'ssfStreams.addSubject: a stream id must be a UUID'
+        );
       return db.transaction(async (tx) => {
         // The stream's row lock makes the count and the insert one step, so
         // two adds at once cannot both pass a stream that has one place left.
@@ -315,7 +328,11 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
           // the user once more, and adds the user as the guide says.
           .onConflictDoUpdate({
             target: [ssfStreamSubjects.streamId, ssfStreamSubjects.subjectKey],
-            set: { subject: { ...subject.subject }, verified: subject.verified, endedAt: null },
+            set: {
+              subject: { ...subject.subject },
+              verified: subject.verified,
+              endedAt: null,
+            },
           });
         return 'added';
       });
@@ -340,7 +357,10 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
         .select()
         .from(ssfStreamSubjects)
         .where(eq(ssfStreamSubjects.streamId, streamId))
-        .orderBy(asc(ssfStreamSubjects.createdAt), asc(ssfStreamSubjects.subjectKey));
+        .orderBy(
+          asc(ssfStreamSubjects.createdAt),
+          asc(ssfStreamSubjects.subjectKey)
+        );
     },
 
     async isRelatedUser(realmId, receiverClientId, userId, now) {
@@ -353,7 +373,9 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
         },
         now
       );
-      const { rows } = await db.execute<{ related: boolean }>(sql`select ${related} as "related"`);
+      const { rows } = await db.execute<{ related: boolean }>(
+        sql`select ${related} as "related"`
+      );
       return rows[0]?.related === true;
     },
 
@@ -450,7 +472,10 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
           byId.set(row.id, destination);
         }
         if (row.subject_type !== null && row.subject_id !== null) {
-          destination.subjects.push({ type: row.subject_type, id: row.subject_id });
+          destination.subjects.push({
+            type: row.subject_type,
+            id: row.subject_id,
+          });
         }
       }
       return [...byId.values()];
@@ -466,7 +491,10 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
         })
         .from(ssfStreams)
         .innerJoin(realms, eq(realms.id, ssfStreams.realmId))
-        .innerJoin(oauthClients, eq(oauthClients.id, ssfStreams.receiverClientId))
+        .innerJoin(
+          oauthClients,
+          eq(oauthClients.id, ssfStreams.receiverClientId)
+        )
         .where(eq(ssfStreams.id, streamId));
       return row === undefined
         ? undefined
@@ -521,12 +549,19 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
             // A row an attempt is running on shows the claim, not a failure:
             // its count includes the running attempt and its times are the
             // lease's.
-            or(isNull(eventDeliveries.lockedUntil), lte(eventDeliveries.lockedUntil, now))
+            or(
+              isNull(eventDeliveries.lockedUntil),
+              lte(eventDeliveries.lockedUntil, now)
+            )
           )
         )
-        .orderBy(sql`${eventDeliveries.updatedAt} desc`, sql`${eventDeliveries.id} desc`)
+        .orderBy(
+          sql`${eventDeliveries.updatedAt} desc`,
+          sql`${eventDeliveries.id} desc`
+        )
         .limit(1);
-      if (failure === undefined || failure.errorClass === null) return { pending };
+      if (failure === undefined || failure.errorClass === null)
+        return { pending };
       const retrying = failure.status === 'pending';
       return {
         pending,
@@ -544,7 +579,9 @@ export function createSsfStreamsRepository(db: Database): SsfStreamsRepository {
 
     async enqueueForEvent(tx, request) {
       if (!isUuid(request.streamId) || !isUuid(request.eventId)) {
-        throw new TypeError('ssfStreams.enqueueForEvent: the stream and event ids must be UUIDs');
+        throw new TypeError(
+          'ssfStreams.enqueueForEvent: the stream and event ids must be UUIDs'
+        );
       }
       // `events_own_row` returns the event only to the transaction that wrote
       // it (migration 0033), so a stream cannot be handed another event, and

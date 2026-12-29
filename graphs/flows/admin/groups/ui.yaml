@@ -178,7 +178,15 @@ nodes:
   createError:
     type: text
     component: Text
-    text: { oneOf: [Groups.nameInvalid, Groups.descriptionInvalid, Groups.attributesInvalid] }
+    text:
+      {
+        oneOf:
+          [
+            Groups.nameInvalid,
+            Groups.descriptionInvalid,
+            Groups.attributesInvalid,
+          ],
+      }
     in: [createRefused]
     source: apps/admin-console/src/components/roles-groups.tsx:372
   createReviewButton:
@@ -395,7 +403,8 @@ nodes:
     component: Text
     text: { key: Groups.rolesNone }
     when: "carried == 'none'"
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:375
   carriedRoleLink:
     type: action
@@ -405,7 +414,8 @@ nodes:
     text: { key: Groups.roleName, params: { role: role } }
     emits: NAVIGATE
     when: carriesRole
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:384
   stopCarryingButton:
     type: action
@@ -416,16 +426,26 @@ nodes:
     text: { key: Groups.stopCarrying }
     emits: STOP_CARRYING
     when: carriesRole
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:390
   # Why no role is offered: the roles could not be read, the realm has none, or the group carries every one.
   rolesOfferNone:
     type: text
     component: Text
-    text: { oneOf: [Groups.rolesUnreadable, Groups.rolesRealmNone, Groups.rolesAllCarried] }
+    text:
+      {
+        oneOf:
+          [
+            Groups.rolesUnreadable,
+            Groups.rolesRealmNone,
+            Groups.rolesAllCarried,
+          ],
+      }
     when: "offered == 'none'"
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:403
   addRoleSelect:
     type: field
@@ -434,7 +454,8 @@ nodes:
     text: { key: Groups.addRole }
     value: { key: Groups.roleName, params: { role: role } }
     when: rolesOffered
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:410
   addRoleButton:
     type: action
@@ -445,7 +466,8 @@ nodes:
     text: { key: Groups.review }
     emits: ADD_ROLE
     when: rolesOffered
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/roles-groups.tsx:598
 
@@ -476,7 +498,8 @@ nodes:
     component: Text
     text: { oneOf: [Groups.membersUnreadable, Groups.membersNone] }
     when: "members == 'none'"
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:493
   # A member's name: its account's page, on the Groups tab.
   memberLink:
@@ -487,14 +510,16 @@ nodes:
     text: { key: Groups.person, params: { person: person } }
     emits: NAVIGATE
     when: hasMembers
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:513
   memberAddedAt:
     type: text
     component: Text
     text: { key: Groups.memberAddedAt, params: { time: time } }
     when: hasMembers
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:520
   takeOutButton:
     type: action
@@ -505,7 +530,8 @@ nodes:
     text: { key: Groups.takeOut }
     emits: TAKE_OUT
     when: hasMembers
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:523
 
@@ -537,7 +563,8 @@ nodes:
     role: searchbox
     text: { key: Groups.pickerQuery }
     value: { literal: '' }
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:584
   searchButton:
     type: action
@@ -546,7 +573,8 @@ nodes:
     name: { key: Groups.pickerSubmit }
     text: { key: Groups.pickerSubmit }
     emits: SEARCH
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:601
   # The search failed: no account is shown, and none is said to match.
@@ -555,21 +583,24 @@ nodes:
     component: Text
     text: { key: Groups.pickerFailed }
     when: "search == 'failed'"
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:607
   noMatch:
     type: text
     component: Text
     text: { key: Groups.pickerNone, params: { phrase: phrase } }
     when: "search == 'noMatch'"
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:609
   alreadyMember:
     type: text
     component: Text
     text: { key: Groups.pickerMember }
     when: "search == 'onlyMembers'"
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:627
   addMemberButton:
     type: action
@@ -579,7 +610,8 @@ nodes:
     text: { key: Groups.add }
     emits: ADD_MEMBER
     when: accountFound
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:630
 
@@ -611,22 +643,26 @@ nodes:
     role: textbox
     text: { key: Groups.name }
     value: { key: Groups.groupName, params: { group: group } }
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/components/roles-groups.tsx:388
   updateDescriptionField:
     type: field
     component: TextField
     role: textbox
     text: { key: Groups.description }
-    value: { key: Groups.descriptionValue, params: { description: description } }
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    value:
+      { key: Groups.descriptionValue, params: { description: description } }
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/components/roles-groups.tsx:397
   updateDefaultCheckbox:
     type: field
     component: Checkbox
     role: checkbox
     text: { key: Groups.default }
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/components/roles-groups.tsx:405
   # The last Review the change found the settings as they are. A review of another change leaves it standing.
   unchangedStatus:
@@ -636,7 +672,8 @@ nodes:
     tone: neutral
     text: { key: Groups.unchanged }
     when: saidUnchanged
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/components/roles-groups.tsx:476
   updateReviewButton:
     type: action
@@ -646,7 +683,8 @@ nodes:
     name: { key: Groups.review }
     text: { key: Groups.review }
     emits: REVIEW
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade, groupMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/components/roles-groups.tsx:481
@@ -657,13 +695,15 @@ nodes:
     component: Heading
     role: heading
     text: { key: Groups.deleteHeading }
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:438
   deleteBody:
     type: text
     component: Text
     text: { key: Groups.deleteBody }
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:440
   deleteButton:
     type: action
@@ -674,7 +714,8 @@ nodes:
     name: { key: Groups.deleteOpen }
     text: { key: Groups.deleteOpen }
     emits: DELETE
-    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    in:
+      [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade, groupMoved]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:442
@@ -777,7 +818,15 @@ nodes:
     component: List
     role: table
     name: { key: Groups.changesCaption }
-    in: [reviewingCreate, steppingUpCreate, createNotMade, reviewing, steppingUp, notMade]
+    in:
+      [
+        reviewingCreate,
+        steppingUpCreate,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
     source: libs/ui/src/interactive/diff-before-save.tsx:176
   saveButton:
     type: action
@@ -787,7 +836,15 @@ nodes:
     name: { key: Groups.save }
     text: { key: Groups.save }
     emits: SAVE
-    in: [reviewingCreate, steppingUpCreate, createNotMade, reviewing, steppingUp, notMade]
+    in:
+      [
+        reviewingCreate,
+        steppingUpCreate,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
     disabledIn: [steppingUpCreate, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:266
   backButton:
@@ -798,7 +855,15 @@ nodes:
     name: { key: Groups.backToEditing }
     text: { key: Groups.backToEditing }
     emits: CANCEL
-    in: [reviewingCreate, steppingUpCreate, createNotMade, reviewing, steppingUp, notMade]
+    in:
+      [
+        reviewingCreate,
+        steppingUpCreate,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
     disabledIn: [steppingUpCreate, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:263
   # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
@@ -807,7 +872,16 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [Groups.closed, Groups.refusedChange, Groups.signInAgain, Groups.signedOut] }
+    text:
+      {
+        oneOf:
+          [
+            Groups.closed,
+            Groups.refusedChange,
+            Groups.signInAgain,
+            Groups.signedOut,
+          ],
+      }
     in: [createNotMade, notMade]
     source: apps/admin-console/src/components/administration.tsx:161
 

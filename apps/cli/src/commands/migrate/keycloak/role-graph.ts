@@ -19,10 +19,16 @@ export interface RoleReference {
 /** Roles as Keycloak writes them for a group, a user or a composite. */
 export interface NamedRoles {
   readonly realm?: readonly string[] | null | undefined;
-  readonly client?: Readonly<Record<string, readonly string[] | null>> | null | undefined;
+  readonly client?:
+    | Readonly<Record<string, readonly string[] | null>>
+    | null
+    | undefined;
 }
 
-export const referencesOf = ({ realm, client }: NamedRoles): RoleReference[] => [
+export const referencesOf = ({
+  realm,
+  client,
+}: NamedRoles): RoleReference[] => [
   ...(realm ?? []).map((role) => ({ role })),
   ...Object.entries(client ?? {}).flatMap(([client_id, roles]) =>
     (roles ?? []).map((role) => ({ role, client_id }))
@@ -64,10 +70,16 @@ export interface RoleExpansion {
 }
 
 /** The realm roles Keycloak makes in every realm, beside the default one. */
-const OWN_ROLES: ReadonlySet<string> = new Set(['offline_access', 'uma_authorization']);
+const OWN_ROLES: ReadonlySet<string> = new Set([
+  'offline_access',
+  'uma_authorization',
+]);
 
 /** The realm roles of `master` that administer the whole server. */
-const MASTER_ADMIN_ROLES: ReadonlySet<string> = new Set(['admin', 'create-realm']);
+const MASTER_ADMIN_ROLES: ReadonlySet<string> = new Set([
+  'admin',
+  'create-realm',
+]);
 
 /** Keycloak's own clients whose roles concern a person's own account, or nobody. */
 const NO_ADMIN_CLIENTS: ReadonlySet<string> = new Set([
@@ -96,8 +108,11 @@ export class RoleGraph {
     this.defaultRole = defaultRoleOf(realm);
     this.#isMaster = realm.realm === 'master';
     this.#clients = clients;
-    for (const role of realm.roles?.realm ?? []) this.#add({ role: role.name }, role);
-    for (const [client_id, roles] of Object.entries(realm.roles?.client ?? {})) {
+    for (const role of realm.roles?.realm ?? [])
+      this.#add({ role: role.name }, role);
+    for (const [client_id, roles] of Object.entries(
+      realm.roles?.client ?? {}
+    )) {
       for (const role of roles) this.#add({ role: role.name, client_id }, role);
     }
   }
@@ -128,7 +143,8 @@ export class RoleGraph {
     } else if (!this.#clients.converted.has(client_id)) {
       return 'left';
     }
-    return this.find(reference) !== undefined && roleNameSchema.safeParse(role).success
+    return this.find(reference) !== undefined &&
+      roleNameSchema.safeParse(role).success
       ? 'carried'
       : 'left';
   }
@@ -139,15 +155,24 @@ export class RoleGraph {
    * that administers Keycloak within another such role is not listed again.
    */
   expand(references: readonly RoleReference[]): RoleExpansion {
-    const found: Record<RoleFate, RoleReference[]> = { carried: [], own: [], admin: [], left: [] };
+    const found: Record<RoleFate, RoleReference[]> = {
+      carried: [],
+      own: [],
+      admin: [],
+      left: [],
+    };
     const seen = new Set<string>();
-    const visit = (reference: RoleReference, within: RoleFate | undefined): void => {
+    const visit = (
+      reference: RoleReference,
+      within: RoleFate | undefined
+    ): void => {
       const key = keyOf(reference);
       if (seen.has(key)) return;
       seen.add(key);
       const fate = this.fateOf(reference);
       if (fate !== 'admin' || within !== 'admin') found[fate].push(reference);
-      for (const inner of referencesOf(this.find(reference)?.composites ?? {})) visit(inner, fate);
+      for (const inner of referencesOf(this.find(reference)?.composites ?? {}))
+        visit(inner, fate);
     };
     for (const reference of references) visit(reference, undefined);
     return { carried: found.carried, admin: found.admin, left: found.left };

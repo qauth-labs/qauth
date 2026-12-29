@@ -32,7 +32,8 @@ import type { AndroidAppFingerprints } from '@qauth-labs/server-config';
 export const ASSOCIATION_FILES_CACHE_CONTROL = 'public, max-age=3600';
 
 /** The Digital Asset Links relation for sharing sign-in credentials, passkeys included. */
-export const ANDROID_GET_LOGIN_CREDS_RELATION = 'delegate_permission/common.get_login_creds';
+export const ANDROID_GET_LOGIN_CREDS_RELATION =
+  'delegate_permission/common.get_login_creds';
 
 /** `apple-app-site-association` with the `webcredentials` service only. */
 export function buildAppleAppSiteAssociation(appIds: readonly string[]): {
@@ -44,14 +45,20 @@ export function buildAppleAppSiteAssociation(appIds: readonly string[]): {
 /** One Digital Asset Links statement. */
 export interface AssetLinksStatement {
   relation: string[];
-  target: { namespace: 'android_app'; package_name: string; sha256_cert_fingerprints: string[] };
+  target: {
+    namespace: 'android_app';
+    package_name: string;
+    sha256_cert_fingerprints: string[];
+  };
 }
 
 /**
  * `assetlinks.json`: one statement per app, each with its signing-certificate
  * fingerprints, in a stable order.
  */
-export function buildAssetLinks(apps: AndroidAppFingerprints): AssetLinksStatement[] {
+export function buildAssetLinks(
+  apps: AndroidAppFingerprints
+): AssetLinksStatement[] {
   return Object.keys(apps)
     .sort()
     .map((packageName) => ({

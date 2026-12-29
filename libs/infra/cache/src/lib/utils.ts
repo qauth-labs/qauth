@@ -58,7 +58,10 @@ function parseCached<T>(
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    logger.warn(`Cache: malformed JSON for key "${key}", treating as miss`, error);
+    logger.warn(
+      `Cache: malformed JSON for key "${key}", treating as miss`,
+      error
+    );
     return null;
   }
 
@@ -165,7 +168,12 @@ export function createSessionUtils(
       sessionId: string,
       schema?: ZodType<T>
     ): Promise<T | null> {
-      return takeValue(client, `${KEY_PREFIXES.SESSION}${sessionId}`, logger, schema);
+      return takeValue(
+        client,
+        `${KEY_PREFIXES.SESSION}${sessionId}`,
+        logger,
+        schema
+      );
     },
 
     async deleteSession(sessionId: string): Promise<void> {
@@ -173,7 +181,10 @@ export function createSessionUtils(
       await client.del(key);
     },
 
-    async extendSession(sessionId: string, ttl: number = DEFAULT_TTL.SESSION): Promise<void> {
+    async extendSession(
+      sessionId: string,
+      ttl: number = DEFAULT_TTL.SESSION
+    ): Promise<void> {
       const key = `${KEY_PREFIXES.SESSION}${sessionId}`;
       await client.expire(key, ttl);
     },
@@ -191,9 +202,15 @@ export function createSessionUtils(
  * @param client - Redis client instance
  * @returns Rate limit utilities object
  */
-export function createRateLimitUtils(client: CacheClient): RateLimitUtilsInstance {
+export function createRateLimitUtils(
+  client: CacheClient
+): RateLimitUtilsInstance {
   return {
-    async checkRateLimit(key: string, limit: number, windowSeconds = 60): Promise<RateLimitResult> {
+    async checkRateLimit(
+      key: string,
+      limit: number,
+      windowSeconds = 60
+    ): Promise<RateLimitResult> {
       const rateKey = `${KEY_PREFIXES.RATE_LIMIT}${key}`;
 
       const current = await client.incr(rateKey);
@@ -217,7 +234,10 @@ export function createRateLimitUtils(client: CacheClient): RateLimitUtilsInstanc
       await client.del(rateKey);
     },
 
-    async getRateLimitStatus(key: string, limit: number): Promise<RateLimitStatus> {
+    async getRateLimitStatus(
+      key: string,
+      limit: number
+    ): Promise<RateLimitStatus> {
       const rateKey = `${KEY_PREFIXES.RATE_LIMIT}${key}`;
 
       const current = await client.get(rateKey);
@@ -246,7 +266,11 @@ export function createCacheUtils(
   logger: Logger = console
 ): CacheUtilsInstance {
   const utils: CacheUtilsInstance = {
-    async setCache<T>(key: string, data: T, ttl: number = DEFAULT_TTL.CACHE): Promise<void> {
+    async setCache<T>(
+      key: string,
+      data: T,
+      ttl: number = DEFAULT_TTL.CACHE
+    ): Promise<void> {
       const cacheKey = `${KEY_PREFIXES.CACHE}${key}`;
       await client.setex(cacheKey, ttl, JSON.stringify(data));
     },
@@ -298,7 +322,10 @@ export function createCacheUtils(
  * @param logger - Optional logger for diagnostics (defaults to `console`)
  * @returns User utilities object
  */
-export function createUserUtils(client: CacheClient, logger: Logger = console): UserUtilsInstance {
+export function createUserUtils(
+  client: CacheClient,
+  logger: Logger = console
+): UserUtilsInstance {
   return {
     async setUserData<T extends UserData>(
       userId: string,
@@ -309,7 +336,10 @@ export function createUserUtils(client: CacheClient, logger: Logger = console): 
       await client.setex(key, ttl, JSON.stringify(data));
     },
 
-    async getUserData<T extends UserData>(userId: string, schema?: ZodType<T>): Promise<T | null> {
+    async getUserData<T extends UserData>(
+      userId: string,
+      schema?: ZodType<T>
+    ): Promise<T | null> {
       const key = `${KEY_PREFIXES.USER}${userId}`;
       const data = await client.get(key);
       return parseCached(data, key, logger, schema);
@@ -330,7 +360,10 @@ export function createUserUtils(client: CacheClient, logger: Logger = console): 
  */
 export function createTokenUtils(client: CacheClient): TokenUtilsInstance {
   return {
-    async blacklistToken(token: string, ttl: number = DEFAULT_TTL.TOKEN): Promise<void> {
+    async blacklistToken(
+      token: string,
+      ttl: number = DEFAULT_TTL.TOKEN
+    ): Promise<void> {
       const key = `${KEY_PREFIXES.TOKEN}blacklist:${token}`;
       await client.setex(key, ttl, '1');
     },

@@ -24,7 +24,10 @@ import { ADMIN_ENROLMENT_STEP, enrolmentParams } from './steps';
  * `invalid_credentials`, with new options. "Cancel" ends the interaction and
  * stores nothing: the enrolment link works until it expires.
  */
-export function AdminEnrolmentScreen({ interactionId, interaction }: ScreenProps) {
+export function AdminEnrolmentScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t } = useTranslator();
   const params = enrolmentParams(interaction);
   // The registry shows no screen for a read without the step's params.
@@ -32,7 +35,9 @@ export function AdminEnrolmentScreen({ interactionId, interaction }: ScreenProps
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <Heading level={1}>{t('ceremony.admin-enrolment.step.heading')}</Heading>
+        <Heading level={1}>
+          {t('ceremony.admin-enrolment.step.heading')}
+        </Heading>
         <Text tone="muted">{t('ceremony.admin-enrolment.step.lead')}</Text>
       </div>
       <Alert variant="info" title={t('ceremony.admin-enrolment.wait.title')}>

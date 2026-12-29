@@ -21,7 +21,10 @@
  * TypeScript only, for Node's type stripping. Never shipped.
  */
 
-import { isClaimName, isClaimPath } from '@qauth-labs/shared-claim-mappers/src/lib/claim-path.ts';
+import {
+  isClaimName,
+  isClaimPath,
+} from '@qauth-labs/shared-claim-mappers/src/lib/claim-path.ts';
 import { isReservedClaim } from '@qauth-labs/shared-claim-mappers/src/lib/reserved-claims.ts';
 import {
   applyClaimTransform,
@@ -71,7 +74,11 @@ export interface FakeMappersOptions {
   /** The names of the account's groups. */
   readonly groupsOf: (realmId: string, userId: string) => readonly string[];
   /** The names of the account's realm roles, or of its roles of one client. */
-  readonly rolesOf: (realmId: string, userId: string, clientId: string | null) => readonly string[];
+  readonly rolesOf: (
+    realmId: string,
+    userId: string,
+    clientId: string | null
+  ) => readonly string[];
 }
 
 /** The operator realm's `docs-app` mapper: the account's department, in its access and ID tokens. */
@@ -95,38 +102,57 @@ const PRINTABLE = /^[\x21-\x7e]{1,2048}$/;
 const RESOURCE = /^[A-Za-z][A-Za-z0-9+.-]*:[\x21-\x22\x24-\x7e]+$/;
 // oxlint-disable-next-line no-control-regex -- the control characters are what it refuses
 const NAME = /^(?!\s)[^\u0000-\u001f\u007f-\u009f\u2028\u2029]{1,100}(?<!\s)$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_PER_ATTACHMENT = 50;
 const MAX_VALUE_LENGTH = 1024;
 const MAX_VALUE_DEPTH = 4;
 
 /** What the approval page calls each security operation of the mappers. */
 const SECURITY_TITLES: Readonly<Record<string, string>> = {
-  'mappers.create': 'Add a token mapper: a claim or an audience every matching token gets',
+  'mappers.create':
+    'Add a token mapper: a claim or an audience every matching token gets',
   'mappers.update': 'Change a token mapper: what it writes, where, or its name',
   'mappers.delete': 'Remove a token mapper',
 };
 
 /** The approval page's title of a token mapper operation, or `undefined`. */
 export function mappersTitleOf(operation: string): string | undefined {
-  return Object.hasOwn(SECURITY_TITLES, operation) ? SECURITY_TITLES[operation] : undefined;
+  return Object.hasOwn(SECURITY_TITLES, operation)
+    ? SECURITY_TITLES[operation]
+    : undefined;
 }
 
 const problem = (status: number, code: string, title: string): Response =>
   new Response(
-    JSON.stringify({ type: 'about:blank', title, status, code, traceId: 'fake-trace-0704' }),
+    JSON.stringify({
+      type: 'about:blank',
+      title,
+      status,
+      code,
+      traceId: 'fake-trace-0704',
+    }),
     { status, headers: { 'content-type': 'application/problem+json' } }
   );
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   });
 
 const missing = () => problem(404, 'not_found', 'Not Found');
 const badRequest = () => problem(400, 'invalid_request', 'Bad Request');
-const unregistered = () => problem(422, 'unprocessable_content', 'Unprocessable Content');
+const unregistered = () =>
+  problem(422, 'unprocessable_content', 'Unprocessable Content');
 
 /** Whether `value` is a plain JSON object. */
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -138,7 +164,8 @@ function constantOk(value: unknown): boolean {
     if (typeof item === 'string' || typeof item === 'boolean') return true;
     if (typeof item === 'number') return Number.isFinite(item);
     if (depth >= MAX_VALUE_DEPTH) return false;
-    if (Array.isArray(item)) return item.every((entry) => within(entry, depth + 1));
+    if (Array.isArray(item))
+      return item.every((entry) => within(entry, depth + 1));
     if (isObject(item)) {
       return Object.entries(item).every(
         ([name, entry]) => isClaimName(name) && within(entry, depth + 1)
@@ -150,12 +177,15 @@ function constantOk(value: unknown): boolean {
 }
 
 /** Whether `definition` is a mapper's document as the mapper language takes it, whatever the realm holds. */
-function definitionOk(definition: unknown): definition is Record<string, unknown> {
+function definitionOk(
+  definition: unknown
+): definition is Record<string, unknown> {
   if (!isObject(definition)) return false;
   const type = definition['type'];
   if (typeof type !== 'string' || !TYPES.includes(type)) return false;
   const members = MEMBERS[type] ?? [];
-  if (Object.keys(definition).some((member) => !members.includes(member))) return false;
+  if (Object.keys(definition).some((member) => !members.includes(member)))
+    return false;
   if (type === 'audience') {
     const resource = definition['resource'];
     return (
@@ -171,7 +201,9 @@ function definitionOk(definition: unknown): definition is Record<string, unknown
     !Array.isArray(tokens) ||
     tokens.length === 0 ||
     new Set(tokens).size !== tokens.length ||
-    tokens.some((target) => typeof target !== 'string' || !TARGETS.includes(target))
+    tokens.some(
+      (target) => typeof target !== 'string' || !TARGETS.includes(target)
+    )
   ) {
     return false;
   }
@@ -188,7 +220,10 @@ function definitionOk(definition: unknown): definition is Record<string, unknown
     }
     case 'role': {
       const client = definition['client'];
-      return client === undefined || (typeof client === 'string' && PRINTABLE.test(client));
+      return (
+        client === undefined ||
+        (typeof client === 'string' && PRINTABLE.test(client))
+      );
     }
     case 'constant':
       return constantOk(definition['value']);
@@ -198,8 +233,12 @@ function definitionOk(definition: unknown): definition is Record<string, unknown
 }
 
 /** Whether `definition`, a document the language takes, names a resource the realm has not approved. */
-const unapproved = (definition: Record<string, unknown>, approved: readonly string[]) =>
-  definition['type'] === 'audience' && !approved.includes(definition['resource'] as string);
+const unapproved = (
+  definition: Record<string, unknown>,
+  approved: readonly string[]
+) =>
+  definition['type'] === 'audience' &&
+  !approved.includes(definition['resource'] as string);
 
 export function createFakeMappers(options: FakeMappersOptions): FakeMappers {
   const op = options.operatorRealmId;
@@ -251,7 +290,9 @@ export function createFakeMappers(options: FakeMappersOptions): FakeMappers {
     updatedAt: mapper.updatedAt,
   });
   const etagOf = (mapper: FakeMapper) => `"${String(mapper.version)}"`;
-  const siblings = (mapper: Pick<FakeMapper, 'realmId' | 'clientId' | 'scope'>) =>
+  const siblings = (
+    mapper: Pick<FakeMapper, 'realmId' | 'clientId' | 'scope'>
+  ) =>
     mappers.filter(
       (entry) =>
         entry.realmId === mapper.realmId &&
@@ -259,15 +300,24 @@ export function createFakeMappers(options: FakeMappersOptions): FakeMappers {
         entry.scope === mapper.scope
     );
 
-  function versionRefusal(headers: Headers, held: FakeMapper): Response | undefined {
+  function versionRefusal(
+    headers: Headers,
+    held: FakeMapper
+  ): Response | undefined {
     const value = headers.get('if-match');
-    if (value === null) return problem(428, 'precondition_required', 'Precondition Required');
-    if (value !== etagOf(held)) return problem(412, 'precondition_failed', 'Precondition Failed');
+    if (value === null)
+      return problem(428, 'precondition_required', 'Precondition Required');
+    if (value !== etagOf(held))
+      return problem(412, 'precondition_failed', 'Precondition Failed');
     return undefined;
   }
 
   /** What the mapper adds for the account, as the claim step's dry run answers it. */
-  function dryRun(realmId: string, userId: string, definition: Record<string, unknown>) {
+  function dryRun(
+    realmId: string,
+    userId: string,
+    definition: Record<string, unknown>
+  ) {
     const claims: Record<string, Record<string, unknown>> = {
       access_token: {},
       id_token: {},
@@ -283,7 +333,9 @@ export function createFakeMappers(options: FakeMappersOptions): FakeMappers {
           const attributes = options.attributesOf(realmId, userId) ?? {};
           const attribute = definition['attribute'] as string;
           value = applyClaimTransform(
-            Object.hasOwn(attributes, attribute) ? attributes[attribute] : undefined,
+            Object.hasOwn(attributes, attribute)
+              ? attributes[attribute]
+              : undefined,
             definition['transform'] as Parameters<typeof applyClaimTransform>[1]
           );
           break;
@@ -336,7 +388,10 @@ export function createFakeMappers(options: FakeMappersOptions): FakeMappers {
   ): AdministrationRoute | undefined {
     const [resource, id, sub] = rest;
     if (resource !== 'mappers') return undefined;
-    const read = (operation: string, run: () => Response): AdministrationRoute => ({
+    const read = (
+      operation: string,
+      run: () => Response
+    ): AdministrationRoute => ({
       operation,
       security: false,
       params: {},
@@ -364,8 +419,10 @@ export function createFakeMappers(options: FakeMappersOptions): FakeMappers {
         const scope = query.get('scope');
         // Exactly one attachment, which the realm holds; the mappers in the order they apply.
         if ((clientId === null) === (scope === null)) return badRequest();
-        if (clientId !== null && !options.clientExists(realmId, clientId)) return missing();
-        if (scope !== null && !options.scopeExists(realmId, scope)) return missing();
+        if (clientId !== null && !options.clientExists(realmId, clientId))
+          return missing();
+        if (scope !== null && !options.scopeExists(realmId, scope))
+          return missing();
         return json(200, {
           items: siblings({ realmId, clientId, scope }).map(view),
           nextCursor: null,
@@ -377,15 +434,19 @@ export function createFakeMappers(options: FakeMappersOptions): FakeMappers {
         if (!isObject(body)) return badRequest();
         const { userId, definition } = body;
         if (
-          Object.keys(body).some((member) => member !== 'userId' && member !== 'definition') ||
+          Object.keys(body).some(
+            (member) => member !== 'userId' && member !== 'definition'
+          ) ||
           typeof userId !== 'string' ||
           !UUID.test(userId) ||
           !definitionOk(definition)
         ) {
           return badRequest();
         }
-        if (unapproved(definition, options.approvedResources(realmId))) return unregistered();
-        if (options.attributesOf(realmId, userId) === undefined) return missing();
+        if (unapproved(definition, options.approvedResources(realmId)))
+          return unregistered();
+        if (options.attributesOf(realmId, userId) === undefined)
+          return missing();
         return json(200, dryRun(realmId, userId, definition));
       });
     }
@@ -399,8 +460,10 @@ export function createFakeMappers(options: FakeMappersOptions): FakeMappers {
         return !isObject(body) ||
           Object.keys(request).some((member) => !known.has(member)) ||
           (clientId === undefined) === (scope === undefined) ||
-          (clientId !== undefined && (typeof clientId !== 'string' || !PRINTABLE.test(clientId))) ||
-          (scope !== undefined && (typeof scope !== 'string' || scope === '')) ||
+          (clientId !== undefined &&
+            (typeof clientId !== 'string' || !PRINTABLE.test(clientId))) ||
+          (scope !== undefined &&
+            (typeof scope !== 'string' || scope === '')) ||
           typeof name !== 'string' ||
           !NAME.test(name) ||
           !definitionOk(request['definition'])
@@ -408,13 +471,20 @@ export function createFakeMappers(options: FakeMappersOptions): FakeMappers {
           : undefined;
       };
       return security('mappers.create', {}, check, () => {
-        const clientId = typeof request['client_id'] === 'string' ? request['client_id'] : null;
-        const scope = typeof request['scope'] === 'string' ? request['scope'] : null;
+        const clientId =
+          typeof request['client_id'] === 'string'
+            ? request['client_id']
+            : null;
+        const scope =
+          typeof request['scope'] === 'string' ? request['scope'] : null;
         // Only its handler reads the realm: a creation has no state to classify.
-        if (clientId !== null && !options.clientExists(realmId, clientId)) return missing();
-        if (scope !== null && !options.scopeExists(realmId, scope)) return missing();
+        if (clientId !== null && !options.clientExists(realmId, clientId))
+          return missing();
+        if (scope !== null && !options.scopeExists(realmId, scope))
+          return missing();
         const definition = request['definition'] as Record<string, unknown>;
-        if (unapproved(definition, options.approvedResources(realmId))) return unregistered();
+        if (unapproved(definition, options.approvedResources(realmId)))
+          return unregistered();
         const others = siblings({ realmId, clientId, scope });
         if (others.some((entry) => entry.name === request['name'])) {
           return problem(409, 'already_exists', 'Conflict');
@@ -437,10 +507,14 @@ export function createFakeMappers(options: FakeMappersOptions): FakeMappers {
       });
     }
     if (id === undefined || sub !== undefined) return undefined;
-    const held = mappers.find((entry) => entry.id === id && entry.realmId === realmId);
+    const held = mappers.find(
+      (entry) => entry.id === id && entry.realmId === realmId
+    );
     if (method === 'GET') {
       return read('mappers.get', () =>
-        held === undefined ? missing() : json(200, view(held), { etag: etagOf(held) })
+        held === undefined
+          ? missing()
+          : json(200, view(held), { etag: etagOf(held) })
       );
     }
     if (method === 'PATCH') {
@@ -451,23 +525,31 @@ export function createFakeMappers(options: FakeMappersOptions): FakeMappers {
         if (refused !== undefined) return refused;
         if (
           !isObject(body) ||
-          Object.keys(patch).some((member) => member !== 'name' && member !== 'definition') ||
+          Object.keys(patch).some(
+            (member) => member !== 'name' && member !== 'definition'
+          ) ||
           (patch['name'] !== undefined &&
             (typeof patch['name'] !== 'string' || !NAME.test(patch['name']))) ||
-          (patch['definition'] !== undefined && !definitionOk(patch['definition']))
+          (patch['definition'] !== undefined &&
+            !definitionOk(patch['definition']))
         ) {
           return badRequest();
         }
         // The classification reads the realm's resources, so a change's audience is refused here.
         const definition = patch['definition'];
-        return isObject(definition) && unapproved(definition, options.approvedResources(realmId))
+        return isObject(definition) &&
+          unapproved(definition, options.approvedResources(realmId))
           ? unregistered()
           : undefined;
       };
       return security('mappers.update', { mapperId: id }, check, () => {
         const mapper = held as FakeMapper;
-        const name = typeof patch['name'] === 'string' ? patch['name'] : mapper.name;
-        if (name !== mapper.name && siblings(mapper).some((entry) => entry.name === name)) {
+        const name =
+          typeof patch['name'] === 'string' ? patch['name'] : mapper.name;
+        if (
+          name !== mapper.name &&
+          siblings(mapper).some((entry) => entry.name === name)
+        ) {
           return problem(409, 'already_exists', 'Conflict');
         }
         const definition = isObject(patch['definition'])

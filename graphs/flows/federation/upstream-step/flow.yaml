@@ -151,7 +151,8 @@ effects:
 
 failures:
   starting: { from: authMethodStart, rejected: [upstream_unavailable] }
-  extractingAttributes: { from: authMethodExtractAttributes, threw: [method_fault] }
+  extractingAttributes:
+    { from: authMethodExtractAttributes, threw: [method_fault] }
 
 # The main story: the person signs in at the provider, which answers with a GET.
 main:

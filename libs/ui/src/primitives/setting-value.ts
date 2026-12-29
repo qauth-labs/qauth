@@ -8,7 +8,9 @@ import { isSecretSet } from './secret-value';
 
 /** "Set" or "Not set", for a secret: never its value. */
 export function secretText(t: Translator['t'], value: unknown): string {
-  return isSecretSet(value) ? t('ui.secret-value.set') : t('ui.secret-value.not-set');
+  return isSecretSet(value)
+    ? t('ui.secret-value.set')
+    : t('ui.secret-value.not-set');
 }
 
 /** `value` as JSON with each object's keys in order, so `{a, b}` and `{b, a}` compare equal. */
@@ -38,7 +40,11 @@ export function isSetDirection(direction: string | undefined): boolean {
  * Whether two values of a setting are the same value. `undefined` reads as `null`. Two lists of a
  * set (`unordered`) are the same when they hold the same items in any order.
  */
-export function sameSettingValue(a: unknown, b: unknown, unordered = false): boolean {
+export function sameSettingValue(
+  a: unknown,
+  b: unknown,
+  unordered = false
+): boolean {
   if (unordered && Array.isArray(a) && Array.isArray(b)) {
     const items = (list: unknown[]) => list.map(canonical).sort();
     return canonical(items(a)) === canonical(items(b));
@@ -50,13 +56,19 @@ export function sameSettingValue(a: unknown, b: unknown, unordered = false): boo
  * A setting's value as text: on or off for a boolean, "None" for no value or an empty list, a
  * list's items joined, an object as JSON. A secret is "Set" or "Not set", whatever is passed.
  */
-export function formatSettingValue(t: Translator['t'], value: unknown, secret = false): string {
+export function formatSettingValue(
+  t: Translator['t'],
+  value: unknown,
+  secret = false
+): string {
   if (secret) return secretText(t, value);
-  if (value === null || value === undefined || value === '') return t('ui.setting-value.none');
+  if (value === null || value === undefined || value === '')
+    return t('ui.setting-value.none');
   if (typeof value === 'boolean')
     return value ? t('ui.setting-value.on') : t('ui.setting-value.off');
   if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'bigint') return String(value);
+  if (typeof value === 'number' || typeof value === 'bigint')
+    return String(value);
   if (Array.isArray(value)) {
     return value.length === 0
       ? t('ui.setting-value.none')

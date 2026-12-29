@@ -190,14 +190,30 @@ failures:
   sendingPreview:
     from: adminApi
     freshSignIn: [insufficient_user_authentication]
-    refused: [forbidden, not_found, bad_request, conflict, precondition_failed, server_error]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+      ]
     session: [session_ended, session_not_found, unauthorized]
     unanswered: [network, timeout, undeclared_answer, approval_required]
   sendingOperation:
     from: adminApi
     approvalRequired: [approval_required]
     freshSignIn: [insufficient_user_authentication]
-    refused: [forbidden, not_found, bad_request, conflict, precondition_failed, server_error]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+      ]
     session: [session_ended, session_not_found, unauthorized]
     unanswered: [network, timeout, undeclared_answer]
   filingApproval:
@@ -217,7 +233,15 @@ failures:
     from: adminApi
     closed: [mismatch, consumed, denied, cancelled, expired]
     freshSignIn: [insufficient_user_authentication]
-    refused: [forbidden, not_found, bad_request, conflict, precondition_failed, server_error]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+      ]
     session: [session_ended, session_not_found, unauthorized]
     unanswered: [network, timeout, undeclared_answer]
 

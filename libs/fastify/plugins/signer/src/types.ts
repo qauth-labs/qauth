@@ -6,7 +6,10 @@ import type { FastifyPluginOptions } from 'fastify';
 
 import type { RealmKeysBootSettings } from './lib/realm-keys';
 
-export type { EnvironmentKeySettings, EnvironmentKeySource } from '@qauth-labs/server-keys/custody';
+export type {
+  EnvironmentKeySettings,
+  EnvironmentKeySource,
+} from '@qauth-labs/server-keys/custody';
 
 /** Options of `signerPlugin`. */
 export interface SignerPluginOptions extends FastifyPluginOptions {

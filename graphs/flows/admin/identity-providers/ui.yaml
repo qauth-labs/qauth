@@ -258,7 +258,12 @@ nodes:
     text:
       {
         oneOf:
-          [Providers.closed, Providers.refusedChange, Providers.signInAgain, Providers.signedOut],
+          [
+            Providers.closed,
+            Providers.refusedChange,
+            Providers.signInAgain,
+            Providers.signedOut,
+          ],
       }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161

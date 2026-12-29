@@ -4,7 +4,10 @@ import {
   PASSWORD_PROVIDER_TYPE,
   SELF_REPORTED_SOURCE,
 } from '@qauth-labs/server-federation';
-import type { AccountRegistration, AccountRegistrations } from '@qauth-labs/server-sign-in-engine';
+import type {
+  AccountRegistration,
+  AccountRegistrations,
+} from '@qauth-labs/server-sign-in-engine';
 
 /**
  * The repositories a registration writes through, by shape, so this library
@@ -44,12 +47,17 @@ export interface AccountRegistrationRepositories<Tx> {
 }
 
 /** One database transaction: `work` commits with it, and a throw rolls it back. */
-export type AccountRegistrationTransaction<Tx> = <T>(work: (tx: Tx) => Promise<T>) => Promise<T>;
+export type AccountRegistrationTransaction<Tx> = <T>(
+  work: (tx: Tx) => Promise<T>
+) => Promise<T>;
 
 /** What a registration reads of the realm and the client, and how it hashes and records. */
 export interface AccountRegistrationPolicy<Tx> {
   /** Whether the realm and the client both allow registration (#640). */
-  allowed(input: { readonly realmId: string; readonly clientId: string }): Promise<boolean>;
+  allowed(input: {
+    readonly realmId: string;
+    readonly clientId: string;
+  }): Promise<boolean>;
   /**
    * Whether the realm or the client requires the bot challenge at sign-up
    * (#643): the realm's `botChallenge.requiredAtSignUp`, or the client's own
@@ -69,7 +77,11 @@ export interface AccountRegistrationPolicy<Tx> {
    * registration leaves none (ADR-019 Decision 8).
    */
   registered(
-    input: { readonly realmId: string; readonly clientId: string; readonly userId: string },
+    input: {
+      readonly realmId: string;
+      readonly clientId: string;
+      readonly userId: string;
+    },
     tx: Tx
   ): Promise<void>;
 }
@@ -109,8 +121,17 @@ export function createRepositoryAccountRegistrations<Tx>(
     allowed: (input) => policy.allowed(input),
     ...(challengeRequired === undefined
       ? {}
-      : { challengeRequired: (input) => challengeRequired.call(policy, input) }),
-    async create({ realmId, clientId, identifier, password, normalization, userId }) {
+      : {
+          challengeRequired: (input) => challengeRequired.call(policy, input),
+        }),
+    async create({
+      realmId,
+      clientId,
+      identifier,
+      password,
+      normalization,
+      userId,
+    }) {
       const passwordHash = await policy.hash(password);
       try {
         return await transaction(async (tx): Promise<AccountRegistration> => {
@@ -124,7 +145,11 @@ export function createRepositoryAccountRegistrations<Tx>(
                 providerType: PASSWORD_PROVIDER_TYPE,
                 externalSub: identifier,
                 credentialData: {
-                  ...buildPasswordCredentialData(passwordHash, true, normalization),
+                  ...buildPasswordCredentialData(
+                    passwordHash,
+                    true,
+                    normalization
+                  ),
                 },
               },
               tx

@@ -34,7 +34,11 @@ export const Text = forwardRef<HTMLElement, TextProps>(
     return (
       <Element
         // One ref type for three elements: each is an HTMLElement.
-        ref={ref as React.Ref<HTMLParagraphElement & HTMLSpanElement & HTMLDivElement>}
+        ref={
+          ref as React.Ref<
+            HTMLParagraphElement & HTMLSpanElement & HTMLDivElement
+          >
+        }
         className={cn(textVariants({ tone, size }), className)}
         {...props}
       />

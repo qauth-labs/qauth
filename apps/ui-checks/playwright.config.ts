@@ -2,7 +2,12 @@ import { join } from 'node:path';
 
 import { defineConfig } from '@playwright/test';
 
-import { loadPages, selectApps, servedApps, WORKSPACE_ROOT } from './src/registry.js';
+import {
+  loadPages,
+  selectApps,
+  servedApps,
+  WORKSPACE_ROOT,
+} from './src/registry.js';
 
 /**
  * The UI checks (#557). `UI_CHECKS_APP` names the projects whose registered pages
@@ -52,7 +57,10 @@ export default defineConfig({
   // CI's runner has four cores, and runs one project's checks at a time.
   workers: CI ? 4 : undefined,
   timeout: 90_000,
-  reporter: [['list'], ['html', { outputFolder: join(OUTPUT, 'report'), open: 'never' }]],
+  reporter: [
+    ['list'],
+    ['html', { outputFolder: join(OUTPUT, 'report'), open: 'never' }],
+  ],
   expect: {
     // Any changed pixel fails, by any amount: Playwright's default tolerance (0.2 per pixel)
     // lets a colour token move a step or two unseen. The baselines come from the same image and

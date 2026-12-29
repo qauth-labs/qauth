@@ -21,10 +21,12 @@ import { describe, expect, it } from 'vitest';
 const WORKSPACE_ROOT = resolve(__dirname, '../../../..');
 
 /** A provider's id, type or display name, as a whole string literal. */
-const PROVIDER_LITERAL = /(['"`])(google|microsoft|apple|github|my[-_ ]?number)\1/i;
+const PROVIDER_LITERAL =
+  /(['"`])(google|microsoft|apple|github|my[-_ ]?number)\1/i;
 
 /** The npm name of a provider plugin. */
-const PROVIDER_PACKAGE = /@qauth-labs\/plugin-(google|microsoft|apple|github|my-?number)\b/i;
+const PROVIDER_PACKAGE =
+  /@qauth-labs\/plugin-(google|microsoft|apple|github|my-?number)\b/i;
 
 const SOURCE_EXTENSION = /\.(?:[cm]?[jt]s|tsx|jsx)$/;
 
@@ -40,7 +42,15 @@ const TEST_FILE = /\.(?:test|spec|fixture)\.[cm]?[jt]sx?$/;
 const FOREIGN_FORMATS: ReadonlySet<string> = new Set([
   // The offline converter of an export: of whose people does it hold the `sub` (#1343), and who
   // has a plugin (#1339)?
-  join('apps', 'cli', 'src', 'commands', 'migrate', 'keycloak', 'upstream-links.ts'),
+  join(
+    'apps',
+    'cli',
+    'src',
+    'commands',
+    'migrate',
+    'keycloak',
+    'upstream-links.ts'
+  ),
 ]);
 
 /** Directories that are no source: builds, caches, dependencies, test support. */
@@ -67,7 +77,11 @@ function sourceFiles(directory: string): string[] {
       if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
       if (relative(WORKSPACE_ROOT, path) === DOCS_CONTENT) continue;
       files.push(...sourceFiles(path));
-    } else if (entry.isFile() && SOURCE_EXTENSION.test(entry.name) && !TEST_FILE.test(entry.name)) {
+    } else if (
+      entry.isFile() &&
+      SOURCE_EXTENSION.test(entry.name) &&
+      !TEST_FILE.test(entry.name)
+    ) {
       files.push(path);
     }
   }
@@ -76,7 +90,9 @@ function sourceFiles(directory: string): string[] {
 
 describe('the server names no provider (#671)', () => {
   it('holds no provider id, type, display name or plugin package name in the source of apps/ and libs/', () => {
-    const files = ['apps', 'libs'].flatMap((top) => sourceFiles(join(WORKSPACE_ROOT, top)));
+    const files = ['apps', 'libs'].flatMap((top) =>
+      sourceFiles(join(WORKSPACE_ROOT, top))
+    );
     // The walk reached the code it guards.
     expect(files.map((file) => relative(WORKSPACE_ROOT, file))).toEqual(
       expect.arrayContaining([

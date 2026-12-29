@@ -113,9 +113,14 @@ function memberRows(schema: JsonObject, prefix = ''): MemberRow[] {
       name: `${prefix}${name}`,
       type: describeType(child),
       required: required.includes(name),
-      description: typeof child['description'] === 'string' ? child['description'] : '',
+      description:
+        typeof child['description'] === 'string' ? child['description'] : '',
     });
-    if (child['type'] === 'object' && isObject(child['properties']) && name !== 'data') {
+    if (
+      child['type'] === 'object' &&
+      isObject(child['properties']) &&
+      name !== 'data'
+    ) {
       rows.push(...memberRows(child, `${prefix}${name}.`));
     }
   }
@@ -123,7 +128,10 @@ function memberRows(schema: JsonObject, prefix = ''): MemberRow[] {
 }
 
 function memberTable(rows: readonly MemberRow[]): string {
-  const lines = ['| Member | Type | Required | Meaning |', '| --- | --- | --- | --- |'];
+  const lines = [
+    '| Member | Type | Required | Meaning |',
+    '| --- | --- | --- | --- |',
+  ];
   for (const row of rows) {
     lines.push(
       `| ${code(row.name)} | ${tableCell(row.type)} | ${row.required ? 'yes' : 'no'} | ${tableCell(row.description)} |`
@@ -175,12 +183,17 @@ function typeSection(definition: EventTypeDefinition): string {
     `### ${typeHeading(definition)}`,
     `**${definition.title}.** ${definition.description}`,
     facts.join('\n'),
-    rows.length > 0 ? memberTable(rows) : '`data` has no members: the envelope carries the event.',
+    rows.length > 0
+      ? memberTable(rows)
+      : '`data` has no members: the envelope carries the event.',
   ].join('\n\n');
 }
 
 function summaryTable(definitions: readonly EventTypeDefinition[]): string {
-  const lines = ['| Type | Category | Severity | Since |', '| --- | --- | --- | --- |'];
+  const lines = [
+    '| Type | Category | Severity | Since |',
+    '| --- | --- | --- | --- |',
+  ];
   for (const definition of definitions) {
     lines.push(
       `| [${code(definition.type)}](#${headingAnchor(typeHeading(definition))}) | ${definition.category} | ${definition.severity} | ${definition.since} |`
@@ -206,7 +219,9 @@ function legacyTable(): string {
 }
 
 /** Render the whole page. */
-export function renderEventsPage(definitions: readonly EventTypeDefinition[]): string {
+export function renderEventsPage(
+  definitions: readonly EventTypeDefinition[]
+): string {
   const envelope = envelopeJsonSchema();
   const sections = [
     `---

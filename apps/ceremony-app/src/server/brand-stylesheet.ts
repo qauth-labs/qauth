@@ -1,4 +1,10 @@
-import { applyBrand, BrandError, COLOR_TOKENS, type ColorMode, oklchToRgb } from '@qauth-labs/ui';
+import {
+  applyBrand,
+  BrandError,
+  COLOR_TOKENS,
+  type ColorMode,
+  oklchToRgb,
+} from '@qauth-labs/ui';
 
 import { BRAND_STYLESHEET_PATTERN } from '../brand';
 
@@ -49,11 +55,14 @@ const PRIMARY_DECLARATION = /^\s*(--primary(?:-hover|-text)?): ([^;\n]+);$/gm;
 /** The `--primary*` declarations of a mode in a theme stylesheet of `applyBrand`. */
 function primaryDeclarations(theme: string, mode: ColorMode): string[] {
   // The light set opens the theme; the dark set ends it, after the media query's copy.
-  const selector = mode === 'light' ? "[data-theme='light'] {" : "\n[data-theme='dark'] {";
+  const selector =
+    mode === 'light' ? "[data-theme='light'] {" : "\n[data-theme='dark'] {";
   const start = theme.indexOf(selector);
   if (start === -1) throw new Error(`applyBrand's theme has no ${mode} set`);
   const block = theme.slice(start, theme.indexOf('}', start));
-  return [...block.matchAll(PRIMARY_DECLARATION)].map(([, name, value]) => `${name}: ${value};`);
+  return [...block.matchAll(PRIMARY_DECLARATION)].map(
+    ([, name, value]) => `${name}: ${value};`
+  );
 }
 
 /** The app's own `--primary*` declarations of each mode: the token values themselves. */
@@ -74,10 +83,15 @@ function defaultDeclarations(mode: ColorMode): string[] {
  * `applyBrand` refuses it. The other mode is given the app's own primary, so
  * each mode is checked, and kept or refused, on its own.
  */
-function brandDeclarations(primary: string, mode: ColorMode): string[] | undefined {
+function brandDeclarations(
+  primary: string,
+  mode: ColorMode
+): string[] | undefined {
   const other: ColorMode = mode === 'light' ? 'dark' : 'light';
   try {
-    const theme = applyBrand({ primary: { [mode]: primary, [other]: defaultPrimary(other) } });
+    const theme = applyBrand({
+      primary: { [mode]: primary, [other]: defaultPrimary(other) },
+    });
     return primaryDeclarations(theme, mode);
   } catch (error) {
     if (error instanceof BrandError) return undefined;
@@ -106,7 +120,9 @@ export function brandStylesheet(pathname: string): string | undefined {
 
   const [, lightSegment = 'default', darkSegment = 'default'] = match;
   const mode = (segment: string, colorMode: ColorMode) =>
-    segment === 'default' ? undefined : brandDeclarations(`#${segment}`, colorMode);
+    segment === 'default'
+      ? undefined
+      : brandDeclarations(`#${segment}`, colorMode);
   const light = mode(lightSegment, 'light');
   const dark = mode(darkSegment, 'dark');
 

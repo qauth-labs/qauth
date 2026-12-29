@@ -10,7 +10,12 @@ import {
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
+import {
+  createLocalJWKSet,
+  decodeProtectedHeader,
+  type JSONWebKeySet,
+  jwtVerify,
+} from 'jose';
 import {
   afterAll,
   afterEach,
@@ -63,23 +68,29 @@ import {
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const ISSUER = 'https://auth.example.com';
 const HOST_B = 'beta.example.com';
@@ -87,8 +98,10 @@ const ISSUER_B = `https://${HOST_B}`;
 const HOST_C = 'gamma.example.com';
 const ISSUER_C = `https://${HOST_C}`;
 const PUSH = 'urn:ietf:rfc:8935';
-const VERIFICATION = 'https://schemas.openid.net/secevent/ssf/event-type/verification';
-const VERIFICATION_EVENT_TYPE = 'urn:qauth:event:ssf.stream.verification_requested:v1-rc.0';
+const VERIFICATION =
+  'https://schemas.openid.net/secevent/ssf/event-type/verification';
+const VERIFICATION_EVENT_TYPE =
+  'urn:qauth:event:ssf.stream.verification_requested:v1-rc.0';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const PROBLEM_CONTENT_TYPE = /^application\/problem\+json(?:;|$)/;
 
@@ -103,10 +116,13 @@ function problemOf(
   code: string
 ): Record<string, unknown> {
   expect(response.statusCode, response.body).toBe(status);
-  expect(response.headers['content-type'], response.body).toMatch(PROBLEM_CONTENT_TYPE);
+  expect(response.headers['content-type'], response.body).toMatch(
+    PROBLEM_CONTENT_TYPE
+  );
   const body = response.json<Record<string, unknown>>();
   expect(body).toMatchObject({ status, code, trace_id: expect.any(String) });
-  for (const member of ['error', 'statusCode', 'message']) expect(body).not.toHaveProperty(member);
+  for (const member of ['error', 'statusCode', 'message'])
+    expect(body).not.toHaveProperty(member);
   return body;
 }
 
@@ -116,7 +132,11 @@ const OTHER_RECEIVER_ADDRESS = '151.101.1.140';
 /** A private address; the server behind it must never be reached. */
 const PRIVATE_ADDRESS = '10.0.0.7';
 
-type Handler = (req: IncomingMessage, body: Buffer, res: ServerResponse) => void;
+type Handler = (
+  req: IncomingMessage,
+  body: Buffer,
+  res: ServerResponse
+) => void;
 
 const accept: Handler = (_req, _body, res) => {
   res.writeHead(202);
@@ -176,7 +196,9 @@ describe('the SSF transmitter (real containers)', () => {
   });
 
   /** Boot the server; the database keeps what earlier tests wrote, so every id here is new. */
-  async function boot(environment: Record<string, string> = {}): Promise<FastifyInstance> {
+  async function boot(
+    environment: Record<string, string> = {}
+  ): Promise<FastifyInstance> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     const server = await bootAuthServer({
       ...baseEnvironment(infra, jwt),
@@ -189,7 +211,11 @@ describe('the SSF transmitter (real containers)', () => {
     return server.app;
   }
 
-  async function setRealmSwitch(app: FastifyInstance, name: string, on: boolean): Promise<string> {
+  async function setRealmSwitch(
+    app: FastifyInstance,
+    name: string,
+    on: boolean
+  ): Promise<string> {
     const { rows } = await app.dbPool.query<{ id: string }>(
       'UPDATE realms SET ssf_transmitter_enabled = $2 WHERE name = $1 RETURNING id::text AS id',
       [name, on]
@@ -229,7 +255,10 @@ describe('the SSF transmitter (real containers)', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/oauth/token',
-      headers: { ...FORM, ...(options.host === undefined ? {} : { host: options.host }) },
+      headers: {
+        ...FORM,
+        ...(options.host === undefined ? {} : { host: options.host }),
+      },
       payload: new URLSearchParams({
         grant_type: 'client_credentials',
         client_id: clientId,
@@ -260,7 +289,9 @@ describe('the SSF transmitter (real containers)', () => {
         authorization: `Bearer ${who.token}`,
         ...(host === undefined ? {} : { host }),
       },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -271,7 +302,9 @@ describe('the SSF transmitter (real containers)', () => {
     options: { host?: string; authorizationHeader?: string | null } = {}
   ): Promise<string> {
     const header =
-      options.authorizationHeader === undefined ? 'Bearer push-me' : options.authorizationHeader;
+      options.authorizationHeader === undefined
+        ? 'Bearer push-me'
+        : options.authorizationHeader;
     const response = await call(
       app,
       who,
@@ -293,7 +326,10 @@ describe('the SSF transmitter (real containers)', () => {
   }
 
   /** The id of the verification event the realm recorded for the stream, once there is one. */
-  async function verificationEventIds(app: FastifyInstance, streamId: string): Promise<string[]> {
+  async function verificationEventIds(
+    app: FastifyInstance,
+    streamId: string
+  ): Promise<string[]> {
     const { rows } = await app.dbPool.query<{ id: string }>(
       `SELECT id::text AS id FROM events WHERE type = $1 AND subject_type = 'ssf_stream'
          AND subject_id = $2 ORDER BY seq`,
@@ -337,10 +373,16 @@ describe('the SSF transmitter (real containers)', () => {
       });
       expect(stream).not.toBeNull();
 
-      const missing = await app.inject({ method: 'GET', url: `/no-such-route-${randomUUID()}` });
+      const missing = await app.inject({
+        method: 'GET',
+        url: `/no-such-route-${randomUUID()}`,
+      });
       problemOf(missing, 404, 'not_found');
       // No route: the `not_found` problem of a path no route serves (#513).
-      const metadata = await app.inject({ method: 'GET', url: '/.well-known/ssf-configuration' });
+      const metadata = await app.inject({
+        method: 'GET',
+        url: '/.well-known/ssf-configuration',
+      });
       expect(problemOf(metadata, 404, 'not_found')).toMatchObject({
         detail: 'No route serves GET /.well-known/ssf-configuration.',
         instance: '/.well-known/ssf-configuration',
@@ -357,7 +399,10 @@ describe('the SSF transmitter (real containers)', () => {
         );
       }
 
-      const jwks = await app.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+      const jwks = await app.inject({
+        method: 'GET',
+        url: '/.well-known/jwks.json',
+      });
       expect(jwks.json()).toEqual(await app.jwtUtils.getJwks({ id: realmId }));
 
       // Events go on being written; none is fanned out to an SSF stream.
@@ -388,11 +433,17 @@ describe('the SSF transmitter (real containers)', () => {
     it('publishes valid metadata for a realm that runs the transmitter, and 404 for one that does not', async () => {
       const app = await boot(on);
       await setRealmSwitch(app, E2E_REALM_NAME, false);
-      const off = await app.inject({ method: 'GET', url: '/.well-known/ssf-configuration' });
+      const off = await app.inject({
+        method: 'GET',
+        url: '/.well-known/ssf-configuration',
+      });
       problemOf(off, 404, 'not_found');
 
       await setRealmSwitch(app, E2E_REALM_NAME, true);
-      const response = await app.inject({ method: 'GET', url: '/.well-known/ssf-configuration' });
+      const response = await app.inject({
+        method: 'GET',
+        url: '/.well-known/ssf-configuration',
+      });
       expect(response.statusCode).toBe(200);
       expect(response.headers['content-type']).toMatch(/^application\/json/);
       expect(response.json()).toEqual({
@@ -416,7 +467,12 @@ describe('the SSF transmitter (real containers)', () => {
       const who = await newReceiver(app, realmId);
       const streamId = await createStream(app, who);
 
-      const read = await call(app, who, 'GET', `/ssf/stream?stream_id=${streamId}`);
+      const read = await call(
+        app,
+        who,
+        'GET',
+        `/ssf/stream?stream_id=${streamId}`
+      );
       expect(read.statusCode, read.body).toBe(200);
       expect(read.json()).toEqual({
         stream_id: streamId,
@@ -438,7 +494,10 @@ describe('the SSF transmitter (real containers)', () => {
         ],
         events_requested: [VERIFICATION],
         events_delivered: [],
-        delivery: { method: PUSH, endpoint_url: 'https://receiver.egress.test/events' },
+        delivery: {
+          method: PUSH,
+          endpoint_url: 'https://receiver.egress.test/events',
+        },
         min_verification_interval: 10,
         description: 'an E2E receiver',
       });
@@ -462,7 +521,9 @@ describe('the SSF transmitter (real containers)', () => {
         state: 'VGhpcyBpcyBhbiBleGFtcGxlIHN0YXRlIHZhbHVlLgo=',
       });
       expect(verify.statusCode, verify.body).toBe(204);
-      const again = await call(app, who, 'POST', '/ssf/verify', { stream_id: streamId });
+      const again = await call(app, who, 'POST', '/ssf/verify', {
+        stream_id: streamId,
+      });
       problemOf(again, 429, 'too_many_requests');
       expect(again.headers['retry-after']).toBe('10');
 
@@ -479,26 +540,43 @@ describe('the SSF transmitter (real containers)', () => {
 
       const token = push.body.toString('utf8');
       // The realm's event key is generated: P-384 since #1195.
-      expect(decodeProtectedHeader(token)).toMatchObject({ alg: 'ES384', typ: 'secevent+jwt' });
-      // A receiver finds the SET keys as SSF 1.0 §7.1 says: the metadata's
-      // jwks_uri, the transmitter's own JWKS.
-      const metadata = await app.inject({ method: 'GET', url: '/.well-known/ssf-configuration' });
-      const jwksUri = new URL(metadata.json<{ jwks_uri: string }>().jwks_uri);
-      expect(jwksUri.origin).toBe(ISSUER);
-      const setKeys = await app.inject({ method: 'GET', url: jwksUri.pathname });
-      expect(setKeys.statusCode, setKeys.body).toBe(200);
-      const { payload } = await jwtVerify(token, createLocalJWKSet(setKeys.json<JSONWebKeySet>()), {
-        issuer: ISSUER,
-        audience: who.clientId,
+      expect(decodeProtectedHeader(token)).toMatchObject({
+        alg: 'ES384',
         typ: 'secevent+jwt',
       });
+      // A receiver finds the SET keys as SSF 1.0 §7.1 says: the metadata's
+      // jwks_uri, the transmitter's own JWKS.
+      const metadata = await app.inject({
+        method: 'GET',
+        url: '/.well-known/ssf-configuration',
+      });
+      const jwksUri = new URL(metadata.json<{ jwks_uri: string }>().jwks_uri);
+      expect(jwksUri.origin).toBe(ISSUER);
+      const setKeys = await app.inject({
+        method: 'GET',
+        url: jwksUri.pathname,
+      });
+      expect(setKeys.statusCode, setKeys.body).toBe(200);
+      const { payload } = await jwtVerify(
+        token,
+        createLocalJWKSet(setKeys.json<JSONWebKeySet>()),
+        {
+          issuer: ISSUER,
+          audience: who.clientId,
+          typ: 'secevent+jwt',
+        }
+      );
       // The realm JWKS of the token keys holds no SET key, so a SET never
       // verifies as a token (#865).
       const tokenKeys = (
         await app.inject({ method: 'GET', url: '/.well-known/jwks.json' })
       ).json<JSONWebKeySet>();
-      expect(tokenKeys.keys.map((key) => key.kid)).not.toContain(decodeProtectedHeader(token).kid);
-      await expect(jwtVerify(token, createLocalJWKSet(tokenKeys))).rejects.toThrow();
+      expect(tokenKeys.keys.map((key) => key.kid)).not.toContain(
+        decodeProtectedHeader(token).kid
+      );
+      await expect(
+        jwtVerify(token, createLocalJWKSet(tokenKeys))
+      ).rejects.toThrow();
       const [eventId] = await verificationEventIds(app, streamId);
       expect(payload).toEqual({
         iss: ISSUER,
@@ -506,12 +584,21 @@ describe('the SSF transmitter (real containers)', () => {
         iat: expect.any(Number),
         aud: who.clientId,
         sub_id: { format: 'opaque', id: streamId },
-        events: { [VERIFICATION]: { state: 'VGhpcyBpcyBhbiBleGFtcGxlIHN0YXRlIHZhbHVlLgo=' } },
+        events: {
+          [VERIFICATION]: {
+            state: 'VGhpcyBpcyBhbiBleGFtcGxlIHN0YXRlIHZhbHVlLgo=',
+          },
+        },
       });
 
       await vi.waitFor(
         async () => {
-          const status = await call(app, who, 'GET', `/ssf/status?stream_id=${streamId}`);
+          const status = await call(
+            app,
+            who,
+            'GET',
+            `/ssf/status?stream_id=${streamId}`
+          );
           expect(status.json()).toEqual({
             stream_id: streamId,
             status: 'enabled',
@@ -534,14 +621,21 @@ describe('the SSF transmitter (real containers)', () => {
         res.end();
       };
 
-      const verify = await call(app, who, 'POST', '/ssf/verify', { stream_id: streamId });
+      const verify = await call(app, who, 'POST', '/ssf/verify', {
+        stream_id: streamId,
+      });
       expect(verify.statusCode, verify.body).toBe(204);
       const [eventId] = await verificationEventIds(app, streamId);
       assert.isDefined(eventId);
 
       await vi.waitFor(
         async () => {
-          const status = await call(app, who, 'GET', `/ssf/status?stream_id=${streamId}`);
+          const status = await call(
+            app,
+            who,
+            'GET',
+            `/ssf/status?stream_id=${streamId}`
+          );
           expect(status.json()).toMatchObject({
             delivery_status: {
               pending: 1,
@@ -561,22 +655,32 @@ describe('the SSF transmitter (real containers)', () => {
         timeout: 20_000,
         interval: 100,
       });
-      const tokens = receiver.requests.map((request) => request.body.toString('utf8'));
+      const tokens = receiver.requests.map((request) =>
+        request.body.toString('utf8')
+      );
       const jtis = tokens.map(
         (token) =>
-          JSON.parse(Buffer.from(defined(token.split('.')[1]), 'base64url').toString('utf8')).jti
+          JSON.parse(
+            Buffer.from(defined(token.split('.')[1]), 'base64url').toString(
+              'utf8'
+            )
+          ).jti
       );
       expect(jtis).toEqual([eventId, eventId, eventId]);
       // The same header and claims on every attempt. Not the same bytes: an
       // ECDSA signature differs from one signing to the next (#1195, the
       // event key is P-384).
-      expect(new Set(tokens.map((token) => token.split('.').slice(0, 2).join('.'))).size).toBe(1);
+      expect(
+        new Set(tokens.map((token) => token.split('.').slice(0, 2).join('.')))
+          .size
+      ).toBe(1);
 
       // The delivery role records the third attempt after the receiver has
       // answered it, so the row may still read `pending` for a moment.
       await vi.waitFor(
         async () => {
-          const rows = await app.repositories.eventDeliveries.listForEvent(eventId);
+          const rows =
+            await app.repositories.eventDeliveries.listForEvent(eventId);
           expect(rows).toHaveLength(1);
           expect(rows[0]).toMatchObject({
             status: 'delivered',
@@ -602,33 +706,51 @@ describe('the SSF transmitter (real containers)', () => {
           delivery: { method: PUSH, endpoint_url: endpoint },
         });
         // The reason stays in the server's log; the detail says only this.
-        expect(problemOf(response, 400, 'bad_request')['detail'], endpoint).toBe(
-          'endpoint_url is refused'
-        );
+        expect(
+          problemOf(response, 400, 'bad_request')['detail'],
+          endpoint
+        ).toBe('endpoint_url is refused');
       }
-      expect(await app.repositories.ssfStreams.list(realmId, who.id)).toEqual([]);
+      expect(await app.repositories.ssfStreams.list(realmId, who.id)).toEqual(
+        []
+      );
 
       // Public when it registers, private when it is delivered to.
       net?.dns.set('flip.egress.test', [OTHER_RECEIVER_ADDRESS]);
-      const streamId = await createStream(app, who, 'https://flip.egress.test/events');
+      const streamId = await createStream(
+        app,
+        who,
+        'https://flip.egress.test/events'
+      );
       net?.dns.set('flip.egress.test', [PRIVATE_ADDRESS]);
-      const verify = await call(app, who, 'POST', '/ssf/verify', { stream_id: streamId });
+      const verify = await call(app, who, 'POST', '/ssf/verify', {
+        stream_id: streamId,
+      });
       expect(verify.statusCode, verify.body).toBe(204);
 
       // The receiver reads one class for a refused and an unreachable
       // endpoint; the delivery history keeps which it was.
       await vi.waitFor(
         async () => {
-          const status = await call(app, who, 'GET', `/ssf/status?stream_id=${streamId}`);
+          const status = await call(
+            app,
+            who,
+            'GET',
+            `/ssf/status?stream_id=${streamId}`
+          );
           expect(status.json()).toMatchObject({
-            delivery_status: { last_failure: { error: 'destination_unreachable' } },
+            delivery_status: {
+              last_failure: { error: 'destination_unreachable' },
+            },
           });
         },
         { timeout: 15_000, interval: 100 }
       );
       const [eventId] = await verificationEventIds(app, streamId);
       assert.isDefined(eventId);
-      expect((await app.repositories.eventDeliveries.listForEvent(eventId))[0]).toMatchObject({
+      expect(
+        (await app.repositories.eventDeliveries.listForEvent(eventId))[0]
+      ).toMatchObject({
         lastErrorClass: 'destination_blocked',
       });
       expect(internal.requests).toEqual([]);
@@ -648,14 +770,22 @@ describe('the SSF transmitter (real containers)', () => {
       const realmB = realm.id;
 
       const inA = await newReceiver(app, realmA);
-      const inB = await newReceiver(app, realmB, { audience: ISSUER_B, host: HOST_B });
+      const inB = await newReceiver(app, realmB, {
+        audience: ISSUER_B,
+        host: HOST_B,
+      });
       const streamA = await createStream(app, inA);
       // Its receiver sends no header to encrypt: what matters here is where
       // its rows go.
-      const streamB = await createStream(app, inB, 'https://other.egress.test/events', {
-        host: HOST_B,
-        authorizationHeader: null,
-      });
+      const streamB = await createStream(
+        app,
+        inB,
+        'https://other.egress.test/events',
+        {
+          host: HOST_B,
+          authorizationHeader: null,
+        }
+      );
 
       // A's token is no receiver of B, and A cannot name B's stream at its own host.
       problemOf(
@@ -663,7 +793,11 @@ describe('the SSF transmitter (real containers)', () => {
         401,
         'invalid_access_token'
       );
-      problemOf(await call(app, inA, 'GET', `/ssf/stream?stream_id=${streamB}`), 404, 'not_found');
+      problemOf(
+        await call(app, inA, 'GET', `/ssf/stream?stream_id=${streamB}`),
+        404,
+        'not_found'
+      );
       problemOf(
         await call(app, inA, 'POST', '/ssf/verify', { stream_id: streamB }),
         404,
@@ -674,17 +808,26 @@ describe('the SSF transmitter (real containers)', () => {
       ]);
 
       // B's verification is B's stream's alone.
-      const verify = await call(app, inB, 'POST', '/ssf/verify', { stream_id: streamB }, HOST_B);
+      const verify = await call(
+        app,
+        inB,
+        'POST',
+        '/ssf/verify',
+        { stream_id: streamB },
+        HOST_B
+      );
       expect(verify.statusCode, verify.body).toBe(204);
       const [eventB] = await verificationEventIds(app, streamB);
       assert.isDefined(eventB);
       const rows = await app.repositories.eventDeliveries.listForEvent(eventB);
-      expect(rows.map((row) => [row.destinationKind, row.destinationId, row.realmId])).toEqual([
-        ['ssf', streamB, realmB],
-      ]);
+      expect(
+        rows.map((row) => [row.destinationKind, row.destinationId, row.realmId])
+      ).toEqual([['ssf', streamB, realmB]]);
 
       // A's receiver gets A's own verification and nothing of B's.
-      const verifyA = await call(app, inA, 'POST', '/ssf/verify', { stream_id: streamA });
+      const verifyA = await call(app, inA, 'POST', '/ssf/verify', {
+        stream_id: streamA,
+      });
       expect(verifyA.statusCode).toBe(204);
       await vi.waitFor(() => expect(receiver.requests).toHaveLength(1), {
         timeout: 15_000,
@@ -694,7 +837,9 @@ describe('the SSF transmitter (real containers)', () => {
       expect(receiver.requests).toHaveLength(1);
       const claims = JSON.parse(
         Buffer.from(
-          defined(defined(receiver.requests[0]).body.toString('utf8').split('.')[1]),
+          defined(
+            defined(receiver.requests[0]).body.toString('utf8').split('.')[1]
+          ),
           'base64url'
         ).toString('utf8')
       );
@@ -704,7 +849,9 @@ describe('the SSF transmitter (real containers)', () => {
     it('refuses a token that is not a receiver’s', async () => {
       const app = await boot(on);
       const realmId = await setRealmSwitch(app, E2E_REALM_NAME, true);
-      const noScope = await newReceiver(app, realmId, { scopes: ['reports:read'] });
+      const noScope = await newReceiver(app, realmId, {
+        scopes: ['reports:read'],
+      });
       const otherAudience = await newReceiver(app, realmId, {
         audience: 'https://resource.example',
       });
@@ -718,7 +865,9 @@ describe('the SSF transmitter (real containers)', () => {
       );
       const response = await call(app, otherAudience, 'GET', '/ssf/stream');
       problemOf(response, 401, 'invalid_access_token');
-      expect(response.headers['www-authenticate']).toMatch(/error="invalid_token"/);
+      expect(response.headers['www-authenticate']).toMatch(
+        /error="invalid_token"/
+      );
       // No token at all is `unauthorized`, with a challenge that names no
       // error (RFC 6750 §3.1).
       const bare = await app.inject({ method: 'GET', url: '/ssf/stream' });
@@ -729,12 +878,15 @@ describe('the SSF transmitter (real containers)', () => {
       // token expires, as its deliveries do.
       const who = await newReceiver(app, realmId);
       expect((await call(app, who, 'GET', '/ssf/stream')).statusCode).toBe(200);
-      await app.dbPool.query(`UPDATE oauth_clients SET scopes = '["reports:read"]' WHERE id = $1`, [
-        who.id,
-      ]);
+      await app.dbPool.query(
+        `UPDATE oauth_clients SET scopes = '["reports:read"]' WHERE id = $1`,
+        [who.id]
+      );
       const scopeGone = await call(app, who, 'GET', '/ssf/stream');
       problemOf(scopeGone, 401, 'invalid_access_token');
-      expect(scopeGone.headers['www-authenticate']).toMatch(/error="invalid_token"/);
+      expect(scopeGone.headers['www-authenticate']).toMatch(
+        /error="invalid_token"/
+      );
     });
 
     it('refuses a token minted in another realm, even for a client of the same client_id there', async () => {
@@ -749,16 +901,35 @@ describe('the SSF transmitter (real containers)', () => {
       // Realm A's client lists C's issuer in its audience too, and C has a
       // receiver with the same client_id.
       const clientId = `shared-${randomUUID()}`;
-      const inA = await newReceiver(app, realmA, { clientId, audience: [ISSUER, ISSUER_C] });
-      const inC = await newReceiver(app, realmC, { clientId, audience: ISSUER_C, host: HOST_C });
+      const inA = await newReceiver(app, realmA, {
+        clientId,
+        audience: [ISSUER, ISSUER_C],
+      });
+      const inC = await newReceiver(app, realmC, {
+        clientId,
+        audience: ISSUER_C,
+        host: HOST_C,
+      });
 
       // C's own token, of the same client_id, is a receiver's there...
-      expect((await call(app, inC, 'GET', '/ssf/stream', undefined, HOST_C)).statusCode).toBe(200);
+      expect(
+        (await call(app, inC, 'GET', '/ssf/stream', undefined, HOST_C))
+          .statusCode
+      ).toBe(200);
       // ...and A's is refused outright: realm C's keys did not sign it, and it
       // names A's issuer (#491).
-      const response = await call(app, inA, 'GET', '/ssf/stream', undefined, HOST_C);
+      const response = await call(
+        app,
+        inA,
+        'GET',
+        '/ssf/stream',
+        undefined,
+        HOST_C
+      );
       problemOf(response, 401, 'invalid_access_token');
-      expect(response.headers['www-authenticate']).toMatch(/error="invalid_token"/);
+      expect(response.headers['www-authenticate']).toMatch(
+        /error="invalid_token"/
+      );
     });
 
     it('updates, replaces, pauses and deletes a stream as SSF 1.0 §8.1 says', async () => {
@@ -769,7 +940,10 @@ describe('the SSF transmitter (real containers)', () => {
 
       problemOf(
         await call(app, who, 'POST', '/ssf/stream', {
-          delivery: { method: PUSH, endpoint_url: 'https://receiver.egress.test/other' },
+          delivery: {
+            method: PUSH,
+            endpoint_url: 'https://receiver.egress.test/other',
+          },
         }),
         409,
         'conflict'
@@ -813,7 +987,10 @@ describe('the SSF transmitter (real containers)', () => {
 
       const replaced = await call(app, who, 'PUT', '/ssf/stream', {
         stream_id: streamId,
-        delivery: { method: PUSH, endpoint_url: 'https://receiver.egress.test/replaced' },
+        delivery: {
+          method: PUSH,
+          endpoint_url: 'https://receiver.egress.test/replaced',
+        },
       });
       expect(replaced.statusCode, replaced.body).toBe(200);
       expect(replaced.json()).toMatchObject({
@@ -823,7 +1000,9 @@ describe('the SSF transmitter (real containers)', () => {
       expect(replaced.json()).not.toHaveProperty('description');
       // A new endpoint never gets the old header.
       expect(await storedHeader()).toBeNull();
-      const poll = await call(app, who, 'PUT', '/ssf/stream', { stream_id: streamId });
+      const poll = await call(app, who, 'PUT', '/ssf/stream', {
+        stream_id: streamId,
+      });
       problemOf(poll, 400, 'bad_request');
 
       const paused = await call(app, who, 'POST', '/ssf/status', {
@@ -831,7 +1010,10 @@ describe('the SSF transmitter (real containers)', () => {
         status: 'paused',
         reason: 'maintenance',
       });
-      expect(paused.json()).toMatchObject({ status: 'paused', reason: 'maintenance' });
+      expect(paused.json()).toMatchObject({
+        status: 'paused',
+        reason: 'maintenance',
+      });
 
       const removed = await call(app, who, 'POST', '/ssf/subjects/remove', {
         stream_id: streamId,
@@ -839,10 +1021,15 @@ describe('the SSF transmitter (real containers)', () => {
       });
       expect(removed.statusCode).toBe(204);
 
-      expect((await call(app, who, 'DELETE', `/ssf/stream?stream_id=${streamId}`)).statusCode).toBe(
-        204
+      expect(
+        (await call(app, who, 'DELETE', `/ssf/stream?stream_id=${streamId}`))
+          .statusCode
+      ).toBe(204);
+      problemOf(
+        await call(app, who, 'GET', `/ssf/stream?stream_id=${streamId}`),
+        404,
+        'not_found'
       );
-      problemOf(await call(app, who, 'GET', `/ssf/stream?stream_id=${streamId}`), 404, 'not_found');
       expect((await call(app, who, 'GET', '/ssf/stream')).json()).toEqual([]);
     });
 
@@ -857,7 +1044,8 @@ describe('the SSF transmitter (real containers)', () => {
       });
       expect(paused.statusCode, paused.body).toBe(200);
       expect(
-        (await call(app, who, 'POST', '/ssf/verify', { stream_id: streamId })).statusCode
+        (await call(app, who, 'POST', '/ssf/verify', { stream_id: streamId }))
+          .statusCode
       ).toBe(204);
       const [eventId] = await verificationEventIds(app, streamId);
       assert.isDefined(eventId);
@@ -880,9 +1068,17 @@ describe('the SSF transmitter (real containers)', () => {
         timeout: 15_000,
         interval: 100,
       });
-      expect(await row()).toMatchObject({ attempt_count: 0, last_error_class: null });
+      expect(await row()).toMatchObject({
+        attempt_count: 0,
+        last_error_class: null,
+      });
       expect(receiver.requests).toEqual([]);
-      const status = await call(app, who, 'GET', `/ssf/status?stream_id=${streamId}`);
+      const status = await call(
+        app,
+        who,
+        'GET',
+        `/ssf/status?stream_id=${streamId}`
+      );
       expect(status.json()).toEqual({
         stream_id: streamId,
         status: 'paused',
@@ -891,7 +1087,10 @@ describe('the SSF transmitter (real containers)', () => {
 
       // Enabled again, it is sent at the next look, which the test brings
       // forward rather than wait the interval out.
-      await call(app, who, 'POST', '/ssf/status', { stream_id: streamId, status: 'enabled' });
+      await call(app, who, 'POST', '/ssf/status', {
+        stream_id: streamId,
+        status: 'enabled',
+      });
       await app.dbPool.query(
         'UPDATE event_deliveries SET next_attempt_at = 0 WHERE event_id = $1',
         [eventId]
@@ -902,7 +1101,9 @@ describe('the SSF transmitter (real containers)', () => {
       });
       await vi.waitFor(
         async () =>
-          expect((await app.repositories.eventDeliveries.listForEvent(eventId))[0]).toMatchObject({
+          expect(
+            (await app.repositories.eventDeliveries.listForEvent(eventId))[0]
+          ).toMatchObject({
             status: 'delivered',
             attemptCount: 1,
           }),
@@ -913,7 +1114,11 @@ describe('the SSF transmitter (real containers)', () => {
     it('answers a realm whose switch is off as if the routes did not exist, before reading the request', async () => {
       const app = await boot(on);
       await setRealmSwitch(app, E2E_REALM_NAME, false);
-      const unknown = await app.inject({ method: 'POST', url: '/no-such-route', payload: {} });
+      const unknown = await app.inject({
+        method: 'POST',
+        url: '/no-such-route',
+        payload: {},
+      });
       const absent = problemOf(unknown, 404, 'not_found');
       for (const [method, url] of [
         ['POST', '/ssf/status'],
@@ -940,14 +1145,18 @@ describe('the SSF transmitter (real containers)', () => {
       const realmId = await setRealmSwitch(app, E2E_REALM_NAME, true);
       const who = await newReceiver(app, realmId);
       const first = await createStream(app, who);
-      expect((await call(app, who, 'POST', '/ssf/verify', { stream_id: first })).statusCode).toBe(
-        204
-      );
-      expect((await call(app, who, 'DELETE', `/ssf/stream?stream_id=${first}`)).statusCode).toBe(
-        204
-      );
+      expect(
+        (await call(app, who, 'POST', '/ssf/verify', { stream_id: first }))
+          .statusCode
+      ).toBe(204);
+      expect(
+        (await call(app, who, 'DELETE', `/ssf/stream?stream_id=${first}`))
+          .statusCode
+      ).toBe(204);
       const second = await createStream(app, who);
-      const again = await call(app, who, 'POST', '/ssf/verify', { stream_id: second });
+      const again = await call(app, who, 'POST', '/ssf/verify', {
+        stream_id: second,
+      });
       problemOf(again, 429, 'too_many_requests');
     });
 
@@ -963,17 +1172,22 @@ describe('the SSF transmitter (real containers)', () => {
       });
       // The request finds the stream; the receiver's DELETE lands before it
       // writes.
-      expect((await call(app, who, 'DELETE', `/ssf/stream?stream_id=${streamId}`)).statusCode).toBe(
-        204
-      );
-      const find = vi.spyOn(app.repositories.ssfStreams, 'find').mockResolvedValue(found);
+      expect(
+        (await call(app, who, 'DELETE', `/ssf/stream?stream_id=${streamId}`))
+          .statusCode
+      ).toBe(204);
+      const find = vi
+        .spyOn(app.repositories.ssfStreams, 'find')
+        .mockResolvedValue(found);
       try {
         const added = await call(app, who, 'POST', '/ssf/subjects/add', {
           stream_id: streamId,
           subject: { format: 'opaque', id: 'late' },
         });
         problemOf(added, 404, 'not_found');
-        const verify = await call(app, who, 'POST', '/ssf/verify', { stream_id: streamId });
+        const verify = await call(app, who, 'POST', '/ssf/verify', {
+          stream_id: streamId,
+        });
         problemOf(verify, 404, 'not_found');
       } finally {
         find.mockRestore();

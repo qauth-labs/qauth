@@ -33,7 +33,11 @@ let jkt: string;
 beforeAll(async () => {
   const signing = await generateKeyPair('EdDSA', { extractable: true });
   signingKey = signing.privateKey;
-  signingJwk = { ...(await exportJWK(signing.publicKey)), alg: 'EdDSA', kid: 'k1' };
+  signingJwk = {
+    ...(await exportJWK(signing.publicKey)),
+    alg: 'EdDSA',
+    kid: 'k1',
+  };
   const proof = await generateKeyPair('ES256', { extractable: true });
   proofKey = proof.privateKey;
   const full = await exportJWK(proof.publicKey);
@@ -47,7 +51,9 @@ afterEach(async () => {
   app = undefined;
 });
 
-async function accessToken(claims: Record<string, unknown> = { cnf: { jkt: '' } }) {
+async function accessToken(
+  claims: Record<string, unknown> = { cnf: { jkt: '' } }
+) {
   return new SignJWT({ scope: 'mcp:read', ...claims })
     .setProtectedHeader({ alg: 'EdDSA', kid: 'k1', typ: 'at+jwt' })
     .setSubject('user-1')
@@ -62,8 +68,14 @@ async function boundToken(): Promise<string> {
   return accessToken({ cnf: { jkt } });
 }
 
-async function proof(token: string, options: { htm?: string; nonce?: string; path?: string } = {}) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+async function proof(
+  token: string,
+  options: { htm?: string; nonce?: string; path?: string } = {}
+) {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(token)
+  );
   return new SignJWT({
     jti: crypto.randomUUID(),
     htm: options.htm ?? 'GET',
@@ -106,13 +118,21 @@ async function buildApp(
     })) as never,
     ...config,
   });
-  instance.get('/notes', { preHandler: instance.requireBearer }, async (request) => ({
-    sub: request.tokenClaims?.sub,
-    jkt: request.tokenClaims?.cnf?.jkt,
-  }));
-  instance.post('/notes', { preHandler: instance.requireScopes('mcp:read') }, async () => ({
-    ok: true,
-  }));
+  instance.get(
+    '/notes',
+    { preHandler: instance.requireBearer },
+    async (request) => ({
+      sub: request.tokenClaims?.sub,
+      jkt: request.tokenClaims?.cnf?.jkt,
+    })
+  );
+  instance.post(
+    '/notes',
+    { preHandler: instance.requireScopes('mcp:read') },
+    async () => ({
+      ok: true,
+    })
+  );
   // One guard checks twice in one request, as a host may chain them.
   instance.get(
     '/twice',
@@ -148,7 +168,10 @@ describe('resource-guard Fastify plugin — DPoP', () => {
     const res = await app.inject({
       method: 'GET',
       url: '/twice',
-      headers: { authorization: `DPoP ${token}`, dpop: await proof(token, { path: '/twice' }) },
+      headers: {
+        authorization: `DPoP ${token}`,
+        dpop: await proof(token, { path: '/twice' }),
+      },
     });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ jkt });
@@ -167,7 +190,9 @@ describe('resource-guard Fastify plugin — DPoP', () => {
       error: 'invalid_dpop_proof',
       error_description: 'Invalid DPoP proof',
     });
-    expect(res.headers['www-authenticate']).toContain('DPoP error="invalid_dpop_proof"');
+    expect(res.headers['www-authenticate']).toContain(
+      'DPoP error="invalid_dpop_proof"'
+    );
   });
 
   it('answers a nonce challenge with DPoP-Nonce, and accepts the retry', async () => {
@@ -188,7 +213,9 @@ describe('resource-guard Fastify plugin — DPoP', () => {
     });
     const nonce = first.headers['dpop-nonce'];
     expect(typeof nonce).toBe('string');
-    expect(first.headers['www-authenticate']).toContain('DPoP error="use_dpop_nonce"');
+    expect(first.headers['www-authenticate']).toContain(
+      'DPoP error="use_dpop_nonce"'
+    );
 
     const retry = await app.inject({
       method: 'GET',
@@ -210,12 +237,20 @@ describe('resource-guard Fastify plugin — DPoP', () => {
       headers: { authorization: `Bearer ${token}`, dpop: await proof(token) },
     });
     expect(res.statusCode).toBe(401);
-    expect(res.headers['www-authenticate']).toMatch(/^Bearer error="invalid_token"/);
+    expect(res.headers['www-authenticate']).toMatch(
+      /^Bearer error="invalid_token"/
+    );
   });
 
   it('serves the DPoP members of its metadata document', async () => {
-    app = await buildApp({ dpop: 'required', dpopAlgorithms: ['ES256', 'EdDSA'] });
-    const res = await app.inject({ method: 'GET', url: '/.well-known/oauth-protected-resource' });
+    app = await buildApp({
+      dpop: 'required',
+      dpopAlgorithms: ['ES256', 'EdDSA'],
+    });
+    const res = await app.inject({
+      method: 'GET',
+      url: '/.well-known/oauth-protected-resource',
+    });
     expect(res.json()).toMatchObject({
       dpop_signing_alg_values_supported: ['ES256', 'EdDSA'],
       dpop_bound_access_tokens_required: true,
@@ -227,7 +262,9 @@ describe('resource-guard Fastify plugin — DPoP', () => {
     app = await buildApp(
       {
         dpop: 'accept',
-        dpopNonces: createDpopNonceSource({ secret: new Uint8Array(32).fill(9) }),
+        dpopNonces: createDpopNonceSource({
+          secret: new Uint8Array(32).fill(9),
+        }),
       },
       lines
     );
@@ -235,7 +272,11 @@ describe('resource-guard Fastify plugin — DPoP', () => {
     const proofs: string[] = [];
     const send = async (authorization: string, dpop: string) => {
       proofs.push(dpop);
-      await app?.inject({ method: 'GET', url: '/notes', headers: { authorization, dpop } });
+      await app?.inject({
+        method: 'GET',
+        url: '/notes',
+        headers: { authorization, dpop },
+      });
     };
     // Refused for the nonce, accepted with it, replayed, as Bearer, and with
     // a bad proof: every path that reaches the guard.

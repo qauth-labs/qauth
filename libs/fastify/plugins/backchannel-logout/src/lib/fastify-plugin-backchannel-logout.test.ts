@@ -43,7 +43,10 @@ describe('backchannelLogoutPlugin (#624)', () => {
     const route = app.backchannelLogout.deliveryRoute;
     expect(route.kind).toBe(BACKCHANNEL_LOGOUT_DELIVERY_KIND);
     expect(await route.destinations()).toEqual([
-      expect.objectContaining({ realmId: REALM, eachClient: 'backchannel_logout' }),
+      expect.objectContaining({
+        realmId: REALM,
+        eachClient: 'backchannel_logout',
+      }),
     ]);
     expect(clients.listRealms).toHaveBeenCalledTimes(1);
   });

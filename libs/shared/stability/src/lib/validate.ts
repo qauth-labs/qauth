@@ -18,13 +18,17 @@ import {
  * The conditions of `item` that have no evidence yet, in ADR-018 §5's order.
  * An item may become stable only when this is empty.
  */
-export function missingEvidence(item: ExperimentalItem): PromotionConditionId[] {
+export function missingEvidence(
+  item: ExperimentalItem
+): PromotionConditionId[] {
   return PROMOTION_CONDITIONS.filter(
-    (condition) => (item.conditions?.[condition.id]?.evidence ?? []).length === 0
+    (condition) =>
+      (item.conditions?.[condition.id]?.evidence ?? []).length === 0
   ).map((condition) => condition.id);
 }
 
-const isBlank = (value: unknown) => typeof value !== 'string' || value.trim() === '';
+const isBlank = (value: unknown) =>
+  typeof value !== 'string' || value.trim() === '';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -43,14 +47,16 @@ export function registryShapeProblems(items: unknown): string[] {
   if (!Array.isArray(items)) return ['the registry must be an array of items'];
   const problems: string[] = [];
   items.forEach((item: unknown, index) => {
-    const named = isObject(item) && typeof item['id'] === 'string' && item['id'] !== '';
+    const named =
+      isObject(item) && typeof item['id'] === 'string' && item['id'] !== '';
     const at = named ? String(item['id']) : `item ${index + 1}`;
     if (!isObject(item)) {
       problems.push(`${at}: must be an object`);
       return;
     }
     for (const field of ['id', 'title', 'description', 'surface']) {
-      if (typeof item[field] !== 'string') problems.push(`${at}: ${field} must be a string`);
+      if (typeof item[field] !== 'string')
+        problems.push(`${at}: ${field} must be a string`);
     }
     if (item['adr'] !== undefined && typeof item['adr'] !== 'string') {
       problems.push(`${at}: adr must be a string`);
@@ -69,7 +75,8 @@ export function registryShapeProblems(items: unknown): string[] {
       problems.push(`${at}: docsPage must be a string or null`);
     }
     for (const field of ['built', 'stable']) {
-      if (typeof item[field] !== 'boolean') problems.push(`${at}: ${field} must be true or false`);
+      if (typeof item[field] !== 'boolean')
+        problems.push(`${at}: ${field} must be true or false`);
     }
     const spec = item['spec'];
     if (
@@ -78,7 +85,9 @@ export function registryShapeProblems(items: unknown): string[] {
       typeof spec['url'] !== 'string' ||
       typeof spec['status'] !== 'string'
     ) {
-      problems.push(`${at}: spec must have a name, a url and a status, each a string`);
+      problems.push(
+        `${at}: spec must have a name, a url and a status, each a string`
+      );
     }
     const conditions = item['conditions'];
     if (!isObject(conditions)) {
@@ -107,7 +116,9 @@ export function registryShapeProblems(items: unknown): string[] {
  * Pure: whether a `path` evidence or the ADR file exists is the caller's
  * check, since only the caller has the file system.
  */
-export function validateExperimentalRegistry(items: readonly ExperimentalItem[]): string[] {
+export function validateExperimentalRegistry(
+  items: readonly ExperimentalItem[]
+): string[] {
   const shape = registryShapeProblems(items);
   if (shape.length > 0) return shape;
 
@@ -121,7 +132,9 @@ export function validateExperimentalRegistry(items: readonly ExperimentalItem[])
     const at = isBlank(item.id) ? '(no id)' : item.id;
 
     if (!ITEM_ID_PATTERN.test(item.id ?? '')) {
-      problems.push(`${at}: the id must be lower-case words joined by "-", with "." in a version`);
+      problems.push(
+        `${at}: the id must be lower-case words joined by "-", with "." in a version`
+      );
     }
     if (seen.has(item.id)) {
       problems.push(`${at}: registered twice`);
@@ -130,9 +143,13 @@ export function validateExperimentalRegistry(items: readonly ExperimentalItem[])
       const anchor = headingAnchor(item.id);
       const taken = anchors.get(anchor);
       if (taken !== undefined) {
-        problems.push(`${at}: its docs anchor #${anchor} is the anchor of ${taken} too`);
+        problems.push(
+          `${at}: its docs anchor #${anchor} is the anchor of ${taken} too`
+        );
       } else if (RESERVED_ANCHORS.has(anchor)) {
-        problems.push(`${at}: its docs anchor #${anchor} is taken by a heading of the docs page`);
+        problems.push(
+          `${at}: its docs anchor #${anchor} is taken by a heading of the docs page`
+        );
       }
       anchors.set(anchor, item.id);
     }
@@ -143,12 +160,15 @@ export function validateExperimentalRegistry(items: readonly ExperimentalItem[])
     }
 
     if (isBlank(item.title)) problems.push(`${at}: the title is missing`);
-    if (isBlank(item.description)) problems.push(`${at}: the description is missing`);
+    if (isBlank(item.description))
+      problems.push(`${at}: the description is missing`);
 
     if (isBlank(item.adr)) {
       problems.push(`${at}: the ADR link is missing`);
     } else if (!ADR_PATH_PATTERN.test(item.adr)) {
-      problems.push(`${at}: the ADR link must be a docs/adr/NNN-<name>.md path`);
+      problems.push(
+        `${at}: the ADR link must be a docs/adr/NNN-<name>.md path`
+      );
     }
 
     problems.push(...switchProblems(item, at));
@@ -160,7 +180,9 @@ export function validateExperimentalRegistry(items: readonly ExperimentalItem[])
       problems.push(`${at}: the spec URL must be an https link`);
     }
     if (!SPEC_STATUSES.includes(item.spec?.status)) {
-      problems.push(`${at}: the spec status must be one of ${SPEC_STATUSES.join(', ')}`);
+      problems.push(
+        `${at}: the spec status must be one of ${SPEC_STATUSES.join(', ')}`
+      );
     }
 
     problems.push(...conditionProblems(item, at));
@@ -170,7 +192,9 @@ export function validateExperimentalRegistry(items: readonly ExperimentalItem[])
     }
     if (item.stable) {
       for (const condition of missingEvidence(item)) {
-        problems.push(`${at}: stable, but condition ${condition} has no evidence`);
+        problems.push(
+          `${at}: stable, but condition ${condition} has no evidence`
+        );
       }
     }
   }
@@ -180,21 +204,31 @@ export function validateExperimentalRegistry(items: readonly ExperimentalItem[])
 
 function switchProblems(item: ExperimentalItem, at: string): string[] {
   const problems: string[] = [];
-  if (item.switchKey === null || item.switchKey === undefined || isBlank(item.switchKey)) {
+  if (
+    item.switchKey === null ||
+    item.switchKey === undefined ||
+    isBlank(item.switchKey)
+  ) {
     if (item.built) problems.push(`${at}: a built item needs a switch key`);
     if (item.switchValue !== null && item.switchValue !== undefined) {
       problems.push(`${at}: a switch value needs a switch key`);
     }
   } else if (item.surface === 'server') {
     if (!CONFIG_KEY_PATTERN.test(item.switchKey)) {
-      problems.push(`${at}: a server switch must be a configuration key, such as FEATURE_ENABLED`);
+      problems.push(
+        `${at}: a server switch must be a configuration key, such as FEATURE_ENABLED`
+      );
     }
     if (isBlank(item.switchValue)) {
-      problems.push(`${at}: a server switch needs the value that turns the item on`);
+      problems.push(
+        `${at}: a server switch needs the value that turns the item on`
+      );
     }
   } else if (item.surface === 'sdk') {
     if (!IMPORT_PATH_PATTERN.test(item.switchKey)) {
-      problems.push(`${at}: an SDK switch must be an @qauth-labs/... import path`);
+      problems.push(
+        `${at}: an SDK switch must be an @qauth-labs/... import path`
+      );
     }
     if (item.switchValue !== null) {
       problems.push(`${at}: an SDK switch is an import path and has no value`);
@@ -203,7 +237,9 @@ function switchProblems(item: ExperimentalItem, at: string): string[] {
 
   for (const setting of item.requires ?? []) {
     if (!REQUIRED_SETTING_PATTERN.test(setting)) {
-      problems.push(`${at}: a required setting must read KEY=value, not "${setting}"`);
+      problems.push(
+        `${at}: a required setting must read KEY=value, not "${setting}"`
+      );
     }
   }
   if ((item.requires ?? []).length > 0 && item.surface !== 'server') {
@@ -223,7 +259,9 @@ function discoveryProblems(
 ): string[] {
   const problems: string[] = [];
   if (item.surface === 'sdk' && item.discoveryMembers.length > 0) {
-    problems.push(`${at}: an SDK item adds nothing to the server's discovery documents`);
+    problems.push(
+      `${at}: an SDK item adds nothing to the server's discovery documents`
+    );
   }
   for (const member of item.discoveryMembers) {
     if (!DISCOVERY_MEMBER_PATTERN.test(member)) {
@@ -256,10 +294,14 @@ function docsPageProblems(
   claimed: Map<string, string>
 ): string[] {
   if (item.docsPage === null) {
-    return item.built ? [`${at}: a built item needs the docs page that documents it`] : [];
+    return item.built
+      ? [`${at}: a built item needs the docs page that documents it`]
+      : [];
   }
   if (!DOCS_PAGE_PATTERN.test(item.docsPage)) {
-    return [`${at}: the docs page must be a site route such as /integrate/wallet-login/`];
+    return [
+      `${at}: the docs page must be a site route such as /integrate/wallet-login/`,
+    ];
   }
   const owner = claimed.get(item.docsPage);
   if (owner !== undefined) {
@@ -271,15 +313,20 @@ function docsPageProblems(
 
 function conditionProblems(item: ExperimentalItem, at: string): string[] {
   const problems: string[] = [];
-  const known = new Set<string>(PROMOTION_CONDITIONS.map((condition) => condition.id));
+  const known = new Set<string>(
+    PROMOTION_CONDITIONS.map((condition) => condition.id)
+  );
 
   for (const id of Object.keys(item.conditions ?? {})) {
-    if (!known.has(id)) problems.push(`${at}: there is no promotion condition ${id}`);
+    if (!known.has(id))
+      problems.push(`${at}: there is no promotion condition ${id}`);
   }
   for (const condition of PROMOTION_CONDITIONS) {
     const entry = item.conditions?.[condition.id];
     if (entry === undefined) {
-      problems.push(`${at}: condition ${condition.id} is missing; write it with no evidence`);
+      problems.push(
+        `${at}: condition ${condition.id} is missing; write it with no evidence`
+      );
       continue;
     }
     for (const evidence of entry.evidence) {
@@ -295,12 +342,20 @@ function conditionProblems(item: ExperimentalItem, at: string): string[] {
   }
 
   // The first condition is a fact about the spec, so the two must agree.
-  const specFinal = (item.conditions?.['spec-final']?.evidence ?? []).length > 0;
+  const specFinal =
+    (item.conditions?.['spec-final']?.evidence ?? []).length > 0;
   if (item.spec?.status === 'draft' && specFinal) {
-    problems.push(`${at}: condition spec-final has evidence, but the spec is a draft`);
+    problems.push(
+      `${at}: condition spec-final has evidence, but the spec is a draft`
+    );
   }
-  if ((item.spec?.status === 'rfc' || item.spec?.status === 'final') && !specFinal) {
-    problems.push(`${at}: the spec is ${item.spec.status}, so condition spec-final needs evidence`);
+  if (
+    (item.spec?.status === 'rfc' || item.spec?.status === 'final') &&
+    !specFinal
+  ) {
+    problems.push(
+      `${at}: the spec is ${item.spec.status}, so condition spec-final needs evidence`
+    );
   }
   return problems;
 }

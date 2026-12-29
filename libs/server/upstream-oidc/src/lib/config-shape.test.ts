@@ -5,7 +5,10 @@ import type {
 import { describe, expect, it } from 'vitest';
 
 import type { UpstreamOidcClientConfigInput } from './config';
-import { upstreamOidcClientConfigSchema, upstreamOidcConfigSchema } from './config';
+import {
+  upstreamOidcClientConfigSchema,
+  upstreamOidcConfigSchema,
+} from './config';
 import type { UpstreamOidcPresetOptions } from './upstream-oidc-preset';
 
 /**
@@ -23,8 +26,10 @@ import type { UpstreamOidcPresetOptions } from './upstream-oidc-preset';
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
-const providerConfigIsOneShape: Same<UpstreamOidcProviderConfig, UpstreamOidcClientConfigInput> =
-  true;
+const providerConfigIsOneShape: Same<
+  UpstreamOidcProviderConfig,
+  UpstreamOidcClientConfigInput
+> = true;
 const presetOptionsAreTheSdks: Same<
   UpstreamOidcPresetOptions<unknown>,
   SdkPresetOptions<unknown>
@@ -56,7 +61,10 @@ describe("the preset's provider config is the plugin SDK's shape (#671)", () => 
       responseMode: 'form_post',
       idTokenSigningAlgorithms: ['ES256'],
       fetchUserinfo: true,
-      tenantIssuer: { template: 'https://idp.example.com/{tenantid}/v2', tenantClaim: 'tid' },
+      tenantIssuer: {
+        template: 'https://idp.example.com/{tenantid}/v2',
+        tenantClaim: 'tid',
+      },
     };
     expect(upstreamOidcClientConfigSchema.safeParse(config).success).toBe(true);
   });
@@ -80,23 +88,32 @@ describe("a signed client secret's assertion issuer (#1073)", () => {
     expect(withIssuer('x'.repeat(255)).success).toBe(true);
   });
 
-  it.each([[''], ['x'.repeat(256)], ['TEAM\u0000'], [42]])('refuses %j', (value) => {
-    expect(withIssuer(value).success).toBe(false);
-  });
+  it.each([[''], ['x'.repeat(256)], ['TEAM\u0000'], [42]])(
+    'refuses %j',
+    (value) => {
+      expect(withIssuer(value).success).toBe(false);
+    }
+  );
 
   it('is taken by no other method, nor by the generic client', () => {
     expect(
       upstreamOidcClientConfigSchema.safeParse({
         issuer: 'https://idp.example.com',
         clientId: 'client',
-        clientAuthentication: { method: 'private_key_jwt', assertionIssuer: 'TEAM123456' },
+        clientAuthentication: {
+          method: 'private_key_jwt',
+          assertionIssuer: 'TEAM123456',
+        },
       }).success
     ).toBe(false);
     expect(
       upstreamOidcConfigSchema.safeParse({
         issuer: 'https://idp.example.com',
         clientId: 'client',
-        clientAuthentication: { method: 'private_key_jwt', assertionIssuer: 'TEAM123456' },
+        clientAuthentication: {
+          method: 'private_key_jwt',
+          assertionIssuer: 'TEAM123456',
+        },
       }).success
     ).toBe(false);
   });

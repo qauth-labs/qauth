@@ -10,7 +10,10 @@ import type { JWK } from 'jose';
 
 import { upstreamUrlProblem } from './config';
 import { invalidResponse, UpstreamOidcError } from './errors';
-import { ID_TOKEN_CLOCK_TOLERANCE_SECONDS, type IdTokenVerifiedKey } from './id-token';
+import {
+  ID_TOKEN_CLOCK_TOLERANCE_SECONDS,
+  type IdTokenVerifiedKey,
+} from './id-token';
 import type { UpstreamProviderMetadata } from './metadata';
 import type { UpstreamTokens } from './token-request';
 import {
@@ -32,7 +35,12 @@ import {
  */
 
 /** The classical algorithms a hybrid ID token is signed with (ADR-022 §5). */
-const HYBRID_CLASSICAL: readonly string[] = ['EdDSA', 'ES256', 'ES384', 'RS256'];
+const HYBRID_CLASSICAL: readonly string[] = [
+  'EdDSA',
+  'ES256',
+  'ES384',
+  'RS256',
+];
 
 /** What {@link requireIdTokenPqcSignature} checks. */
 export interface IdTokenPqcInput {
@@ -95,7 +103,9 @@ export async function requireIdTokenPqcSignature(
             ...(fetched.pqcHbsSignature === undefined
               ? {}
               : { pqcHbsSignature: fetched.pqcHbsSignature }),
-            ...(fetched.pqcHbsAlg === undefined ? {} : { pqcHbsAlg: fetched.pqcHbsAlg }),
+            ...(fetched.pqcHbsAlg === undefined
+              ? {}
+              : { pqcHbsAlg: fetched.pqcHbsAlg }),
           };
   }
 
@@ -107,7 +117,10 @@ export async function requireIdTokenPqcSignature(
       clockTolerance: ID_TOKEN_CLOCK_TOLERANCE_SECONDS,
     });
   } catch (cause) {
-    throw invalidResponse('id_token: its post-quantum signature does not verify', { cause });
+    throw invalidResponse(
+      'id_token: its post-quantum signature does not verify',
+      { cause }
+    );
   }
 }
 
@@ -129,8 +142,13 @@ async function fetchReference(
     throw invalidResponse(`${purpose}: the endpoint ${problem}`);
   }
   const url = new URL(endpoint);
-  if (input.endpointOrigins !== undefined && !input.endpointOrigins.has(url.origin)) {
-    throw invalidResponse(`${purpose}: the endpoint is off the preset's origins`);
+  if (
+    input.endpointOrigins !== undefined &&
+    !input.endpointOrigins.has(url.origin)
+  ) {
+    throw invalidResponse(
+      `${purpose}: the endpoint is off the preset's origins`
+    );
   }
   url.searchParams.set('digest', jwsSigningInputDigest(input.token));
   const response = await upstreamCall(egress, {
@@ -142,7 +160,9 @@ async function fetchReference(
     caps: UPSTREAM_OIDC_CALL_CAPS.pqcSignature,
   });
   if (response.status === 404) {
-    throw invalidResponse('id_token: the provider keeps no post-quantum signature for it');
+    throw invalidResponse(
+      'id_token: the provider keeps no post-quantum signature for it'
+    );
   }
   if (response.status !== 200) {
     throw new UpstreamOidcError(

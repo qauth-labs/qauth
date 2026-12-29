@@ -76,14 +76,16 @@ nodes:
   signInText:
     type: text
     component: Text
-    text: { key: Profile.email.signIn, params: { currentAddress: currentAddress } }
+    text:
+      { key: Profile.email.signIn, params: { currentAddress: currentAddress } }
     when: "use == 'sign_in'"
     in: [profile_page.shown, profile_page.blocked]
     source: apps/account-console/src/components/profile.tsx:59
   contactText:
     type: text
     component: Text
-    text: { key: Profile.email.contact, params: { currentAddress: currentAddress } }
+    text:
+      { key: Profile.email.contact, params: { currentAddress: currentAddress } }
     when: "use == 'contact'"
     in: [profile_page.shown]
     source: apps/account-console/src/components/profile.tsx:80
@@ -390,7 +392,11 @@ nodes:
   codeSent:
     type: text
     component: Text
-    text: { key: Address.codeSent, params: { digits: digits, address: address, minutes: minutes } }
+    text:
+      {
+        key: Address.codeSent,
+        params: { digits: digits, address: address, minutes: minutes },
+      }
     in:
       - enteringCode
       - codeInvalid
