@@ -117,7 +117,9 @@ context:
       unshowableScopes: >-
         the step cannot carry the scopes: more than 64, or one outside its alphabet (RFC 6749 §3.3 without < and >) or
         over 128 characters
-      unshowableResources: 'the step cannot carry the resources: more than 16, or one over 2048 characters'
+      unshowableResources: >-
+        the step cannot carry the resources: one whose scheme is not in lower case, which the endpoint reads (it takes
+        at most 10, of at most 2048 characters, and the step carries 16 of that length)
       unshowableAudience: >-
         the request names no resource, and the step cannot carry the audience the token gets from the client's
         configuration: a value holding markup or a control character (the token endpoint reads at most 20 values of at
@@ -463,7 +465,9 @@ states:
 
   atConsentCeremony:
     title: Send the browser to the ceremony page of the consent interaction
-    description: The redirect carries the interaction id and nothing else, as core.authorization's atConsentCeremony.
+    description: >-
+      The redirect carries the interaction id and nothing else, as core.authorization's atConsentCeremony. The answer of
+      the finish of an interaction is no-store; the redirect from /oauth/authorize names no caching.
     source: apps/auth-server/src/app/routes/oauth/authorize.ts:488
     response:
       status: '302 from /oauth/authorize; 303 for a form post or 200 for a JSON answer at the finish of an interaction'
@@ -473,7 +477,6 @@ states:
           realm's issuer, at the finish of an interaction
         Set-Cookie: >-
           __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax
-        Cache-Control: no-store
       body: >-
         none from /oauth/authorize; at the finish of an interaction, a JSON answer gets { result: redirect, location }
     on:
@@ -492,7 +495,9 @@ states:
     title: Return the consent step
     description: >-
       The step read needs the interaction id only and holds no personal data. Its data is the record's: the scope set
-      the answer will grant is the one listed here, and nothing in it is HTML or a URL the client supplied.
+      the answer will grant is the one listed here, and nothing in it is HTML or a URL the client supplied. The params
+      also hold audience, the token's aud from the client's configured audience, only when the request named no resource
+      and the tokens are not for the client itself.
     source: apps/auth-server/src/app/routes/interaction-api.ts:1314
     response:
       status: 200
@@ -501,7 +506,7 @@ states:
         Cache-Control: no-store
       body:
         step: 'urn:qauth:ia:consent:v1-rc.0'
-        alternatives: []
+        alternatives: ['urn:qauth:ia:identifier:v1-rc.0', 'urn:qauth:ia:add_account:v1-rc.0']
         csrf: 'the CSRF value of this step view, for one answer'
         brand: "the realm's brand"
         expiresAt: 'when the interaction expires'
@@ -510,12 +515,10 @@ states:
           allowlist, #917), redirect (host, this_device with the loopback warning, or app), declaredName marked
           declared, newClient
         params:
-          scopes: 'the shown scopes, in request order, each { scope, text?, sensitive, dangerous }'
-          resources: "the request's resource indicators"
-          audience: >-
-            the token's aud from the client's configured audience, only when the request named no resource and the
-            tokens are not for the client itself
-          remember_default: 'true'
+          'urn:qauth:ia:consent:v1-rc.0':
+            scopes: 'the shown scopes, in request order, each { scope, text?, sensitive, dangerous }'
+            resources: "the request's resource indicators"
+            remember_default: true
     on:
       READ_PERSONAL:
         target: showingPersonal
@@ -531,7 +534,7 @@ states:
     description: >-
       As showingStep, with params.agent (ADR-014 §11, ADR-019 Decision 6): the screen says "This app is an AI agent."
       and how long it may keep working, in QAuth's own words, from this typed data only, never from the name the client
-      declared.
+      declared. Every other member is as showingStep's.
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:394
     response:
       status: 200
@@ -541,10 +544,9 @@ states:
       body:
         step: 'urn:qauth:ia:consent:v1-rc.0'
         params:
-          agent: >-
-            {} when the realm sets no sso_max_lifespan; { max_lifespan: <the realm's sso_max_lifespan, in seconds> }
-          others: 'as showingStep'
-        others: 'as showingStep'
+          'urn:qauth:ia:consent:v1-rc.0':
+            agent: >-
+              {} when the realm sets no sso_max_lifespan; { max_lifespan: <the realm's sso_max_lifespan, in seconds> }
     on:
       READ_PERSONAL:
         target: showingPersonal
