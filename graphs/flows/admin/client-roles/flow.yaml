@@ -59,6 +59,15 @@ scope:
     - 'where the roles reach a token: a client_credentials token carries them through a role mapper of the client or of
       a granted scope (flows/core/token, flows/core/token-mappers)'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/roles
+    - GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles
+    - PUT /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/service-account-roles/{roleId}
+  admin-console:
+    - /clients/{clientId}
+
 context:
   managed:
     values: [true, false]

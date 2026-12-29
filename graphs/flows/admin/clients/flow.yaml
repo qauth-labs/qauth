@@ -45,6 +45,13 @@ scope:
     - "the SDK empty state's own text and code (apps/admin-console/src/components/sdk-empty-state.tsx, ADM-16), which
       fills the realm's issuer and id into the code to copy"
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}
+    - GET /admin/v1-rc.0/realms/{realmId}/clients
+  admin-console:
+    - /clients
+
 context:
   answer:
     values: [clients, emptyRealm, noMatch]

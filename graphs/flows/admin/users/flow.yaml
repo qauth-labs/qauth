@@ -47,6 +47,12 @@ scope:
       chosen by its id, as does a role past the roles read; an answer there that the session ended signs the admin
       out, as the list's own does"
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/users
+  admin-console:
+    - /users
+
 context:
   answer:
     values: [accounts, emptyRealm, noMatch]

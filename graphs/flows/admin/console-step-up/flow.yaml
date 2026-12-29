@@ -66,6 +66,13 @@ scope:
     - "the refresh of the session's access token behind each call, which ends the session when the realm refuses
       its refresh token"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/approvals
+    - GET /admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/policies
+    - POST /admin/v1-rc.0/realms/{realmId}/policies/preview
+
 context:
   setUp:
     values: [true, false]

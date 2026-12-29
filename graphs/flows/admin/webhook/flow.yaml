@@ -40,6 +40,15 @@ scope:
     - "the admin API's own checks (flows/admin/webhook-subscriptions): the permission webhooks.security, the approval, the
       If-Match and the destination's address"
 
+claims:
+  api:
+    - PATCH /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}
+    - POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/rotate-secret
+    - POST /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/test
+  admin-console:
+    - /webhooks/{subscriptionId}
+
 context:
   webhook:
     values: ['on', 'off', failing, unknown]

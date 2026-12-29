@@ -50,6 +50,15 @@ scope:
       window and its replay guard, the recovery codes, the notices, the sessions a new app opened (#1109)"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/sign-in-methods
+    - POST /account/v1-rc.1/totp/enrollment
+    - POST /account/v1-rc.1/totp/enrollment/confirm
+    - DELETE /account/v1-rc.1/totp
+  account-console:
+    - /security/authenticator-app
+
 context:
   enabled:
     values: [false, true]

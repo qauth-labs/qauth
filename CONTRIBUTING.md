@@ -195,11 +195,15 @@ branch first, or run the same command afterwards.
   (without the commit, whose hash changes with every push), and say why in the PR.
 - All code, comments, docs, commits, and PRs are in **English**; only user-facing
   content may be localized.
-- The pull request template lists three checks. Tick each one that applies: a stable route
+- The pull request template lists four checks. Tick each one that applies: a stable route
   added or changed, with its wire test (below); an event type added, and registered
   ([`libs/shared/events`](./libs/shared/events/README.md#adding-an-event-type)); a migration
   added, and non-destructive (it drops or renames no table or column, narrows no column type
-  and deletes no rows, [ADR-018 §5](./docs/adr/018-1-0-scope-and-stability.md)).
+  and deletes no rows, [ADR-018 §5](./docs/adr/018-1-0-scope-and-stability.md)); a flow or a screen
+  added or changed, with its graph. CI fails when an API operation or a page has no entry in
+  `graphs/claims.yaml`, and when code a graph cites changed and the graph did not. Where the graph is
+  still right, the description says why: `Graph: unchanged — <reason>`
+  ([`graphs`](./graphs/README.md#claims)).
 
 ## How the wire suite grows
 

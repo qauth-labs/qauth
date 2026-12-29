@@ -44,6 +44,14 @@ scope:
       (#1109); a recovery code's use at sign-in (flows/core/recovery-code)"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/sign-in-methods
+    - GET /account/v1-rc.1/recovery-codes
+    - POST /account/v1-rc.1/recovery-codes/regenerate
+  account-console:
+    - /security/recovery-codes
+
 context:
   secondFactor:
     values: [true, false]

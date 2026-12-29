@@ -50,6 +50,15 @@ scope:
       re-encoding, which it shares with the realm's logos (#695)"
     - "the realm's resolver and the rate limiter, which run before the realm's address of a logo is read"
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}
+    - GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo
+    - PUT /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo
+    - DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo
+  admin-console:
+    - /clients/{clientId}
+
 context:
   stored:
     values: [none, some]

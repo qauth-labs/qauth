@@ -97,7 +97,10 @@ jobs:
   # (graphs/README.md) that need no server, no network and no account, so a
   # fork's pull request gets them too. `domain-drift` is one of them, and fails
   # when a table or a schema changed and the domain graph was not generated
-  # again.
+  # again. `claims` (#569) is another: on a pull request it reads the change
+  # against the first parent of the merge commit, the base branch, and the
+  # description from the event file, so it needs the full history and no token.
+  # It fails when code a graph cites changed and the graph did not.
   #
   # Remote cache (#960): a self-hosted server speaking Nx's HTTP cache spec
   # (`NX_REMOTE_CACHE_URL`, a repository variable). A push to main reads and

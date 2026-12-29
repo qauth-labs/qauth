@@ -49,6 +49,16 @@ scope:
       If-Match, an account that holds an admin grant (refused 409: an admin's credentials change through
       admins.credentials.update), the credential's id, and the mail that tells the person"
 
+claims:
+  api:
+    - DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/passkeys/{credentialId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/totp
+    - DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts/{credentialId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/recovery-codes
+    - DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects/{credentialId}
+  admin-console:
+    - /users/{userId}
+
 context:
   kind:
     values: [person, serviceAccount]

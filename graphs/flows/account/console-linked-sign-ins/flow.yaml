@@ -58,6 +58,16 @@ scope:
       flows/account/unlink-wallet)"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/linked-accounts
+    - DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}
+    - GET /account/v1-rc.1/wallets
+    - DELETE /account/v1-rc.1/wallets/{walletId}
+    - GET /account/v1-rc.1/sign-in-methods
+  account-console:
+    - /security/linked-sign-ins
+
 context:
   providers:
     values: [left, allLinked, none]
@@ -254,7 +264,7 @@ states:
       qauth_link=<provider> or qauth_action=link_wallet: the realm signs the person in afresh and links there, then
       sends the browser back through the console's callback to the page with ?renewed=<id>. A person who cancels comes
       back to the same address, still signed in to the console.
-    source: apps/account-console/src/server/console-auth.ts:303
+    source: apps/account-console/src/server/console-auth.ts:308
     on:
       BACK:
         target: readingLinkBack

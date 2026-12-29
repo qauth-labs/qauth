@@ -61,6 +61,17 @@ scope:
     - 'what the catalog does at the authorization endpoint and the consent step (flows/oauth/authorize,
       flows/core/consent)'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/scopes
+    - GET /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}
+    - POST /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}/preview
+  admin-console:
+    - /scopes
+    - /scopes/{scopeId}
+
 context:
   found:
     values: [true, false]

@@ -38,6 +38,12 @@ scope:
     - 'the address check of the back-channel logout URI a document names, which adds a warning and never changes the
       verdict'
 
+claims:
+  api:
+    - POST /developer/v1-rc.1/cimd/validate
+  developer-portal:
+    - /cimd
+
 context:
   caller:
     values: [developer, anonymous]
@@ -201,7 +207,7 @@ states:
         target: showingFindings
         effect: [refuse]
         say: 'a fetch_address_not_public finding, which says why: the egress client dials no such address'
-        source: libs/shared/validation/src/lib/cimd-findings.ts:330
+        source: libs/shared/validation/src/lib/cimd-findings.ts:335
       - guard: fetchMayPass
         target: showingFindings
         effect: [fetch, unavailable]
@@ -295,4 +301,4 @@ assertions:
   - id: accepted-only-for-a-valid-document
     never: "verdict == 'accepted' and (document == 'invalid' or fetch != 'ok' or address == 'notPublic')"
     say: 'Only a document authorization would take is ever reported as accepted'
-    source: libs/shared/validation/src/lib/cimd-findings.ts:163
+    source: libs/shared/validation/src/lib/cimd-findings.ts:168

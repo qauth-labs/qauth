@@ -45,6 +45,21 @@ scope:
     - 'the exchange of a CI token for an admin token, which the workload issuers allow (flows/admin/* of the API)'
     - 'the service accounts past the first 200: the page shows the first page of the list'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/policies
+    - POST /admin/v1-rc.0/realms/{realmId}/policies/preview
+    - GET /admin/v1-rc.0/realms/{realmId}/admins
+    - POST /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants
+    - GET /admin/v1-rc.0/realms/{realmId}/service-accounts
+    - POST /admin/v1-rc.0/realms/{realmId}/service-accounts
+    - DELETE /admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}
+    - POST /admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}/disable
+    - POST /admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}/enable
+  admin-console:
+    - /service-accounts
+
 context:
   pageRealm:
     values: [operator, other]
