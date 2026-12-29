@@ -323,7 +323,7 @@ states:
     always:
       - guard: cannotBeShown
         target: sayingCannotShow
-        say: 'no page may open its link'
+        say: 'its link is too long'
       - target: waitingForReturn
         say: 'a link that opens the wallet'
 
