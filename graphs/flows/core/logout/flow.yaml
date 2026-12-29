@@ -472,7 +472,8 @@ states:
     title: Send the browser on, a logout-only session ended
     description: >-
       The browser holds no session of its own, and the logout-only session the hint named has ended: no
-      user.sign_out_failed is recorded, and the browser goes where a sign-out sends it.
+      user.sign_out_failed is recorded, and the browser goes where a sign-out sends it. The session cookie is cleared for a
+      browser that brought one; one that brought none is sent no Set-Cookie.
     source: apps/auth-server/src/app/helpers/end-session.ts:568
     always:
       - guard: canReturn
