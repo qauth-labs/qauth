@@ -3584,6 +3584,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       authTime: authTimeMs,
       amr: null,
       upstream: 'oidc_corp',
+      silentSignIn: false,
     });
     // A stored consent that covers the code, so the exchange starts a family.
     (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
@@ -3619,10 +3620,61 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     expect('amr' in accessClaims).toBe(false);
     // The family keeps it for every rotation.
     expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
-      expect.objectContaining({ authTime: authTimeMs, amr: null, upstream: 'oidc_corp' }),
+      expect.objectContaining({
+        authTime: authTimeMs,
+        amr: null,
+        upstream: 'oidc_corp',
+        silentSignIn: false,
+      }),
       expect.anything()
     );
   });
+
+  it.each([
+    ['says so', { silentSignIn: true }],
+    // Written by a release that did not record it.
+    ['does not say', { silentSignIn: null }],
+  ])(
+    'puts no auth_time on the tokens of a provider sign-in that showed none, when the code %s',
+    async (_, recorded) => {
+      const { fastify, ctx, authCode } = setupAuthCodeStub();
+      const authTimeMs = 1_700_000_000_000;
+      (
+        fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+      ).mockResolvedValue({
+        ...authCode,
+        scopes: ['openid', 'read:foo'],
+        authTime: authTimeMs,
+        amr: null,
+        upstream: 'oidc_corp',
+        ...recorded,
+      });
+      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+        id: 'consent-uuid-1',
+        userId: authCode.userId,
+        oauthClientId: authCode.oauthClientId,
+        scopes: ['openid', 'read:foo'],
+        resourceScopes: {},
+        revokedAt: null,
+      });
+      await tokenRoute(fastify);
+      const handler = ctx.handler;
+      if (!handler) throw new Error('Handler missing');
+
+      await handler(baseRequest(), createReply());
+
+      for (const sign of [fastify.jwtUtils.signIdToken, fastify.jwtUtils.signAccessToken]) {
+        const claims = defined((sign as unknown as Mock).mock.calls[0])[1] as object;
+        expect(claims).toMatchObject({ upstream: 'oidc_corp' });
+        expect((claims as { authTime?: number }).authTime).toBeUndefined();
+      }
+      // The family keeps the time, by which it is found and ended, and why no token shows it.
+      expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+        expect.objectContaining({ authTime: authTimeMs, upstream: 'oidc_corp', ...recorded }),
+        expect.anything()
+      );
+    }
+  );
 
   it('names no upstream provider on any token of a code that holds none, or no sign-in (#1176)', async () => {
     for (const recorded of [
@@ -6751,6 +6803,29 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         })
       );
     });
+
+    it.each([true, null, false])(
+      'rotates a provider sign-in’s family that says %s of a silent one, auth_time only for false',
+      async (silentSignIn) => {
+        const authTimeMs = Date.now() - 5 * MINUTE;
+        const setup = setupFamily(5 * MINUTE, {
+          authTime: authTimeMs,
+          amr: null,
+          upstream: 'oidc_corp',
+          silentSignIn,
+        });
+
+        await refreshIn(setup, CAPPED_REALM);
+        expect(setup.fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+          expect.objectContaining({ authTime: authTimeMs, upstream: 'oidc_corp', silentSignIn }),
+          expect.anything()
+        );
+        const claims = defined(
+          (setup.fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0]
+        )[1] as { authTime?: number };
+        expect(claims.authTime).toBe(silentSignIn === false ? authTimeMs : undefined);
+      }
+    );
 
     it('names no upstream provider on the access token of a family that holds none (#1176)', async () => {
       const setup = setupFamily(5 * MINUTE, { authTime: Date.now() - MINUTE, amr: ['pwd'] });

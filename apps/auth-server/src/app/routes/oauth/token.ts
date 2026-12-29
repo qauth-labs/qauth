@@ -822,18 +822,28 @@ function tokenTypeFor(ctx: { dpopThumbprint: string | undefined }): 'DPoP' | 'Be
  * `upstream` is the provider whose proof the sign-in took, the
  * `qauth_upstream` claim (#1176). A code from a registration or a reset, and
  * a family it started, hold none of them.
+ *
+ * `authTime` is left out too for a sign-in that rests on an upstream
+ * provider's answer alone which showed no sign-in of that moment: when the
+ * person signed in is then not known. A record that does not say (an older
+ * release wrote it) is read so when it names a provider and no method, as a
+ * session is.
  */
 function recordedSignIn(recorded: {
   readonly authTime?: number | null;
   readonly amr?: readonly string[] | null;
   readonly upstream?: string | null;
+  readonly silentSignIn?: boolean | null;
 }): { authTime?: number; amr?: readonly string[]; upstream?: string } {
   const { authTime, amr, upstream } = recorded;
   if (authTime === null || authTime === undefined) return {};
+  const methods = amr ?? [];
+  const provider = upstream ?? '';
+  const silent = recorded.silentSignIn ?? (provider !== '' && methods.length === 0);
   return {
-    authTime,
-    ...(amr === null || amr === undefined || amr.length === 0 ? {} : { amr: [...amr] }),
-    ...(upstream === null || upstream === undefined || upstream.length === 0 ? {} : { upstream }),
+    ...(silent ? {} : { authTime }),
+    ...(methods.length === 0 ? {} : { amr: [...methods] }),
+    ...(provider === '' ? {} : { upstream: provider }),
   };
 }
 
@@ -1976,9 +1986,10 @@ async function handleAuthorizationCode(
           consentBasis: refresh.consentBasis,
           // The sign-in behind the code, which every rotation copies (#662,
           // #1176).
-          authTime: signIn.authTime ?? null,
+          authTime: authCode.authTime ?? null,
           amr: signIn.amr === undefined ? null : [...signIn.amr],
           upstream: signIn.upstream ?? null,
+          silentSignIn: authCode.silentSignIn ?? null,
           expiresAt: refresh.expiresAt,
           scopes: codeScopes,
           // RFC 8707: carry the resource set onto the refresh token so subsequent
@@ -2430,9 +2441,10 @@ async function issueDeviceCodeTokens(
           familyCreatedAt: refresh.familyCreatedAt,
           familySessionExpiresAt: refresh.familySessionExpiresAt,
           consentBasis: refresh.consentBasis,
-          authTime: signIn.authTime ?? null,
+          authTime: approval.authTime,
           amr: signIn.amr === undefined ? null : [...signIn.amr],
           upstream: signIn.upstream ?? null,
+          silentSignIn: approval.silentSignIn ?? null,
           expiresAt: refresh.expiresAt,
           scopes: grantScopes,
           resource: effectiveResource,
@@ -3295,6 +3307,7 @@ async function handleRefreshToken(
         authTime: storedToken.authTime ?? null,
         amr: storedToken.amr ?? null,
         upstream: storedToken.upstream ?? null,
+        silentSignIn: storedToken.silentSignIn ?? null,
         previousTokenHash: presentedHash,
         expiresAt: newRefreshTokenExpiresAt,
         scopes: familyScopes,

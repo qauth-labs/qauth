@@ -278,7 +278,7 @@ states:
     description: >-
       The SDK takes returnTo from the query, a path of the console only, and refuses anything a Location header would
       read as another site (an absolute or protocol-relative URL, a backslash, a control character).
-    source: apps/admin-console/src/server/console-auth.ts:211
+    source: apps/admin-console/src/server/console-auth.ts:212
     always:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
@@ -295,24 +295,24 @@ states:
       - guard: foreignReturnTo
         target: sign_in_failed.return_to
         say: 'returnTo is no path of the console: the SDK refuses it, and the console logs the refusal'
-        source: libs/sdk/node/src/lib/client.ts:775
+        source: libs/sdk/node/src/lib/client.ts:795
       - target: readingDiscovery
         say: 'returnTo is a path of the console'
 
   readingDiscovery:
     title: "Read the realm's authorization endpoint"
     description: "The SDK reads the realm's discovery document, which it caches, for the authorization endpoint."
-    source: libs/sdk/node/src/lib/client.ts:797
+    source: libs/sdk/node/src/lib/client.ts:817
     invoke: { external: realmDiscovery }
     on:
       DONE:
         target: atRealm
         say: 'the SDK keeps the pending sign-in (state, nonce, PKCE verifier, returnTo) under a new login cookie'
-        source: libs/sdk/node/src/lib/client.ts:813
+        source: libs/sdk/node/src/lib/client.ts:835
       FAIL.unavailable:
         target: sign_in_failed.discovery
         say: 'the discovery document cannot be read'
-        source: apps/admin-console/src/server/console-auth.ts:226
+        source: apps/admin-console/src/server/console-auth.ts:227
 
   atRealm:
     title: Send the browser to the realm's authorization endpoint
@@ -322,7 +322,7 @@ states:
       qauth:admin:security, a state, a nonce, a PKCE challenge (code_challenge_method=S256) and the resource
       urn:qauth:aud:admin:v1-rc.0; with ?fresh, max_age=0 too, so the realm asks for the passkey again whatever its
       session. The realm signs the admin in on its own pages, then sends the browser back.
-    source: libs/sdk/node/src/lib/client.ts:815
+    source: libs/sdk/node/src/lib/client.ts:837
     response:
       status: 302
       headers:
@@ -333,13 +333,13 @@ states:
       CALLBACK:
         target: takingCallback
         say: 'the realm sends the browser back to GET /auth/callback with its answer and the state'
-        source: apps/admin-console/src/server/console-auth.ts:230
+        source: apps/admin-console/src/server/console-auth.ts:231
 
   # The realm's answer.
 
   takingCallback:
     title: Take the realm's answer
-    source: libs/sdk/node/src/lib/client.ts:877
+    source: libs/sdk/node/src/lib/client.ts:899
     always:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
@@ -348,24 +348,24 @@ states:
       - guard: noLoginCookie
         target: sign_in_failed.no_login_cookie
         say: 'no single login cookie names a sign-in'
-        source: libs/sdk/node/src/lib/client.ts:880
+        source: libs/sdk/node/src/lib/client.ts:902
       - target: readingCallbackDiscovery
         say: 'the login cookie names a sign-in'
 
   readingCallbackDiscovery:
     title: "Read the realm's metadata for the answer"
     description: "The realm's issuer, its token endpoint and its keys, from the SDK's cached discovery document."
-    source: libs/sdk/node/src/lib/client.ts:881
+    source: libs/sdk/node/src/lib/client.ts:903
     invoke: { external: realmDiscovery }
     on:
       DONE:
         target: checkingAnswer
         say: 'the SDK takes the pending sign-in the cookie names, once, before any check'
-        source: libs/sdk/node/src/lib/client.ts:884
+        source: libs/sdk/node/src/lib/client.ts:906
       FAIL.unavailable:
         target: sign_in_failed.callback_discovery
         say: 'the discovery document cannot be read'
-        source: apps/admin-console/src/server/console-auth.ts:239
+        source: apps/admin-console/src/server/console-auth.ts:240
 
   checkingAnswer:
     title: Check the answer belongs to the sign-in this browser started
@@ -378,19 +378,19 @@ states:
       - guard: pendingExpired
         target: sign_in_failed.expired
         say: 'the sign-in it keeps has expired'
-        source: libs/sdk/node/src/lib/client.ts:886
+        source: libs/sdk/node/src/lib/client.ts:912
       - guard: forgedAnswer
         target: sign_in_failed.forged_answer
         say: "the state is not the sign-in's (RFC 6749 §10.12), or the issuer is not the realm's (RFC 9207)"
-        source: libs/sdk/node/src/lib/client.ts:895
+        source: libs/sdk/node/src/lib/client.ts:921
       - guard: realmAnsweredError
         target: sign_in_failed.realm_error
         say: 'the realm answered an error'
-        source: libs/sdk/node/src/lib/client.ts:905
+        source: libs/sdk/node/src/lib/client.ts:931
       - guard: noCode
         target: sign_in_failed.no_code
         say: 'the answer carries no code'
-        source: libs/sdk/node/src/lib/client.ts:908
+        source: libs/sdk/node/src/lib/client.ts:934
       - target: redeemingCode
         say: "the answer is the sign-in's, with a code"
 
@@ -399,7 +399,7 @@ states:
     description: >-
       A key made for this sign-in alone binds the tokens (RFC 9449). The console authenticates with private_key_jwt,
       sends the PKCE verifier and the resource, and takes only a token whose type says it is bound.
-    source: libs/sdk/node/src/lib/client.ts:914
+    source: libs/sdk/node/src/lib/client.ts:940
     invoke: { external: realmTokenEndpoint }
     on:
       DONE:
@@ -408,14 +408,14 @@ states:
       FAIL.refused:
         target: sign_in_failed.code_refused
         say: 'the token endpoint refuses the code, answers something else, or cannot be reached'
-        source: libs/sdk/node/src/lib/client.ts:862
+        source: libs/sdk/node/src/lib/client.ts:884
 
   validatingIdToken:
     title: Validate the ID token
     description: >-
       Its signature under the realm's keys, its issuer, its audience, the sign-in's nonce, and, for a fresh sign-in,
       an auth_time no older than max_age allows.
-    source: libs/sdk/node/src/lib/client.ts:919
+    source: libs/sdk/node/src/lib/client.ts:945
     invoke: { external: realmKeys }
     on:
       DONE:
@@ -424,14 +424,14 @@ states:
       FAIL.invalid:
         target: sign_in_failed.id_token_invalid
         say: "the ID token is missing or invalid, or the realm's keys cannot be read"
-        source: apps/admin-console/src/server/console-auth.ts:239
+        source: apps/admin-console/src/server/console-auth.ts:240
 
   startingSession:
     title: Start the console session
     description: >-
       The session holds the tokens, the ID token's claims and the DPoP key, for eight hours; the cookie holds its
       random id alone.
-    source: apps/admin-console/src/server/console-auth.ts:241
+    source: apps/admin-console/src/server/console-auth.ts:242
     invoke: { external: sessionStore }
     on:
       DONE:
@@ -458,11 +458,11 @@ states:
       - guard: noSession
         target: sign_in_required.no_session
         say: 'no live session'
-        source: apps/admin-console/src/server/console-auth.ts:256
+        source: apps/admin-console/src/server/console-auth.ts:266
       - guard: unboundSession
         target: sign_in_required.unbound_session
         say: "a session without a DPoP key is not the console's: no admin API call is made"
-        source: apps/admin-console/src/server/console-auth.ts:262
+        source: apps/admin-console/src/server/console-auth.ts:272
       - guard: openedByAnotherSite
         target: arrival_shown
         say: 'another site opened the page: no admin API call is made until the admin goes on'
@@ -562,7 +562,7 @@ states:
     description: >-
       The URL first, before anything is revoked or dropped: the realm's end_session_endpoint with the session's ID
       token as id_token_hint, the client and <console>/signed-out as post_logout_redirect_uri.
-    source: libs/sdk/node/src/lib/sessions.ts:592
+    source: libs/sdk/node/src/lib/sessions.ts:650
     invoke: { external: realmDiscovery }
     on:
       DONE:
@@ -572,12 +572,12 @@ states:
       FAIL.unavailable:
         target: revokingTokens
         say: 'the realm publishes none, or its discovery document cannot be read: the SDK logs it and goes on'
-        source: libs/sdk/node/src/lib/sessions.ts:601
+        source: libs/sdk/node/src/lib/sessions.ts:659
 
   revokingTokens:
     title: Revoke the session's refresh token
     description: 'Revoking the refresh token revokes its whole family at the realm.'
-    source: libs/sdk/node/src/lib/sessions.ts:608
+    source: libs/sdk/node/src/lib/sessions.ts:666
     invoke: { external: realmRevocation }
     on:
       DONE:
@@ -586,11 +586,11 @@ states:
       FAIL.refused:
         target: droppingSession
         say: 'the revocation fails: the session ends all the same, and the console logs that it could not revoke'
-        source: apps/admin-console/src/server/console-auth.ts:250
+        source: apps/admin-console/src/server/console-auth.ts:260
 
   droppingSession:
     title: Drop the session
-    source: libs/sdk/node/src/lib/sessions.ts:618
+    source: libs/sdk/node/src/lib/sessions.ts:676
     invoke: { external: sessionStore }
     on:
       DONE:
@@ -603,7 +603,7 @@ states:
 
   answeringSignOut:
     title: Send the browser on, signed out
-    source: apps/admin-console/src/server/console-auth.ts:251
+    source: apps/admin-console/src/server/console-auth.ts:261
     always:
       - guard: hasEndSession
         target: signed_out.end_session
@@ -633,7 +633,7 @@ states:
   signed_in:
     type: final
     title: Send the signed-in admin back to the page they came from
-    source: apps/admin-console/src/server/console-auth.ts:242
+    source: apps/admin-console/src/server/console-auth.ts:243
     response:
       status: 303
       headers:
@@ -675,7 +675,7 @@ states:
   sign_in_failed.return_to:
     type: final
     title: Refuse a sign-in that would come back to another site
-    source: apps/admin-console/src/server/console-auth.ts:226
+    source: apps/admin-console/src/server/console-auth.ts:227
     response:
       status: 303
       headers:
@@ -685,7 +685,7 @@ states:
   sign_in_failed.discovery:
     type: final
     title: "Give up a sign-in whose realm's metadata cannot be read"
-    source: apps/admin-console/src/server/console-auth.ts:226
+    source: apps/admin-console/src/server/console-auth.ts:227
     response:
       status: 303
       headers:
@@ -695,7 +695,7 @@ states:
   sign_in_failed.no_login_cookie:
     type: final
     title: Refuse an answer the browser brings no login cookie for
-    source: apps/admin-console/src/server/console-auth.ts:239
+    source: apps/admin-console/src/server/console-auth.ts:240
     response:
       status: 303
       headers:
@@ -706,7 +706,7 @@ states:
   sign_in_failed.callback_discovery:
     type: final
     title: "Give up an answer whose realm's metadata cannot be read"
-    source: apps/admin-console/src/server/console-auth.ts:239
+    source: apps/admin-console/src/server/console-auth.ts:240
     response:
       status: 303
       headers:
@@ -717,7 +717,7 @@ states:
   sign_in_failed.no_pending_login:
     type: final
     title: Refuse an answer to a sign-in the console does not keep
-    source: apps/admin-console/src/server/console-auth.ts:239
+    source: apps/admin-console/src/server/console-auth.ts:240
     response:
       status: 303
       headers:
@@ -728,7 +728,7 @@ states:
   sign_in_failed.expired:
     type: final
     title: Refuse an answer to a sign-in that expired
-    source: apps/admin-console/src/server/console-auth.ts:239
+    source: apps/admin-console/src/server/console-auth.ts:240
     response:
       status: 303
       headers:
@@ -739,7 +739,7 @@ states:
   sign_in_failed.forged_answer:
     type: final
     title: Refuse an answer that is not the realm's to this sign-in
-    source: apps/admin-console/src/server/console-auth.ts:239
+    source: apps/admin-console/src/server/console-auth.ts:240
     response:
       status: 303
       headers:
@@ -750,7 +750,7 @@ states:
   sign_in_failed.realm_error:
     type: final
     title: Give up a sign-in the realm answered with an error
-    source: apps/admin-console/src/server/console-auth.ts:239
+    source: apps/admin-console/src/server/console-auth.ts:240
     response:
       status: 303
       headers:
@@ -761,7 +761,7 @@ states:
   sign_in_failed.no_code:
     type: final
     title: Refuse an answer without a code
-    source: apps/admin-console/src/server/console-auth.ts:239
+    source: apps/admin-console/src/server/console-auth.ts:240
     response:
       status: 303
       headers:
@@ -772,7 +772,7 @@ states:
   sign_in_failed.code_refused:
     type: final
     title: Give up a sign-in whose code the token endpoint refused
-    source: apps/admin-console/src/server/console-auth.ts:239
+    source: apps/admin-console/src/server/console-auth.ts:240
     response:
       status: 303
       headers:
@@ -783,7 +783,7 @@ states:
   sign_in_failed.id_token_invalid:
     type: final
     title: Give up a sign-in whose ID token is not valid
-    source: apps/admin-console/src/server/console-auth.ts:239
+    source: apps/admin-console/src/server/console-auth.ts:240
     response:
       status: 303
       headers:
@@ -834,7 +834,7 @@ states:
   signed_out.end_session:
     type: final
     title: "Send the signed-out browser to the realm's end-session endpoint"
-    source: apps/admin-console/src/server/console-auth.ts:251
+    source: apps/admin-console/src/server/console-auth.ts:261
     response:
       status: 303
       headers:
@@ -848,7 +848,7 @@ states:
     type: final
     title: Send the signed-out browser to the signed-out page
     description: 'The realm publishes no end-session endpoint: its own session is left as it is.'
-    source: apps/admin-console/src/server/console-auth.ts:251
+    source: apps/admin-console/src/server/console-auth.ts:261
     response:
       status: 303
       headers:
@@ -979,15 +979,15 @@ assertions:
   - id: a-session-only-from-the-realms-answer
     never: "state == 'signed_in' and callback != 'answered'"
     say: "A session starts only from the realm's answer to the sign-in this browser started"
-    source: libs/sdk/node/src/lib/client.ts:895
+    source: libs/sdk/node/src/lib/client.ts:921
   - id: never-back-to-another-site
     never: "state == 'atRealm' and returnTo == 'foreign'"
     say: 'No sign-in starts that would send the browser to another site afterwards'
-    source: libs/sdk/node/src/lib/client.ts:775
+    source: libs/sdk/node/src/lib/client.ts:795
   - id: no-admin-call-without-a-bound-session
     never: "state in ['readingRealm', 'listingRealms'] and session != 'live'"
     say: 'The admin API is called only for a live session of the console, with its DPoP key'
-    source: apps/admin-console/src/server/console-auth.ts:262
+    source: apps/admin-console/src/server/console-auth.ts:272
   - id: sign-out-only-from-the-console
     never: "state in ['signed_out.end_session', 'signed_out.no_end_session'] and (origin == 'foreign' or csrf == 'wrong')"
     say: "A session ends only by a post from the console's own pages with the session's check value"

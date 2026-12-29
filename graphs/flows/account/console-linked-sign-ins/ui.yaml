@@ -100,7 +100,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/sign-in-methods.tsx:510
+    source: apps/account-console/src/components/sign-in-methods.tsx:516
   intro:
     type: text
     component: Text
@@ -128,7 +128,7 @@ nodes:
       - removalSignedOut
       - removalRefused
       - removalUndecided
-    source: apps/account-console/src/components/sign-in-methods.tsx:511
+    source: apps/account-console/src/components/sign-in-methods.tsx:517
   whatALinkAllows:
     type: text
     component: Text

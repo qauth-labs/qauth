@@ -542,12 +542,16 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     expect(issued.id).not.toHaveProperty('amr');
     expect(issued.access).toMatchObject({ sub: userId, qauth_upstream: TYPE });
     expect(issued.access).not.toHaveProperty('amr');
+    // The provider's answer names no time of its sign-in, so neither do the tokens.
+    expect(issued.id).not.toHaveProperty('auth_time');
+    expect(issued.access).not.toHaveProperty('auth_time');
     expect(issued.refreshToken).toBeDefined();
 
     // Refreshed twice: the family names the same provider on every token.
     const first = await refresh(CLIENT, issued.refreshToken as string);
     expect(first.access).toMatchObject({ sub: userId, qauth_upstream: TYPE });
     expect(first.access).not.toHaveProperty('amr');
+    expect(first.access).not.toHaveProperty('auth_time');
     const second = await refresh(CLIENT, first.refreshToken as string);
     expect(second.access).toMatchObject({ sub: userId, qauth_upstream: TYPE });
     expect(await storedUpstreams(CLIENT)).toEqual({

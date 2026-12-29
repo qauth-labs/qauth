@@ -124,7 +124,7 @@ states:
   noMapper:
     title: The provider holds no mapper of the admin's yet
     description: The default mappers of the standard OpenID Connect claims apply where the realm's schema has their field.
-    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:297
+    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:298
     on:
       ADD:
         target: authorizingAdd
@@ -141,25 +141,25 @@ states:
       - guard: attributeReserved
         target: bad_request.reserved_attribute
         say: 'the attribute is one no upstream claim writes, so an upstream can assert no identity and no privilege'
-        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:112
+        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:113
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks upstreamProviders.mappers.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:819
+        source: apps/auth-server/src/app/admin/pipeline.ts:840
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:819
+        source: apps/auth-server/src/app/admin/pipeline.ts:840
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1039
+        source: apps/auth-server/src/app/admin/pipeline.ts:1060
       - target: adding
         say: 'the caller holds the permission and the approval, which the handler transaction consumes'
 
   adding:
     title: Check the provider, the realm's profile schema and the name, and store the mapper
-    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:382
+    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:383
     always:
       - guard: providerUnknown
         target: not_found.no_such_provider
@@ -168,24 +168,24 @@ states:
       - guard: attributeOutsideSchema
         target: unprocessable_content.outside_profile_schema
         say: "the repository checks the mapper again, against the fields of the realm's user profile schema"
-        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:207
+        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:208
       - guard: providerFull
         target: unprocessable_content.provider_full
         say: 'the provider holds 50 mappers'
-        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:218
+        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:219
       - guard: nameTaken
         target: already_exists.name_taken
         say: 'another mapper of the provider has the name'
-        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:216
+        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:217
       - target: mapperStored
         effect: [store]
         say: '201 with the mapper and its ETag; the audit row and admin.change_applied commit with it'
-        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:382
+        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:383
 
   mapperStored:
     title: The provider holds the mapper
     description: From the next sign-in through the provider on, the claim is copied into the attribute.
-    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:297
+    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:298
     on:
       CHANGE:
         target: authorizingChange
@@ -206,15 +206,15 @@ states:
       - guard: attributeReserved
         target: bad_request.reserved_attribute
         say: 'the attribute is one no upstream claim writes'
-        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:112
+        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:113
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks upstreamProviders.mappers.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:855
+        source: apps/auth-server/src/app/admin/pipeline.ts:876
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:855
+        source: apps/auth-server/src/app/admin/pipeline.ts:876
       - guard: providerUnknown
         target: not_found.no_such_provider
         say: 'the realm has no such provider'
@@ -230,25 +230,25 @@ states:
       - guard: mapperMoved
         target: precondition_failed.mapper_moved
         say: 'If-Match names another version'
-        source: apps/auth-server/src/app/plugins/admin-operations.ts:296
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:300
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request against this version'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1039
+        source: apps/auth-server/src/app/admin/pipeline.ts:1060
       - target: changing
         say: 'the caller holds the permission and the approval'
 
   changing:
     title: Store the changed mapper
-    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:436
+    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:437
     always:
       - guard: nameTaken
         target: already_exists.name_taken
         say: 'another mapper of the provider has the name'
-        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:216
+        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:217
       - target: changed
         say: '200 with the mapper and its new ETag'
-        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:436
+        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:437
 
   authorizingRemoval:
     title: Check the permission, the mapper as it stands and the approval of the removal
@@ -260,11 +260,11 @@ states:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks upstreamProviders.mappers.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:855
+        source: apps/auth-server/src/app/admin/pipeline.ts:876
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:855
+        source: apps/auth-server/src/app/admin/pipeline.ts:876
       - guard: providerUnknown
         target: not_found.no_such_provider
         say: 'the realm has no such provider'
@@ -276,27 +276,27 @@ states:
       - guard: mapperMoved
         target: precondition_failed.mapper_moved
         say: 'If-Match names another version'
-        source: apps/auth-server/src/app/plugins/admin-operations.ts:296
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:300
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request against this version'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1039
+        source: apps/auth-server/src/app/admin/pipeline.ts:1060
       - target: removed
         effect: [remove]
         say: '204: the values already stored stay on their accounts'
-        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:482
+        source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:483
 
   changed:
     type: final
     title: The mapper is changed
-    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:436
+    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:437
     response:
       status: 200
 
   removed:
     type: final
     title: The mapper is removed
-    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:482
+    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:483
     response:
       status: 204
 
@@ -319,7 +319,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller whose role lacks the permission
-    source: apps/auth-server/src/app/admin/pipeline.ts:819
+    source: apps/auth-server/src/app/admin/pipeline.ts:840
     response:
       status: 403
       body:
@@ -330,7 +330,7 @@ states:
   insufficient_scope.no_security_scope:
     type: final
     title: Refuse a token without qauth:admin:security, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:819
+    source: apps/auth-server/src/app/admin/pipeline.ts:840
     response:
       status: 403
       headers:
@@ -343,7 +343,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:1039
+    source: apps/auth-server/src/app/admin/pipeline.ts:1060
     response:
       status: 403
       body:
@@ -387,7 +387,7 @@ states:
   unprocessable_content.provider_full:
     type: final
     title: Refuse a mapper more than a provider holds
-    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:218
+    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:219
     response:
       status: 422
       body:
@@ -398,7 +398,7 @@ states:
   already_exists.name_taken:
     type: final
     title: Refuse a name another mapper of the provider has
-    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:216
+    source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:217
     response:
       status: 409
       body:
@@ -409,7 +409,7 @@ states:
   precondition_failed.mapper_moved:
     type: final
     title: Refuse a request written against another version of the mapper
-    source: apps/auth-server/src/app/plugins/admin-operations.ts:296
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:300
     response:
       status: 412
       body:
@@ -425,7 +425,7 @@ assertions:
   - id: no-change-without-approval
     never: "state in ['adding', 'changing', 'removed'] and noApproval"
     say: 'A mapper is added, changed or removed only by a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:1039
+    source: apps/auth-server/src/app/admin/pipeline.ts:1060
   - id: no-reserved-attribute-is-stored
     never: "state in ['adding', 'changing', 'changed'] and attributeReserved"
     say: 'No stored mapper writes sub, email, a role, a group or a verified flag, so an upstream asserts no privilege'

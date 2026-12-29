@@ -321,6 +321,8 @@ const linkedIdentityFields = {
    * a record without it links an identity with none.
    */
   label: z.string().min(1).max(UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH).optional(),
+  /** The label is an email address the provider verified (`labelsVerifiedAddress`). */
+  labelVerified: z.literal(true).optional(),
 };
 
 /**

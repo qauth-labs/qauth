@@ -120,10 +120,12 @@ export interface AuthMethodRoutesOptions {
 export interface AuthMethodRouteMountOptions {
   /**
    * More of each route's Fastify `config`, such as the `rateLimit` of the
-   * sign-in callbacks (#639). The `surface` stays `browser` whatever this
-   * says.
+   * sign-in callbacks (#639), or a function that gives a declared route's.
+   * The `surface` stays `browser` whatever this says.
    */
-  readonly config?: Readonly<Record<string, unknown>>;
+  readonly config?:
+    | Readonly<Record<string, unknown>>
+    | ((route: AuthMethodRoute) => Readonly<Record<string, unknown>>);
 }
 
 /**
@@ -186,7 +188,6 @@ export function mountAuthMethodRoutes(
     throw new AuthMethodContractError(`The AuthMethod ${type}`, problems);
   }
   const prefix = authMethodRoutePrefix(type);
-  const config = routeConfig(options);
 
   for (const route of routes) {
     const url = `${prefix}${route.path}`;
@@ -201,7 +202,7 @@ export function mountAuthMethodRoutes(
     fastify.route({
       method: route.method,
       url,
-      config,
+      config: routeConfig(options, route),
       bodyLimit: MAX_ROUTE_BODY_BYTES,
       // No HEAD twin: a HEAD request would run the callback and take the
       // transaction without ever showing the person the outcome.
@@ -238,7 +239,6 @@ export function mountAuthMethodFamilyRoutes(
   if (problems.length > 0) {
     throw new AuthMethodContractError('An AuthMethod family', problems);
   }
-  const config = routeConfig(options);
   for (const route of declared) {
     const sample = `${authMethodRoutePrefix('oidc_family')}${route.path}`;
     if (new URL(sample, 'https://realm.invalid').pathname !== sample) {
@@ -249,7 +249,7 @@ export function mountAuthMethodFamilyRoutes(
     fastify.route({
       method: route.method,
       url: `/upstream/:type${route.path}`,
-      config,
+      config: routeConfig(options, route),
       bodyLimit: MAX_ROUTE_BODY_BYTES,
       exposeHeadRoute: false,
       schema: hiddenFromOpenapi(),
@@ -297,9 +297,13 @@ export function mountAuthMethodFamilyRoutes(
 }
 
 /** A mounted route's Fastify `config`: the options' with the `browser` surface. */
-function routeConfig(options: AuthMethodRouteMountOptions): Record<string, unknown> {
+function routeConfig(
+  options: AuthMethodRouteMountOptions,
+  route: AuthMethodRoute
+): Record<string, unknown> {
+  const config = typeof options.config === 'function' ? options.config(route) : options.config;
   // `as const`: the auth server types `surface` as its RouteSurface union.
-  return { ...options.config, surface: 'browser' as const };
+  return { ...config, surface: 'browser' as const };
 }
 
 /**

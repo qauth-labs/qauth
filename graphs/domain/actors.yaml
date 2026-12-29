@@ -17,7 +17,7 @@ actors:
       Calls the admin API with qauth:admin:read, qauth:admin:write or qauth:admin:security: one scope per class of
       permission, the last for security operations. A scope alone grants nothing: it is intersected with the caller's
       admin roles. A service account calls the same API with the same scopes.
-    source: apps/auth-server/src/app/helpers/admin-scopes.ts:50
+    source: apps/auth-server/src/app/helpers/admin-scopes.ts:48
   account:
     kind: human
     title: an end user, on their own account

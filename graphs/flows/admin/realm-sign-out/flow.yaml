@@ -97,16 +97,16 @@ states:
       REVOKE_ALL:
         target: checkingBound
         say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/sessions/revoke-all'
-        source: apps/auth-server/src/app/admin/sessions/routes.ts:142
+        source: apps/auth-server/src/app/admin/sessions/routes.ts:143
 
   checkingBound:
     title: Check the bound the call names
-    source: apps/auth-server/src/app/admin/sessions/routes.ts:55
+    source: apps/auth-server/src/app/admin/sessions/routes.ts:56
     always:
       - guard: boundRefused
         target: bad_request.active_since
         say: 'activeSince is no time, or lies in the future: it is never read as everyone'
-        source: apps/auth-server/src/app/admin/sessions/routes.ts:59
+        source: apps/auth-server/src/app/admin/sessions/routes.ts:60
       - target: authorizing
         say: 'no bound, or a time in the past'
 
@@ -117,20 +117,20 @@ states:
       permission of class security that a role of the realm itself may hold, and the approval its request names. Two
       admins give it where the realm's admin.twoAdminMandatoryOperations lists it, or lists users.sessions.revokeAll
       or clients.sessions.revokeAll, which it would stand in for.
-    source: apps/auth-server/src/app/admin/pipeline.ts:819
+    source: apps/auth-server/src/app/admin/pipeline.ts:840
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no token would pass, and the challenge names no scope'
-        source: apps/auth-server/src/app/admin/pipeline.ts:840
+        source: apps/auth-server/src/app/admin/pipeline.ts:861
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:840
+        source: apps/auth-server/src/app/admin/pipeline.ts:861
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1039
+        source: apps/auth-server/src/app/admin/pipeline.ts:1060
       - target: startingSignOut
         say: 'the caller holds the permission and the approval, which the transaction consumes'
 
@@ -148,7 +148,7 @@ states:
         effect: [start]
         starts: { flow: admin.realm-sign-out-run }
         say: 'the transaction commits, and this process starts to end the sessions'
-        source: apps/auth-server/src/app/admin/sessions/routes.ts:172
+        source: apps/auth-server/src/app/admin/sessions/routes.ts:173
       FAIL.server:
         target: internal_error.token_store
         say: 'the database fails: nothing is revoked, and the approval stays unused'
@@ -158,7 +158,7 @@ states:
   accepted:
     type: final
     title: Answer the sign-out that goes on
-    source: apps/auth-server/src/app/admin/sessions/routes.ts:186
+    source: apps/auth-server/src/app/admin/sessions/routes.ts:187
     response:
       status: 202
       headers:
@@ -174,7 +174,7 @@ states:
   bad_request.active_since:
     type: final
     title: Refuse a bound that is no time in the past
-    source: apps/auth-server/src/app/admin/sessions/routes.ts:59
+    source: apps/auth-server/src/app/admin/sessions/routes.ts:60
     response:
       status: 400
       body:
@@ -185,7 +185,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller whose role lacks the permission
-    source: apps/auth-server/src/app/admin/pipeline.ts:840
+    source: apps/auth-server/src/app/admin/pipeline.ts:861
     response:
       status: 403
       body:
@@ -199,7 +199,7 @@ states:
     description: >-
       The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
       scope="qauth:admin:security".
-    source: apps/auth-server/src/app/admin/pipeline.ts:840
+    source: apps/auth-server/src/app/admin/pipeline.ts:861
     response:
       status: 403
       body:
@@ -210,7 +210,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:1039
+    source: apps/auth-server/src/app/admin/pipeline.ts:1060
     response:
       status: 403
       body:
@@ -237,11 +237,11 @@ assertions:
   - id: no-sign-out-without-approval
     never: 'tokensRevoked and noApproval'
     say: 'A realm is signed out only by a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:1039
+    source: apps/auth-server/src/app/admin/pipeline.ts:1060
   - id: a-refused-bound-is-never-everyone
     never: 'tokensRevoked and boundRefused'
     say: 'A bound the call gets wrong signs nobody out'
-    source: apps/auth-server/src/app/admin/sessions/routes.ts:55
+    source: apps/auth-server/src/app/admin/sessions/routes.ts:56
   - id: refresh-tokens-go-before-the-answer
     never: "state == 'accepted' and not (tokensRevoked and recorded)"
     say: 'Once the call is answered, no refresh token the sign-out covers works, and its progress can be read'

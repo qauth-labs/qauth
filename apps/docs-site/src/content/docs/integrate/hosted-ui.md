@@ -613,7 +613,8 @@ An identity no account holds does not create an account at once (#670). The
 already have an account", or a new account, which it offers only when the realm
 allows sign-up and the new account can be verified. The step names the provider
 and, in its [personal data](/reference/interaction-api/#upstream_link), the
-account at that provider in a short form (`a…@gmail.com`), so a person whose
+account at that provider in a short form (`a…@gmail.com` for an address the
+provider verified, `a…` for anything else), so a person whose
 browser is signed in there as someone else sees it and cancels. The page shows it
 with JavaScript, and tells the person to cancel if the account is not theirs with
 or without it. The step names no

@@ -155,12 +155,12 @@ states:
   checkingBody:
     title: "Hold the body to the API's schema"
     description: 'The token is a string of one to 16,384 characters. A caller that is not the portal may send what the portal never does.'
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:381
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:382
     always:
       - guard: invalidBody
         target: validation_error.body
         say: 'the body holds no token, an empty one or one that is too long'
-        source: apps/auth-server/src/app/helpers/token-inspection.ts:383
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:384
       - target: counting
         say: 'the body passes'
         source: apps/auth-server/src/app/routes/developer/search.ts:139
@@ -187,7 +187,7 @@ states:
       ones included, are tried. A string that is no compact JWT, one over the size limit, and one no key of this realm
       verifies are no token of the realm. Every answer from here, a refusal included, takes at least
       MIN_RESPONSE_TIME_MS.TOKEN_INSPECT, so the 404s are not told apart by how far the check got.
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:283
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:284
     always:
       - guard: notByTheRealm
         target: not_found.not_a_realm_token
@@ -263,7 +263,7 @@ states:
   validation_error.body:
     type: final
     title: Refuse a body that holds no token or one that is too long
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:381
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:382
     response:
       status: 400
       body:
@@ -328,4 +328,4 @@ assertions:
   - id: no-token-without-a-valid-body
     never: "read and body == 'invalid'"
     say: 'A body the schema refuses is never read as a token'
-    source: apps/auth-server/src/app/helpers/token-inspection.ts:381
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:382
