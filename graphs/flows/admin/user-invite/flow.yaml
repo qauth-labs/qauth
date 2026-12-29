@@ -32,6 +32,12 @@ scope:
       form, a realm that cannot send mail (409 mail_unavailable), and the rate of set-up links"
     - "the set-up the person does through the link, on the realm's own pages"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/users
+  admin-console:
+    - /users
+
 context:
   address:
     values: [given, none, malformed]

@@ -42,6 +42,13 @@ scope:
       resource server pages make: flows/admin/resource-servers), and the mail it sends the owner when a resource
       server is approved or rejected"
 
+claims:
+  api:
+    - POST /developer/v1-rc.1/resource-servers
+  developer-portal:
+    - /resource-servers/new
+    - /resource-servers/{resourceServerId}
+
 context:
   caller:
     values: [developer, anonymous, notAPerson]

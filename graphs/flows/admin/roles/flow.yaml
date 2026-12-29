@@ -53,6 +53,16 @@ scope:
     - 'the accounts that hold a realm role directly (/users?role=<id>, flows/admin/users), and the groups that carry
       it (flows/admin/groups)'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/roles
+    - GET /admin/v1-rc.0/realms/{realmId}/roles/{roleId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/roles/{roleId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/roles/{roleId}
+  admin-console:
+    - /roles
+    - /roles/{roleId}
+
 context:
   found:
     values: [true, false]

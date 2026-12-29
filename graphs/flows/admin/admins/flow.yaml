@@ -45,6 +45,16 @@ scope:
     - 'the enrolment the new admin does through the link, on the realm (flows/core/admin-enrolment)'
     - 'the next page of the list, a link to the same page with the cursor the admin API answered'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/admins
+    - POST /admin/v1-rc.0/realms/{realmId}/admins
+    - DELETE /admin/v1-rc.0/realms/{realmId}/admins/{accountId}
+    - POST /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants
+    - DELETE /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants/{grantId}
+  admin-console:
+    - /admins
+
 context:
   pageRealm:
     values: [operator, other]

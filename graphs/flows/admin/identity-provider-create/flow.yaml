@@ -40,6 +40,13 @@ scope:
     - "the admin API's own checks (flows/admin/upstream-providers): the permission upstreamProviders.security, an alias
       taken since the page loaded (409), an address that is not public and an alias accounts are still linked under (422)"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/secrets/seal
+    - POST /admin/v1-rc.0/realms/{realmId}/upstream-providers
+  admin-console:
+    - /identity-providers/new
+
 context:
   room:
     values: [free, full]

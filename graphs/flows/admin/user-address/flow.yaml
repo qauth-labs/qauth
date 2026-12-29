@@ -43,6 +43,12 @@ scope:
       address another account's password signs in with, an account that holds an admin grant, a disabled account
       with no password, a realm that cannot send mail (each refused 409), and the mails to the old and the new address"
 
+claims:
+  api:
+    - PUT /admin/v1-rc.0/realms/{realmId}/users/{userId}/identifiers
+  admin-console:
+    - /users/{userId}
+
 context:
   kind:
     values: [person, serviceAccount]

@@ -67,6 +67,15 @@ scope:
     - "a file the admin picks again, or the prune box turned over, after the plan's Apply was pressed: the page offers
       them as it does at the review, and they plan again as they do there"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/imports
+    - POST /admin/v1-rc.0/realms/{realmId}/imports/apply
+    - GET /admin/v1-rc.0/realms/{realmId}/realm-file
+  admin-console:
+    - /realm-file
+    - /realm-file/import
+
 context:
   origin:
     values: [file, promotion]

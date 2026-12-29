@@ -66,6 +66,12 @@ scope:
     - "the sdk snippets' own text, which fills the issuer, the client ID and the redirect URI into code (libs/ui/src/
       sdk-snippets); the flow draws that a snippet is shown, with its install command where it has a package"
 
+claims:
+  api:
+    - POST /developer/v1-rc.1/clients
+  developer-portal:
+    - /clients/new
+
 context:
   answer:
     values: [none, web, spa, native, mcpServer, agent, machine]

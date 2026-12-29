@@ -1,7 +1,8 @@
 # The inline verification of an account's address (PRO-15, #638; ADR-017 Decisions 4, 5 and 8, ADR-020 §3): after a
 # correct password, an account whose address is not proved yet gets the email_code step, whatever
 # REQUIRE_VERIFIED_ACCOUNT says. Written before the code (status: proposed), as ADR-021 Decision 4 asks of a new core
-# flow. The sign-in engine (flows/core/sign-in) invokes it at rule 8; the CER issue adds the screens (ui.yaml).
+# flow; its states cite the code since. The sign-in engine (flows/core/sign-in) invokes it at rule 8; the CER issue adds
+# the screens (ui.yaml).
 #
 # - Like the sign-in engine, this flow has no screen and no HTTP route of its own: a transport calls the engine once a
 #   round, and every round runs the sign-in's rules up to rule 8 first (the policy, the limiters, the request checks,
@@ -58,6 +59,14 @@ scope:
       round of its own'
     - "a rotation of the realm's cookie key while a code is live: the code's HMAC and the identifier's change with
       it, so the right code is refused once and a new code works"
+
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+  ceremony-app:
+    - /interaction/{interactionId}
 
 context:
   # The send caps' answer to a code about to be mailed: accepted (sent, or quietly dropped) or a 429 tier.
@@ -179,6 +188,7 @@ states:
       kept, with the code after a correct first factor, so it skips the per-address ceiling and counts toward its own
       cap. An accepted code replaces the transaction's code, if any, by its salt and HMAC, and keeps the count of
       wrong answers; its mail is dispatched after the answer is built. A capped one keeps nothing new.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2531
     invoke: { external: sendCaps }
     on:
       DONE:
@@ -188,38 +198,47 @@ states:
           say: >-
             a tier that answers 429 is full: nothing is mailed, a code the transaction held stays, send_capped is
             audited, and the floor is waited out
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2543
         - target: offeringCode
           effect: [holdCode, queueMail, waitFloor]
           say: 'the code is accepted: its HMAC is kept, its mail queued, and the floor is waited out'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2550
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
         say: 'the send-cap store fails: nothing is mailed or kept; the floor is waited out'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
 
   takingAnswer:
     title: Take the round's answer to the email_code step
     description: >-
       The step grammar has read it against the offered params: an otp of exactly the offered length, or none, which
       asks for a new code. An answer to another step is ignored, as every eager answer is.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2588
     always:
       - guard: expired
         target: codeExpired
         effect: [audit, waitFloor]
         say: >-
           the code has passed its 10 minutes: refused with code_expired, audited, neither compared nor counted
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2598
       - target: reservingCodeAttempt
         say: 'the code is live'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2608
 
   checkingResend:
     title: Ask whether a new code is due
     description: A new code may be asked for one minute after the last one, and the send caps still count it.
+    source: libs/server/sign-in-engine/src/lib/email-code.ts:107
     always:
       - guard: resendNotDue
         target: offeringCode
         effect: [waitFloor]
         say: 'less than a minute has passed: the same step, nothing mailed, and the floor is waited out'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2595
       - target: issuingCode
         say: 'a new code is due; the count of wrong answers stays'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2595
 
   reservingCodeAttempt:
     title: Reserve the answer on the email-code ladder
@@ -227,6 +246,7 @@ states:
       The ladder hook of PRO-12 with the email-code counter, keyed on the identifier HMAC: one atomic operation reads
       the wait, refuses an attempt inside it, and otherwise counts the attempt as a failure until it settles. A store
       error refuses the round before the code is compared.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2608
     invoke: { external: ladder }
     on:
       DONE:
@@ -234,29 +254,35 @@ states:
           target: lockedOut
           effect: [audit, waitFloor]
           say: 'the identifier is inside a wait: refused, neither compared nor counted, audited as locked_out'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2618
         - target: comparingCode
           effect: [reserveAttempt]
           say: 'the attempt is reserved'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2627
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
         say: 'the ladder store fails; nothing is compared'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
 
   comparingCode:
     title: Compare the answer with the held code, in constant time
     description: >-
       The answer's HMAC under the code's salt against the held one, in constant time. The right code settles the
       reservation as a success, which clears the email-code counter and no other: never the password's.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2628
     always:
       - target: markingVerified
         effect: [compareCode]
         say: 'the code is right: the reservation settles as a success'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2659
 
   comparingWrongCode:
     title: Compare a wrong answer with the held code, in constant time
     description: >-
       The answer's HMAC differs from the held one: the reservation settles as a failure, and the transaction counts
       one wrong answer more. The 5th burns the code.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2628
     always:
       - guard: wrongFifth
         target: burned
@@ -264,21 +290,26 @@ states:
         say: >-
           the 5th wrong answer of the transaction: the code is burned, the transaction ends, and code_burned is
           audited under the subject
+        source: libs/server/sign-in-engine/src/lib/email-code.ts:186
       - guard: wrongZero
         target: codeRefused
         effect: [compareCode, countFirst, audit, waitFloor]
         say: 'the first wrong answer: refused with invalid_credentials, audited as invalid_code'
+        source: libs/server/sign-in-engine/src/lib/email-code.ts:187
       - guard: wrongOne
         target: codeRefused
         effect: [compareCode, countSecond, audit, waitFloor]
         say: 'the second wrong answer: refused alike'
+        source: libs/server/sign-in-engine/src/lib/email-code.ts:187
       - guard: wrongTwo
         target: codeRefused
         effect: [compareCode, countThird, audit, waitFloor]
         say: 'the third wrong answer: refused alike'
+        source: libs/server/sign-in-engine/src/lib/email-code.ts:187
       - target: codeRefused
         effect: [compareCode, countFourth, audit, waitFloor]
         say: 'the fourth wrong answer: refused alike; the next wrong one burns the code'
+        source: libs/server/sign-in-engine/src/lib/email-code.ts:187
 
   markingVerified:
     title: Mark the address verified
@@ -286,6 +317,7 @@ states:
       In one database transaction, the password credential's email_verified and the email attribute's verified flag,
       for the subject's enabled account only. The same person proved the password and the mailbox, so every
       credential stays. A store error refuses the round: the code stays live, and the same code may be answered again.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2722
     invoke: { external: accountDirectory }
     on:
       DONE:
@@ -293,15 +325,18 @@ states:
           target: ended
           effect: [audit, waitFloor]
           say: 'the account was disabled or changed since the read: nothing is written, and the transaction ends'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2730
         - target: verified
           effect: [consumeCode, markVerified, audit]
           say: >-
             the address is verified: the code is consumed, email_code joins the transaction's verified steps with no
             amr, and the step is audited as passed under the subject
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2738
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
         say: 'the database fails: nothing is written, and the code stays live'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
 
   # Steps: the round ends, the transaction stays live, and the next round answers from here.
 
@@ -310,6 +345,7 @@ states:
     description: >-
       The params say why the code was sent, how many digits it has, how long it stays valid and when another may be
       asked for; the personal data is the address it went to, the transaction's identifier.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2569
     response:
       kind: step
       body:
@@ -327,26 +363,32 @@ states:
         target: offeringCode
         effect: [newRound, waitFloor]
         say: 'the next round carries no answer: the same step, nothing mailed'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2585
       RIGHT_CODE:
         target: takingAnswer
         effect: [newRound]
         say: 'the person types the code from the mail'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2591
       WRONG_CODE:
         target: takingWrongAnswer
         effect: [newRound]
         say: 'the person types another code'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2591
       RESEND:
         target: checkingResend
         effect: [newRound, moveOn]
         say: 'the person asks for a new code: an answer with no otp'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2592
       MALFORMED:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
         say: 'the otp is not of the offered length: refused as invalid_answer, nothing compared or counted'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2589
 
   codeRefused:
     title: Ask for the code again
     description: The same step with invalid_credentials; the code stays, and so does the count of wrong answers.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2644
     response:
       kind: step
       body:
@@ -365,28 +407,34 @@ states:
         target: offeringCode
         effect: [newRound, waitFloor]
         say: 'the next round carries no answer'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2585
       RIGHT_CODE:
         target: takingAnswer
         effect: [newRound, moveOn]
         say: 'the person types the right code'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2591
       WRONG_CODE:
         target: takingWrongAnswer
         effect: [newRound, moveOn]
         say: 'the person types another wrong code'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2591
       RESEND:
         target: checkingResend
         effect: [newRound, moveOn]
         say: 'the person asks for a new code'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2592
       MALFORMED:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
         say: 'the otp is not of the offered length'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2589
 
   codeExpired:
     title: Say the code has expired
     description: >-
       The same step with code_expired: nothing was compared or counted. A new code is one resend away, once its
       minute has passed, which it has.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2600
     response:
       kind: step
       body:
@@ -405,37 +453,46 @@ states:
         target: codeExpired
         effect: [newRound, waitFloor]
         say: 'the next round carries no answer: the same step and its error, nothing audited'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2585
       RESEND:
         target: issuingCode
         effect: [newRound, moveOn]
         say: 'the person asks for a new code'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2595
       RIGHT_CODE:
         target: takingAnswer
         effect: [newRound]
         say: 'the person types the expired code again'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2591
       WRONG_CODE:
         target: takingWrongAnswer
         effect: [newRound]
         say: 'the person types another code'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2591
       MALFORMED:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
         say: 'the otp is not of the offered length'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2589
 
   takingWrongAnswer:
     title: Take a wrong answer to the email_code step
     description: As takingAnswer, for an answer that is not the held code.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2588
     always:
       - guard: expired
         target: codeExpired
         effect: [audit, waitFloor]
         say: 'the code has passed its 10 minutes: refused with code_expired, neither compared nor counted'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2598
       - target: reservingWrongAttempt
         say: 'the code is live'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2608
 
   reservingWrongAttempt:
     title: Reserve a wrong answer on the email-code ladder
     description: As reservingCodeAttempt, for an answer that is not the held code.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2608
     invoke: { external: ladder }
     on:
       DONE:
@@ -443,13 +500,16 @@ states:
           target: lockedOut
           effect: [audit, waitFloor]
           say: 'the identifier is inside a wait: refused, neither compared nor counted'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2618
         - target: comparingWrongCode
           effect: [reserveAttempt]
           say: 'the attempt is reserved'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2627
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
         say: 'the ladder store fails; nothing is compared'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
 
   # Exits
 
@@ -459,6 +519,7 @@ states:
     description: >-
       The engine goes on with rule 8: a second factor the MFA policy requires and the account has (#653), else the
       sign-in completes. The completed sign-in's amr is the password's alone and its auth_time the password's.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2739
     response:
       kind: continue
       body:
@@ -471,6 +532,7 @@ states:
     title: Refuse the round for the send caps
     description: >-
       The same 429 for every address. The transaction stays as far as the round took it: a code it held stays live.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2545
     response:
       kind: refused
       body: { reason: throttled, retryAfterSeconds: "the send cap's" }
@@ -479,6 +541,7 @@ states:
     type: final
     title: Refuse the answer inside the email-code ladder's wait
     description: Neither compared nor counted; the transaction and its code stay.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2621
     response:
       kind: refused
       body: { reason: throttled, retryAfterSeconds: "the ladder's" }
@@ -490,6 +553,7 @@ states:
       Five wrong answers in one transaction are its budget for codes. The transport discards the transaction; the
       Interaction API starts the sign-in again, and the email-code ladder counts on across transactions. The cause
       (#1081) lets the transport tell the person the code was burned.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2649
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null, cause: code_burned }
@@ -500,6 +564,7 @@ states:
     description: >-
       The account was disabled or changed between the round's read and the write; nothing was written. The cause
       (#1081) is the refusal of the write, which a transport tells no person who has proved no factor.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2736
     response:
       kind: refused
       body:
@@ -511,6 +576,7 @@ states:
     type: final
     title: Refuse a malformed answer
     description: A fault of the request, audited as invalid_answer; the transaction and its code stay.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1396
     response:
       kind: refused
       body: { reason: invalid_answer }
@@ -521,6 +587,7 @@ states:
     description: >-
       The send caps, the ladder or the database cannot be reached: fail closed. The transaction stays as far as the
       round took it.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1184
     response:
       kind: refused
       body: { reason: unavailable }

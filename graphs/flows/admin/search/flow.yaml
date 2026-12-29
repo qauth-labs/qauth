@@ -64,6 +64,12 @@ scope:
     - 'a search that finds a result of a group a console of a later version does not know: a group is added, never
       changed, and the palette ignores one its console does not draw'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/search
+  admin-console:
+    - /search
+
 context:
   # The admin API.
   token:
@@ -233,12 +239,12 @@ initial: idle
 states:
   idle:
     title: Wait for a search
-    source: apps/auth-server/src/app/admin/search/routes.ts:49
+    source: apps/auth-server/src/app/admin/search/routes.ts:50
     on:
       CALL:
         target: guardingToken
         say: 'an admin client sends GET /admin/v1-rc.0/realms/<realmId>/search?q=&limit='
-        source: apps/auth-server/src/app/admin/search/routes.ts:60
+        source: apps/auth-server/src/app/admin/search/routes.ts:61
       OPEN_PAGE:
         target: choosingQuery
         say: "a signed-in admin opens the console's /search, with ?q= or none"
@@ -260,24 +266,24 @@ states:
       Before any realm of the path is read: the token comes under the DPoP scheme only, from an enabled realm's
       issuer, for the admin audience, names an active account of that realm, and comes with a proof of its key for
       this very call.
-    source: apps/auth-server/src/app/admin/pipeline.ts:679
+    source: apps/auth-server/src/app/admin/pipeline.ts:686
     always:
       - guard: noToken
         target: invalid_token.no_token
         say: 'no token'
-        source: apps/auth-server/src/app/admin/pipeline.ts:686
+        source: apps/auth-server/src/app/admin/pipeline.ts:693
       - guard: tokenRefused
         target: invalid_token.refused
         say: 'the token is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:699
+        source: apps/auth-server/src/app/admin/pipeline.ts:706
       - guard: tokenExpired
         target: invalid_token.expired
         say: 'the token has expired'
-        source: apps/auth-server/src/app/admin/pipeline.ts:699
+        source: apps/auth-server/src/app/admin/pipeline.ts:706
       - guard: proofRefused
         target: invalid_dpop_proof.refused
         say: 'the proof is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:649
+        source: apps/auth-server/src/app/admin/pipeline.ts:656
       - target: resolvingAuthority
         say: 'the token and its proof are valid'
 
@@ -286,7 +292,7 @@ states:
     description: >-
       The caller's grants and the token's scopes. A realm-local admin acts on their own realm alone; another realm
       needs a grant of the operator realm's. Before the query is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:747
+    source: apps/auth-server/src/app/admin/pipeline.ts:754
     always:
       - guard: outsideGrants
         target: not_found.realm_outside_grants
@@ -319,19 +325,19 @@ states:
     description: >-
       search.run is a read with the permission users.read, which a token uses only with qauth:admin:read. clients.read
       is no condition of the call: it only widens the answer.
-    source: apps/auth-server/src/app/admin/pipeline.ts:790
+    source: apps/auth-server/src/app/admin/pipeline.ts:840
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no scope would lift it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:810
+        source: apps/auth-server/src/app/admin/pipeline.ts:860
       - guard: scopeLacksRead
         target: insufficient_scope.no_read_scope
         say: 'only the token withholds it: the challenge names qauth:admin:read'
-        source: apps/auth-server/src/app/admin/pipeline.ts:810
+        source: apps/auth-server/src/app/admin/pipeline.ts:860
       - target: readingGroups
         say: 'the caller holds it: the handler searches'
-        source: apps/auth-server/src/app/admin/search/routes.ts:79
+        source: apps/auth-server/src/app/admin/search/routes.ts:80
 
   readingGroups:
     title: Look the query up in the realm, group by group
@@ -417,21 +423,21 @@ states:
       OPEN_PALETTE:
         target: paletteOpen
         say: 'the admin clicks the box, or presses Ctrl+K or ⌘K'
-        source: libs/ui/src/interactive/command-palette.tsx:162
+        source: libs/ui/src/interactive/command-palette.tsx:165
 
   paletteOpen:
     title: Wait for a query in the palette
     description: 'A dialog over the page with its field focused, and no result yet.'
-    source: libs/ui/src/interactive/command-palette.tsx:283
+    source: libs/ui/src/interactive/command-palette.tsx:286
     on:
       TYPE:
         target: checkingTyped
         say: 'the admin types in the field'
-        source: libs/ui/src/interactive/command-palette.tsx:297
+        source: libs/ui/src/interactive/command-palette.tsx:300
       CLOSE:
         target: consolePage
         say: 'the admin presses Escape, or clicks outside the palette'
-        source: libs/ui/src/interactive/command-palette.tsx:287
+        source: libs/ui/src/interactive/command-palette.tsx:290
 
   checkingTyped:
     title: Check what the admin typed, once the typing pauses
@@ -439,15 +445,15 @@ states:
       The palette searches once the typing has paused for 200 ms. A query that reads as a token is never searched: the
       palette says so and offers the token inspector, so that a token never reaches a URL, a log or the admin API's
       query string.
-    source: libs/ui/src/interactive/command-palette.tsx:175
+    source: libs/ui/src/interactive/command-palette.tsx:178
     always:
       - guard: typedToken
         target: paletteToken
         say: 'the query reads as a token'
-        source: libs/ui/src/interactive/command-palette.tsx:181
+        source: libs/ui/src/interactive/command-palette.tsx:184
       - target: searchingFromPalette
         say: 'a query to search for'
-        source: libs/ui/src/interactive/command-palette.tsx:189
+        source: libs/ui/src/interactive/command-palette.tsx:192
 
   searchingFromPalette:
     title: Search the realm through the console's action
@@ -460,16 +466,16 @@ states:
       TYPE:
         target: checkingTyped
         say: 'the admin types on: the search in flight is aborted, and the new query waits for the typing to pause'
-        source: libs/ui/src/interactive/command-palette.tsx:199
+        source: libs/ui/src/interactive/command-palette.tsx:202
       CLOSE:
         target: consolePage
         say: 'the admin closes the palette: the search in flight is aborted'
-        source: libs/ui/src/interactive/command-palette.tsx:199
+        source: libs/ui/src/interactive/command-palette.tsx:202
       DONE:
         - guard: nothingFound
           target: paletteNone
           say: 'the action answers shown, and no group holds a result'
-          source: libs/ui/src/interactive/command-palette.tsx:212
+          source: libs/ui/src/interactive/command-palette.tsx:215
         - target: paletteResults
           say: 'the action answers shown: each group that holds a result is a heading with its rows'
           source: apps/admin-console/src/components/console-search.tsx:147
@@ -487,20 +493,20 @@ states:
   paletteToken:
     title: Say a token is never searched, and offer the token inspector
     description: 'The palette shows that sentence and one row, Open the token inspector. Nothing is sent.'
-    source: libs/ui/src/interactive/command-palette.tsx:221
+    source: libs/ui/src/interactive/command-palette.tsx:224
     on:
       TYPE:
         target: checkingTyped
         say: 'the admin types on'
-        source: libs/ui/src/interactive/command-palette.tsx:297
+        source: libs/ui/src/interactive/command-palette.tsx:300
       OPEN_INSPECTOR:
         target: token_inspector_opened.from_palette
         say: 'the admin opens the row: the token inspector, where the token is pasted'
-        source: libs/ui/src/interactive/command-palette.tsx:320
+        source: libs/ui/src/interactive/command-palette.tsx:324
       CLOSE:
         target: consolePage
         say: 'the admin closes the palette'
-        source: libs/ui/src/interactive/command-palette.tsx:287
+        source: libs/ui/src/interactive/command-palette.tsx:290
 
   paletteResults:
     title: Show the results, by group
@@ -508,12 +514,12 @@ states:
       Each group that holds a result is a heading with its rows, in the admin API's order: accounts, clients,
       sessions, revoked tokens; then the row All results. The focus stays in the field while Down and Up move through
       the rows.
-    source: libs/ui/src/interactive/command-palette.tsx:333
+    source: libs/ui/src/interactive/command-palette.tsx:337
     on:
       TYPE:
         target: checkingTyped
         say: 'the admin types on'
-        source: libs/ui/src/interactive/command-palette.tsx:297
+        source: libs/ui/src/interactive/command-palette.tsx:300
       CHOOSE_RESULT:
         target: result_opened.page
         say: "the admin opens a row: an account's page, a client's user events, a session's account on its Sessions tab, or a revoked token's search page"
@@ -521,47 +527,47 @@ states:
       ALL_RESULTS:
         target: search_page_opened.all_results
         say: 'the admin opens All results: the search page for the query'
-        source: libs/ui/src/interactive/command-palette.tsx:239
+        source: libs/ui/src/interactive/command-palette.tsx:242
       CLOSE:
         target: consolePage
         say: 'the admin closes the palette'
-        source: libs/ui/src/interactive/command-palette.tsx:287
+        source: libs/ui/src/interactive/command-palette.tsx:290
 
   paletteNone:
     title: Say no result matches
     description: 'The palette says there is no result. Enter takes the query to the search page.'
-    source: libs/ui/src/interactive/command-palette.tsx:233
+    source: libs/ui/src/interactive/command-palette.tsx:236
     on:
       TYPE:
         target: checkingTyped
         say: 'the admin types on'
-        source: libs/ui/src/interactive/command-palette.tsx:297
+        source: libs/ui/src/interactive/command-palette.tsx:300
       SUBMIT:
         target: search_page_opened.submitted
         say: 'the admin presses Enter: the search page for the query'
-        source: libs/ui/src/interactive/command-palette.tsx:303
+        source: libs/ui/src/interactive/command-palette.tsx:306
       CLOSE:
         target: consolePage
         say: 'the admin closes the palette'
-        source: libs/ui/src/interactive/command-palette.tsx:287
+        source: libs/ui/src/interactive/command-palette.tsx:290
 
   paletteFailed:
     title: Say the search failed
     description: 'The palette says the search failed and to try again. Enter takes the query to the search page.'
-    source: libs/ui/src/interactive/command-palette.tsx:228
+    source: libs/ui/src/interactive/command-palette.tsx:231
     on:
       TYPE:
         target: checkingTyped
         say: 'the admin types on'
-        source: libs/ui/src/interactive/command-palette.tsx:297
+        source: libs/ui/src/interactive/command-palette.tsx:300
       SUBMIT:
         target: search_page_opened.submitted
         say: 'the admin presses Enter: the search page for the query'
-        source: libs/ui/src/interactive/command-palette.tsx:303
+        source: libs/ui/src/interactive/command-palette.tsx:306
       CLOSE:
         target: consolePage
         say: 'the admin closes the palette'
-        source: libs/ui/src/interactive/command-palette.tsx:287
+        source: libs/ui/src/interactive/command-palette.tsx:290
 
   # The console's action.
 
@@ -779,7 +785,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse an admin whose role lacks users.read
-    source: apps/auth-server/src/app/admin/pipeline.ts:810
+    source: apps/auth-server/src/app/admin/pipeline.ts:860
     response:
       status: 403
       body:
@@ -791,7 +797,7 @@ states:
   insufficient_scope.no_read_scope:
     type: final
     title: Refuse a token without qauth:admin:read, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:810
+    source: apps/auth-server/src/app/admin/pipeline.ts:860
     response:
       status: 403
       headers:
@@ -927,7 +933,7 @@ states:
     type: final
     title: Open the search page for the query, from All results
     leavesPage: true
-    source: libs/ui/src/interactive/command-palette.tsx:219
+    source: libs/ui/src/interactive/command-palette.tsx:222
     response:
       status: 200
       body: 'the browser loads /search?q=<the query>, for the realm the pages act on'
@@ -936,7 +942,7 @@ states:
     type: final
     title: Open the search page for the query, from Enter
     leavesPage: true
-    source: libs/ui/src/interactive/command-palette.tsx:307
+    source: libs/ui/src/interactive/command-palette.tsx:310
     response:
       status: 200
       body: 'the browser loads /search?q=<the query>, for the realm the pages act on'
@@ -945,7 +951,7 @@ states:
     type: final
     title: Open the token inspector, from the palette that was handed a token
     leavesPage: true
-    source: libs/ui/src/interactive/command-palette.tsx:221
+    source: libs/ui/src/interactive/command-palette.tsx:224
     response:
       status: 200
       body: 'the browser loads /token-inspector (flows/admin/token-inspector), and the query that read as a token goes no further than the field the admin typed it in'
@@ -1121,7 +1127,7 @@ assertions:
   - id: no-search-without-a-valid-token
     never: "state == 'readingGroups' and token != 'valid'"
     say: 'Nothing is read before the token and its proof are checked'
-    source: apps/auth-server/src/app/admin/pipeline.ts:679
+    source: apps/auth-server/src/app/admin/pipeline.ts:686
   - id: only-users-readers-search
     never: "state == 'readingGroups' and caller in ['noPermission', 'readScopeMissing', 'otherRealmAdmin']"
     say: 'Only an admin with users.read and qauth:admin:read, on a realm their grants cover, searches it'
@@ -1129,7 +1135,7 @@ assertions:
   - id: only-clients-readers-find-clients-and-tokens
     never: "state == 'search_answered.all_groups' and caller != 'viewer'"
     say: 'The clients and the revoked tokens are answered only to an admin who holds clients.read: for any other the groups are absent'
-    source: apps/auth-server/src/app/admin/search/routes.ts:83
+    source: apps/auth-server/src/app/admin/search/routes.ts:84
   - id: the-page-asks-only-for-a-query-that-is-no-token
     never: "state == 'searchingRealm' and consoleQuery != 'words'"
     say: 'The search page asks the admin API only for a query that is no token, and never for none'
@@ -1137,7 +1143,7 @@ assertions:
   - id: the-palette-never-sends-a-token
     never: "state == 'searchingFromPalette' and typed == 'token'"
     say: 'The search box never posts what reads as a token'
-    source: libs/ui/src/interactive/command-palette.tsx:181
+    source: libs/ui/src/interactive/command-palette.tsx:184
   - id: the-action-asks-only-after-its-checks
     never: "state == 'callingSearchApi' and (origin == 'foreign' or csrf == 'wrong' or session != 'live' or contentType != 'json')"
     say: "The admin API is called only for a JSON post from the console's own pages, with the session's check value"

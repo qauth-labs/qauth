@@ -72,6 +72,16 @@ scope:
       flows/core/consent)'
     - 'the approval setting itself (/settings/resource-servers, flows/admin/realm-settings)'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}
+    - POST /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}/preview
+  admin-console:
+    - /resource-servers
+    - /resource-servers/{resourceServerId}
+
 context:
   queue:
     values: [empty, waiting]

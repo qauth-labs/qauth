@@ -47,6 +47,13 @@ scope:
     - "a browser that never asks before a page goes, as Safari on iOS: there the page's line is the only warning"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/profile
+    - PATCH /account/v1-rc.1/profile
+  account-console:
+    - /profile
+
 context:
   schema:
     values: [fields, none]

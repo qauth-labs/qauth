@@ -261,13 +261,13 @@ nodes:
     text: { key: Palette.trigger }
     emits: OPEN_PALETTE
     in: [consolePage]
-    source: libs/ui/src/interactive/command-palette.tsx:268
+    source: libs/ui/src/interactive/command-palette.tsx:271
   paletteShortcut:
     type: text
     component: Text
     text: { key: Palette.shortcut }
     in: [consolePage]
-    source: libs/ui/src/interactive/command-palette.tsx:278
+    source: libs/ui/src/interactive/command-palette.tsx:281
 
   # The palette.
   paletteDialog:
@@ -283,7 +283,7 @@ nodes:
       - paletteNone
       - paletteFailed
     frame: never
-    source: libs/ui/src/interactive/command-palette.tsx:292
+    source: libs/ui/src/interactive/command-palette.tsx:295
   paletteField:
     type: field
     component: TextField
@@ -298,14 +298,14 @@ nodes:
       - paletteResults
       - paletteNone
       - paletteFailed
-    source: libs/ui/src/interactive/command-palette.tsx:297
+    source: libs/ui/src/interactive/command-palette.tsx:300
   # The listbox's empty row, before anything is typed.
   hintText:
     type: text
     component: Text
     text: { key: Palette.hint }
     in: [paletteOpen]
-    source: libs/ui/src/interactive/command-palette.tsx:328
+    source: libs/ui/src/interactive/command-palette.tsx:332
   # The polite live region: what the search is doing, or how it ended.
   searchingStatus:
     type: status
@@ -314,7 +314,7 @@ nodes:
     tone: neutral
     text: { key: Palette.searching }
     in: [searchingFromPalette]
-    source: libs/ui/src/interactive/command-palette.tsx:372
+    source: libs/ui/src/interactive/command-palette.tsx:376
   countStatus:
     type: status
     component: Status
@@ -322,7 +322,7 @@ nodes:
     tone: neutral
     text: { key: Palette.count, params: { count: count } }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:372
+    source: libs/ui/src/interactive/command-palette.tsx:376
   noneStatus:
     type: status
     component: Status
@@ -330,7 +330,7 @@ nodes:
     tone: neutral
     text: { key: Palette.none }
     in: [paletteNone]
-    source: libs/ui/src/interactive/command-palette.tsx:328
+    source: libs/ui/src/interactive/command-palette.tsx:332
   failedStatus:
     type: status
     component: Status
@@ -338,7 +338,7 @@ nodes:
     tone: danger
     text: { key: Palette.failed }
     in: [paletteFailed]
-    source: libs/ui/src/interactive/command-palette.tsx:328
+    source: libs/ui/src/interactive/command-palette.tsx:332
   tokenStatus:
     type: status
     component: Status
@@ -346,7 +346,7 @@ nodes:
     tone: info
     text: { key: Palette.token }
     in: [paletteToken]
-    source: libs/ui/src/interactive/command-palette.tsx:328
+    source: libs/ui/src/interactive/command-palette.tsx:332
   # The results: a heading for each group that holds one, and its rows, which open the page they name.
   resultsList:
     type: list
@@ -354,14 +354,14 @@ nodes:
     role: listbox
     name: { key: Palette.results }
     in: [paletteResults, paletteToken]
-    source: libs/ui/src/interactive/command-palette.tsx:317
+    source: libs/ui/src/interactive/command-palette.tsx:321
   usersGroup:
     type: list
     component: List
     role: group
     name: { key: Search.group.users }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:333
+    source: libs/ui/src/interactive/command-palette.tsx:337
   usersOption:
     type: action
     component: ListItem
@@ -371,14 +371,14 @@ nodes:
     emits: CHOOSE_RESULT
     repeat: search.users
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:344
+    source: libs/ui/src/interactive/command-palette.tsx:348
   clientsGroup:
     type: list
     component: List
     role: group
     name: { key: Search.group.clients }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:333
+    source: libs/ui/src/interactive/command-palette.tsx:337
   clientsOption:
     type: action
     component: ListItem
@@ -388,14 +388,14 @@ nodes:
     emits: CHOOSE_RESULT
     repeat: search.clients
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:344
+    source: libs/ui/src/interactive/command-palette.tsx:348
   sessionsGroup:
     type: list
     component: List
     role: group
     name: { key: Search.group.sessions }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:333
+    source: libs/ui/src/interactive/command-palette.tsx:337
   sessionsOption:
     type: action
     component: ListItem
@@ -405,14 +405,14 @@ nodes:
     emits: CHOOSE_RESULT
     repeat: search.sessions
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:344
+    source: libs/ui/src/interactive/command-palette.tsx:348
   tokensGroup:
     type: list
     component: List
     role: group
     name: { key: Search.group.tokens }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:333
+    source: libs/ui/src/interactive/command-palette.tsx:337
   tokensOption:
     type: action
     component: ListItem
@@ -422,7 +422,7 @@ nodes:
     emits: CHOOSE_RESULT
     repeat: search.tokens
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:344
+    source: libs/ui/src/interactive/command-palette.tsx:348
   # The row that opens the search page, after the groups.
   moreGroup:
     type: list
@@ -430,7 +430,7 @@ nodes:
     role: group
     name: { key: Palette.all }
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:366
+    source: libs/ui/src/interactive/command-palette.tsx:370
   allResultsOption:
     type: action
     component: ListItem
@@ -439,7 +439,7 @@ nodes:
     text: { key: Palette.all }
     emits: ALL_RESULTS
     in: [paletteResults]
-    source: libs/ui/src/interactive/command-palette.tsx:240
+    source: libs/ui/src/interactive/command-palette.tsx:243
   inspectTokenOption:
     type: action
     component: ListItem
@@ -448,7 +448,7 @@ nodes:
     text: { key: Palette.inspectToken }
     emits: OPEN_INSPECTOR
     in: [paletteToken]
-    source: libs/ui/src/interactive/command-palette.tsx:247
+    source: libs/ui/src/interactive/command-palette.tsx:250
 
 edges:
   - { returnsFocus: [paletteDialog, paletteTrigger] }

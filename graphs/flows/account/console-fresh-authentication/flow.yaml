@@ -359,40 +359,40 @@ states:
     description: >-
       Only the console's own pages may post here, with JSON of 64 KiB at most and the check value of the session they
       are signed in with. A body that is not a JSON object is refused before its check value is read.
-    source: apps/account-console/src/server/handler.ts:432
+    source: apps/account-console/src/server/handler.ts:439
     always:
       - guard: notSetUp
         target: not_found.not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/account-console/src/server/handler.ts:437
+        source: apps/account-console/src/server/handler.ts:444
       - guard: foreignOrigin
         target: forbidden.foreign_origin
         say: "the post is not from the console's own pages"
-        source: apps/account-console/src/server/handler.ts:438
+        source: apps/account-console/src/server/handler.ts:445
       - guard: notJson
         target: unsupported_media_type.not_json
         say: 'the post is not JSON'
-        source: apps/account-console/src/server/handler.ts:441
+        source: apps/account-console/src/server/handler.ts:448
       - guard: declaredTooLarge
         target: payload_too_large.declared
         say: 'it declares a body larger than 64 KiB'
-        source: apps/account-console/src/server/handler.ts:444
+        source: apps/account-console/src/server/handler.ts:451
       - guard: noSession
         target: signed_out.no_session
         say: 'the browser is not signed in'
-        source: apps/account-console/src/server/handler.ts:448
+        source: apps/account-console/src/server/handler.ts:455
       - guard: readTooLarge
         target: payload_too_large.read
         say: 'the body read is larger than 64 KiB'
-        source: apps/account-console/src/server/handler.ts:450
+        source: apps/account-console/src/server/handler.ts:457
       - guard: notObject
         target: bad_request.input
         say: 'the body is not a JSON object'
-        source: apps/account-console/src/server/handler.ts:459
+        source: apps/account-console/src/server/handler.ts:466
       - guard: wrongCsrf
         target: forbidden.csrf
         say: "the body's check value is not the session's"
-        source: apps/account-console/src/server/handler.ts:463
+        source: apps/account-console/src/server/handler.ts:470
       - guard: badInput
         target: bad_request.input
         say: 'the body is neither a run, a resume nor a cancel'
@@ -455,18 +455,18 @@ states:
       - guard: needsWord
         target: askingPerson
         say: 'it asks (a challenge kept it, or the person signed in since), and the person has not said yes: it stays kept'
-        source: apps/account-console/src/server/account-actions.ts:664
+        source: apps/account-console/src/server/account-actions.ts:665
       - guard: keptResult
         target: done.after_renewal
         say: "a result kept for the console's new sign-in: answered once, and the action is not run again"
-        source: apps/account-console/src/server/account-actions.ts:679
+        source: apps/account-console/src/server/account-actions.ts:680
       - guard: unknownAction
         target: refused.unknown_action
         say: 'the kept action is no longer registered: a defence, as the registry does not change while the console runs'
         source: apps/account-console/src/server/account-actions.ts:519
       - target: callingAccountApi
         say: 'the kept action is taken, once'
-        source: apps/account-console/src/server/account-actions.ts:680
+        source: apps/account-console/src/server/account-actions.ts:681
 
   askingPerson:
     title: Ask the person whether to make the kept change
@@ -567,7 +567,7 @@ states:
       FAIL.unanswered:
         target: refused.unavailable
         say: 'the account API cannot be reached, or answers what the console cannot read: logged, and answered 502'
-        source: apps/account-console/src/server/handler.ts:485
+        source: apps/account-console/src/server/handler.ts:492
       FAIL.renewalNeeded:
         - guard: isRun
           target: renew_sign_in_first
@@ -604,7 +604,7 @@ states:
       The page goes to that address at once: the signed-out page, which says the account is deleted
       (flows/account/console-sign-in). The session's refresh token, which the deletion ended already, is revoked and the
       session dropped; when that fails it is logged, and the browser still loses its cookie.
-    source: apps/account-console/src/server/handler.ts:500
+    source: apps/account-console/src/server/handler.ts:507
     response:
       status: 200
       headers:
@@ -623,7 +623,7 @@ states:
       The result of an action that ended the console's sign-in, read back once on the page the renewed sign-in came
       back to, by the session the renewed sign-in started in the browser that kept it: the page says the change was
       made.
-    source: apps/account-console/src/server/account-actions.ts:679
+    source: apps/account-console/src/server/account-actions.ts:680
     response:
       status: 200
       headers:
@@ -856,7 +856,7 @@ states:
     type: final
     title: Answer that the account API could not be reached or read
     description: 'The cause goes to the log by its name, with the request trace id.'
-    source: apps/account-console/src/server/handler.ts:489
+    source: apps/account-console/src/server/handler.ts:496
     response:
       status: 200
       headers:
@@ -884,7 +884,7 @@ states:
   signed_out.no_session:
     type: final
     title: Refuse a post from a browser that is not signed in
-    source: apps/account-console/src/server/handler.ts:448
+    source: apps/account-console/src/server/handler.ts:455
     response:
       status: 401
       headers:
@@ -896,7 +896,7 @@ states:
   not_found.not_set_up:
     type: final
     title: Answer the action route as missing while the console has no sign-in settings
-    source: apps/account-console/src/server/handler.ts:437
+    source: apps/account-console/src/server/handler.ts:444
     response:
       status: 404
       headers:
@@ -910,7 +910,7 @@ states:
   forbidden.foreign_origin:
     type: final
     title: Refuse a post that is not from the console's own pages
-    source: apps/account-console/src/server/handler.ts:439
+    source: apps/account-console/src/server/handler.ts:446
     response:
       status: 403
       headers:
@@ -924,7 +924,7 @@ states:
   forbidden.csrf:
     type: final
     title: Refuse a post without the session's check value
-    source: apps/account-console/src/server/handler.ts:464
+    source: apps/account-console/src/server/handler.ts:471
     response:
       status: 403
       headers:
@@ -938,7 +938,7 @@ states:
   unsupported_media_type.not_json:
     type: final
     title: Refuse a post that is not JSON
-    source: apps/account-console/src/server/handler.ts:442
+    source: apps/account-console/src/server/handler.ts:449
     response:
       status: 415
       headers:
@@ -952,7 +952,7 @@ states:
   payload_too_large.declared:
     type: final
     title: Refuse a post that declares more than 64 KiB
-    source: apps/account-console/src/server/handler.ts:445
+    source: apps/account-console/src/server/handler.ts:452
     response:
       status: 413
       headers:
@@ -966,7 +966,7 @@ states:
   payload_too_large.read:
     type: final
     title: Refuse a post whose body runs past 64 KiB
-    source: apps/account-console/src/server/handler.ts:451
+    source: apps/account-console/src/server/handler.ts:458
     response:
       status: 413
       headers:
@@ -980,7 +980,7 @@ states:
   bad_request.input:
     type: final
     title: Refuse a body that is no JSON object, or neither a run nor a resume
-    source: apps/account-console/src/server/handler.ts:468
+    source: apps/account-console/src/server/handler.ts:475
     response:
       status: 400
       headers:
@@ -999,7 +999,7 @@ assertions:
   - id: nothing-called-without-the-checks
     never: "state == 'callingAccountApi' and (origin == 'foreign' or csrf == 'wrong' or session != 'live' or contentType != 'json')"
     say: "The account API is called only for a JSON post from the console's own pages, with the session's check value"
-    source: apps/account-console/src/server/handler.ts:463
+    source: apps/account-console/src/server/handler.ts:470
   - id: a-challenge-keeps-the-action
     never: "state == 'sign_in_again' and not actionKept"
     say: 'A fresh sign-in is asked for only with the action kept on the server, so the browser cannot change it meanwhile'

@@ -46,6 +46,10 @@ scope:
     - 'the end of a transaction a round ends, which is best effort: a handle the round took is spent either way, and
       a replay of it ends the transaction'
 
+claims:
+  api:
+    - POST /oauth/authorize-challenge
+
 context:
   edge:
     values: [clean, browser, unbindable, notForm, repeated, tooLarge, unreadable, refused]
@@ -285,6 +289,7 @@ initial: idle
 states:
   idle:
     title: Wait for a request from a native app's backend
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:527
     on:
       CHALLENGE:
         target: checkingEdge
@@ -296,28 +301,36 @@ states:
       Before the body is read: Origin or Sec-Fetch-Site (ADR-017 Decision 1), an OAuth-Client-Attestation header
       (Decision 3), a DPoP header while DPOP_ENABLED is off, and a body that is not a form (FiPA §5.1). Then a repeated parameter, and the schema's
       bounds. Each refusal is audited as authorize_challenge.request_rejected with its reason.
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:572
     always:
       - guard: "edge == 'browser'"
         target: invalid_request.browser_origin
         say: 'a browser sent it'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:572
       - guard: "edge == 'unbindable'"
         target: invalid_request.unsupported_header
         say: 'an attestation header, or a DPoP header while DPoP is off'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:576
       - guard: "edge == 'notForm'"
         target: invalid_request.unsupported_media_type
         say: 'the body is not a form'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:579
       - guard: "edge == 'repeated'"
         target: invalid_request.repeated_parameter
         say: 'a parameter appears twice'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:586
       - guard: "edge == 'tooLarge'"
         target: invalid_request.body_too_large
         say: 'the body is over 16 KiB'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:530
       - guard: "edge == 'unreadable'"
         target: invalid_request.malformed_body
         say: 'the form parser cannot read the body'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:337
       - guard: "edge == 'refused'"
         target: invalid_request.invalid_parameter
         say: 'a parameter is outside its bounds'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:540
       - target: checkingClient
         say: 'the request passes the edge'
 
@@ -329,30 +342,39 @@ states:
       usable, operator-flagged native_backend client with the authorization_code grant and the code response type. At round 0 the flow the
       request starts (login, register for prompt=create, reset for the password_reset marker) must be in the
       client's flows; a later round's flow is checked once its transaction is read.
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:634
     always:
       - guard: "client == 'cimd'"
         target: unauthorized_client.cimd_client
         say: 'a CIMD client is never first party'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:624
       - guard: "client == 'unauthenticated'"
         target: invalid_client.authentication_failed
         say: 'client authentication fails'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:655
       - guard: "client == 'shed'"
         target: temporarily_unavailable.authentication_shed
         say: 'a client secret check is shed'
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:122
       - guard: "client == 'notFirstParty'"
         target: unauthorized_client.not_first_party
         say: 'no operator flagged the client'
+        source: apps/auth-server/src/app/helpers/first-party-gate.ts:55
       - guard: "client == 'webRedirect'"
         target: unauthorized_client.profile_not_native_backend
         say: 'the client signs in on the redirect flow only'
+        source: apps/auth-server/src/app/helpers/first-party-gate.ts:37
       - guard: "client == 'noCodeResponse'"
         target: unauthorized_client.code_response_type_missing
         say: 'the client lacks the code response type'
+        source: apps/auth-server/src/app/helpers/first-party-gate.ts:46
       - guard: "initialRound and flowListed == 'no'"
         target: unauthorized_client.flow_not_allowed
         say: "the flow the request starts is not in the client's flows"
+        source: apps/auth-server/src/app/helpers/first-party-gate.ts:57
       - target: checkingAddress
         say: 'the client may use the endpoint'
+        source: apps/auth-server/src/app/helpers/first-party-gate.ts:58
 
   checkingAddress:
     title: Read the end-user address the client asserts
@@ -360,18 +382,23 @@ states:
       qauth_end_user_ip in the client assertion (ADR-017 Decision 7): required, canonicalised and, outside
       development, an address an end user connects from across the internet. It keys the round limits, the ladder's
       known IPs and the send caps.
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:673
     always:
       - guard: "address == 'missing'"
         target: invalid_request.end_user_ip_missing
         say: 'the assertion names no address'
+        source: apps/auth-server/src/app/helpers/end-user-ip.ts:114
       - guard: "address == 'malformed'"
         target: invalid_request.end_user_ip_malformed
         say: 'the value is no IP address'
+        source: apps/auth-server/src/app/helpers/end-user-ip.ts:116
       - guard: "address == 'notPublic'"
         target: invalid_request.end_user_ip_not_public
         say: 'no end user connects from it'
+        source: apps/auth-server/src/app/helpers/end-user-ip.ts:117
       - target: checkingParameters
         say: 'the address is usable'
+        source: apps/auth-server/src/app/helpers/end-user-ip.ts:120
 
   checkingParameters:
     title: Refuse a parameter the endpoint does not honour
@@ -379,15 +406,19 @@ states:
       dpop_jkt, since the DPoP proof names the key and proves it (FiPA §9.5.1), and a request object by value or by
       reference, which it does not read: no client may believe its code bound to a key it only names, or its request
       read, when it is not. Refused on any round before a handle is taken, so a transaction stays live.
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:687
     always:
       - guard: "parameters == 'unsupported'"
         target: invalid_request.unsupported_parameter
         say: 'dpop_jkt, request or request_uri'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:687
       - guard: initialRound
         target: checkingProof
         say: "round 0: the round's DPoP proof comes next"
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:693
       - target: checkingFrozen
         say: 'a later round: its parameters come next'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:693
 
   checkingProof:
     title: Check the round's DPoP proof
@@ -397,24 +428,31 @@ states:
       the realm (RFC 9449 §8), and every answer past one that passes carries the next nonce in DPoP-Nonce. Refused
       before a handle is taken, so the transaction stays live; the retry needs a new client assertion too, since the
       jti of the first is spent. Each refusal is audited as authorize_challenge.request_rejected.
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:705
     always:
       - guard: "proof == 'missing'"
         target: invalid_dpop_proof.proof_required
         say: 'the client must send a proof, and sends none'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:728
       - guard: "proof == 'refused'"
         target: invalid_dpop_proof.proof_refused
         say: 'the proof does not check out'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:730
       - guard: "proof == 'noNonce'"
         target: use_dpop_nonce
         say: 'the proof carries no current nonce'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:726
       - guard: "proof == 'uncheckable'"
         target: temporarily_unavailable.proof_unchecked
         say: 'a proof cannot be checked now: fail closed'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:708
       - guard: initialRound
         target: readingEagerAnswer
         say: 'round 0: the authorization request comes next'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:739
       - target: takingHandle
         say: 'a later round: its auth_session comes next'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:739
 
   readingEagerAnswer:
     title: Hold an eager answer to the steps the client listed
@@ -423,19 +461,23 @@ states:
       qauth_interaction_type), so the happy path takes two calls (ADR-017 Decision 4). An answer to a step the client
       did not list in interaction_types_supported is ignored, unverified and uncounted; the engine verifies one to a
       listed step only if that step is the one it asks for next, and ignores it otherwise.
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:414
     always:
       - target: limiting
         say: 'an answer to a listed step is held; any other is ignored'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:415
 
   checkingFrozen:
     title: Refuse an authorization-request parameter on a later round
     description: >-
       The authorization-request parameters are frozen at round 0 (ADR-017 Decision 3): a later round that carries
       one is refused before its handle is taken, so the transaction stays live and the handle can be presented again.
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:693
     always:
       - guard: "frozen == 'present'"
         target: invalid_request.frozen_parameter
         say: 'response_type, a PKCE parameter, scope, resource, nonce, state, max_age, prompt, acr_values, redirect_uri or interaction_types_supported'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:137
       - target: checkingProof
         say: 'only the answer and the handle'
 
@@ -444,6 +486,7 @@ states:
     description: >-
       helpers/auth-session.ts (#647): the binding first (another client's handle takes nothing, nor does a round that
       proves another DPoP key than round 0 did, #716), then the transaction record, then the state with GETDEL. The round counts against the budget of ten.
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:744
     invoke: { external: authSessionStore }
     on:
       DONE:
@@ -452,6 +495,7 @@ states:
       FAIL.store:
         target: temporarily_unavailable.session_store
         say: 'Redis fails: no round runs on a session the store cannot answer for'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:759
 
   checkingHandle:
     title: Refuse a handle the round may not use
@@ -460,42 +504,55 @@ states:
       replay, a spent budget and a state that cannot be read end the transaction; another client's handle leaves its
       owner's transaction live. A round that does not prove the key of round 0 (FiPA §9.6.1) is told so instead, and
       leaves the transaction live as well.
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:769
     always:
       - guard: "handle == 'unknown'"
         target: invalid_session.unknown
         say: 'QAuth holds no such handle'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:422
       - guard: "handle == 'clientMismatch'"
         target: invalid_session.client_mismatch
         say: "another client's handle"
+        source: apps/auth-server/src/app/helpers/auth-session.ts:424
       - guard: "handle == 'otherKey'"
         target: invalid_dpop_proof.session_key_mismatch
         say: 'the proof is of another key than round 0 proved'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:433
       - guard: "handle == 'boundWithoutProof'"
         target: invalid_dpop_proof.session_proof_missing
         say: 'round 0 proved a key and this round none: the operator switched DPoP off for the client since'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:431
       - guard: "handle == 'notBound'"
         target: invalid_session.dpop_not_bound
         say: 'round 0 proved no key: the client starts again with its proof'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:429
       - guard: "handle == 'bindingOff'"
         target: invalid_session.dpop_disabled
         say: 'no proof can be checked any more: the client starts again'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:785
       - guard: "handle == 'replay'"
         target: invalid_session.replay
         say: 'a used handle while its transaction is live: the transaction ends'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:452
       - guard: "handle == 'ended'"
         target: invalid_session.ended
         say: 'its transaction completed, expired or ended'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:447
       - guard: "handle == 'roundsSpent'"
         target: invalid_session.rounds_exhausted
         say: 'the tenth round was the last'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:468
       - guard: "handle == 'failuresSpent'"
         target: invalid_session.failures_exhausted
         say: 'a step is over its failure budget'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:474
       - guard: "flowListed == 'no'"
         target: unauthorized_client.transaction_flow_not_allowed
         say: "the transaction's flow is no longer in the client's flows: it ends"
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:424
       - target: readingAnswer
         say: 'the handle is live'
+        source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:796
 
   readingAnswer:
     title: Read the answer against the step the last answer offered
@@ -503,24 +560,30 @@ states:
       The FiPA mapper of the step grammar: only a step the last 403 named in qauth_interaction_types_offered may be
       answered, and qauth_interaction_type is required when it named several. A refused answer ends the transaction,
       whose handle the round spent.
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:435
     always:
       - guard: "answer == 'unlisted'"
         target: invalid_request.answer_not_offered
         say: 'a step the last answer did not offer'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:441
       - guard: "answer == 'unnamed'"
         target: invalid_request.interaction_type_missing
         say: 'no qauth_interaction_type while several steps were offered'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:431
       - guard: "answer == 'malformed'"
         target: invalid_request.invalid_answer
         say: "the answer is not one of the step's"
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:436
       - target: limiting
         say: 'an answer to an offered step'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:444
 
   limiting:
     title: Meet the round limits before anything else of the round (the engine's rule 3)
     description: >-
       The MFA policy is read, then the round limiter (#636): an end-user IP inside its hard block, or a client over
       its rounds a minute, is refused before any request check, so a throttle is never answered redirect_to_web.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3705
     invoke: { external: roundLimits }
     on:
       DONE:
@@ -529,9 +592,11 @@ states:
       FAIL.throttled:
         target: throttling
         say: 'the IP is blocked, or the client over its rounds'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3706
       FAIL.store:
         target: temporarily_unavailable.sign_in_unavailable
         say: 'the limits or the policy cannot be read: fail closed'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
 
   checkingRequest:
     title: Check the authorization request (the engine's rule 4)
@@ -541,54 +606,71 @@ states:
       pkce_required false), redirect_uri, login_hint (email syntax, then normalizeEmail), acr_values, prompt, scope
       and resource, the administrative consent (ADR-017 Decision 9), a registration or reset under max_age or
       prompt=login, then the client's listing. state and nonce are bound to the code.
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:453
     always:
       - guard: "request == 'responseType'"
         target: unsupported_response_type
         say: 'response_type is not code'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:240
       - guard: "request == 'pkce'"
         target: invalid_request.pkce
         say: 'PKCE is missing or half there'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:247
       - guard: "request == 'redirectUri'"
         target: invalid_request.redirect_uri
         say: 'redirect_uri is not registered or not permitted'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:261
       - guard: "request == 'loginHint'"
         target: invalid_request.login_hint
         say: 'login_hint is no email address'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:274
       - guard: "request == 'acrValues'"
         target: unmet_authentication_requirements
         say: 'acr_values is present'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:279
       - guard: "request == 'promptInvalid'"
         target: invalid_request.prompt
         say: 'an unsupported prompt value'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:285
       - guard: "request == 'promptNone'"
         target: login_required
         say: 'prompt=none'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:288
       - guard: "request == 'createWithoutOpenid'"
         target: invalid_request.create_without_openid
         say: 'prompt=create without openid'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:294
       - guard: "request == 'agentScope'"
         target: invalid_scope.agent_scope_mode_exceeded
         say: 'an agent-mode scope'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:300
       - guard: "request == 'resourceNotApproved'"
         target: invalid_target.resource_not_approved
         say: 'a registered resource the realm keeps tokens from (disabled, or approved before and out of force), checked before the other resource refusals'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:311
       - guard: "request == 'resource'"
         target: invalid_target.resource
         say: 'a resource the client may not have'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:314
       - guard: "request == 'promptConsent'"
         target: redirect_to_web.prompt_consent
         say: 'prompt=consent: the consent screen is in a browser'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:297
       - guard: "request == 'notAdministrative'"
         target: redirect_to_web.consent_required
         say: "a dangerous scope, or one only the user's consent covers"
+        source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:339
       - guard: "request == 'freshFlow'"
         target: redirect_to_web.fresh_sign_in
         say: 'a registration or a reset proves no authenticator, so it never meets max_age or prompt=login'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:465
       - guard: "request == 'noListing'"
         target: redirect_to_web.no_interaction_types
         say: 'a client that lists no step continues in a browser'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:471
       - target: signingIn
         say: 'the request passes'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:475
 
   signingIn:
     title: Run the rest of the sign-in's round (the engine's rules 5 to 8)
@@ -598,35 +680,45 @@ states:
       registration (flows/core/sign-up) or the reset (flows/core/password-reset). Every round answers no earlier than
       500 ms after it arrived, so an unknown, a password-only and a disabled account get the same first 403 in body
       and in timing.
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:525
     invoke: { flow: core.sign-in }
     on:
       DONE:
         target: completing
         say: 'the sign-in, the registration or the reset completes'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:529
       FAIL.step:
         target: offering
         say: 'a step is next, or the answered one again with its error'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:604
       FAIL.redirect:
         target: redirect_to_web.step_not_available
         say: 'a step the sign-in needs is not built, or this endpoint cannot serve it'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:617
       FAIL.ended:
         target: invalid_session.transaction_ended
         say: 'another user named or proved, a burned code, a reset since, or the transaction too old'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:629
       FAIL.throttled:
         target: throttling
         say: "the ladder's wait, the send caps, or a bot challenge the client cannot answer"
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:632
       FAIL.store:
         target: temporarily_unavailable.sign_in_unavailable
         say: 'a store the round needs is down'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:634
       FAIL.invalid:
         target: invalid_request.invalid_answer
         say: 'the answer round 0 brings is malformed'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:636
       FAIL.registrationClosed:
         target: unauthorized_client.registration_not_allowed
         say: "the realm's sign-up is off, the client no longer lists register, or it cannot answer the challenge sign-up needs"
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:638
       FAIL.resetClosed:
         target: unauthorized_client.reset_not_allowed
         say: 'the realm turned passwords off, or the client may not reset any more'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:641
 
   offering:
     title: Present the next step to the client
@@ -636,56 +728,71 @@ states:
       redeem; the passkey of a passkey-bound account for a client that cannot do passkeys) sends it to a browser. A
       refused answer counts against its step's failure budget (three, five for an email code). Once the transaction
       names a user, its auth_session lists it under that user, so a reset ends it.
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:698
     always:
       - guard: "offered == 'unlisted'"
         target: redirect_to_web.step_not_offered
         say: 'the client cannot render the required step'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:703
       - guard: "subject == 'other'"
         target: invalid_session.subject_mismatch
         say: 'the auth_session already signs in another user'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:537
       - guard: "rejectedAnswer and budget == 'spent'"
         target: invalid_session.failures_exhausted
         say: 'the fourth wrong answer to a step (the sixth to an email code)'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:506
       - guard: initialRound
         target: startingSession
         say: 'round 0 starts the transaction'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:658
       - target: bindingHandle
         say: 'a later round binds the next handle'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:673
 
   startingSession:
     title: Start the auth_session transaction and bind its first handle
     description: >-
       Its lifetime is FIRST_PARTY_AUTH_SESSION_TTL from now, absolute; it keeps the engine's transaction, the step
       offered, the client's listing and the frozen authorization request, server-side under the handle's hash.
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:659
     invoke: { external: authSessionStore }
     on:
       DONE:
         target: answeringStep
         say: 'the handle is bound'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:671
       FAIL.store:
         target: temporarily_unavailable.session_store
         say: 'Redis fails'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:688
 
   bindingHandle:
     title: Bind the next round's handle (burn first, then bind)
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:683
     invoke: { external: authSessionStore }
     on:
       DONE:
         target: answeringStep
         say: 'the handle is bound'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:685
       FAIL.ended:
         target: invalid_session.ended_in_flight
         say: 'the transaction ended or expired while the round ran: no handle is bound'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:685
       FAIL.store:
         target: temporarily_unavailable.session_store
         say: 'Redis fails'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:688
 
   answeringStep:
     title: Answer the step
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:717
     always:
       - guard: rejectedAnswer
         target: insufficient_authorization.answer_rejected
         say: 'the same step again, with its error'
+        source: libs/server/step-grammar/src/lib/fipa-mapper.ts:356
       - target: insufficient_authorization.next_step
         say: 'the next step'
 
@@ -694,15 +801,19 @@ states:
     description: >-
       Never a redirect. A later round binds a new handle for the transaction as far as the round took it, so it may
       go on after Retry-After; round 0 starts none.
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:731
     always:
       - guard: initialRound
         target: temporarily_unavailable.throttled
         say: 'round 0 has no transaction to go on with'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:731
       - target: bindingThrottled
         say: 'a later round keeps its transaction'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:734
 
   bindingThrottled:
     title: Bind a handle for the throttled transaction
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:742
     invoke: { external: authSessionStore }
     on:
       DONE:
@@ -711,40 +822,51 @@ states:
       FAIL.ended:
         target: invalid_session.ended_in_flight
         say: 'the transaction ended while the round ran'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:685
       FAIL.store:
         target: temporarily_unavailable.session_store
         say: 'Redis fails'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:688
 
   completing:
     title: End the transaction for its code
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:536
     always:
       - guard: "signInListed == 'no'"
         target: unauthorized_client.sign_in_not_allowed
         say: "a registration signed an existing account in, and the client's flows do not list login"
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:536
       - guard: "clientMfa == 'owed'"
         target: redirect_to_web.step_not_available
         say: >-
           a registration or a reset, for a client that asks MFA of its own: the account exists or has its new
           password, and the person signs in in a browser, which sets a second factor up
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:545
       - guard: initialRound
         target: minting
         say: 'an eager round 0 holds no transaction'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:552
       - target: closingSession
         say: 'a later round ends its transaction first'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:552
 
   closingSession:
     title: Delete the transaction record, so only this round issues a code
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:555
     invoke: { external: authSessionStore }
     on:
       DONE:
         target: minting
         say: 'this round deleted it'
+        source: apps/auth-server/src/app/helpers/auth-session.ts:579
       FAIL.ended:
         target: invalid_session.ended_in_flight
         say: 'a replay or a reset ended it while the round ran: no code'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:561
       FAIL.store:
         target: temporarily_unavailable.session_store
         say: 'Redis fails: no code'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:558
 
   minting:
     title: Mint the authorization code under the administrative consent
@@ -753,11 +875,13 @@ states:
       round proved (#716), the scopes, resources, nonce and state of round 0, and for a sign-in its amr and auth_time; a registration or a reset
       carries neither and leaves a logout-only session (#1144). consent.administrative and authorization.completed
       commit with it.
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:798
     invoke: { external: authorizationCodeStore }
     on:
       DONE:
         target: code_issued
         say: 'the code is written'
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:858
       FAIL.server:
         target: server_error.mint
         say: 'the database fails'
@@ -767,6 +891,7 @@ states:
   code_issued:
     type: final
     title: Answer the authorization code
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:595
     response:
       status: 200
       headers:
@@ -778,6 +903,7 @@ states:
   insufficient_authorization.next_step:
     type: final
     title: Ask for the next step
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:717
     response:
       status: 403
       headers:
@@ -793,6 +919,7 @@ states:
   insufficient_authorization.answer_rejected:
     type: final
     title: Refuse the answer, and ask for the step again
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:717
     response:
       status: 403
       headers:
@@ -809,6 +936,7 @@ states:
   redirect_to_web.no_interaction_types:
     type: final
     title: Continue in a browser for a client that lists no step
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:472
     response:
       status: 403
       headers:
@@ -818,6 +946,7 @@ states:
   redirect_to_web.prompt_consent:
     type: final
     title: Continue in a browser for prompt=consent
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:459
     response:
       status: 403
       headers:
@@ -827,6 +956,7 @@ states:
   redirect_to_web.consent_required:
     type: final
     title: Continue in a browser for a scope the administrative consent does not cover
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:459
     response:
       status: 403
       headers:
@@ -836,6 +966,7 @@ states:
   redirect_to_web.fresh_sign_in:
     type: final
     title: Continue in a browser for a registration or a reset under max_age or prompt=login
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:466
     response:
       status: 403
       headers:
@@ -845,6 +976,7 @@ states:
   redirect_to_web.step_not_offered:
     type: final
     title: Continue in a browser for a step the client cannot render
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:704
     response:
       status: 403
       headers:
@@ -854,6 +986,7 @@ states:
   redirect_to_web.step_not_available:
     type: final
     title: Continue in a browser for a step the sign-in needs and this endpoint cannot serve
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:615
     response:
       status: 403
       headers:
@@ -863,6 +996,7 @@ states:
   invalid_session.unknown:
     type: final
     title: Refuse a handle QAuth does not hold
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -870,6 +1004,7 @@ states:
   invalid_session.client_mismatch:
     type: final
     title: Refuse another client's handle
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -877,6 +1012,7 @@ states:
   invalid_session.dpop_not_bound:
     type: final
     title: Refuse a proof for a transaction started without one
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -884,6 +1020,7 @@ states:
   invalid_session.dpop_disabled:
     type: final
     title: Refuse a DPoP-bound transaction once DPoP is off
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -891,6 +1028,7 @@ states:
   invalid_session.replay:
     type: final
     title: Refuse a used handle, and end its transaction
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -898,6 +1036,7 @@ states:
   invalid_session.ended:
     type: final
     title: Refuse the handle of a transaction that ended
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -905,6 +1044,7 @@ states:
   invalid_session.rounds_exhausted:
     type: final
     title: Refuse the round past the transaction's budget of rounds
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:792
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -912,6 +1052,7 @@ states:
   invalid_session.failures_exhausted:
     type: final
     title: End the transaction past a step's failure budget
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:676
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -919,6 +1060,7 @@ states:
   invalid_session.subject_mismatch:
     type: final
     title: End the transaction for another user
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:681
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -926,6 +1068,7 @@ states:
   invalid_session.transaction_ended:
     type: final
     title: End the transaction the engine ended
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:628
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -933,6 +1076,7 @@ states:
   invalid_session.ended_in_flight:
     type: final
     title: Refuse a round whose transaction ended while it ran
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:685
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -940,6 +1084,7 @@ states:
   invalid_request.browser_origin:
     type: final
     title: Refuse a request a browser sent
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:573
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -947,6 +1092,7 @@ states:
   invalid_request.unsupported_header:
     type: final
     title: Refuse a header the endpoint cannot bind
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:577
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -954,6 +1100,7 @@ states:
   invalid_request.unsupported_media_type:
     type: final
     title: Refuse a body that is not a form
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:580
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -961,6 +1108,7 @@ states:
   invalid_request.repeated_parameter:
     type: final
     title: Refuse a repeated parameter
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:587
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -968,6 +1116,7 @@ states:
   invalid_request.body_too_large:
     type: final
     title: Refuse a body over 16 KiB
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:339
     response:
       status: 413
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -975,6 +1124,7 @@ states:
   invalid_request.malformed_body:
     type: final
     title: Refuse a body the form parser cannot read
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:339
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -982,6 +1132,7 @@ states:
   invalid_request.invalid_parameter:
     type: final
     title: Refuse a parameter outside its bounds
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:335
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -989,6 +1140,7 @@ states:
   invalid_request.end_user_ip_missing:
     type: final
     title: Refuse an assertion that names no end-user address
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:675
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -996,6 +1148,7 @@ states:
   invalid_request.end_user_ip_malformed:
     type: final
     title: Refuse an end-user address that is no IP address
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:675
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1003,6 +1156,7 @@ states:
   invalid_request.end_user_ip_not_public:
     type: final
     title: Refuse an end-user address no end user connects from
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:675
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1010,6 +1164,7 @@ states:
   invalid_request.unsupported_parameter:
     type: final
     title: Refuse a parameter the endpoint does not honour; a transaction stays live
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:688
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1017,6 +1172,7 @@ states:
   invalid_request.frozen_parameter:
     type: final
     title: Refuse an authorization-request parameter on a later round; the transaction stays live
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:694
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1024,6 +1180,7 @@ states:
   invalid_dpop_proof.proof_required:
     type: final
     title: Refuse a client that must send a DPoP proof and sends none
+    source: apps/auth-server/src/app/helpers/dpop.ts:40
     response:
       status: 400
       body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
@@ -1031,6 +1188,7 @@ states:
   invalid_dpop_proof.proof_refused:
     type: final
     title: Refuse a DPoP proof that does not check out
+    source: apps/auth-server/src/app/helpers/dpop.ts:40
     response:
       status: 400
       body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
@@ -1038,6 +1196,7 @@ states:
   invalid_dpop_proof.session_key_mismatch:
     type: final
     title: Refuse a round that proves another key than round 0 did
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:776
     response:
       status: 400
       body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
@@ -1045,6 +1204,7 @@ states:
   invalid_dpop_proof.session_proof_missing:
     type: final
     title: Refuse a round of a DPoP-bound transaction without a proof
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:776
     response:
       status: 400
       body: { error: invalid_dpop_proof, iss: "the realm's issuer" }
@@ -1052,6 +1212,7 @@ states:
   use_dpop_nonce:
     type: final
     title: Ask for a proof that carries the nonce the answer gives
+    source: apps/auth-server/src/app/helpers/dpop.ts:39
     response:
       status: 400
       headers:
@@ -1062,6 +1223,7 @@ states:
   invalid_request.answer_not_offered:
     type: final
     title: Refuse an answer to a step that was not offered
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:438
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1069,6 +1231,7 @@ states:
   invalid_request.interaction_type_missing:
     type: final
     title: Refuse an answer that names no step among several offered
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:432
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1076,6 +1239,7 @@ states:
   invalid_request.invalid_answer:
     type: final
     title: Refuse a malformed answer, and end the transaction
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:636
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1083,6 +1247,7 @@ states:
   invalid_request.pkce:
     type: final
     title: Refuse a request without the PKCE challenge it needs
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:255
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1090,6 +1255,7 @@ states:
   invalid_request.redirect_uri:
     type: final
     title: Refuse a redirect URI the client did not register
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:262
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1097,6 +1263,7 @@ states:
   invalid_request.login_hint:
     type: final
     title: Refuse a login_hint that is no email address
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:274
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1104,6 +1271,7 @@ states:
   invalid_request.prompt:
     type: final
     title: Refuse a prompt value QAuth does not support
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:286
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1111,6 +1279,7 @@ states:
   invalid_request.create_without_openid:
     type: final
     title: Refuse prompt=create without the openid scope
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:295
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1118,6 +1287,7 @@ states:
   unsupported_response_type:
     type: final
     title: Refuse a response_type that is not code
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:241
     response:
       status: 400
       body: { error: unsupported_response_type, iss: "the realm's issuer" }
@@ -1125,6 +1295,7 @@ states:
   unmet_authentication_requirements:
     type: final
     title: Refuse acr_values
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:280
     response:
       status: 400
       body: { error: unmet_authentication_requirements, iss: "the realm's issuer" }
@@ -1132,6 +1303,7 @@ states:
   login_required:
     type: final
     title: Refuse prompt=none
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:291
     response:
       status: 400
       body: { error: login_required, iss: "the realm's issuer" }
@@ -1139,6 +1311,7 @@ states:
   invalid_scope.agent_scope_mode_exceeded:
     type: final
     title: Refuse a scope beyond the client's agent scope mode
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:301
     response:
       status: 400
       body: { error: invalid_scope, iss: "the realm's issuer" }
@@ -1154,6 +1327,7 @@ states:
   invalid_target.resource:
     type: final
     title: Refuse a resource the client may not be issued a token for
+    source: apps/auth-server/src/app/helpers/authorization-challenge-request.ts:315
     response:
       status: 400
       body: { error: invalid_target, iss: "the realm's issuer" }
@@ -1161,6 +1335,7 @@ states:
   invalid_client.authentication_failed:
     type: final
     title: Refuse a client that did not authenticate
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:655
     response:
       status: 401
       body: { error: invalid_client, iss: "the realm's issuer" }
@@ -1168,6 +1343,7 @@ states:
   unauthorized_client.cimd_client:
     type: final
     title: Refuse a CIMD client before it authenticates
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:625
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1175,6 +1351,7 @@ states:
   unauthorized_client.not_first_party:
     type: final
     title: Refuse a client no operator flagged
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:665
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1182,6 +1359,7 @@ states:
   unauthorized_client.profile_not_native_backend:
     type: final
     title: Refuse a web_redirect client
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:665
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1189,6 +1367,7 @@ states:
   unauthorized_client.code_response_type_missing:
     type: final
     title: Refuse a native_backend client without the code response type
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:665
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1196,6 +1375,7 @@ states:
   unauthorized_client.flow_not_allowed:
     type: final
     title: Refuse a flow the client does not list
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:665
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1203,6 +1383,7 @@ states:
   unauthorized_client.sign_in_not_allowed:
     type: final
     title: Issue no sign-in code to a client whose flows do not list login
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:537
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1210,6 +1391,7 @@ states:
   unauthorized_client.transaction_flow_not_allowed:
     type: final
     title: End a transaction whose flow the client no longer lists
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:425
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1217,6 +1399,7 @@ states:
   unauthorized_client.registration_not_allowed:
     type: final
     title: Refuse a registration the realm or the client does not allow
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:639
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1224,6 +1407,7 @@ states:
   unauthorized_client.reset_not_allowed:
     type: final
     title: Refuse a reset the client does not allow
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:642
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1231,6 +1415,7 @@ states:
   temporarily_unavailable.throttled:
     type: final
     title: Refuse round 0 for a limit
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:732
     response:
       status: 429
       headers:
@@ -1241,6 +1426,7 @@ states:
   temporarily_unavailable.throttled_continuing:
     type: final
     title: Refuse a later round for a limit, and let its transaction go on
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:744
     response:
       status: 429
       headers:
@@ -1254,6 +1440,7 @@ states:
   temporarily_unavailable.session_store:
     type: final
     title: Refuse the round while the auth_session store is down
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:763
     response:
       status: 503
       headers:
@@ -1264,6 +1451,7 @@ states:
   temporarily_unavailable.proof_unchecked:
     type: final
     title: Refuse the round while its DPoP proof cannot be checked
+    source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:712
     response:
       status: 503
       headers:
@@ -1274,6 +1462,7 @@ states:
   temporarily_unavailable.sign_in_unavailable:
     type: final
     title: Refuse the round while a store of the sign-in is down
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:634
     response:
       status: 503
       headers:
@@ -1284,6 +1473,7 @@ states:
   temporarily_unavailable.authentication_shed:
     type: final
     title: Refuse a client secret check shed under load
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:125
     response:
       status: 503
       headers:

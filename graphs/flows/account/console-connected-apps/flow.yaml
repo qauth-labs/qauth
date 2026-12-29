@@ -44,6 +44,13 @@ scope:
     - 'the upstream accounts and the wallets linked to the account, which are no apps and have lists of their own'
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/consents
+    - DELETE /account/v1-rc.1/consents/{consentId}
+  account-console:
+    - /connected-apps
+
 failures:
   readingApps:
     from: accountApi

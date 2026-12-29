@@ -57,6 +57,10 @@ scope:
     - 'the count of the clients and the insert are not one transaction, so registrations in flight together can pass the
       maximum by their number'
 
+claims:
+  api:
+    - POST /oauth/register
+
 context:
   # Each check refuses on its own, in a fixed order, so one variable says which of them the request fails, if any. The
   # checks of the caller's token, the owner's account and the client count have variables of their own.
@@ -249,12 +253,12 @@ initial: idle
 states:
   idle:
     title: Wait for a registration
-    source: apps/auth-server/src/app/routes/oauth/register.ts:46
+    source: apps/auth-server/src/app/routes/oauth/register.ts:78
     on:
       REGISTER:
         target: resolvingRealm
         say: 'POST /oauth/register arrives'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:47
+        source: apps/auth-server/src/app/routes/oauth/register.ts:79
 
   resolvingRealm:
     title: Find the realm of the host
@@ -276,15 +280,15 @@ states:
     description: >-
       REGISTER_CLIENT_RATE_LIMIT requests per REGISTER_CLIENT_RATE_WINDOW seconds for each client address and realm. A
       refused registration counts too.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:72
+    source: apps/auth-server/src/app/routes/oauth/register.ts:104
     always:
       - guard: "gate == 'rateLimited'"
         target: too_many_requests.register_limit
         say: 'the address has used up its registrations'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:73
+        source: apps/auth-server/src/app/routes/oauth/register.ts:105
       - target: readingBody
         say: 'the address is under its limit'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:75
+        source: apps/auth-server/src/app/routes/oauth/register.ts:107
 
   readingBody:
     title: Read the body
@@ -308,7 +312,7 @@ states:
         source: apps/auth-server/src/app/plugins/error-handler.ts:382
       - target: validatingSchema
         say: 'the request has its metadata'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:55
+        source: apps/auth-server/src/app/routes/oauth/register.ts:87
 
   validatingSchema:
     title: Check the metadata against the request schema
@@ -317,7 +321,7 @@ states:
       four grant types and the three client authentication methods a client may register for itself. It drops a field
       it does not know, such as jwks or environment, as RFC 7591 §2 asks. It runs before the token of the request is
       read.
-    source: apps/auth-server/src/app/schemas/oauth.ts:954
+    source: apps/auth-server/src/app/schemas/oauth.ts:963
     always:
       - guard: "gate == 'redirectUrisSchemaRefused'"
         target: invalid_redirect_uri.schema
@@ -329,7 +333,7 @@ states:
         source: apps/auth-server/src/app/helpers/dynamic-client-registration.ts:65
       - target: attributing
         say: 'the metadata matches the schema'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:80
+        source: apps/auth-server/src/app/routes/oauth/register.ts:112
 
   attributing:
     title: See whether the caller asks to own the client
@@ -352,16 +356,16 @@ states:
     description: >-
       requireJwt, as every route that takes a Bearer token calls it: the header, the signature with the realm's own
       keys, the issuer and the expiry, the revocation denylist, then the DPoP binding.
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1114
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1116
     always:
       - guard: "caller == 'missingToken'"
         target: invalid_token.missing_token
         say: 'the header holds no Bearer token'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1130
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1132
       - guard: "caller == 'unverifiedToken'"
         target: invalid_token.unverified
         say: 'the token does not verify'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1143
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1145
       - guard: "caller == 'expiredToken'"
         target: invalid_token.expired
         say: 'the token has expired'
@@ -369,14 +373,14 @@ states:
       - guard: "caller == 'revokedToken'"
         target: invalid_token.revoked
         say: 'the token is on the revocation denylist'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1159
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1161
       - guard: "caller == 'dpopBoundToken'"
         target: invalid_token.dpop_bound
         say: 'the token is bound to a DPoP key'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1182
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1184
       - target: checkingManagementToken
         say: 'the token verifies'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1185
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1187
 
   checkingManagementToken:
     title: Accept only a management token of an active developer
@@ -405,7 +409,7 @@ states:
       - guard: "caller == 'inactiveSubjectToken'"
         target: invalid_token.subject_inactive
         say: 'the subject is no active user of this realm, or was disabled after the token was issued'
-        source: apps/auth-server/src/app/helpers/management-token.ts:150
+        source: apps/auth-server/src/app/helpers/management-token.ts:152
       - target: checkingWriteScope
         say: "the token is a developer's"
         source: apps/auth-server/src/app/helpers/registration-attribution.ts:104
@@ -428,19 +432,19 @@ states:
     description: >-
       Not the row the resolver keeps for up to 30 seconds: a switch or a scope list the operator changed applies to the
       next registration, on every node.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:100
+    source: apps/auth-server/src/app/routes/oauth/register.ts:132
     always:
       - guard: "gate == 'realmDeleted'"
         target: misdirected_request.realm_deleted
         say: 'the realm is gone: it is refused as a host no realm owns is'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:102
+        source: apps/auth-server/src/app/routes/oauth/register.ts:134
       - guard: "gate == 'registrationOff'"
         target: access_denied.registration_off
         say: 'the realm takes no dynamic registrations'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:108
+        source: apps/auth-server/src/app/routes/oauth/register.ts:140
       - target: checkingGrants
         say: 'the realm takes them'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:111
+        source: apps/auth-server/src/app/routes/oauth/register.ts:143
 
   checkingGrants:
     title: Check the grant types against the response types
@@ -559,15 +563,15 @@ states:
 
   checkingOwnership:
     title: Check the owner of an agent client attributed to a developer
-    source: apps/auth-server/src/app/routes/oauth/register.ts:124
+    source: apps/auth-server/src/app/routes/oauth/register.ts:156
     always:
       - guard: ownerless
         target: checkingLogoutDestination
         say: 'an anonymous registration has no owner, and a client that is no agent owns nothing: no owner is checked'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:124
+        source: apps/auth-server/src/app/routes/oauth/register.ts:156
       - target: readingPrimary
         say: "an agent client of a developer: the developer's account must be a verified owner"
-        source: apps/auth-server/src/app/routes/oauth/register.ts:125
+        source: apps/auth-server/src/app/routes/oauth/register.ts:157
 
   readingPrimary:
     title: Read the developer's primary credential
@@ -653,7 +657,7 @@ states:
     description: >-
       Only when the client registers one: its host must resolve, and only to public addresses, for a development client
       too (ADR-019 Decision 8). Every delivery of a logout token checks it again.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:137
+    source: apps/auth-server/src/app/routes/oauth/register.ts:169
     always:
       - guard: "gate == 'logoutUriDestination'"
         target: invalid_client_metadata.backchannel_logout_uri_destination
@@ -661,24 +665,24 @@ states:
         source: apps/auth-server/src/app/helpers/backchannel-logout-destination.ts:71
       - target: checkingIdTokenAlgorithm
         say: 'there is no such URI, or it leads to public addresses'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:148
+        source: apps/auth-server/src/app/routes/oauth/register.ts:180
 
   checkingIdTokenAlgorithm:
     title: Check the algorithm of the client's ID tokens
     description: 'One the realm signs ID tokens with now, or none, which leaves the choice to the realm (#1241).'
-    source: apps/auth-server/src/app/routes/oauth/register.ts:148
+    source: apps/auth-server/src/app/routes/oauth/register.ts:180
     always:
       - guard: "gate == 'idTokenAlgorithm'"
         target: invalid_client_metadata.id_token_algorithm
         say: 'the realm does not sign ID tokens with it'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:153
+        source: apps/auth-server/src/app/routes/oauth/register.ts:185
       - target: countingClients
         say: 'the realm signs with it, or the client named none'
         source: apps/auth-server/src/app/helpers/id-token-algorithm.ts:76
 
   countingClients:
     title: Refuse a developer who owns the maximum of clients
-    source: apps/auth-server/src/app/routes/oauth/register.ts:160
+    source: apps/auth-server/src/app/routes/oauth/register.ts:192
     always:
       - guard: limitReached
         target: access_denied.client_limit
@@ -686,7 +690,7 @@ states:
         source: apps/auth-server/src/app/helpers/developer-client-limit.ts:28
       - target: storingClient
         say: 'no developer, or one below the maximum'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:167
+        source: apps/auth-server/src/app/routes/oauth/register.ts:199
 
   storingClient:
     title: Store the client
@@ -696,14 +700,14 @@ states:
       client gets the hash of random bytes nobody holds. Everything an operator alone decides is written at its
       strictest value, whatever the request said: the environment production, no key set, no ID-JAG target, no DPoP
       rule, not provisioned by an operator, no verified domain, not first party.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:190
+    source: apps/auth-server/src/app/routes/oauth/register.ts:219
     invoke: { action: Client.registerDynamic }
     on:
       DONE:
         target: recordingCreated
         effect: [create]
         say: 'the client row is written'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:190
+        source: apps/auth-server/src/app/routes/oauth/register.ts:219
       FAIL.server:
         target: server_error.client_store
         say: 'the database fails'
@@ -714,17 +718,17 @@ states:
     description: >-
       The event urn:qauth:event:client.created:v1-rc.0, with the client as its subject and its actor. A failed write
       fails the request, and leaves the client stored with a client_id nobody was told.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:296
+    source: apps/auth-server/src/app/routes/oauth/register.ts:325
     invoke: { external: eventStore }
     on:
       DONE:
         - guard: "authMethod == 'none'"
           target: registered.public
           say: 'the client is public: it gets no secret'
-          source: apps/auth-server/src/app/routes/oauth/register.ts:327
+          source: apps/auth-server/src/app/routes/oauth/register.ts:356
         - target: registered.confidential
           say: 'the client is confidential: it gets its secret, this once'
-          source: apps/auth-server/src/app/routes/oauth/register.ts:321
+          source: apps/auth-server/src/app/routes/oauth/register.ts:350
       FAIL.server:
         target: server_error.event
         say: 'the event store fails'
@@ -738,7 +742,7 @@ states:
     description: >-
       The client information response of RFC 7591 §3.2.1. It holds no client_secret, and no answer ever holds the hash
       the row keeps.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:362
+    source: apps/auth-server/src/app/routes/oauth/register.ts:391
     response:
       status: 201
       headers:
@@ -757,7 +761,7 @@ states:
     description: >-
       The secret is 32 random bytes in hexadecimal, and this answer is the one place it is ever shown: the row keeps its
       Argon2id hash, which no answer holds.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:362
+    source: apps/auth-server/src/app/routes/oauth/register.ts:391
     response:
       status: 201
       headers:
@@ -783,7 +787,7 @@ states:
   misdirected_request.realm_deleted:
     type: final
     title: Refuse a host whose realm was just deleted
-    source: apps/auth-server/src/app/routes/oauth/register.ts:102
+    source: apps/auth-server/src/app/routes/oauth/register.ts:134
     response:
       status: 421
       headers:
@@ -795,7 +799,7 @@ states:
   too_many_requests.register_limit:
     type: final
     title: Refuse an address over the registration limit
-    source: apps/auth-server/src/app/routes/oauth/register.ts:72
+    source: apps/auth-server/src/app/routes/oauth/register.ts:104
     response:
       status: 429
       headers:
@@ -870,7 +874,7 @@ states:
     title: Refuse a header that holds no token
     description: >-
       A bare challenge: a request without a token names no error in it (RFC 6750 §3.1).
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1130
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1132
     response:
       status: 401
       headers:
@@ -883,7 +887,7 @@ states:
   invalid_token.unverified:
     type: final
     title: Refuse a token that does not verify
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1143
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1145
     response:
       status: 401
       headers:
@@ -909,7 +913,7 @@ states:
   invalid_token.revoked:
     type: final
     title: Refuse a revoked token
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1159
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1161
     response:
       status: 401
       headers:
@@ -922,7 +926,7 @@ states:
   invalid_token.dpop_bound:
     type: final
     title: Refuse a DPoP-bound token sent as a Bearer token
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:103
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:104
     response:
       status: 401
       headers:
@@ -974,7 +978,7 @@ states:
   invalid_token.client_inactive:
     type: final
     title: Refuse a token of a client that is off or suspended
-    source: apps/auth-server/src/app/helpers/management-token.ts:141
+    source: apps/auth-server/src/app/helpers/management-token.ts:143
     response:
       status: 401
       headers:
@@ -987,7 +991,7 @@ states:
   invalid_token.subject_inactive:
     type: final
     title: Refuse a token whose subject is no active user
-    source: apps/auth-server/src/app/helpers/management-token.ts:151
+    source: apps/auth-server/src/app/helpers/management-token.ts:153
     response:
       status: 401
       headers:
@@ -1017,7 +1021,7 @@ states:
     description: >-
       The realm's registration.dynamicRegistrationEnabled is off (ADR-020 §3, #696); it is on unless an operator turns
       it off, and the discovery documents of a realm that turned it off leave registration_endpoint out.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:109
+    source: apps/auth-server/src/app/routes/oauth/register.ts:141
     response:
       status: 403
       headers:
@@ -1158,7 +1162,7 @@ states:
   invalid_client_metadata.id_token_algorithm:
     type: final
     title: Refuse an ID-token algorithm the realm does not sign with
-    source: apps/auth-server/src/app/routes/oauth/register.ts:154
+    source: apps/auth-server/src/app/routes/oauth/register.ts:186
     response:
       status: 400
       headers:
@@ -1300,7 +1304,7 @@ states:
   server_error.client_store:
     type: final
     title: Fail on a database error while the client is stored
-    source: apps/auth-server/src/app/routes/oauth/register.ts:190
+    source: apps/auth-server/src/app/routes/oauth/register.ts:219
     response:
       status: 500
       headers:
@@ -1311,7 +1315,7 @@ states:
   server_error.event:
     type: final
     title: Fail on an event store error
-    source: apps/auth-server/src/app/routes/oauth/register.ts:296
+    source: apps/auth-server/src/app/routes/oauth/register.ts:325
     response:
       status: 500
       headers:
@@ -1325,7 +1329,7 @@ assertions:
       created and agentOwner and not operatorVerified and (noPrimary or unconfirmedPassword or uncheckedPasskey or
       unprovedType or switchOff)
     say: 'An agent client is never registered to a developer whom no proved identity and no operator verifies'
-    source: apps/auth-server/src/app/routes/oauth/register.ts:124
+    source: apps/auth-server/src/app/routes/oauth/register.ts:156
   - id: no-client-beyond-the-maximum
     never: 'created and limitReached'
     say: 'A registration that finds the developer at MAX_CLIENTS_PER_DEVELOPER stores no client'
@@ -1341,4 +1345,4 @@ assertions:
   - id: a-closed-realm-registers-nothing
     never: "created and gate == 'registrationOff'"
     say: 'A realm that takes no dynamic registrations never gets a client from this endpoint'
-    source: apps/auth-server/src/app/routes/oauth/register.ts:108
+    source: apps/auth-server/src/app/routes/oauth/register.ts:140

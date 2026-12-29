@@ -49,6 +49,14 @@ scope:
     - 'the other tab, the status filter and the next page of the list, each a link or a GET form that opens the page
       again'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/approvals
+    - POST /admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}/cancel
+    - GET /admin/v1-rc.0/realms/{realmId}/admins
+  admin-console:
+    - /approvals
+
 context:
   tab:
     values: [mine, waiting]

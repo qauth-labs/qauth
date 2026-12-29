@@ -50,6 +50,14 @@ scope:
       already (409), an attribute the schema lost since (422), the approval and the If-Match"
     - 'what a mapper does at a sign-in (flows/federation/upstream-sign-in, flows/federation/upstream-link)'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers
+    - PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}
+  admin-console:
+    - /identity-providers/{provider}
+
 context:
   mappers:
     values: [none, some, full]

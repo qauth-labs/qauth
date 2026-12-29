@@ -53,6 +53,16 @@ scope:
       the re-encoding"
     - 'which scheme is changed: light and dark are drawn alike'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/brand/logo/{digest}
+    - GET /admin/v1-rc.0/realms/{realmId}/brand/logos
+    - GET /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}
+    - PUT /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}
+  admin-console:
+    - /settings/brand
+
 context:
   stored:
     values: [none, some]

@@ -48,6 +48,17 @@ scope:
       another realm (404), a role held directly already or a group the account belongs to, the approval and the
       If-Match"
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/users/{userId}
+    - GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles
+    - PUT /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}
+    - PUT /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}
+  admin-console:
+    - /users/{userId}
+
 context:
   tab:
     values: [roles, groups]
