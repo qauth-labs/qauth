@@ -7,8 +7,8 @@ into code.
 
 New here? Read [Writing a graph](#writing-a-graph): the order of work, an example to try, and how to
 read a failure. The sections after it are the reference: [the commands](#the-commands),
-[claims](#claims), [the domain](#the-domain-graph), [flows and their bindings](#flow-conventions) and
-[screens](#ui-graphs).
+[claims](#claims), [the domain](#the-domain-graph), [flows and their bindings](#flow-conventions),
+[screens](#ui-graphs) and [navigation](#navigation-graphs).
 
 ## The format and its tools
 
@@ -1055,3 +1055,35 @@ refuses, a signer that is down.
 
 `pnpm nx run graphs:flow-tests` runs every test that imports it (the integration suites among them need
 Docker) and leaves the `delurio-coverage/0` reports in `dist/flow-reports`.
+
+## Navigation graphs
+
+An app's pages, the ways between them and who may open each are in `nav/<app>/nav.yaml` (delurio's
+SPEC.md §6). The admin console and the account console have one.
+
+- **The `title` of a page the app draws is its document's title**, without the console's name after it, so
+  a browser tab, a history entry and the graph say the same.
+- **A tab that loads the page again is a page of its own.** Its title names the tab, then the page:
+  `Credentials · Account`. No two pages share a title (`same-title`; WCAG 2.2, 2.4.2 Page Titled).
+- **A link's `label` is the words the app gives it.** A link whose words are data, such as an account's
+  name, has none to give: the label says what it is and, in brackets, the title of the page it opens, as
+  in `An account's name (Overview · Account)`.
+- **What picks a realm is a `picker`**, not a link: the realm selector, and Live and Sandbox beside it.
+
+### Links named differently from their page
+
+`graphs:check` warns, and does not fail, where a link and the title of the page it opens differ, neither
+holding the other word for word (`words-differ`). Rename the link or the page where a person would be misled,
+and correct the graph where it does not say what the app does. A difference that is right goes in this
+table with its reason, because delurio has no way to accept one in the graph. A test of `docs-checks`
+fails on a warning of a navigation graph that is not here, and on a row that delurio no longer reports.
+
+| Graph             | Link or button                     | Opens                    | Why it is right                                                                                                                                                                                      |
+| ----------------- | ---------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account-console` | “Add a passkey”                    | “Sign in”                | The button on Passkeys leads through the realm's sign-in, which adds the passkey and comes back. The person comes to add a passkey, not to sign in.                                                  |
+| `account-console` | “Link an account, or Add a wallet” | “Sign in”                | The buttons on Linked sign-ins lead through the realm's sign-in in the same way.                                                                                                                     |
+| `account-console` | “Add a passkey”                    | “Passkeys”               | The links on Recovery codes and Linked sign-ins name what the person needs next. The page they open has a block of that name.                                                                        |
+| `account-console` | “Go to account deletion”           | “Delete your account”    | The words say that the link opens a page and deletes nothing itself. The heading above it is the page's title.                                                                                       |
+| `admin-console`   | “See what this webhook sent”       | “Deliveries · Webhook”   | The link below a webhook's settings says what the tab shows. The tab itself is named Deliveries.                                                                                                     |
+| `admin-console`   | “Brute force”                      | “Brute-force protection” | The menu names its settings pages in short, and only the hyphen keeps the title from holding these words.                                                                                            |
+| `admin-console`   | “All identity providers”           | “Identity providers”     | The link does hold the title. delurio makes the `I` of “Identity” a small letter as Turkish does, a dotless `ı`, though the graph's `locale` is `en`, and so finds a difference where there is none. |
