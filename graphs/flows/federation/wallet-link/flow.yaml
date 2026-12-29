@@ -98,7 +98,7 @@ context:
     initial: any
     say:
       fits: 'the request is a link the page may open'
-      cannotShow: "the wallet's scheme is one no page may open: a matter of the configuration"
+      cannotShow: 'the link is too long for a page: a matter of the credential types the configuration asks for'
   walletAnswer:
     values: [none, presented, failed]
     initial: any
@@ -137,7 +137,9 @@ context:
     say:
       nobody: 'no account of the realm holds the credential'
       thisAccount: 'this account holds it already: linking it again renews it'
-      otherAccount: 'another account holds it'
+      otherAccount: >-
+        another account holds it, which only the issuer-scoped-claim resolution can tell: under the default one a
+        credential says of no account that it is its own
   formOrigin:
     values: [page, elsewhere]
     initial: any
@@ -848,7 +850,7 @@ states:
       headers:
         Content-Type: application/problem+json
         Cache-Control: no-store
-        Retry-After: seconds
+        Retry-After: the seconds to wait
       body:
         type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
         status: 503

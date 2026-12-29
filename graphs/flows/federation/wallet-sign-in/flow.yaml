@@ -74,7 +74,7 @@ context:
     initial: any
     say:
       fits: 'the request fits a QR code, or is a link the page may open'
-      cannotShow: "it is too large for a code, or the wallet's scheme is one no page may open: a matter of the configuration"
+      cannotShow: 'it is too large for a code, or for a link: a matter of the credential types the configuration asks for'
   device:
     values: [unset, other, this]
     initial: unset
@@ -287,7 +287,7 @@ states:
     always:
       - guard: cannotBeShown
         target: sayingCannotShow
-        say: 'no code holds it, or no page may open its link'
+        say: 'no code holds it, or its link is too long'
       - guard: onAnotherDevice
         target: waitingForScan
         say: 'a QR code'
@@ -488,6 +488,9 @@ states:
 
   lookingUpAccount:
     title: Look up the account the credential is linked to
+    description: >-
+      The credential is found by the identifier the person gave, then its account is read. A search for the credential
+      that fails is logged and refused as a credential no account holds; a read of the account that fails is an error.
     source: apps/auth-server/src/app/helpers/wallet-account-lookup.ts:80
     invoke: { action: UserCredential.findByRealmProviderSub }
     on:
@@ -496,7 +499,7 @@ states:
         say: 'one credential or none'
       FAIL.server:
         target: server_error.store
-        say: 'the database fails'
+        say: 'the account cannot be read'
 
   checkingAccount:
     title: Sign in an existing, active account alone
@@ -581,7 +584,7 @@ states:
       status: 200
       headers:
         Content-Type: text/html; charset=utf-8
-        Set-Cookie: __Host-qauth_session
+        Set-Cookie: the new session in __Host-qauth_session
         Cache-Control: no-store
         Referrer-Policy: no-referrer
       body: >-
@@ -760,11 +763,12 @@ states:
     code: access_denied
     source: apps/auth-server/src/app/helpers/interaction-redirect.ts:24
     response:
-      status: '303 for a form post; 200 for a JSON cancel'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, redirect_uri with error=access_denied, state when the request had one, and iss'
         Set-Cookie: "__Host-qauth_flow without the cancelled interaction's secret"
-      body: 'for a JSON cancel, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=access_denied,
+        state when the request had one, and iss; for a JSON cancel, { result: redirect, location: the same URL }
 
   step_continues.first_step:
     type: final
@@ -796,9 +800,9 @@ states:
       headers:
         Content-Type: application/json; charset=utf-8
         Cache-Control: no-store
-      body:
-        result: step
-        interaction: the passkey, the authenticator app's code, or the set-up of one
+      body: >-
+        the passkey, the authenticator app's code, or the set-up of one: { result: step, interaction: that step } for
+        the answer of the page that waited, and the read of that step for the tab the return leg sent the person back to
 
   # Exits: refusals
 
@@ -830,7 +834,7 @@ states:
       headers:
         Content-Type: application/problem+json
         Cache-Control: no-store
-        Retry-After: seconds
+        Retry-After: the seconds to wait
       body:
         type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
         status: 503
