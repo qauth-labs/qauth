@@ -409,10 +409,17 @@ describe(`${flowId}, on the real server`, () => {
         { given: { account: 'unusable' }, events: ['START'], ends: 'bad_request.account_unusable' },
         async () => {
           const { userId, token } = await invite();
-          await app.db.transaction((tx) =>
-            app.repositories.users.setEnabled(realmId, userId, false, tx)
-          );
-          return httpAnswer(await open(token));
+          // A link of a disabled account is not found at all, so it is disabled once the link was read.
+          let disabled = false;
+          before(app.repositories.users, 'findById', async () => {
+            await app.db.transaction((tx) =>
+              app.repositories.users.setEnabled(realmId, userId, false, tx)
+            );
+            disabled = true;
+          });
+          const refused = await open(token);
+          expect(disabled).toBe(true);
+          return httpAnswer(refused);
         }
       );
       await walk(
@@ -807,12 +814,13 @@ describe(`${flowId}, on the real server`, () => {
         {
           given: { ...answers, delivery: 'copy', answer: 'unoffered' },
           events: [...AT_STEP, 'ANSWER'],
-          ends: 'invalid_answer.not_offered',
+          ends: 'invalid_answer.grammar',
         },
         async () => {
-          // The grammar of the reset's own step holds no passkey: the set-up's record says so here.
+          // A well-formed registration response, which the step of a set-up would take.
           const at = await startReset();
-          return httpAnswer(await answer(at, { webauthn_response: '{}' }));
+          const passkey = softPasskey(RP_ID).create({ challenge: 'unused', rp: { id: RP_ID } });
+          return httpAnswer(await answer(at, { webauthn_response: passkey }));
         }
       );
     });
