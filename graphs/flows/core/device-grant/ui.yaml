@@ -476,7 +476,9 @@ rules:
   - id: details-before-continue
     rule: >-
       With JavaScript, Continue is disabled until the details are on the page, also when their read failed: the page
-      then offers to try again. Without it, the page asks the person to look at them first, with the link to them,
+      then offers to try again. Once they are, it is marked disabled, and its press ignored, until the page has been
+      visible, with the focus, for one second, and again each time the page loses either
+      (apps/ceremony-app/src/enhance/consent.js), as Allow is on the consent. Without JavaScript, the page asks the person to look at them first, with the link to them,
       above the buttons.
   - id: deny-is-a-choice
     rule: >-

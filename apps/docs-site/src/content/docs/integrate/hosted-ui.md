@@ -194,7 +194,9 @@ signed-in account, signs one out, or uses another.
 
 A screen that shows an account offers two ways out of it. "Not you? Sign out"
 ends that account's session in this browser and starts the sign-in again. "Use
-another account" starts a sign-in and ends no session.
+another account" starts a sign-in and ends no session. Both start at the
+passkey, with the other ways beside it, where the realm or the client asks for
+it first, else at the address; the request's `login_hint` is not used again.
 
 ### Passkeys
 
@@ -611,7 +613,8 @@ An identity no account holds does not create an account at once (#670). The
 already have an account", or a new account, which it offers only when the realm
 allows sign-up and the new account can be verified. The step names the provider
 and, in its [personal data](/reference/interaction-api/#upstream_link), the
-account at that provider in a short form (`a…@gmail.com`), so a person whose
+account at that provider in a short form (`a…@gmail.com` for an address the
+provider verified, `a…` for anything else), so a person whose
 browser is signed in there as someone else sees it and cancels. The page shows it
 with JavaScript, and tells the person to cancel if the account is not theirs with
 or without it. The step names no

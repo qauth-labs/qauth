@@ -27,15 +27,16 @@ export async function openPage(
 }
 
 /**
- * Waits until the consent page's Allow button works: its script (consent.js) marks it as disabled
- * and dims it for a second, and a check made meanwhile would see one state or the other by chance.
+ * Waits until the consent page's Allow button works, and the device confirmation page's Continue:
+ * their script (consent.js) marks it as disabled and dims it for a second, and a check made meanwhile would see one state or the other by chance.
  * Any other page passes at once.
  */
 async function allowReady(page: Page): Promise<void> {
   await page.waitForFunction(
     () =>
-      document.querySelector('button[name="decision"][value="allow"][aria-disabled="true"]') ===
-      null
+      document.querySelector(
+        'button[name="decision"]:is([value="allow"], [value="confirm"])[aria-disabled="true"]'
+      ) === null
   );
 }
 

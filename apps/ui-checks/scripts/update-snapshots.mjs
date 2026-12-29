@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * `nx run ui-checks:update-snapshots [-- --app <project>]`: rewrite the visual check's baselines
- * in the image CI runs the checks in, so the browser build and the fonts are CI's own.
+ * `nx run ui-checks:update-snapshots`: rewrite the visual check's baselines, those of libs/ui's
+ * component gallery (`BASELINE_APP`), in the image CI runs the checks in, so the browser build and the fonts are CI's own.
  *
  * The working tree's files (tracked, and new ones git does not ignore) go into a fresh container
  * of that image on standard input; the container installs the workspace, runs the visual suite
- * with `--update-snapshots=all` for each app, and sends the new baselines back on standard
- * output. Only when that succeeds are the app's directories under snapshots/ replaced, so a
+ * with `--update-snapshots=all`, and sends the new baselines back on standard
+ * output. Only when that succeeds is the gallery's directory under snapshots/ replaced, so a
  * baseline nothing makes any more goes too. The host's node_modules never enter the container
  * (they may be built for another system), and nothing in the container writes to the host.
  *
@@ -20,14 +20,14 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+
+import { BASELINE_APP } from '../src/registry.ts';
 
 /**
  * The image CI's UI checks run in (the `ui-checks-project` job): Playwright's, at the version
@@ -48,16 +48,6 @@ const SNAPSHOTS = join(ROOT, 'snapshots');
 function fail(message) {
   console.error(`update-snapshots: ${message}`);
   process.exit(1);
-}
-
-const { values } = parseArgs({ options: { app: { type: 'string', multiple: true } } });
-const registered = JSON.parse(readFileSync(join(ROOT, 'pages.json'), 'utf8')).apps.map(
-  (app) => app.project
-);
-const apps = values.app ?? registered;
-for (const app of apps) {
-  if (!registered.includes(app)) fail(`${app} is not in pages.json (${registered.join(', ')})`);
-  if (!/^[a-z0-9-]+$/.test(app)) fail(`${app} is not a project name`);
 }
 
 if (spawnSync('docker', ['version'], { stdio: 'ignore' }).status !== 0) {
@@ -96,11 +86,9 @@ tar -x -z -f "/tmp/$name" -C /usr/local --strip-components=1
 hash -r
 npm install --global --silent ${PNPM} >&2
 pnpm install --frozen-lockfile --store-dir /pnpm-store >&2
-for app in ${apps.join(' ')}; do
-  rm -rf "apps/ui-checks/snapshots/$app"
-  (cd apps/ui-checks && UI_CHECKS_APP="$app" pnpm exec playwright test --project=visual --update-snapshots=all --reporter=line >&2)
-done
-tar -c -C apps/ui-checks/snapshots ${apps.join(' ')}
+rm -rf apps/ui-checks/snapshots/${BASELINE_APP}
+(cd apps/ui-checks && UI_CHECKS_APP=${BASELINE_APP} pnpm exec playwright test --project=visual --update-snapshots=all --reporter=line >&2)
+tar -c -C apps/ui-checks/snapshots ${BASELINE_APP}
 `;
 
 const scratch = mkdtempSync(join(tmpdir(), 'qauth-ui-snapshots-'));
@@ -154,7 +142,7 @@ if (tarCode !== 0 || dockerCode !== 0 || !written) {
   );
 }
 
-// Unpack beside snapshots/ first, and take only each app's PNG files, so a broken archive or a
+// Unpack beside snapshots/ first, and take only its PNG files, so a broken archive or a
 // stray file leaves the baselines as they were.
 const staged = join(scratch, 'out');
 mkdirSync(staged);
@@ -162,21 +150,15 @@ const extracted = spawnSync('tar', ['-x', '--no-same-owner', '-f', archive, '-C'
   stdio: 'inherit',
 });
 if (extracted.status !== 0) keep('could not unpack the new baselines');
-for (const app of apps) {
-  const dir = join(staged, app);
-  if (!existsSync(dir)) keep(`the container sent no baselines for ${app}`);
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (!entry.isFile() || !/^[a-z0-9-]+\.png$/.test(entry.name)) {
-      keep(`the container sent ${app}/${entry.name}, which is not a baseline`);
-    }
+const dir = join(staged, BASELINE_APP);
+if (!existsSync(dir)) keep('the container sent no baselines');
+for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  if (!entry.isFile() || !/^[a-z0-9-]+\.png$/.test(entry.name)) {
+    keep(`the container sent ${BASELINE_APP}/${entry.name}, which is not a baseline`);
   }
 }
 mkdirSync(SNAPSHOTS, { recursive: true });
-for (const app of apps) {
-  rmSync(join(SNAPSHOTS, app), { recursive: true, force: true });
-  cpSync(join(staged, app), join(SNAPSHOTS, app), { recursive: true });
-}
+rmSync(join(SNAPSHOTS, BASELINE_APP), { recursive: true, force: true });
+cpSync(dir, join(SNAPSHOTS, BASELINE_APP), { recursive: true });
 rmSync(scratch, { recursive: true, force: true });
-console.log(
-  `update-snapshots: rewrote the baselines of ${apps.join(', ')}; review them with git diff`
-);
+console.log('update-snapshots: rewrote the baselines; review them with git diff');

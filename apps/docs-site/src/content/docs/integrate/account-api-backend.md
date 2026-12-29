@@ -36,7 +36,9 @@ GET /oauth/authorize?response_type=code&client_id=account-console
 - The token's only audience is the account API. Keep it on the server side, as every BFF keeps its
   tokens; no cookie authenticates a call.
 - It carries how the person signed in: `auth_time` (when) and `amr` (with what: `pwd`, `pop` for a
-  passkey, `otp` for an authenticator app, `mfa` for two kinds). A token from the code exchange
+  passkey, `otp` for an authenticator app, `mfa` for two kinds). A sign-in through an upstream
+  provider that did not show when the person signed in there has no `auth_time`, and does not count
+  as a fresh one, unless the person also proved a factor to QAuth in it. A token from the code exchange
   also names the browser session it came from, in `sid`. A token from a refresh does not: its
   family records no session.
 
@@ -250,8 +252,8 @@ not used before has a `new_device` entry beside its `signed_in`.
 `POST /account/v1-rc.1/security-log/{entryId}/report` is "this wasn't me" on an entry marked
 `reportable`: the session it started ends with its refresh-token families, the account's next
 sign-in on the sign-in engine's pages asks for a new password, and the report is recorded. The
-sign-in your own token came from is never reportable: by its `sid`, or by its `auth_time` once the
-token is refreshed. It needs no fresh sign-in, and refuses an act-chain token. Access tokens
+sign-in your own token came from is never reportable: by its `sid`, or by its `auth_time`, when it
+carries one, once the token is refreshed. It needs no fresh sign-in, and refuses an act-chain token. Access tokens
 already issued from the reported session stay valid until they expire.
 
 ## An admin acting for the person

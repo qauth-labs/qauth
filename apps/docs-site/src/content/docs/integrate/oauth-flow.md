@@ -277,7 +277,8 @@ the account gives after it adds `["pop","mfa"]` beside the claim.
 `qauth_link=<type>` links an account of one of the realm's upstream identity
 providers to the person's QAuth account (#670), as the account console's
 "Link an account" does. The browser goes to that provider first. A hosted page
-then says which account there it is, in a short form (`a…@gmail.com`), and the
+then says which account there it is, in a short form (`a…@gmail.com`, or `a…`
+when the provider did not verify the address), and the
 person signs in to their QAuth account again, under its MFA policy, whatever
 session the browser already has: a session never links an account on its own
 (NIST SP 800-63C-4 §5.4). That sign-in takes the account's own factors, or
@@ -546,16 +547,16 @@ Notes:
 Beyond the standard `iss` / `sub` / `aud` / `exp` / `iat`, `id_token` carries
 (all via `signIdToken`, `libs/server/jwt/src/lib/jwt-service.ts:176-226`):
 
-| Claim            | Present when                                                                                                                                                                       |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nonce`          | The authorize request sent one (OIDC Core §3.1.3.6) — echoed back unmodified.                                                                                                      |
-| `auth_time`      | A sign-in backs the code: the session's real authentication time, epoch seconds. Not after a registration or a reset.                                                              |
-| `amr`            | A sign-in backs the code and stored its methods: RFC 8176 values, `["pwd"]` for a password. Not after a registration or a reset, nor for a session from before QAuth stored them.  |
-| `qauth_upstream` | The sign-in that backs the code completed with an upstream provider's proof: that provider's type, as `qauth_upstream` routes to it (`oidc_corp`). Absent for every other sign-in. |
-| `sid`            | A browser session backs the code: its session id, the value the session cookie names.                                                                                              |
-| `name`           | The granted scope includes `profile` **and** the account has a [display name](#the-name-claim).                                                                                    |
-| `email`          | The granted scope includes `email` **and** a verified email attribute exists.                                                                                                      |
-| `email_verified` | Same condition as `email`; always `true` when present.                                                                                                                             |
+| Claim            | Present when                                                                                                                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nonce`          | The authorize request sent one (OIDC Core §3.1.3.6) — echoed back unmodified.                                                                                                                                           |
+| `auth_time`      | A sign-in backs the code: the session's real authentication time, epoch seconds. Not after a registration or a reset, nor for a sign-in through an upstream provider that did not show when the person signed in there. |
+| `amr`            | A sign-in backs the code and stored its methods: RFC 8176 values, `["pwd"]` for a password. Not after a registration or a reset, nor for a session from before QAuth stored them.                                       |
+| `qauth_upstream` | The sign-in that backs the code completed with an upstream provider's proof: that provider's type, as `qauth_upstream` routes to it (`oidc_corp`). Absent for every other sign-in.                                      |
+| `sid`            | A browser session backs the code: its session id, the value the session cookie names.                                                                                                                                   |
+| `name`           | The granted scope includes `profile` **and** the account has a [display name](#the-name-claim).                                                                                                                         |
+| `email`          | The granted scope includes `email` **and** a verified email attribute exists.                                                                                                                                           |
+| `email_verified` | Same condition as `email`; always `true` when present.                                                                                                                                                                  |
 
 `sid` names the browser session the user signed in with on the auth server, and
 is what back-channel logout will name when that session ends (ADR-019 Decisions
@@ -613,7 +614,9 @@ The access token of the code flow also carries the ID token's `auth_time`,
 `amr` and `qauth_upstream`, and every refresh of its family keeps them as they
 were (RFC 9068 §2.2.1): they say when and how the user signed in, not when the
 token was issued, so a resource server can require a recent sign-in, a given
-method or a given upstream provider. Discovery lists the three in
+method or a given upstream provider. A token with no `auth_time` says nothing of
+when the user signed in: a resource server that requires a recent sign-in asks
+for a new one. Discovery lists the three in
 `claims_supported`. The tokens of the other grants carry none of them.
 
 Every access token also carries the client's `client_name` beside its

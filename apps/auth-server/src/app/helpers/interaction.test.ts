@@ -412,10 +412,12 @@ async function buildHarness(): Promise<Harness> {
       via,
       answer: { csrf, fields: fields ?? { type: stepUrn(via), csrf } },
       firstStep: async () => ({
-        name: IDENTIFIER_STEP,
-        params: {},
-        alternatives: [stepUrn('upstream')],
-        alternativeParams: { [stepUrn('upstream')]: { providers: [] } },
+        step: {
+          name: IDENTIFIER_STEP,
+          params: {},
+          alternatives: [stepUrn('upstream')],
+          alternativeParams: { [stepUrn('upstream')]: { providers: [] } },
+        },
       }),
     });
   });

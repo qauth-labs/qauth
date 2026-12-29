@@ -14,6 +14,7 @@ import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 import {
   type AuthMethodRouteHost,
+  type AuthMethodRouteMountOptions,
   authMethodRoutesPlugin,
   mountAuthMethodFamilyRoutes,
   mountAuthMethodRoutes,
@@ -519,7 +520,11 @@ describe('the routes of an AuthMethod family (#639)', () => {
   async function bootFamily(
     members: Record<string, AuthMethod>,
     routeHost: AuthMethodRouteHost = host(),
-    fixed: readonly AuthMethod[] = []
+    fixed: readonly AuthMethod[] = [],
+    config: AuthMethodRouteMountOptions['config'] = {
+      rateLimit: { max: 5 },
+      surface: 'service',
+    }
   ): Promise<{ app: FastifyInstance; urls: string[]; resolved: string[] }> {
     const urls: string[] = [];
     const resolved: string[] = [];
@@ -544,7 +549,7 @@ describe('the routes of an AuthMethod family (#639)', () => {
         notFound: async (_request, reply) => reply.code(404).send({ notFound: true }),
       },
       routeHost,
-      { config: { rateLimit: { max: 5 }, surface: 'service' } }
+      { config }
     );
     await app.ready();
     return { app, urls, resolved };
@@ -555,6 +560,17 @@ describe('the routes of an AuthMethod family (#639)', () => {
     expect(booted.urls).toEqual([
       'GET /upstream/:type/callback {"rateLimit":{"max":5},"surface":"browser"}',
       'POST /upstream/:type/callback {"rateLimit":{"max":5},"surface":"browser"}',
+    ]);
+  });
+
+  it('takes a config per declared route, still on the browser surface', async () => {
+    const booted = await bootFamily({}, host(), [], (route) => ({
+      rateLimit: { max: route.method === 'GET' ? 5 : 100 },
+      surface: 'service',
+    }));
+    expect(booted.urls).toEqual([
+      'GET /upstream/:type/callback {"rateLimit":{"max":5},"surface":"browser"}',
+      'POST /upstream/:type/callback {"rateLimit":{"max":100},"surface":"browser"}',
     ]);
   });
 

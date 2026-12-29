@@ -1,3 +1,4 @@
+import rateLimit from '@fastify/rate-limit';
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,7 +8,20 @@ import { loadDeploymentAuthMethodPlugins } from '../helpers/auth-method-plugins'
 import upstreamRoutes from './upstream';
 
 vi.mock('../../config/env', () => ({
-  env: { NODE_ENV: 'test', LOGIN_RATE_LIMIT: 5, LOGIN_RATE_WINDOW: 900 },
+  env: {
+    NODE_ENV: 'test',
+    LOGIN_RATE_LIMIT: 5,
+    LOGIN_RATE_WINDOW: 900,
+    RATE_LIMIT_MAX: 2,
+    RATE_LIMIT_WINDOW: 60,
+  },
+}));
+
+/** The plugin gate's read of the database: the realm has every plugin off. */
+const gate = vi.hoisted(() => vi.fn(async () => false));
+vi.mock('../helpers/auth-method-plugins', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../helpers/auth-method-plugins')>()),
+  authMethodPluginEnabledIn: gate,
 }));
 
 /** A realm with no generic OpenID Connect provider (#639). */
@@ -118,6 +132,57 @@ describe("the realm's OpenID Connect providers' callbacks (#639)", () => {
         ['realm-1', 'oidc_none'],
         ['realm-1', 'oidc_off'],
       ]);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+/**
+ * A form post is counted by the sign-in its form names, once the body is read.
+ * The gate of the realm's plugins reads the database before that, so a
+ * ceiling on the address comes before the gate.
+ */
+describe('the ceiling on form posts', () => {
+  it('stops a flood of posts to a plugin the realm has off before the database', async () => {
+    const { runtime } = await loadDeploymentAuthMethodPlugins(
+      { info: () => undefined, warn: () => undefined },
+      { packages: ['@example/corp'], pluginApiEnabled: true, nodeEnv: 'test', loadCode: true },
+      {
+        ...fixturePluginPackages({
+          '@example/corp': { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
+        }),
+      }
+    );
+    const app = Fastify({ logger: false });
+    try {
+      await app.register(rateLimit, { global: true, max: 1000, timeWindow: 60_000 });
+      app.decorate('authMethodPlugins', runtime);
+      app.decorate('providerRegistry', {
+        authMethods: () => runtime.installed.map((plugin) => plugin.method),
+      } as never);
+      supplyRequestRealm(app, testRealm({ id: 'realm-1' }));
+      await app.register(upstreamRoutes);
+      await app.ready();
+      gate.mockClear();
+
+      const statuses: number[] = [];
+      for (let post = 0; post < 23; post += 1) {
+        const response = await app.inject({
+          method: 'POST',
+          url: '/upstream/corp_sso/callback',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          payload: 'state=made-up',
+        });
+        statuses.push(response.statusCode);
+      }
+      // Ten times the general limit of 2.
+      expect(statuses).toEqual([...Array(20).fill(404), 429, 429, 429]);
+      expect(gate).toHaveBeenCalledTimes(20);
+
+      // A callback has its own count, before the gate too.
+      const callback = await app.inject({ method: 'GET', url: '/upstream/corp_sso/callback' });
+      expect(callback.statusCode).toBe(404);
     } finally {
       await app.close();
     }

@@ -406,7 +406,9 @@ export const DEVICE_CODE_SCRIPT_URL: string = deviceCodeScript;
  *   markup, and shows the row's line on who declared it. What the server does
  *   not know stays as the page drew it: unknown.
  * - It holds "Continue" back (`disabled`) until the rows are on the page, so
- *   nobody goes on without having had them to read. "Deny" always works.
+ *   nobody goes on without having had them to read. The consent page's script
+ *   ({@link CONSENT_SCRIPT_URL}), which this page loads too, then holds it for
+ *   one second more. "Deny" always works.
  * - A read that failed, or took more than ten seconds, shows the page's
  *   message (`data-device-failed`) with "Try again", which loads the page
  *   anew, and "Continue" stays held back: a request someone else started must
@@ -421,11 +423,14 @@ export const DEVICE_CODE_SCRIPT_URL: string = deviceCodeScript;
 export const DEVICE_CONFIRM_SCRIPT_URL: string = deviceConfirmScript;
 
 /**
- * The URL of the consent page's script (`consent.js`, #630). What it does: it
+ * The URL of the consent page's script (`consent.js`, #630), which the device
+ * confirmation page loads too, for its "Continue". What it does: it
  * holds "Allow" back (`aria-disabled`, its press ignored) until the page has been visible, with the
  * focus, for one second, and again each time the page loses either. A press
  * while "Allow" waits keeps it waiting for half a second more at least. So the
- * person has the page in front of them before they allow anything.
+ * person has the page in front of them before they allow anything. The second
+ * starts again when a page shows what the person must read first (a
+ * `qauthshown` event on the window, `device-confirm.js`).
  *
  * "Deny" always works, and so does every other form of the page. A browser
  * that reports no focus for the page counts a press on it as one. "Allow"

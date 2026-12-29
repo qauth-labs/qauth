@@ -102,6 +102,7 @@ import {
   refuseForbidden,
   setInteractionLocale,
   type ShownOnceRead,
+  type SwitchedSignInStart,
   switchInteractionUser,
 } from '../helpers/interaction';
 import {
@@ -116,7 +117,7 @@ import {
 } from '../helpers/interaction-errors';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { restartNoticeOf } from '../helpers/interaction-outcomes';
-import type { InteractionStep } from '../helpers/interaction-record';
+import type { InteractionRequest, InteractionStep } from '../helpers/interaction-record';
 import {
   eventClientIdOf,
   interactionIdHash,
@@ -127,6 +128,7 @@ import {
 import { switchSignalOf } from '../helpers/interaction-switch';
 import { leavingUrlOf, sendLeavePage } from '../helpers/leave-page';
 import { newSignInRoundOf } from '../helpers/new-sign-in';
+import { passkeyFirstStarter } from '../helpers/passkey-first';
 import { ladderEndUserIp } from '../helpers/password-attempts';
 import { createPeerAddressList, type PeerAddressList } from '../helpers/peer-address-list';
 import { shownProfileStep } from '../helpers/profile-step';
@@ -784,7 +786,8 @@ function decideAccountChoice(
   request: FastifyRequest,
   state: InteractionState,
   answer: { readonly fields: unknown; readonly encoding: AnswerEncoding },
-  chose: () => void
+  chose: () => void,
+  signInStart: (held: InteractionRequest) => Promise<SwitchedSignInStart>
 ): InteractionDecision {
   // Only an authorization request's interaction shows the chooser: anything
   // else is a record no server writes.
@@ -798,7 +801,7 @@ function decideAccountChoice(
     kind: 'choose_account',
     account,
     signOut: decision === 'sign_out',
-    signInStep: () => switchedSignInStep(request.server, request, state.request),
+    signInStep: () => signInStart(state.request),
   };
 }
 
@@ -886,7 +889,8 @@ async function decideAnswer(
     readonly mailedPass: (finished: MailedPassFinish) => void;
   },
   catalog: UpstreamProviderCatalog,
-  setup: AccountSetupDependencies
+  setup: AccountSetupDependencies,
+  signInStart: (held: InteractionRequest) => Promise<SwitchedSignInStart>
 ): Promise<InteractionDecision> {
   if (state.purpose === 'admin_enrolment') {
     // The enrolment of an admin account (#621) runs no engine round: its one
@@ -949,7 +953,7 @@ async function decideAnswer(
   if (state.purpose === 'logout') return decideLogout(state, answer, answered.logout);
   if (state.step.name === CONSENT_STEP) return decideConsent(state, answer, answered.consent);
   if (state.step.name === SELECT_ACCOUNT_STEP) {
-    return decideAccountChoice(request, state, answer, answered.accountChoice);
+    return decideAccountChoice(request, state, answer, answered.accountChoice, signInStart);
   }
   const read = readAnswer(state.step, answer);
   // The sign-in to the account an upstream identity joins (#670): the
@@ -1131,6 +1135,12 @@ export default async function (fastify: FastifyInstance) {
   // The sign-in an account set-up hands over to (#1388). Its engines' mail
   // registers a hook, so its tasks are made here.
   const ceremonies = accountCeremonies(fastify, createBackgroundTasks(fastify));
+  // The passkey-first start of a sign-in for another account, as at
+  // `/oauth/authorize` (#651).
+  const passkeyFirst =
+    fastify.passkeySignIn === true
+      ? passkeyFirstStarter(fastify, createBackgroundTasks(fastify))
+      : undefined;
   // The sign-in a device code entry needs again (#660): its session ended
   // meanwhile, or is too old for what the consent grants. It carries the code
   // entry, which starts over once it finishes.
@@ -1492,11 +1502,13 @@ export default async function (fastify: FastifyInstance) {
       // The user switch (#619): "Not you?" or "Use another account". The
       // flow cookie and the CSRF value are checked first, as for an answer.
       const signal = switchSignalOf(memberOf(fields, 'type'));
+      const signInStart = (held: InteractionRequest) =>
+        switchedSignInStep(fastify, request, reply, held, passkeyFirst);
       if (signal !== undefined) {
         const switched = await switchInteractionUser(request, reply, interactionIdOf(request), {
           via: signal,
           answer: { csrf: memberOf(fields, 'csrf'), fields },
-          firstStep: (held) => switchedSignInStep(fastify, request, held),
+          firstStep: signInStart,
         });
         if (switched.kind === 'stale') return respondStale(request, reply, parsed.encoding);
         if (switched.kind === 'switched') {
@@ -1570,7 +1582,8 @@ export default async function (fastify: FastifyInstance) {
               },
             },
             catalog,
-            setup
+            setup,
+            signInStart
           )
         )
       );

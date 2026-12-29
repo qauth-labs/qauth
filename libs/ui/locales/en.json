@@ -3289,7 +3289,7 @@
   },
   "ceremony.upstream.link.account": {
     "message": "You are signed in to {provider} as <account></account>.",
-    "description": "Under either of those lines: which account at the provider the page is about, so that a person whose browser is signed in there as someone else sees it. {provider} is the provider’s name, as the server’s operator set it; the account is a shortened address, such as a…@gmail.com."
+    "description": "Under either of those lines: which account at the provider the page is about, so that a person whose browser is signed in there as someone else sees it. {provider} is the provider’s name, as the server’s operator set it; the account is shortened: an address the provider verified as a…@gmail.com, anything else as a…."
   },
   "ceremony.upstream.link.not-yours": {
     "message": "If that {provider} account is not yours, cancel.",

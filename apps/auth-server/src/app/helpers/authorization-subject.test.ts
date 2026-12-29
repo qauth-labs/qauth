@@ -87,6 +87,13 @@ describe('the subject of an authorization request', () => {
     } as never;
 
     expect(subjectGrant(throughCorp)).toMatchObject({ amr: null, upstream: 'oidc_corp' });
+    // Whether the provider's answer showed a sign-in goes with it; a session
+    // no provider started says nothing of it.
+    for (const silentSignIn of [true, false]) {
+      const session = { ...(throughCorp as object), silentSignIn } as never;
+      expect(subjectGrant(session)).toMatchObject({ upstream: 'oidc_corp', silentSignIn });
+    }
+    expect(subjectGrant(SESSION)).not.toHaveProperty('silentSignIn');
     expect(subjectGrant(thenPasskey)).toMatchObject({
       amr: ['pop', 'mfa'],
       upstream: 'oidc_corp',

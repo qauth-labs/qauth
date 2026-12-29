@@ -5084,7 +5084,7 @@ test.describe('the account console’s profile section', () => {
 // first, in a modal dialog that keeps the focus inside while it is open and gives it back to the
 // button that opened it when it closes, by Escape or by Cancel. Nothing is ended: ending this
 // browser's session would sign out every check of the console, and ending another would change
-// the page its visual baseline shows.
+// the page the other checks open.
 test.describe('the account console’s sessions page', () => {
   const sessionsTarget = TARGETS.find((target) => target.id === 'account-console/sessions');
   test.skip(sessionsTarget === undefined, 'the account console is not among the apps checked');
@@ -5177,7 +5177,7 @@ test.describe('the account console’s sessions page', () => {
 // is a form that loads the page again. "This wasn't me" asks first, in a modal dialog that keeps
 // the focus inside while it is open and gives it back to the button that opened it when it
 // closes, by Escape or by Cancel. Nothing is reported: a report would end a session of the one
-// person every check of the console shares, and change the page its visual baseline shows.
+// person every check of the console shares, and change the page the other checks open.
 test.describe('the account console’s security log', () => {
   const logTarget = TARGETS.find((target) => target.id === 'account-console/security-log');
   test.skip(logTarget === undefined, 'the account console is not among the apps checked');

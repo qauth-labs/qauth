@@ -459,7 +459,7 @@ beforeEach(async () => {
   finishConsent.mockReset();
   finishConsent.mockResolvedValue(CONSENT_LOCATION);
   switchedSignInStep.mockReset();
-  switchedSignInStep.mockResolvedValue(SWITCHED_STEP);
+  switchedSignInStep.mockResolvedValue({ step: SWITCHED_STEP });
   app = await buildApp();
 });
 
@@ -2800,7 +2800,9 @@ describe('the user switch (#619)', () => {
       expect(switchedSignInStep).toHaveBeenCalledWith(
         expect.anything(),
         expect.anything(),
-        expect.objectContaining({ client_id: AUTHORIZE_REQUEST.client_id })
+        expect.anything(),
+        expect.objectContaining({ client_id: AUTHORIZE_REQUEST.client_id }),
+        undefined
       );
       // No prefill and no session carried in: its personal data is empty.
       const personal = await app.inject({

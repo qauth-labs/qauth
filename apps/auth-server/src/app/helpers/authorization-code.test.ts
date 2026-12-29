@@ -146,7 +146,13 @@ function stub(
 function rowOf(grant: BrowserAuthorizationCodeGrant) {
   const { session, ...binding } = grant;
   const sid = session !== null && 'sid' in session ? session.sid : null;
-  return { ...binding, challengeRedirectUri: null, codeChallengeMethod: 'S256', sessionId: sid };
+  return {
+    ...binding,
+    silentSignIn: null,
+    challengeRedirectUri: null,
+    codeChallengeMethod: 'S256',
+    sessionId: sid,
+  };
 }
 
 afterEach(() => {
@@ -180,6 +186,7 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     expect(create.mock.calls[0]).toEqual([
       {
         ...binding,
+        silentSignIn: null,
         code,
         redirectUri: null,
         challengeRedirectUri: null,
@@ -374,6 +381,27 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       upstream: 'oidc_corp',
     });
     expect(timeless.create.mock.calls[0]?.[0]).toMatchObject({ authTime: null, upstream: null });
+  });
+
+  it('writes whether the provider’s answer showed no sign-in, beside the auth_time', async () => {
+    for (const silentSignIn of [true, false]) {
+      const upstream = stub();
+      await mintAuthorizationCode(upstream.fastify, {
+        ...GRANT,
+        amr: null,
+        upstream: 'oidc_corp',
+        silentSignIn,
+      });
+      expect(upstream.create.mock.calls[0]?.[0]).toMatchObject({
+        authTime: GRANT.authTime,
+        upstream: 'oidc_corp',
+        silentSignIn,
+      });
+    }
+    // Only a provider's sign-in says it.
+    const password = stub();
+    await mintAuthorizationCode(password.fastify, { ...GRANT, silentSignIn: true });
+    expect(password.create.mock.calls[0]?.[0]).toMatchObject({ silentSignIn: null });
   });
 
   it('opens its own READ COMMITTED transaction when the caller has none', async () => {
