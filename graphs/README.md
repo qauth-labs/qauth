@@ -327,7 +327,8 @@ graphs/flows/account/revoke-consent/ui.yaml:17:3: error: the field reason has ne
 A finding gives the file, the line and the column, what is wrong and mostly what to do, and at the end
 the rule in brackets. [UI rules](#ui-rules), [The rules of the domain](#the-rules-of-the-domain) and
 [Structure](#structure) say why QAuth holds a rule, and delurio's SPEC.md says what it reads; for this
-one, [§4][ui]. `note:` lines after a finding show the path that leads to it.
+one, [§4][ui]. `note:` lines after a finding show the path that leads to it. The kit check draws the
+same field and reports it too, as `kit-name`.
 
 Give the field its label, `text: { key: Revoke.reason }`. The next run fails with
 `catalog-key-missing`, since the catalog has no such key. Add `"Revoke.reason": "Why?"` to `en.json`,
