@@ -1,0 +1,108 @@
+# The account console's signed-out page and its signed-in shell (#684) bound to their graph, for delurio's browser replay
+# (#568). What runs is the console's check server (apps/account-console/checks/serve.mts): the built console, and a fake
+# realm. Each walk is a person of its own, who signs in on the fake realm's page.
+#
+# - The loading and the error state of a section have no address of their own: the checks' build of the console opens
+#   them by `?state=`.
+# - What the console's server refuses, and what it does when the realm or its session store fails, no browser can cause:
+#   apps/account-console/src/sign-in.flow.test.ts walks it.
+schema: delurio-graph/0
+kind: binding
+flow: account.console-sign-in
+extends: ../../../bindings/account-console.binding.yaml
+root: ../../../..
+
+scenarios:
+  signsIn:
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        returnTo: ownPath,
+        maxAge: ignored,
+        callback: answered,
+        session: none,
+        failedQuery: false,
+        deletedQuery: false,
+      }
+    vars: { answer: Continue, address: /signed-out }
+    signIn: false
+    open: '{accountConsole}/checks/person?signIn=false&to=/signed-out'
+  cancels:
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        returnTo: ownPath,
+        maxAge: ignored,
+        callback: realmError,
+        session: none,
+        leftForSetUp: false,
+        failedQuery: true,
+        deletedQuery: false,
+      }
+    vars: { answer: Cancel, address: /signed-out?failed=true }
+    signIn: false
+    open: '{accountConsole}/checks/person?signIn=false&to=/signed-out'
+  deleted:
+    given: { setUp: true, session: none, deletedQuery: true }
+    vars: { answer: Continue, address: /signed-out?deleted=true }
+    signIn: false
+    open: '{accountConsole}/checks/person?signIn=false&to=/signed-out'
+  signedIn:
+    given:
+      { setUp: true, session: live, origin: own, csrf: valid, section: shown }
+    vars: { address: / }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/'
+  sectionLoads:
+    given: { setUp: true, session: live, section: loading }
+    vars: { address: /sessions?state=loading }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/'
+  sectionFails:
+    given: { setUp: true, session: live, section: failed }
+    vars: { address: /sessions?state=error }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/'
+
+events:
+  OPEN_PAGE:
+    - goto: '{accountConsole}{address}'
+  OPEN_SIGNED_OUT:
+    - goto: '{accountConsole}{address}'
+  SIGN_IN:
+    - click: { role: button, name: Sign in }
+  CALLBACK:
+    - click: { role: button, name: '{answer}' }
+  SIGN_OUT:
+    - click: { role: button, name: Sign out }
+
+states:
+  atRealm:
+    url: '{fakeRealm}/link?*'
+  signed_in:
+    url: '{accountConsole}/'
+  sign_in_failed.realm_error:
+    url: '{accountConsole}/signed-out?failed=true'
+  sign_in_required.no_session:
+    url: '{accountConsole}/signed-out'
+  signed_out.end_session:
+    url: '{accountConsole}/signed-out'
+
+nodes:
+  signedOutPage: { role: main }
+  shellPage: { role: main }
+  consoleName: { css: header, hasText: Account } # the page says the word elsewhere
+  signOutButton: { role: button, name: Sign out }
+  # The start page links to each section too.
+  navOverview: { role: link, name: Overview, within: { role: navigation } }
+  navProfile: { role: link, name: Profile, within: { role: navigation } }
+  navSecurity:
+    { role: link, name: Sign-in and security, within: { role: navigation } }
+  navSessions: { role: link, name: Sessions, within: { role: navigation } }
+  navSecurityLog:
+    { role: link, name: Security log, within: { role: navigation } }
+  navConnectedApps:
+    { role: link, name: Connected apps, within: { role: navigation } }
+  errorTraceId: { text: '/^Trace ID: .+$/' }

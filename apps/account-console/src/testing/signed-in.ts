@@ -1,4 +1,8 @@
-import { createMemorySessionStore, type SessionStore } from '@qauth-labs/node';
+import {
+  createMemorySessionStore,
+  type FetchLike,
+  type SessionStore,
+} from '@qauth-labs/node';
 
 import type { AccountActions } from '../server/account-actions';
 import { createConsoleAuth } from '../server/console-auth';
@@ -49,6 +53,8 @@ export async function createSignedInApp(
   options: {
     readonly actions?: AccountActions;
     readonly locales?: readonly string[];
+    /** The way to the realm, where a test has it answer otherwise. */
+    readonly between?: (toRealm: FetchLike) => FetchLike;
   } = {}
 ): Promise<SignedInApp> {
   const { privateJwk, publicJwk } = await createClientKeyPair();
@@ -69,9 +75,9 @@ export async function createSignedInApp(
   if (settings === undefined)
     throw new Error('the test settings set sign-in up');
   const store = createMemorySessionStore();
+  const toRealm = options.between?.(realm.fetch) ?? realm.fetch;
   const app = createTestApp({
-    auth: (log) =>
-      createConsoleAuth({ settings, log, fetch: realm.fetch, store }),
+    auth: (log) => createConsoleAuth({ settings, log, fetch: toRealm, store }),
     ...(options.actions === undefined ? {} : { actions: options.actions }),
     ...(options.locales === undefined ? {} : { locales: options.locales }),
   });

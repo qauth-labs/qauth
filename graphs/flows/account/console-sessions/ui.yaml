@@ -629,8 +629,7 @@ nodes:
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }
-  # By Cancel and Escape. After a confirm, the browser goes through the console's sign-in and the page opens anew.
-  - { returnsFocus: [dialog, everywhereOpen] }
+  # Where the focus goes once the dialog closed hangs on how it closed: `focus` says it, state by state.
 
 rules:
   - id: ask-before-everywhere

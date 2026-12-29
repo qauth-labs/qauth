@@ -538,18 +538,17 @@ nodes:
     in: [regenerationUndecided]
     source: apps/account-console/src/components/recovery-codes.tsx:69
   signingInStatus:
-    type: status
-    component: Status
-    role: status
-    tone: info
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
     text: { key: RecoveryCodes.signingIn }
     in: [regenerationSignsInAgain]
     source: apps/account-console/src/components/recovery-codes.tsx:69
 
 edges:
   - { labelledBy: [regenerateDialog, regenerateTitle] }
-  # By Cancel and Escape. After a confirm, the new codes' heading takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [regenerateDialog, regenerateButton] }
+  # Where the focus goes once the dialog closed hangs on how it closed: `focus` says it, state by state.
 
 rules:
   - id: ask-before-a-new-set

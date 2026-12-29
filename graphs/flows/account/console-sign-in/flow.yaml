@@ -237,6 +237,7 @@ main:
     setUp: true
     starts: withinLimit
     returnTo: ownPath
+    maxAge: ignored
     callback: answered
     session: none
   events: [SIGN_IN, DONE, CALLBACK, DONE, DONE, DONE, DONE]
@@ -484,9 +485,9 @@ states:
         target: signed_in
         say: 'the session is kept'
       FAIL.server:
-        target: server_error.session_store
-        say: 'the session cannot be kept: the request fails'
-        source: apps/account-console/src/server/handler.ts:335
+        target: sign_in_failed.session_store
+        say: 'the session cannot be kept: the console logs it, and the person starts again'
+        source: apps/account-console/src/server/console-auth.ts:381
 
   # A signed-in page.
 
@@ -809,6 +810,17 @@ states:
         Set-Cookie: the login cookie cleared
         Cache-Control: no-store
 
+  sign_in_failed.session_store:
+    type: final
+    title: Give up a sign-in whose session cannot be kept
+    source: apps/account-console/src/server/console-auth.ts:381
+    response:
+      status: 303
+      headers:
+        Location: /signed-out?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
   sign_in_required.not_set_up:
     type: final
     title: Send a browser to the signed-out page while the console cannot sign anyone in
@@ -897,7 +909,7 @@ states:
         Content-Type: text/plain; charset=utf-8
         Cache-Control: no-store
         Retry-After: "the seconds until the browser's window ends"
-      body: 'Too many sign-ins started. Try again in a minute.'
+      body: 'Too many sign-ins. Try again in a minute.'
 
   not_found.sign_in_not_set_up:
     type: final
@@ -908,16 +920,6 @@ states:
       headers:
         Content-Type: text/html
       body: "the console's not-found page, with the request's trace id"
-
-  server_error.session_store:
-    type: final
-    title: Fail a sign-in whose session cannot be kept
-    source: apps/account-console/src/server/handler.ts:335
-    response:
-      status: 500
-      headers:
-        Content-Type: text/html
-      body: "the console's error page, with the request's trace id"
 
   server_error.session_store_sign_out:
     type: final

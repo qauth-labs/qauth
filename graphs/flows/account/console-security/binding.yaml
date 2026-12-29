@@ -1,0 +1,97 @@
+# The sign-in and security page (apps/account-console/src/components/sign-in-methods.tsx, #685) bound to its graph, for delurio's
+# browser replay (#568). What runs is the console's check server (apps/account-console/checks/serve.mts): the built
+# console, signed in to a fake realm. Each walk signs in a person of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm. One that does not is answered
+#   by the replay, in the words of the console's action route (`fail`): what the server answers in each case is proved
+#   by apps/account-console/src/security.test.ts.
+# - A new sign-in would take the browser off the page as it says so. Its address here is `#`, which keeps the page.
+# - What the console's server answers for a page it cannot read is walked by
+#   apps/account-console/src/pages.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: account.console-security
+extends: ../../../bindings/account-console.binding.yaml
+root: ../../../..
+
+samples:
+  errorCode: unknown # the one code that says both that nothing changed (a 4xx) and that it may have (a 5xx)
+  time: August 14, 2026
+  count: '2'
+  min: '15'
+  max: '256'
+
+scenarios:
+  password:
+    given:
+      {
+        password: set,
+        passkeys: offered,
+        totp: 'off',
+        codesLeft: none,
+        linkedSignIns: offered,
+      }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/security'
+  passwordless:
+    given:
+      {
+        password: none,
+        passkeys: some,
+        totp: 'off',
+        codesLeft: some,
+        linkedSignIns: offered,
+      }
+    signIn: false
+    open: '{accountConsole}/checks/person?with=passwordless&to=/security'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  CHANGE_PASSWORD:
+    - fill: { label: Current password, value: violet-anchor-meadow-41 }
+    - fill: { label: New password, value: quiet lantern under a violet harbour }
+    - click: { role: button, name: Change password }
+
+states:
+  changingPassword:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"#"}'
+      FAIL.wrongCurrent:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"invalid_current_password","name":"password.change"}'
+      FAIL.weak:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":422,"code":"weak_password","name":"password.change","reasons":["too_short","breached"]}'
+      FAIL.throttled:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":429,"code":"too_many_requests","name":"password.change"}'
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"password.change"}'
+      FAIL.unanswered:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":502,"code":"unknown","name":"password.change"}'
+
+nodes:
+  securityPage: { role: main }
+  # The day the password was set, which is today for the new one.
+  passwordStatus: { text: '/^Last changed [A-Z][a-z]+ [0-9]+, 20[0-9]{2}$/' }
+  reasonsList: { css: '[data-password-refused] ul' } # the page has other lists
+  reason: { css: '[data-password-refused] li', count: 2 } # the two reasons of the refusal above
+  methodsList: { css: 'ul:has(> [data-method])' } # the page has other lists
+  # A password field has no role of its own.
+  currentField: { label: Current password }
+  newField: { label: New password }

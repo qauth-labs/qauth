@@ -54,6 +54,14 @@ claims:
   account-console:
     - /security-log
 
+context:
+  filtered:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the page lists every kind'
+      'true': 'its address names one kind, and it lists that kind alone'
+
 failures:
   readingLog:
     from: accountApi
@@ -71,6 +79,8 @@ failures:
 
 # The main story: a person sees a sign-in from a phone they do not own, and reports it.
 main:
+  given:
+    filtered: false
   events: [OPEN_REPORT, CONFIRM, DONE]
 
 initial: idle

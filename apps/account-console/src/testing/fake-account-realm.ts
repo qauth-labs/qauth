@@ -142,6 +142,9 @@ export const PERSON_NAME = 'Ada Lovelace';
  */
 export const FAKE_REALM_PERSON_COOKIE = 'fake-realm-person';
 
+/** The cookie of a browser the realm asks before a sign-in, on a page of its own (the `browser` option). */
+export const FAKE_REALM_ASKS_COOKIE = 'fake-realm-asks';
+
 /** The fake realm's passkey set-up page, with the `browser` option. */
 const SET_UP_PAGE_PATH = '/setup-passkey';
 
@@ -861,6 +864,11 @@ export interface FakeAccountRealm {
     readonly status?: number;
     readonly unreachable?: boolean;
   }): void;
+  /**
+   * Give `subject` the sessions and the security log the person of the tests
+   * starts with, each with an id of its own.
+   */
+  giveHistory(subject: string): void;
   /** Give `subject` these sign-in methods, from now on. */
   setSignInMethods(subject: string, methods: FakeSignInMethods): void;
   /** `subject`'s password now. */
@@ -1465,13 +1473,13 @@ export async function createFakeAccountRealm(
     return callback;
   }
 
-  /** The links a browser is on, by the id its page carries. */
+  /** The links and the sign-ins a browser is asked about, by the id its page carries. */
   const linking = new Map<
     string,
     {
       readonly flow: string;
       readonly subject: string;
-      readonly target: FakeProvider | 'wallet';
+      readonly target: FakeProvider | 'wallet' | 'signIn';
       readonly query: URLSearchParams;
     }
   >();
@@ -1504,12 +1512,16 @@ export async function createFakeAccountRealm(
   /**
    * The authorization endpoint, for a browser (the `browser` option): the
    * person its cookie names signs in at once; a passkey set-up goes on to
-   * the set-up page first, and a link to the mock provider's or wallet's.
+   * the set-up page first, and a link to the mock provider's or wallet's. One
+   * that holds {@link FAKE_REALM_ASKS_COOKIE} is asked first.
    */
   function authorizeBrowser(request: Request, passkeyOrigin: string): Response {
     const query = new URL(request.url).searchParams;
     const subject = personOf(request);
-    const target = linkAsked(query);
+    const asks = (request.headers.get('cookie') ?? '')
+      .split(';')
+      .some((pair) => pair.trim().startsWith(`${FAKE_REALM_ASKS_COOKIE}=`));
+    const target = linkAsked(query) ?? (asks ? 'signIn' : undefined);
     if (target !== undefined) {
       const id = crypto.randomUUID();
       linking.set(id, { flow: id, subject, target, query });
@@ -1527,8 +1539,9 @@ export async function createFakeAccountRealm(
     text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
   /**
-   * The mock provider's page, or the mock wallet's: Continue links the
-   * person's account there, Cancel links nothing. Either way the browser
+   * The mock provider's page, the mock wallet's, or the realm's own before a
+   * sign-in: Continue links the person's account there, or signs them in, and
+   * Cancel does neither. Either way the browser
    * goes back to the console's callback.
    */
   function linkPage(flow: string): Response {
@@ -1537,7 +1550,9 @@ export async function createFakeAccountRealm(
     const name =
       asked.target === 'wallet'
         ? 'Mock wallet'
-        : escape(asked.target.providerName);
+        : asked.target === 'signIn'
+          ? 'Sign in'
+          : escape(asked.target.providerName);
     return new Response(
       `<!doctype html>
 <html lang="en">
@@ -1571,7 +1586,8 @@ export async function createFakeAccountRealm(
     if (asked === undefined) return new Response('not found', { status: 404 });
     linking.delete(asked.flow);
     const cancelled = form.get('answer') !== 'continue';
-    if (!cancelled) link(asked.subject, asked.target);
+    if (!cancelled && asked.target !== 'signIn')
+      link(asked.subject, asked.target);
     return new Response(null, {
       status: 303,
       headers: {
@@ -2936,6 +2952,29 @@ document.getElementById('create').addEventListener('click', async () => {
     changes: () => [...changes],
     failAccountApi(failOptions = {}) {
       failure = failOptions;
+    },
+    giveHistory(subject) {
+      const ids = new Map<string, string>();
+      for (const session of seededSessions()) {
+        if (session.subject !== PERSON_SUBJECT) continue;
+        ids.set(session.id, crypto.randomUUID());
+        sessions.push({
+          ...session,
+          id: ids.get(session.id) ?? '',
+          subject,
+        });
+      }
+      for (const entry of seededLog()) {
+        if (entry.subject !== PERSON_SUBJECT) continue;
+        const session =
+          entry.session === undefined ? undefined : ids.get(entry.session);
+        log.push({
+          ...entry,
+          id: crypto.randomUUID(),
+          subject,
+          ...(session === undefined ? {} : { session }),
+        });
+      }
     },
     setSignInMethods(subject, methods) {
       methodsOf.set(subject, methods);
