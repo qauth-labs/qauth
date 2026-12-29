@@ -216,7 +216,7 @@ states:
       - target: clientPage
         effect: [revokeFamily]
         say: 'the family is revoked: its refresh token no longer refreshes'
-        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:764
+        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:801
 
   endingSession:
     title: "Find the developer's client and end its part of one session"
@@ -237,7 +237,7 @@ states:
       - target: clientPage
         effect: [endSession]
         say: "the client's part of the session ends, and the client is told"
-        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:353
+        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:355
 
   revokingAll:
     title: "Find the developer's client, check the typed client_id, and revoke all of its access"

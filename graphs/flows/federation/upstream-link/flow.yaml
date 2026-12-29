@@ -350,7 +350,7 @@ states:
     description: >-
       The Interaction API checks the origin, the flow cookie and the step's CSRF value on every answer; another
       browser holds no flow cookie of the interaction.
-    source: apps/auth-server/src/app/helpers/interaction.ts:807
+    source: apps/auth-server/src/app/helpers/interaction.ts:808
     always:
       - guard: answeredElsewhere
         target: interaction_expired.other_browser
@@ -452,7 +452,7 @@ states:
         guard: "signInWay == 'heldProvider'"
         target: checkingProviderProof
         say: "the provider picked on the first step sends the interaction's browser back to its callback"
-        source: apps/auth-server/src/app/helpers/interaction-engines.ts:535
+        source: apps/auth-server/src/app/helpers/interaction-engines.ts:537
       ABANDON:
         target: abandoned
         say: 'the person gives up, or the interaction expires'
@@ -502,7 +502,7 @@ states:
       gave is then written to the account's attributes, those the realm's profile schema still takes, under the
       provider's type and unverified; a write that fails is logged, and the link stands. The Interaction API runs it at
       the last step's answer, the provider's callback when its proof finished the sign-in.
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:195
+    source: apps/auth-server/src/app/helpers/upstream-links.ts:196
     invoke: { external: upstreamLinkStore }
     on:
       DONE:
@@ -519,19 +519,19 @@ states:
       - guard: "linkCheck == 'takenMeanwhile'"
         target: link_refused.already_linked
         say: 'another account took the identity meanwhile, or won the race for its unique index'
-        source: apps/auth-server/src/app/helpers/upstream-links.ts:226
+        source: apps/auth-server/src/app/helpers/upstream-links.ts:227
       - guard: "linkCheck == 'providerHeld'"
         target: link_refused.provider_linked
         say: 'the account already holds an identity of the provider'
-        source: apps/auth-server/src/app/helpers/upstream-links.ts:233
+        source: apps/auth-server/src/app/helpers/upstream-links.ts:234
       - guard: "linkCheck == 'accountGone'"
         target: link_refused.account_unavailable
         say: 'the account was deleted or disabled meanwhile, or the provider is off or no longer trusts what proved the identity'
-        source: apps/auth-server/src/app/helpers/upstream-links.ts:209
+        source: apps/auth-server/src/app/helpers/upstream-links.ts:210
       - target: linked
         effect: [link]
         say: 'the credential and user.upstream_linked are committed, and the notice is sent'
-        source: apps/auth-server/src/app/helpers/upstream-links.ts:234
+        source: apps/auth-server/src/app/helpers/upstream-links.ts:235
 
   # Exits: success
 
@@ -819,7 +819,7 @@ assertions:
   - id: no-link-without-a-sign-in
     never: 'linked and not signedIn'
     say: 'An identity joins an account only after a sign-in to that account, in the same interaction'
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:324
+    source: apps/auth-server/src/app/helpers/upstream-links.ts:325
   - id: no-account-the-realm-does-not-allow
     never: 'accountCreated and (newAccountNotOffered or creationRefused)'
     say: >-
@@ -857,4 +857,4 @@ assertions:
   - id: no-link-to-an-account-that-cannot-take-it
     never: "linked and linkCheck != 'free'"
     say: 'A link checks again, under the lock, that the identity is free and the account can take it'
-    source: apps/auth-server/src/app/helpers/upstream-links.ts:195
+    source: apps/auth-server/src/app/helpers/upstream-links.ts:196

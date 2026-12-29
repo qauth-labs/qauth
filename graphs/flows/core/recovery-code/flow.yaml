@@ -252,15 +252,15 @@ states:
       included. Rule 8 owes a factor while the transaction has not proved the strongest bound one (the downgrade
       rule), while the MFA policy requires mfa it has not made, or while a forced update needs a factor beyond the
       password it has not proved. A redeemed code meets the first and the last, never the MFA policy.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5120
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5131
     always:
       - guard: owed
         target: readingCodes
         say: 'a factor is owed'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5174
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5185
       - target: checkingSet
         say: 'every factor rule 8 asks for is proved'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5304
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5315
 
   readingCodes:
     title: Read how many unused codes the account holds
@@ -324,7 +324,7 @@ states:
       as long. A match is marked used in one write that only an unused code passes, with its security-log event, so
       two rounds with the same code take it once. A taken code settles the reservation as a success, which clears the
       recovery-code counter and no other.
-    source: libs/server/sign-in-engine/src/lib/recovery-codes.ts:340
+    source: libs/server/sign-in-engine/src/lib/recovery-codes.ts:377
     invoke: { external: recoveryCodes }
     on:
       DONE:
@@ -355,7 +355,7 @@ states:
   readingAccountAgain:
     title: Read the account again
     description: The account the code was taken for, every factor included, as after any factor of rule 8.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5349
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5360
     invoke: { external: accountDirectory }
     on:
       DONE:
@@ -363,7 +363,7 @@ states:
           target: ended
           effect: [audit, waitFloor]
           say: 'the account was disabled or removed since: the transaction ends'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:5352
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5363
         - target: afterRedemption
           say: 'the account is as it was'
       FAIL.store:
@@ -376,7 +376,7 @@ states:
     description: >-
       A code meets the downgrade rule and the forced update's factor beyond the password. It never makes mfa: under
       an MFA policy that requires a second factor, the person binds a new one before the sign-in completes.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5175
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5186
     always:
       - guard: mfa
         target: redirected
@@ -385,10 +385,10 @@ states:
           the MFA policy requires a second factor the code does not make: the set-up step, an authenticator app after a
           password (flows/core/totp) and a passkey after an upstream sign-in (#1466), or a redirect where the transport
           cannot serve it
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5254
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5265
       - target: checkingSet
         say: 'nothing more is owed for the factor'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5304
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5315
 
   checkingSet:
     title: Ask whether a set is owed before the sign-in completes
@@ -396,7 +396,7 @@ states:
       The first enrolment of a second factor binds it within a transaction that proves it (#651, #653): an account
       that holds a factor beyond the password, after a transaction that proved one, and no set gets one now. A
       transaction that took a recovery code holds a set already.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5467
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5478
     always:
       - guard: noSetOwed
         target: completed
@@ -424,14 +424,14 @@ states:
         target: offeringSet
         effect: [issueSet, waitFloor]
         say: 'the set is written; its codes are shown'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2436
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2440
       KEPT:
         target: completed
         effect: [keepConfirmedSet, waitFloor]
         say: >-
           another sign-in of the account showed a set and the person confirmed it meanwhile: that set stays, nothing
           is written, and nothing is owed
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2430
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2434
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -444,7 +444,7 @@ states:
     description: >-
       The factor's own steps first, when the transport serves one, and recovery_code last; recovery_code alone when
       it serves none. The personal data is the transaction's identifier.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5345
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5356
     response:
       kind: step
       body:
@@ -507,7 +507,7 @@ states:
       The recovery_codes step with the set's 10 codes as its personal data, until one read takes them: the page's
       personal read or the download (#650). Nothing keeps them after that, and a round that brings no confirmation
       gets a new set, which replaces this one.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2437
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2441
     response:
       kind: step
       body:
@@ -521,13 +521,13 @@ states:
           say: >-
             a read after the codes were taken, such as a reload: refused with already_shown, and the step read says
             shown; the step and its CSRF value stay
-          source: apps/auth-server/src/app/helpers/interaction.ts:1632
+          source: apps/auth-server/src/app/helpers/interaction.ts:1633
         - target: offeringSet
           effect: [showCodes]
           say: >-
             the page's script reads the codes, or the person downloads them as a file: the first read takes them, and
             the interaction keeps them no longer
-          source: apps/auth-server/src/app/helpers/interaction.ts:1657
+          source: apps/auth-server/src/app/helpers/interaction.ts:1658
       CONFIRM:
         target: completed
         effect: [newRound, confirmSet, audit, waitFloor]
@@ -561,7 +561,7 @@ states:
     description: >-
       Rule 9, after whatever rule 8 still asks for (the inline verification, the forced update). The amr is the
       proved factors' alone: a taken code adds none, and auth_time is the last factor's.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5504
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5515
     response:
       kind: complete
       body:
@@ -585,7 +585,7 @@ states:
     description: >-
       No recovery code: the transport serves none, or the account holds no unused one. The factor's own steps, or a
       redirect when no step of the factor can be served, drawn by flows/core/sign-in.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5345
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5356
     response:
       kind: step
       body: { current: "the factor's first step, or a redirect with step_not_available" }
@@ -612,7 +612,7 @@ states:
     type: final
     title: End the transaction for an account that changed
     description: The account was disabled or removed after its code was taken; the code stays used.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5352
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5363
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null }

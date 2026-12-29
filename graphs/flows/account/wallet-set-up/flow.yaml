@@ -187,7 +187,7 @@ states:
     description: >-
       Every round of the engine runs with freshSignIn set (helpers/authorization-actions.ts, actionRoundOf): no earlier
       session or sign-in stands in, and the downgrade rule asks for the account's strongest bound factor.
-    source: apps/auth-server/src/app/helpers/interaction-engines.ts:543
+    source: apps/auth-server/src/app/helpers/interaction-engines.ts:545
     invoke: { flow: core.sign-in }
     on:
       DONE:

@@ -341,26 +341,26 @@ states:
       webauthn_get, and one of a realm that does not allow passkeys, gets the password-and-identifier shape of
       flows/core/sign-in, never a redirect. Only a realm that allows no password (#1504) redirects a transport that
       serves no webauthn_get: it has no step for it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4203
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4207
     always:
       - guard: nothingServed
         target: stepNotAvailable
         effect: [waitFloor]
         say: 'the realm allows no password, and the transport does not serve webauthn_get: no step is left'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4245
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4249
       - guard: passkeyOff
         target: passwordOnlyOffer
         effect: [waitFloor]
         say: 'the realm does not allow passkeys: the password and the identifier, for every account'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4243
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4247
       - guard: notServed
         target: passwordOnlyOffer
         effect: [waitFloor]
         say: 'the transport does not serve webauthn_get: the preferred passkey gives way to the password'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4235
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4239
       - target: startingCeremony
         say: 'the transport serves webauthn_get'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4204
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4208
 
   startingCeremony:
     title: Start, or keep, the transaction's assertion ceremony
@@ -376,21 +376,21 @@ states:
           target: offeringPasswordFirst
           effect: [waitFloor]
           say: 'a login_hint: the password, with the passkey offered'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4343
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4347
         - guard: hintedPasskey
           target: offeringPasskeyFirst
           effect: [waitFloor]
           say: 'a login_hint, and the realm allows no password: the passkey, for every account'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4343
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4347
         - guard: startsAtIdentifier
           target: offeringIdentifierFirst
           effect: [waitFloor]
           say: 'no login_hint, and the realm turned passkey-first off: the identifier, with the passkey beside it'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4223
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4227
         - target: offeringPasskeyFirst
           effect: [waitFloor]
           say: 'no login_hint: the discoverable passkey, with the password and the identifier offered'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4231
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4235
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -403,23 +403,23 @@ states:
       The realm's signIn.methods, as this round read it. An assertion answered after the realm turned passkeys off is
       refused before anything of it is read: neither reserved nor verified, its ceremony not taken, and audited as
       method_not_allowed naming nobody.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3853
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3857
     always:
       - guard: passkeyOff and passwordProved
         target: afterFirstFactor
         effect: [audit]
         say: 'the realm turned passkeys off after the password: the downgrade rule goes on without a passkey step'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3856
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3860
       - guard: passkeyOff
         target: passwordOnlyOffer
         effect: [audit, waitFloor]
         say: 'the realm turned passkeys off: the password and the identifier, the same for every account'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3856
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3860
       - guard: provedMethodOff
         target: ended
         effect: [audit, waitFloor]
         say: 'the realm turned the password off after the transaction proved it: the transaction ends'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3680
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3684
       - target: reservingAssertion
         say: 'the realm allows passkeys'
         source: libs/server/sign-in-engine/src/lib/engine.ts:1786
@@ -429,16 +429,16 @@ states:
     description: >-
       The same rule for a password answered beside the passkey: one the realm no longer allows is neither counted nor
       verified, and the round answers with the passkey, for every account.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3853
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3857
     always:
       - guard: passwordOff
         target: startingCeremony
         effect: [audit]
         say: 'the realm turned the password off: it is refused unread, and the passkey is asked for'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3856
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3860
       - target: verifyingPassword
         say: 'the realm allows the password'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4351
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4355
 
   reservingAssertion:
     title: Reserve the assertion on the limiters
@@ -494,7 +494,7 @@ states:
         - target: readingAccount
           effect: [takeCeremony, checkAssertion]
           say: 'the assertion is right, with user verification'
-          source: apps/auth-server/src/app/helpers/passkey-sign-in.ts:319
+          source: apps/auth-server/src/app/helpers/passkey-sign-in.ts:325
       FAIL.store:
         target: unavailable
         effect: [takeCeremony, waitFloor]
@@ -517,7 +517,7 @@ states:
           target: ended
           effect: [readAccount, audit, waitFloor]
           say: 'the account was disabled after its password: the transaction ends'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4373
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4377
         - target: afterFirstFactor
           effect: [readAccount, provePasskey, audit]
           say: >-
@@ -535,7 +535,7 @@ states:
     description: >-
       Drawn by flows/core/sign-in: the ladder's reservation, one Argon2id verification, the breach list. A wrong one
       gets the same answer for every account, a passkey-bound one included.
-    source: libs/server/sign-in-engine/src/lib/steps/password.ts:195
+    source: libs/server/sign-in-engine/src/lib/steps/password.ts:196
     invoke: { external: passwordVerifier }
     on:
       DONE:
@@ -543,7 +543,7 @@ states:
           target: passwordRefused
           effect: [audit, waitFloor]
           say: 'a wrong password, or none to verify: the password step again, the same for every account'
-          source: libs/server/sign-in-engine/src/lib/steps/password.ts:214
+          source: libs/server/sign-in-engine/src/lib/steps/password.ts:224
         - target: readingProvenAccount
           effect: [provePassword]
           say: 'the password is right: the subject is fixed and pwd joins the amr'
@@ -557,14 +557,14 @@ states:
   readingProvenAccount:
     title: Read the account the password proved
     description: The account, with every factor it holds, a disabled passkey included.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4370
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4374
     invoke: { external: accountDirectory }
     on:
       DONE:
         target: afterFirstFactor
         effect: [readAccount]
         say: 'the account is read with every factor'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4389
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4393
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -580,43 +580,43 @@ states:
       recovery code may (flows/core/recovery-code). After the rest of rule 8, a sign-in that proved a password on an
       account with no passkey is offered one, on the hosted pages, while the password is at most 5 minutes old and the
       realm keeps the offer (passkeys.offerAfterSignIn, #1083), read last.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5120
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5131
     always:
       - guard: passkeyOwed and passkeyAskable
         target: startingDowngrade
         say: 'an account with a passkey that is not new proved its password only: the next step is webauthn_get'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5187
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5198
       - guard: passkeyOwed
         target: passkeyUnavailable
         effect: [waitFloor]
         say: >-
           the transport does not serve webauthn_get, every passkey of the account is disabled, or the realm does not
           allow passkeys: no step the transport serves can complete the sign-in here
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5189
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5200
       - guard: enrolmentOffered
         target: startingRegistration
         say: 'a password-only sign-in on the hosted pages: a passkey is offered'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4648
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4656
       - target: completed
         effect: [waitFloor]
         say: >-
           the strongest bound factor is proved, and no passkey is offered: none is owed, or the realm turned the offer
           off
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4653
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4661
 
   startingDowngrade:
     title: Start, or keep, the ceremony for the passkey the account must prove
     description: >-
       The same ceremony as the first response's: the one held is kept while more than a minute of it is left. Its
       params name no account, and its answer must be the subject's passkey.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5344
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5355
     invoke: { external: webauthnCeremonies }
     on:
       DONE:
         target: offeringPasskey
         effect: [waitFloor]
         say: 'the ceremony is held'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5345
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5356
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -629,21 +629,21 @@ states:
       Creation options for the realm's relying party: a 32-byte challenge, a new random user handle, the account's
       identifier as its name, a discoverable credential with user verification required, Ed25519, ES256 or RS256,
       attestation "none", and the account's passkeys as excludeCredentials. Kept 5 minutes in the challenge store.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4661
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4669
     invoke: { external: webauthnCeremonies }
     on:
       DONE:
         target: offeringEnrolment
         effect: [waitFloor]
         say: 'the ceremony is held'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4676
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4684
       FAIL.store:
         target: completed
         effect: [declineEnrolment, waitFloor]
         say: >-
           the registration cannot start (the challenge store fails): the offer is optional, so it is reported and not
           made again in this transaction, and the sign-in completes
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4669
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4677
 
   verifyingRegistration:
     title: Take the ceremony and verify the new passkey
@@ -651,7 +651,7 @@ states:
       The held ceremony's state is taken first. The attestation object and client data are verified against the
       challenge, the origins and the RP ID, with user presence and user verification, a discoverable credential and an
       allowed algorithm. The passkey is not bound yet.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4695
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4703
     invoke: { external: webauthnProvider }
     on:
       DONE:
@@ -659,10 +659,10 @@ states:
           target: registrationRefused
           effect: [audit, waitFloor]
           say: 'refused as invalid_credentials, with a new ceremony'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4696
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4704
         - target: checkingBinding
           say: 'the new passkey is verified, and the transaction holds it until it is bound'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4702
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4710
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -674,7 +674,7 @@ states:
     description: >-
       Binding a first passkey needs a verified account and a factor proved at most 5 minutes ago, never an emailed code
       (ADR-017 Decision 8, amended 2026-11-08: the account decides, never a channel).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4716
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4724
     always:
       - guard: unclaimed
         target: bindingRefused
@@ -686,15 +686,15 @@ states:
         say: >-
           the last factor is more than 5 minutes old: nothing is bound, and the sign-in completes; the account console
           binds one after a fresh sign-in
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4721
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4729
       - guard: bindsNew
         target: storingPasskey
         effect: [markNew]
         say: "only the password was proved: the passkey is bound new, until the end of the realm's window"
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4727
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4735
       - target: storingPasskey
         say: 'a factor beyond the password that is not new was proved: the passkey is a full factor'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4727
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4735
 
   storingPasskey:
     title: Bind the passkey to the account
@@ -705,24 +705,24 @@ states:
       commits with the insert and goes to every Shared Signals stream subscribed to the user as a CAEP
       credential-change (#1064). Then the binding notice of NIST SP 800-63B-4 §4.1.2.1 is mailed, and webauthn_create
       is audited as passed; the transaction records the binding, not a verified step, so it adds no amr value.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4728
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4736
     invoke: { external: userCredentials }
     on:
       DONE:
         target: owingRecoveryCodes
         effect: [storePasskey, audit]
         say: 'the passkey is bound, and the user is told'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4743
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4751
       FAIL.bound:
         target: registrationRefused
         effect: [audit, waitFloor]
         say: 'the realm holds that credential id already: refused as invalid_credentials'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4754
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4762
       FAIL.ended:
         target: ended
         effect: [audit, waitFloor]
         say: 'the account was disabled or removed since: the transaction ends'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4764
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4773
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -738,7 +738,7 @@ states:
       request options with no allowCredentials, so the browser offers every passkey of the realm's RP ID. A realm that
       allows no password (#1504) gets the passkey with neither the password nor the identifier beside it, also with a
       login_hint: an address would lead to the passkey again.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4234
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4238
     response:
       kind: step
       body:
@@ -759,18 +759,18 @@ states:
         target: startingCeremony
         effect: [newRound]
         say: 'the next round carries no answer: the same offer'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4289
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4293
       ASSERTION:
         target: checkingAssertionAllowed
         effect: [newRound, moveOn]
         say: 'the person taps a passkey'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4290
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4294
       OTHER:
         target: otherStepAnswered
         guard: passwordOffered
         effect: [newRound]
         say: 'the person answers the password or the identifier instead'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4103
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4107
       MALFORMED:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
@@ -783,7 +783,7 @@ states:
       The uniform first response of a realm that turned passkey-first off, with no login_hint: the identifier step,
       and webauthn_get beside it with the same params, since an account with no address has no other way in. The
       password follows the identifier (flows/core/sign-in) while the realm allows it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4229
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4233
     response:
       kind: step
       body:
@@ -795,17 +795,17 @@ states:
         target: startingCeremony
         effect: [newRound]
         say: 'the next round carries no answer: the same offer'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4289
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4293
       ASSERTION:
         target: checkingAssertionAllowed
         effect: [newRound, moveOn]
         say: 'the person taps a passkey'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4290
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4294
       OTHER:
         target: otherStepAnswered
         effect: [newRound]
         say: 'the person types the identifier'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4103
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4107
       MALFORMED:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
@@ -817,7 +817,7 @@ states:
     description: >-
       The uniform first response with a login_hint: the password step for every account, with or without a passkey,
       and webauthn_get beside it with the same params as with no hint.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4348
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4352
     response:
       kind: step
       body:
@@ -829,17 +829,17 @@ states:
         target: startingCeremony
         effect: [newRound]
         say: 'the next round carries no answer: the same offer'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4350
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4354
       ASSERTION:
         target: checkingAssertionAllowed
         effect: [newRound, moveOn]
         say: 'the person taps a passkey'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4351
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4355
       PASSWORD:
         target: checkingPasswordAllowed
         effect: [newRound, moveOn]
         say: 'the person types the password'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4351
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4355
       MALFORMED:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
@@ -851,7 +851,7 @@ states:
     description: >-
       After a password on a passkey-bound account. webauthn_get is required and never gives way; on the hosted pages
       a recovery code is offered beside it when the account holds an unused one (flows/core/recovery-code).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5345
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5356
     response:
       kind: step
       body:
@@ -863,12 +863,12 @@ states:
         target: startingDowngrade
         effect: [newRound]
         say: 'the next round carries no answer: the same offer'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5345
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5356
       ASSERTION:
         target: checkingAssertionAllowed
         effect: [newRound, moveOn]
         say: 'the person taps the passkey'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5346
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5357
       MALFORMED:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
@@ -880,7 +880,7 @@ states:
     description: >-
       webauthn_create with optional true: the person may create a passkey or go on without one. Its personal data is
       the new user handle, the account's identifier and the passkeys to exclude.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4676
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4684
     response:
       kind: step
       body:
@@ -897,22 +897,22 @@ states:
         target: startingRegistration
         effect: [newRound]
         say: 'the next round carries no answer: the same offer'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4676
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4684
       DECLINE:
         target: completed
         effect: [newRound, declineEnrolment, waitFloor]
         say: 'the answer carries no response: nothing is bound, and the offer is not made again in this transaction'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4682
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4690
       REGISTRATION:
         target: verifyingRegistration
         effect: [newRound, answerRegistration]
         say: 'the person creates a passkey'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4680
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4688
       MALFORMED:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
         say: 'the answer is not a JSON attestation of at most 16384 characters'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4678
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4686
 
   # Exits
 
@@ -923,7 +923,7 @@ states:
       Rule 9, after whatever rule 8 still asks for. The amr comes from the verified steps: a passkey alone gives
       ["pop","mfa"], a password then a passkey ["pwd","pop","mfa"]; webauthn_create adds nothing. hwk and swk are never
       claimed.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5504
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5515
     response:
       kind: complete
       body:
@@ -937,7 +937,7 @@ states:
     description: >-
       The passkey is the account's first factor beyond the password: before the sign-in completes, flows/core/recovery-code
       issues a set and shows it once, unless the account holds one the person confirmed.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5467
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5478
     response:
       kind: continue
       body: { next: 'flows/core/recovery-code, from checkingSet' }
@@ -951,7 +951,7 @@ states:
       on a transport that cannot serve webauthn_get, the engine answers a redirect, which the FiPA endpoint answers
       with redirect_to_web and the hosted pages, where no step is left to ask for, with the end of the interaction.
       The password never completes the sign-in.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5343
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5354
     response:
       kind: continue
       body:
@@ -965,7 +965,7 @@ states:
     description: >-
       The realm allows no password, and the transport does not serve webauthn_get. The FiPA endpoint answers
       redirect_to_web, the same for every account; the transaction ends with it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4252
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4256
     response:
       kind: redirect
       body: { reason: step_not_available, transaction: null }
@@ -988,7 +988,7 @@ states:
       The transport does not serve webauthn_get, or the realm does not allow passkeys (#1504): the first response of
       flows/core/sign-in, password required and identifier offered. A realm that allows no passkey starts at the
       identifier step, as one with passkeys off (WEBAUTHN_ENABLED) does.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4239
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4243
     response:
       kind: step
       body: { current: password, alternatives: [identifier] }
@@ -997,7 +997,7 @@ states:
     type: final
     title: Go on with the password or the identifier
     description: The person answered a step offered beside the passkey, drawn by flows/core/sign-in.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4108
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4112
     response:
       kind: continue
       body: { next: 'flows/core/sign-in, at the answered step' }
@@ -1029,7 +1029,7 @@ states:
     type: final
     title: Offer a passkey again
     description: The same offer with a new ceremony, webauthn_create current with invalid_credentials.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4626
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4634
     response:
       kind: step
       body: { current: { step: webauthn_create, error: invalid_credentials } }

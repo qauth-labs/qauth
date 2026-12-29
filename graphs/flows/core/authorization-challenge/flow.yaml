@@ -463,11 +463,11 @@ states:
       qauth_interaction_type), so the happy path takes two calls (ADR-017 Decision 4). An answer to a step the client
       did not list in interaction_types_supported is ignored, unverified and uncounted; the engine verifies one to a
       listed step only if that step is the one it asks for next, and ignores it otherwise.
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:412
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:414
     always:
       - target: limiting
         say: 'an answer to a listed step is held; any other is ignored'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:413
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:415
 
   checkingFrozen:
     title: Refuse an authorization-request parameter on a later round
@@ -551,7 +551,7 @@ states:
       - guard: "flowListed == 'no'"
         target: unauthorized_client.transaction_flow_not_allowed
         say: "the transaction's flow, or the reset its answer selects, is no longer in the client's flows: it ends"
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:422
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:424
       - target: readingAnswer
         say: 'the handle is live'
         source: apps/auth-server/src/app/routes/oauth/authorize-challenge.ts:796
@@ -562,26 +562,26 @@ states:
       The FiPA mapper of the step grammar: only a step the last 403 named in qauth_interaction_types_offered may be
       answered, and qauth_interaction_type is required when it named several. A refused answer ends the transaction,
       whose handle the round spent.
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:433
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:435
     always:
       - guard: "answer == 'unlisted'"
         target: invalid_request.answer_not_offered
         say: 'a step the last answer did not offer'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:439
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:441
       - guard: "answer == 'unnamed'"
         target: invalid_request.interaction_type_missing
         say: 'no qauth_interaction_type while several steps were offered'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:429
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:431
       - target: limiting
         say: 'an answer to an offered step'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:442
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:444
 
   limiting:
     title: Meet the round limits before anything else of the round (the engine's rule 3)
     description: >-
       The MFA policy is read, then the round limiter (#636): an end-user IP inside its hard block, or a client over
       its rounds a minute, is refused before any request check, so a throttle is never answered redirect_to_web.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3701
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3705
     invoke: { external: roundLimits }
     on:
       DONE:
@@ -590,7 +590,7 @@ states:
       FAIL.throttled:
         target: throttling
         say: 'the IP is blocked, or the client over its rounds'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3702
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3706
       FAIL.store:
         target: temporarily_unavailable.sign_in_unavailable
         say: 'the limits or the policy cannot be read: fail closed'
@@ -604,7 +604,7 @@ states:
       pkce_required false), redirect_uri, login_hint (email syntax, then normalizeEmail), acr_values, prompt, scope
       and resource, the administrative consent (ADR-017 Decision 9), a registration or reset under max_age or
       prompt=login, then the client's listing. state and nonce are bound to the code.
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:451
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:453
     always:
       - guard: "request == 'responseType'"
         target: unsupported_response_type
@@ -661,14 +661,14 @@ states:
       - guard: "request == 'freshFlow'"
         target: redirect_to_web.fresh_sign_in
         say: 'a registration or a reset proves no authenticator, so it never meets max_age or prompt=login'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:463
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:465
       - guard: "request == 'noListing'"
         target: redirect_to_web.no_interaction_types
         say: 'a client that lists no step continues in a browser'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:469
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:471
       - target: signingIn
         say: 'the request passes'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:473
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:475
 
   signingIn:
     title: Run the rest of the sign-in's round (the engine's rules 5 to 8)
@@ -678,45 +678,45 @@ states:
       registration (flows/core/sign-up) or the reset (flows/core/password-reset). Every round answers no earlier than
       500 ms after it arrived, so an unknown, a password-only and a disabled account get the same first 403 in body
       and in timing.
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:517
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:525
     invoke: { flow: core.sign-in }
     on:
       DONE:
         target: completing
         say: 'the sign-in, the registration or the reset completes'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:521
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:529
       FAIL.step:
         target: offering
         say: 'a step is next, or the answered one again with its error'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:598
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:604
       FAIL.redirect:
         target: redirect_to_web.step_not_available
         say: 'a step the sign-in needs is not built, or this endpoint cannot serve it'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:611
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:617
       FAIL.ended:
         target: invalid_session.transaction_ended
         say: 'another user named or proved, a burned code, a reset since, or the transaction too old'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:623
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:629
       FAIL.throttled:
         target: throttling
         say: "the ladder's wait, the send caps, or a bot challenge the client cannot answer"
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:626
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:632
       FAIL.store:
         target: temporarily_unavailable.sign_in_unavailable
         say: 'a store the round needs is down'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:628
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:634
       FAIL.invalid:
         target: invalid_request.invalid_answer
         say: 'the answer is malformed'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:630
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:636
       FAIL.registrationClosed:
         target: unauthorized_client.registration_not_allowed
         say: "the realm's sign-up is off, the client no longer lists register, or it cannot answer the challenge sign-up needs"
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:632
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:638
       FAIL.resetClosed:
         target: unauthorized_client.reset_not_allowed
         say: 'the client no longer lists reset'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:635
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:641
 
   offering:
     title: Present the next step to the client
@@ -726,12 +726,12 @@ states:
       redeem; the passkey of a passkey-bound account for a client that cannot do passkeys) sends it to a browser. A
       refused answer counts against its step's failure budget (three, five for an email code). Once the transaction
       names a user, its auth_session lists it under that user, so a reset ends it.
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:692
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:698
     always:
       - guard: "offered == 'unlisted'"
         target: redirect_to_web.step_not_offered
         say: 'the client cannot render the required step'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:697
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:703
       - guard: "subject == 'other'"
         target: invalid_session.subject_mismatch
         say: 'the auth_session already signs in another user'
@@ -743,49 +743,49 @@ states:
       - guard: initialRound
         target: startingSession
         say: 'round 0 starts the transaction'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:652
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:658
       - target: bindingHandle
         say: 'a later round binds the next handle'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:667
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:673
 
   startingSession:
     title: Start the auth_session transaction and bind its first handle
     description: >-
       Its lifetime is FIRST_PARTY_AUTH_SESSION_TTL from now, absolute; it keeps the engine's transaction, the step
       offered, the client's listing and the frozen authorization request, server-side under the handle's hash.
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:653
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:659
     invoke: { external: authSessionStore }
     on:
       DONE:
         target: answeringStep
         say: 'the handle is bound'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:665
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:671
       FAIL.store:
         target: temporarily_unavailable.session_store
         say: 'Redis fails'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:682
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:688
 
   bindingHandle:
     title: Bind the next round's handle (burn first, then bind)
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:677
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:683
     invoke: { external: authSessionStore }
     on:
       DONE:
         target: answeringStep
         say: 'the handle is bound'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:679
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:685
       FAIL.ended:
         target: invalid_session.ended_in_flight
         say: 'the transaction ended or expired while the round ran: no handle is bound'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:679
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:685
       FAIL.store:
         target: temporarily_unavailable.session_store
         say: 'Redis fails'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:682
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:688
 
   answeringStep:
     title: Answer the step
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:711
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:717
     always:
       - guard: rejectedAnswer
         target: insufficient_authorization.answer_rejected
@@ -799,19 +799,19 @@ states:
     description: >-
       Never a redirect. A later round binds a new handle for the transaction as far as the round took it, so it may
       go on after Retry-After; round 0 starts none.
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:725
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:731
     always:
       - guard: initialRound
         target: temporarily_unavailable.throttled
         say: 'round 0 has no transaction to go on with'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:725
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:731
       - target: bindingThrottled
         say: 'a later round keeps its transaction'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:728
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:734
 
   bindingThrottled:
     title: Bind a handle for the throttled transaction
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:736
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:742
     invoke: { external: authSessionStore }
     on:
       DONE:
@@ -820,37 +820,37 @@ states:
       FAIL.ended:
         target: invalid_session.ended_in_flight
         say: 'the transaction ended while the round ran'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:679
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:685
       FAIL.store:
         target: temporarily_unavailable.session_store
         say: 'Redis fails'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:682
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:688
 
   completing:
     title: End the transaction for its code
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:528
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:536
     always:
       - guard: "signInListed == 'no'"
         target: unauthorized_client.sign_in_not_allowed
         say: "a registration signed an existing account in, and the client's flows do not list login"
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:528
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:536
       - guard: "clientMfa == 'owed'"
         target: redirect_to_web.step_not_available
         say: >-
           a registration or a reset, for a client that asks MFA of its own: the account exists or has its new
           password, and the person signs in in a browser, which sets a second factor up
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:537
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:545
       - guard: initialRound
         target: minting
         say: 'an eager round 0 holds no transaction'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:544
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:552
       - target: closingSession
         say: 'a later round ends its transaction first'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:544
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:552
 
   closingSession:
     title: Delete the transaction record, so only this round issues a code
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:547
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:555
     invoke: { external: authSessionStore }
     on:
       DONE:
@@ -860,11 +860,11 @@ states:
       FAIL.ended:
         target: invalid_session.ended_in_flight
         say: 'a replay or a reset ended it while the round ran: no code'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:553
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:561
       FAIL.store:
         target: temporarily_unavailable.session_store
         say: 'Redis fails: no code'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:550
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:558
 
   minting:
     title: Mint the authorization code under the administrative consent
@@ -873,13 +873,13 @@ states:
       round proved (#716), the scopes, resources, nonce and state of round 0, and for a sign-in its amr and auth_time; a registration or a reset
       carries neither and leaves a logout-only session (#1144). consent.administrative and authorization.completed
       commit with it.
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:792
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:798
     invoke: { external: authorizationCodeStore }
     on:
       DONE:
         target: code_issued
         say: 'the code is written'
-        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:851
+        source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:857
       FAIL.server:
         target: server_error.mint
         say: 'the database fails'
@@ -889,7 +889,7 @@ states:
   code_issued:
     type: final
     title: Answer the authorization code
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:589
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:595
     response:
       status: 200
       headers:
@@ -901,7 +901,7 @@ states:
   insufficient_authorization.next_step:
     type: final
     title: Ask for the next step
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:711
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:717
     response:
       status: 403
       headers:
@@ -917,7 +917,7 @@ states:
   insufficient_authorization.answer_rejected:
     type: final
     title: Refuse the answer, and ask for the step again
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:711
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:717
     response:
       status: 403
       headers:
@@ -934,7 +934,7 @@ states:
   redirect_to_web.no_interaction_types:
     type: final
     title: Continue in a browser for a client that lists no step
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:470
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:472
     response:
       status: 403
       headers:
@@ -944,7 +944,7 @@ states:
   redirect_to_web.prompt_consent:
     type: final
     title: Continue in a browser for prompt=consent
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:457
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:459
     response:
       status: 403
       headers:
@@ -954,7 +954,7 @@ states:
   redirect_to_web.consent_required:
     type: final
     title: Continue in a browser for a scope the administrative consent does not cover
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:457
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:459
     response:
       status: 403
       headers:
@@ -964,7 +964,7 @@ states:
   redirect_to_web.fresh_sign_in:
     type: final
     title: Continue in a browser for a registration or a reset under max_age or prompt=login
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:464
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:466
     response:
       status: 403
       headers:
@@ -974,7 +974,7 @@ states:
   redirect_to_web.step_not_offered:
     type: final
     title: Continue in a browser for a step the client cannot render
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:698
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:704
     response:
       status: 403
       headers:
@@ -984,7 +984,7 @@ states:
   redirect_to_web.step_not_available:
     type: final
     title: Continue in a browser for a step the sign-in needs and this endpoint cannot serve
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:609
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:615
     response:
       status: 403
       headers:
@@ -1050,7 +1050,7 @@ states:
   invalid_session.failures_exhausted:
     type: final
     title: End the transaction past a step's failure budget
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:670
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:676
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -1058,7 +1058,7 @@ states:
   invalid_session.subject_mismatch:
     type: final
     title: End the transaction for another user
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:675
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:681
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -1066,7 +1066,7 @@ states:
   invalid_session.transaction_ended:
     type: final
     title: End the transaction the engine ended
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:622
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:628
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -1074,7 +1074,7 @@ states:
   invalid_session.ended_in_flight:
     type: final
     title: Refuse a round whose transaction ended while it ran
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:679
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:685
     response:
       status: 400
       body: { error: invalid_session, iss: "the realm's issuer" }
@@ -1221,7 +1221,7 @@ states:
   invalid_request.answer_not_offered:
     type: final
     title: Refuse an answer to a step that was not offered
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:436
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:438
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1229,7 +1229,7 @@ states:
   invalid_request.interaction_type_missing:
     type: final
     title: Refuse an answer that names no step among several offered
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:430
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:432
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1237,7 +1237,7 @@ states:
   invalid_request.invalid_answer:
     type: final
     title: Refuse a malformed answer, and end the transaction
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:630
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:636
     response:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
@@ -1389,7 +1389,7 @@ states:
   unauthorized_client.sign_in_not_allowed:
     type: final
     title: Issue no sign-in code to a client whose flows do not list login
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:529
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:537
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1397,7 +1397,7 @@ states:
   unauthorized_client.transaction_flow_not_allowed:
     type: final
     title: End a transaction whose flow the client no longer lists
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:423
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:425
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1405,7 +1405,7 @@ states:
   unauthorized_client.registration_not_allowed:
     type: final
     title: Refuse a registration the realm or the client does not allow
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:633
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:639
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1413,7 +1413,7 @@ states:
   unauthorized_client.reset_not_allowed:
     type: final
     title: Refuse a reset the client does not allow
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:636
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:642
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }
@@ -1421,7 +1421,7 @@ states:
   temporarily_unavailable.throttled:
     type: final
     title: Refuse round 0 for a limit
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:726
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:732
     response:
       status: 429
       headers:
@@ -1432,7 +1432,7 @@ states:
   temporarily_unavailable.throttled_continuing:
     type: final
     title: Refuse a later round for a limit, and let its transaction go on
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:738
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:744
     response:
       status: 429
       headers:
@@ -1468,7 +1468,7 @@ states:
   temporarily_unavailable.sign_in_unavailable:
     type: final
     title: Refuse the round while a store of the sign-in is down
-    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:628
+    source: apps/auth-server/src/app/helpers/authorization-challenge-round.ts:634
     response:
       status: 503
       headers:

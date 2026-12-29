@@ -394,21 +394,21 @@ states:
       A reset needs the password_reset, email_code and new_password steps, and the engine needs its reset, email-code
       and password-update ports. A request that asks for a fresh sign-in (max_age, prompt=login) never resets: a reset
       proves no authenticator, so the person goes on in a browser sign-in instead.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3826
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3830
     always:
       - guard: notServed
         target: redirected
         effect: [waitFloor]
         say: 'a step or a port is missing: the engine answers a redirect, and the transaction ends'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3832
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3836
       - guard: freshSignIn
         target: freshSignInRequired
         effect: [waitFloor]
         say: 'the request asks for a fresh sign-in: the engine answers a redirect, and the transaction ends'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3834
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3838
       - target: readingGate
         say: 'every step is served, and no fresh sign-in is asked for'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3836
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3840
 
   readingGate:
     title: Read whether the client may run the reset flow
@@ -417,7 +417,7 @@ states:
       disabled or suspended meanwhile allows nothing. A realm that does not allow the password (signIn.methods, #1504)
       runs no reset for any client, also one that began before the realm turned it off. A store error refuses the
       round.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3365
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3369
     invoke: { external: accountResets }
     on:
       DONE:
@@ -427,10 +427,10 @@ states:
           say: >-
             the client may not reset, or the realm does not allow the password: refused, audited as reset_closed or as
             method_not_allowed
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3836
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3840
         - target: dispatching
           say: 'the client may reset'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3836
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3840
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -443,51 +443,51 @@ states:
       The transaction says how far the reset got: a proved mailbox (or an unclaimed account the proof named), a held
       code, an address, or nothing yet. The round's answer goes to the step it answers; an answer to another step is
       ignored, as every eager answer is.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4167
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4171
     always:
       - guard: "mailboxProved and unclaimedProved and answer == 'newPassword'"
         target: checkingNewPassword
         say: 'the unclaimed account is named, and the round brings a new password: the registration of a new address'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2797
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2801
       - guard: 'mailboxProved and unclaimedProved'
         target: offeringRegisterPassword
         effect: [waitFloor]
         say: 'the unclaimed account is named: the new password is asked for, as for a new address'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2790
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2794
       - guard: mailboxProved
         target: readingAccount
         say: 'the mailbox is proved: the account is read again'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3568
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3572
       - guard: "codeHeld and answer == 'rightCode'"
         target: comparingCode
         say: 'the round answers the code with the right one'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2623
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2627
       - guard: "codeHeld and answer == 'wrongCode'"
         target: comparingWrongCode
         say: 'the round answers the code with another one'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2623
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2627
       - guard: "codeHeld and answer == 'resend'"
         target: readingMailHolder
         say: 'the round asks for a new code, a minute after the last; the count of wrong answers stays'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2591
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2595
       - guard: codeHeld
         target: offeringCode
         effect: [waitFloor]
         say: 'the round carries no answer to the code: the same step, nothing mailed'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2581
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2585
       - guard: addressTaken
         target: readingMailHolder
         say: 'the transaction holds the address but no code yet: the first code'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2573
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2577
       - guard: "answer == 'start'"
         target: readingMailHolder
         effect: [takeAddress]
         say: 'the round gives the address: it is checked, normalised and kept, and never changes'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4140
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4144
       - target: offeringStart
         effect: [waitFloor]
         say: 'nothing is named yet: the password_reset step, alone'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3454
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3458
 
   readingMailHolder:
     title: Read who holds the address, for the mail
@@ -495,13 +495,13 @@ states:
       Before every code it mints, the first and every resend: whether an enabled account holds the address with a
       password, whether that address was proved, and whether the account is unclaimed. It decides only the mail; the
       step and the answer are the same for every address.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3510
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3514
     invoke: { external: accountDirectory }
     on:
       DONE:
         target: issuingCode
         say: 'the holder is read'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:3511
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3515
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -515,7 +515,7 @@ states:
       code, and a new code keeps the count of wrong answers. The send caps count the request for every address before
       anything is kept. Only an enabled account with a password and a proved address, or an unclaimed account, is
       mailed; every other address gets nothing, its code still held so that the step is the same.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2527
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2531
     invoke: { external: sendCaps }
     on:
       DONE:
@@ -523,17 +523,17 @@ states:
           target: sendCapped
           effect: [audit, waitFloor]
           say: 'a tier that answers 429 is full: nothing is mailed or kept, send_capped is audited'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2539
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2543
         - guard: mailable
           target: offeringCode
           effect: [holdCode, queueCodeMail, waitFloor]
           say: 'an enabled account with a password, its address proved or an unclaimed account: the code is queued'
-          source: apps/auth-server/src/app/helpers/engine-mail.ts:434
+          source: apps/auth-server/src/app/helpers/engine-mail.ts:435
         - guard: notMailable
           target: offeringCode
           effect: [holdCode, waitFloor]
           say: 'no account, no password, a disabled user or an account whose address was never proved and is not unclaimed: the code is held, nothing is mailed'
-          source: apps/auth-server/src/app/helpers/interaction-engines.ts:173
+          source: apps/auth-server/src/app/helpers/interaction-engines.ts:174
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -546,7 +546,7 @@ states:
       After the code's own rules (flows/core/account-verification): the limiters, then the email-code ladder, then the
       answer's HMAC under the code's salt against the held one, in constant time. It is right; whether it is taken
       depends on the holder.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2624
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2628
     always:
       - target: readingAnswerHolder
         effect: [compareCode]
@@ -558,12 +558,12 @@ states:
     description: >-
       The answer's HMAC differs from the held one: the transaction counts one wrong answer more, and the ladder one
       failure more. The 5th of a transaction burns the code (flows/core/account-verification).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2624
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2628
     always:
       - target: codeRefused
         effect: [compareCode, audit, waitFloor]
         say: 'refused with invalid_credentials, audited as invalid_code'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2639
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2643
 
   readingAnswerHolder:
     title: Read the address's holder again, before the right code is taken
@@ -574,7 +574,7 @@ states:
       address was never proved and is not unclaimed). Taken for an account with a proved address, the code fixes the
       transaction's account; taken for an unclaimed account, it names that account, and nothing is ended by it. A
       store error refuses the round; the code stays live.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3514
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3518
     invoke: { external: accountDirectory }
     on:
       DONE:
@@ -582,18 +582,18 @@ states:
           target: codeRefused
           effect: [audit, waitFloor]
           say: 'no account, no password, a disabled user or an account never proved and not unclaimed: refused with invalid_credentials, counted, audited'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2629
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2633
         - guard: unclaimed
           target: offeringRegisterPassword
           effect: [proveMailbox, nameUnclaimed, audit, waitFloor]
           say: >-
             the code is right for an unclaimed account: it is taken, email_code joins the verified steps with no amr,
             the account is named, nothing is ended, and the new password is asked for, as for a new address
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3527
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3531
         - target: readingAccount
           effect: [proveMailbox, audit]
           say: 'the code is taken: consumed, email_code joins the verified steps with no amr, the account is fixed'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3524
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3528
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -614,7 +614,7 @@ states:
       user.password_reset recorded. An account it keeps, or one already gone, answers kept and nothing is written. A
       store error writes nothing and refuses the round; the transaction keeps the proof, and the new password can be
       submitted again.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2919
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2923
     invoke: { external: unclaimedAccounts }
     on:
       DONE:
@@ -624,7 +624,7 @@ states:
           say: >-
             the lock finds the account kept: nothing is written, and the account it keeps still holds the address, so the
             write conflicts
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2922
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2926
         - guard: endGone
           target: creatingAccount
           effect: [findGone]
@@ -635,7 +635,7 @@ states:
         - target: droppingEndedRecords
           effect: [endAccount]
           say: 'the account is ended: deleted, its sessions revoked, the events committed, and the successor id named'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2932
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2936
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -669,7 +669,7 @@ states:
       password: an email code never stands in for an authenticator. One the transport cannot serve sends the person
       elsewhere. A new one (#1064) is read as not held: it neither blocks the reset nor meets it, so the owner whose
       password let someone bind a factor resets past it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3557
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3561
     invoke: { external: accountDirectory }
     on:
       DONE:
@@ -677,29 +677,29 @@ states:
           target: accountEnded
           effect: [audit, waitFloor]
           say: 'the account is disabled or gone: the transaction ends, audited, nothing written'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3563
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3567
         - guard: "factorPending and otherFactor == 'unusable'"
           target: redirected
           effect: [waitFloor]
           say: 'the account holds an authenticator the transport cannot serve: a redirect, the transaction ends'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3595
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3599
         - guard: "factorPending and answer in ['rightFactor', 'wrongFactor']"
           target: verifyingFactor
           say: 'the round answers the other authenticator'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3598
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3602
         - guard: factorPending
           target: offeringFactor
           effect: [waitFloor]
           say: 'the account holds a passkey or a TOTP: it is asked for next'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3597
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3601
         - guard: "answer == 'newPassword'"
           target: checkingNewPassword
           say: 'every authenticator is proved, and the round brings a new password'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2797
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2801
         - target: offeringNewPassword
           effect: [waitFloor]
           say: 'every authenticator is proved: the new password is asked for'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2790
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2794
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -711,7 +711,7 @@ states:
     description: >-
       The step's own handler, as at the sign-in's rule 8: its limiters and ladder, then its verification, for the
       account the code fixed. A proof of another account ends the transaction.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3598
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3602
     invoke: { external: factorStep }
     on:
       DONE:
@@ -723,7 +723,7 @@ states:
         - target: offeringNewPassword
           effect: [proveFactor, audit, waitFloor]
           say: 'the authenticator is proved: the new password is asked for'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3604
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3608
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -774,12 +774,12 @@ states:
           target: endingUnclaimed
           effect: [acceptPassword]
           say: 'the new password is not on the list, or the realm checks none: the unclaimed account is ended'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2969
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2973
         - guard: "newPassword == 'accepted'"
           target: resetting
           effect: [acceptPassword, readHolderAgain]
           say: 'the new password is not on the list, or the realm checks none'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:3615
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3619
       FAIL.lookup:
         - guard: "newPassword == 'checkFailed' and unclaimedProved"
           target: endingUnclaimed
@@ -828,7 +828,7 @@ states:
       attribute, in one database transaction. It is a new sub, never linked to the ended account. No
       user.password_reset is recorded. The unique constraint on the address decides a race, and an account the end kept
       still holds the address, so the creation conflicts; a store error writes nothing.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2970
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2974
     invoke: { external: accountRegistrations }
     on:
       DONE:
@@ -836,11 +836,11 @@ states:
           target: accountEnded
           effect: [audit, waitFloor]
           say: 'an account holds the address: nothing is written, audited as registration_conflict'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2980
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2984
         - target: registered
           effect: [createAccount, audit, waitFloor]
           say: 'the account is created: new_password joins the verified steps with no amr, audited as passed'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:2815
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2819
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -854,19 +854,19 @@ states:
       the epoch's cache entry is replaced, the password's failure-ladder counter is cleared (never a second factor's),
       and the "password changed" notice is queued, once. A store error here is logged and changes nothing: the epoch
       in Postgres already refuses every older session.
-    source: apps/auth-server/src/app/helpers/interaction-engines.ts:508
+    source: apps/auth-server/src/app/helpers/interaction-engines.ts:510
     invoke: { external: sessionService }
     on:
       DONE:
         target: recovered
         effect: [endSessions, queueNotice, audit, waitFloor]
         say: 'the sessions end, the counters clear, the notice is queued, new_password is audited as passed'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2815
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2819
       FAIL.store:
         target: recovered
         effect: [queueNotice, audit, waitFloor]
         say: 'a store fails after the commit: logged; the epoch refuses the older sessions all the same'
-        source: apps/auth-server/src/app/helpers/interaction-engines.ts:494
+        source: apps/auth-server/src/app/helpers/interaction-engines.ts:498
 
   # Steps: the round ends, the transaction stays live, and the next round answers from here.
 
@@ -875,7 +875,7 @@ states:
     description: >-
       The password_reset step alone; its answer carries the address as login_hint. The request's login_hint fills it
       in.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3454
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3458
     response:
       kind: step
       body:
@@ -897,7 +897,7 @@ states:
     description: >-
       The same step and the same personal data for every address, answered no earlier than the floor: nothing in the
       answer, its body or its time, says whether an account holds the address. Only the mail differs.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2565
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2569
     response:
       kind: step
       body:
@@ -933,7 +933,7 @@ states:
     description: >-
       The same step with invalid_credentials; the code stays, and so does the count of wrong answers. A right code for
       an address the reset may not change lands here too, alike (never an unclaimed account's, whose code is taken).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2640
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2644
     response:
       kind: step
       body:
@@ -969,7 +969,7 @@ states:
     title: Ask for the account's other authenticator
     description: >-
       The passkey or the TOTP the account holds, as the sign-in's rule 8 offers it; never an email code in its place.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3597
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3601
     response:
       kind: step
       body:
@@ -1022,7 +1022,7 @@ states:
     description: >-
       The new_password step with the purpose reset, the realm's minimum length and the longest password accepted; the
       personal data is the transaction's address.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2790
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2794
     response:
       kind: step
       body:
@@ -1050,7 +1050,7 @@ states:
       The new_password step with the purpose register, the realm's minimum length and the longest password accepted;
       the personal data is the transaction's address. The unclaimed account that holds the address is named and stays as
       it is until a new password passes: then it is ended, and the account created from here takes a new sub.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2790
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2794
     response:
       kind: step
       body:
@@ -1077,7 +1077,7 @@ states:
     description: >-
       The same step with password_rejected and the reasons: too_short, too_long, blocklisted (a whole dictionary or
       context word, or a password on the realm's breach list) or too_weak.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2787
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2791
     response:
       kind: step
       body:
@@ -1106,7 +1106,7 @@ states:
     description: >-
       The same step with password_rejected and the reasons: too_short, too_long, blocklisted (a whole dictionary or
       context word, or a password on the realm's breach list) or too_weak.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2787
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2791
     response:
       kind: step
       body:
@@ -1139,7 +1139,7 @@ states:
       The password is replaced, and the transaction ends with it, so nothing completes twice. A reset proves the
       mailbox, not an authenticator (ADR-017 Decision 10): the transport sets no session, and the code it mints carries
       no auth_time and no amr, so it never satisfies max_age, prompt=login or a step-up.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3639
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3643
     response:
       kind: complete
       body:
@@ -1155,7 +1155,7 @@ states:
       The address is registered as a new one, after the unclaimed account that held it was ended, and the transaction
       ends with it, so nothing completes twice. It proves the mailbox, not an authenticator (ADR-017 Decision 10): the transport sets
       no session, and the code it mints carries no auth_time and no amr. The subject is the successor id, a new sub.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3113
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3117
     response:
       kind: complete
       body:
@@ -1170,7 +1170,7 @@ states:
     description: >-
       The same refusal while the realm does not allow the password (#1504). The transaction stays as the round found it.
       The Interaction API answers it as an interaction that has expired.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3838
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3842
     response:
       kind: refused
       body: { reason: request_refused, code: reset_not_allowed }
@@ -1181,7 +1181,7 @@ states:
     description: >-
       The transport cannot serve a step the reset needs, the engine lacks a port, or the account holds an
       authenticator the transport cannot serve. The transaction ends, and nothing is written.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3832
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3836
     response:
       kind: redirect
       body: { reason: step_not_available, transaction: null }
@@ -1192,7 +1192,7 @@ states:
     description: >-
       A reset under max_age or prompt=login: the person signs in in a browser instead. The transaction ends, and
       nothing is mailed or written.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3834
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3838
     response:
       kind: redirect
       body: { reason: request, transaction: null }
@@ -1201,7 +1201,7 @@ states:
     type: final
     title: Refuse the round for the send caps
     description: The same 429 for every address. A code the transaction held stays live.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2541
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2545
     response:
       kind: refused
       body: { reason: throttled, retryAfterSeconds: "the send cap's" }

@@ -411,22 +411,22 @@ states:
       in (#964); interaction.created is recorded. At /oauth/authorize a new secret in the __Host-qauth_flow cookie binds
       it to the browser; at a finish, continueInteraction keeps the finished interaction's absolute expiry and adds the
       new secret to the flow secrets the finish left. The exact scope set shown is the record's step params.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1056
+    source: apps/auth-server/src/app/helpers/interaction.ts:1057
     invoke: { external: interactionStore }
     on:
       DONE:
         target: atConsentCeremony
         effect: [openInteraction]
         say: 'the interaction is stored'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1073
+        source: apps/auth-server/src/app/helpers/interaction.ts:1074
       FAIL.tooLarge:
         - guard: atFinish
           target: invalid_request.authorization_too_large_at_finish
           say: 'the record of the next interaction is over 32 KiB'
-          source: apps/auth-server/src/app/helpers/interaction.ts:1064
+          source: apps/auth-server/src/app/helpers/interaction.ts:1065
         - target: invalid_request.authorization_too_large
           say: 'the request is over 16 KiB, or the record over 32 KiB'
-          source: apps/auth-server/src/app/helpers/interaction.ts:1064
+          source: apps/auth-server/src/app/helpers/interaction.ts:1065
       FAIL.server:
         - guard: atFinish
           target: server_error.interaction_store_at_finish
@@ -499,7 +499,7 @@ states:
       ANSWER:
         target: checkingAnswer
         say: 'the person allows or denies, with the CSRF value of this view; the answer takes the turn'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1797
+        source: apps/auth-server/src/app/helpers/interaction.ts:1803
 
   showingStepForAgent:
     title: Return the consent step of an AI agent client
@@ -528,7 +528,7 @@ states:
       ANSWER:
         target: checkingAnswer
         say: 'the person allows or denies, with the CSRF value of this view; the answer takes the turn'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1797
+        source: apps/auth-server/src/app/helpers/interaction.ts:1803
 
   showingPersonal:
     title: Return the consent step's personal data
@@ -554,7 +554,7 @@ states:
       ANSWER:
         target: checkingAnswer
         say: 'the person allows or denies, with the CSRF value of the step view; the answer takes the turn'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1797
+        source: apps/auth-server/src/app/helpers/interaction.ts:1803
 
   # The answer (POST /interaction/v1-rc.0/{id}/answer), JSON or a form post
 
@@ -581,26 +581,26 @@ states:
       unless the expiry sweep claimed it first, the interaction's secret leaves the flow cookie, and
       interaction.answered (outcome finished) is recorded. No user.signed_in and no last-login update: nobody signed in.
       Only now is the answer decided (finishConsent), so no code is minted while the interaction can still be answered.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2097
+    source: apps/auth-server/src/app/helpers/interaction.ts:2104
     invoke: { external: interactionStore }
     on:
       DONE:
         target: recheckingRequest
         effect: [finishInteraction]
         say: 'the interaction is over'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2103
+        source: apps/auth-server/src/app/helpers/interaction.ts:2110
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the expiry sweep claimed the interaction first'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2100
+        source: apps/auth-server/src/app/helpers/interaction.ts:2107
       FAIL.sessionEnded:
         target: interaction_expired.session_ended
         say: 'the session the consent was for has ended, such as by a sign-out in another tab'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2096
+        source: apps/auth-server/src/app/helpers/interaction.ts:2103
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails; the turn is given back'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1812
+        source: apps/auth-server/src/app/helpers/interaction.ts:1819
 
   recheckingRequest:
     title: Check the request again, as the endpoint checks it
@@ -862,7 +862,7 @@ states:
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large_at_finish
         say: 'the record of the next interaction is over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1064
+        source: apps/auth-server/src/app/helpers/interaction.ts:1065
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'
@@ -1304,7 +1304,7 @@ states:
     description: The sweep reports the interaction expired; nothing is issued.
     redirect: never
     code: interaction_expired
-    source: apps/auth-server/src/app/helpers/interaction.ts:2100
+    source: apps/auth-server/src/app/helpers/interaction.ts:2107
     response:
       status: 410
       headers:
@@ -1322,7 +1322,7 @@ states:
     description: Nothing is written; the turn is given back and the step stays (#963).
     redirect: never
     code: interaction_expired
-    source: apps/auth-server/src/app/helpers/interaction.ts:2096
+    source: apps/auth-server/src/app/helpers/interaction.ts:2103
     response:
       status: 410
       headers:

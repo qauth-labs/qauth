@@ -180,7 +180,7 @@ states:
       that has a backchannel_logout_uri to the event store, the outbox: the event names the user, the client and the
       session's sid. Then the
       cache entries are tombstoned and the session service's listeners hear of the end.
-    source: libs/infra/db/src/lib/repositories/sessions.repository.ts:544
+    source: libs/infra/db/src/lib/repositories/sessions.repository.ts:577
     invoke: { external: browserSessionStore }
     on:
       DONE:
@@ -188,22 +188,22 @@ states:
           target: nothingToNotify
           effect: [endSessions]
           say: 'the session ends; it served no app with a backchannel_logout_uri, so nothing is queued'
-          source: libs/infra/db/src/lib/repositories/sessions.repository.ts:289
+          source: libs/infra/db/src/lib/repositories/sessions.repository.ts:291
         - target: queued
           effect: [endSessions, queueNotices]
           say: 'the session ends and its notices are queued, in the same commit'
-          source: libs/infra/db/src/lib/repositories/sessions.repository.ts:290
+          source: libs/infra/db/src/lib/repositories/sessions.repository.ts:292
       FAIL.server:
         target: endFailed
         say: 'Postgres cannot store the change: the transaction rolls back'
-        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:179
+        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:181
 
   queued:
     title: The notices wait in the event store
     description: >-
       The caller's answer does not wait for them: a sign-out completes whatever the apps do later. Nothing is lost if
       the node stops now; the delivery role reads the event store, not this process.
-    source: libs/infra/db/src/lib/repositories/sessions.repository.ts:290
+    source: libs/infra/db/src/lib/repositories/sessions.repository.ts:292
     on:
       FAN_OUT:
         target: fanningOut

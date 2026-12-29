@@ -193,16 +193,16 @@ states:
       Both operations are security operations with the effect key-custody, and need keys.security, a permission of
       class security, which a token uses only with qauth:admin:security. A caller that holds none is refused before
       the key is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:826
+    source: apps/auth-server/src/app/admin/pipeline.ts:855
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no token would pass, and the challenge names no scope'
-        source: apps/auth-server/src/app/admin/pipeline.ts:845
+        source: apps/auth-server/src/app/admin/pipeline.ts:874
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:845
+        source: apps/auth-server/src/app/admin/pipeline.ts:874
       - target: readingKey
         say: 'the caller holds the permission, and its token the scope'
 
@@ -239,12 +239,12 @@ states:
       A security operation runs only with the approval its request names, filed for exactly this key at this version.
       Where the realm's admin.twoAdminMandatoryOperations lists the operation, two admins give it; for a retirement,
       also where it lists keys.rotate or a bulk sign-out.
-    source: apps/auth-server/src/app/admin/pipeline.ts:1009
+    source: apps/auth-server/src/app/admin/pipeline.ts:1039
     always:
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1009
+        source: apps/auth-server/src/app/admin/pipeline.ts:1039
       - target: findingSigner
         say: "the approval holds, and the call's transaction consumes it"
 
@@ -397,7 +397,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller whose role lacks the permission
-    source: apps/auth-server/src/app/admin/pipeline.ts:845
+    source: apps/auth-server/src/app/admin/pipeline.ts:874
     response:
       status: 403
       body:
@@ -411,7 +411,7 @@ states:
     description: >-
       The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
       scope="qauth:admin:security".
-    source: apps/auth-server/src/app/admin/pipeline.ts:845
+    source: apps/auth-server/src/app/admin/pipeline.ts:874
     response:
       status: 403
       body:
@@ -466,7 +466,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:1009
+    source: apps/auth-server/src/app/admin/pipeline.ts:1039
     response:
       status: 403
       body:
@@ -508,7 +508,7 @@ assertions:
   - id: no-key-change-without-approval
     never: '(nextPublished or retired) and noApproval'
     say: 'A key is rotated or retired only by a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:1009
+    source: apps/auth-server/src/app/admin/pipeline.ts:1039
   - id: the-admin-role-alone-changes-no-key
     never: '(nextPublished or retired) and noSigner'
     say: 'A process of the admin role without the signer creates and retires no key, as it holds no private key'
