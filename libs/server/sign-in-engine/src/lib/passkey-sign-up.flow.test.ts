@@ -245,7 +245,7 @@ describe(`${id}, the recovery codes of a new account`, () => {
     'are owed still while they cannot be written': {
       events: ['PASSKEY', 'DONE', 'DONE', 'DONE', 'FAIL.store'],
       ends: 'unavailable',
-      meanwhile: ({ codes }) => failNext(codes, 'replace'),
+      meanwhile: ({ codes }) => failNext(codes, 'issue'),
       check: down('recoveryCodes'),
     },
     'are new ones on a round with no confirmation': {

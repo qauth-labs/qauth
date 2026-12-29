@@ -18,10 +18,12 @@ import {
   LISTED_PASSWORD,
   MINUTE,
   NEW_PASSWORD,
+  OTHER_IDENTIFIER,
   PASSKEY,
   PASSWORD,
   type Play,
   play,
+  REALM,
   savedCodes,
   servedWithout,
   USER,
@@ -49,18 +51,20 @@ const NEW_PASSWORDS: Readonly<Record<string, string>> = {
   rejected: 'too short',
   listed: LISTED_PASSWORD,
 };
+const OTHER_USER = '0199fa20-5e1a-7000-8000-0000000000ff';
 const OTHER_PASSKEY = 'credential-of-another';
 
 /** The authenticators beside the password that `otherFactor` and `factorStep` say. */
 function factorsOf(given: Given): readonly BoundFactor[] {
   const type = given['factorStep'] === 'totp' ? 'totp' : 'passkey';
+  const named = type === 'passkey' ? { credentialId: PASSKEY } : {};
   switch (given['otherFactor']) {
     case 'usable':
-      return [{ type, disabled: false, credentialId: PASSKEY }];
+      return [{ type, disabled: false, ...named }];
     case 'unusable':
-      return [{ type, disabled: true, credentialId: PASSKEY }];
+      return [{ type, disabled: true, ...named }];
     case 'onlyNew':
-      return [{ type, disabled: false, credentialId: PASSKEY, newUntil: Number.MAX_SAFE_INTEGER }];
+      return [{ type, disabled: false, ...named, newUntil: Number.MAX_SAFE_INTEGER }];
     default:
       return [];
   }
@@ -95,14 +99,18 @@ const secrets = new WeakMap<FlowWorld, Uint8Array>();
 const recovery = new WeakMap<FlowWorld, readonly string[]>();
 
 async function resetting(given: Given): Promise<FlowWorld> {
-  const world = flowWorld({ [IDENTIFIER]: account({ others: factorsOf(given) }) });
+  const world = flowWorld({
+    [IDENTIFIER]: account({ others: factorsOf(given) }),
+    [OTHER_IDENTIFIER]: account({ userId: OTHER_USER }),
+  });
   world.passkeys.namesCredentials = true;
   world.passkeys.passkeys.set(OTHER_PASSKEY, {
     id: OTHER_PASSKEY,
-    userId: '0199fa20-5e1a-7000-8000-0000000000ff',
+    userId: OTHER_USER,
     disabled: false,
   });
-  if (given['factorStep'] === 'totp') secrets.set(world, world.totp.enrol(USER));
+  if (given['factorStep'] === 'totp')
+    secrets.set(world, world.totp.enrol(USER, { realmId: REALM }));
   if (given['recoveryOffered'] === true) recovery.set(world, await savedCodes(world));
   bring(world, given);
   world.context = {
@@ -130,7 +138,7 @@ function factorAnswer(world: FlowWorld, right: boolean) {
       return assertion(world, right ? PASSKEY : 'credential-of-nobody');
     case 'totp': {
       const code = world.totp.codeFor(secrets.get(world) ?? new Uint8Array());
-      return answer('totp', { totp: right ? code : code.replace(/.$/, (n) => `${9 - Number(n)}`) });
+      return answer('totp', { otp: right ? code : code.replace(/.$/, (n) => `${9 - Number(n)}`) });
     }
     default:
       return answer('recovery_code', {
@@ -442,9 +450,9 @@ describe(`${id}, the new password`, () => {
     'ends for an account disabled right before the write': {
       events: [
         ...TYPED,
-        'DONE',
-        { event: 'DONE', then: { holder: 'disabled' } },
-        { event: 'DONE', then: { holder: 'disabled' } },
+        'DONE', // the client
+        'DONE', // the account, still enabled
+        { event: 'DONE', then: { holder: 'disabled' } }, // the breach list
       ],
       ends: 'accountEnded',
       reason: 'account_disabled',

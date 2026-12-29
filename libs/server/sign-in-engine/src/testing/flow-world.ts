@@ -315,8 +315,10 @@ export function wrongCode({ sender }: FlowWorld): string {
 export const account = (changes: Partial<FakeAccount> = {}): FakeAccount =>
   passwordAccount(USER, PASSWORD, changes);
 
+type Played = RoundAnswer | null | void;
+
 /** What a person does at an event of the graph: a round's answer, or something that happens beside it. */
-export type Play = (world: FlowWorld) => RoundAnswer | null | void | Promise<void>;
+export type Play = (world: FlowWorld) => Played | Promise<Played>;
 
 const nameOf = (event: WalkEvent): string => (typeof event === 'string' ? event : event.event);
 
