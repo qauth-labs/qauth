@@ -894,8 +894,8 @@ states:
   offeringPasskeyFirst:
     title: Ask for a passkey, with the password and the identifier offered
     description: >-
-      The uniform first response with no login_hint. webauthn_get is preferred, not required, and its params are
-      request options with no allowCredentials, so the browser offers every passkey of the realm's RP ID. A realm that
+      The uniform first response with no login_hint. webauthn_get is preferred there (required false), and its params
+      are request options with no allowCredentials, so the browser offers every passkey of the realm's RP ID. A realm that
       allows no password (#1504) gets the passkey with neither the password nor the identifier beside it, also with a
       login_hint: an address would lead to the passkey again.
     source: libs/server/sign-in-engine/src/lib/engine.ts:4238
@@ -904,7 +904,6 @@ states:
       body:
         current:
           step: webauthn_get
-          required: false
           params:
             {
               challenge: "the ceremony's",
@@ -1146,7 +1145,12 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:4243
     response:
       kind: step
-      body: { current: password, alternatives: [identifier], required: false }
+      body:
+        current: { step: password, params: {} }
+        alternatives: >-
+          identifier; then upstream, where the realm has providers; then, on the hosted pages, recovery_code, and the
+          register marker while sign-up is open
+        required: false
 
   identifierAloneOffer:
     type: final
@@ -1158,7 +1162,11 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:4247
     response:
       kind: step
-      body: { current: identifier, alternatives: [] }
+      body:
+        current: { step: identifier, params: {} }
+        alternatives: >-
+          no first factor; upstream, where the realm has providers; on the hosted pages, recovery_code while the realm
+          allows passkeys, and the register marker while sign-up is open
 
   passwordAloneOffer:
     type: final
@@ -1169,7 +1177,9 @@ states:
     source: libs/server/sign-in-engine/src/lib/engine.ts:4352
     response:
       kind: step
-      body: { current: password, alternatives: [] }
+      body:
+        current: { step: password, params: {} }
+        alternatives: 'no first factor; the password_reset marker, where the request may start a reset'
 
   otherStepAnswered:
     type: final
@@ -1188,7 +1198,8 @@ states:
     response:
       kind: step
       body:
-        { current: { step: password, error: invalid_credentials }, alternatives: [webauthn_get] }
+        current: { step: password, error: invalid_credentials }
+        alternatives: 'webauthn_get; then the password_reset marker, where the request may start a reset'
 
   assertionRefused:
     type: final
